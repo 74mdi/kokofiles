@@ -67,54 +67,75 @@ type_text() {
 }
 
 # adb input text drops characters on a loaded emulator, and a dropped character
-# in the server URL is a pairing that silently fails. Type, read the field back,
-# and retype the whole value when it did not land exactly.
+# in the server URL is a pairing that silently fails. Fields are found by their
+# class, not by their label: once a field has text the label floats and the node
+# that carried the label text is gone, which is what broke the labelled lookup.
+field_centre() {
+  python3 - "$UI" "$1" <<'PY'
+import re, sys
+xml = open(sys.argv[1]).read()
+idx = int(sys.argv[2])
+nodes = [t for t in re.findall(r'<node[^>]*>', xml) if 'EditText' in t]
+if idx < len(nodes):
+    b = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', nodes[idx])
+    if b:
+        x1, y1, x2, y2 = map(int, b.groups())
+        print((x1 + x2) // 2, (y1 + y2) // 2)
+PY
+}
+
+field_text() {
+  python3 - "$UI" "$1" <<'PY'
+import re, sys
+xml = open(sys.argv[1]).read()
+idx = int(sys.argv[2])
+nodes = [t for t in re.findall(r'<node[^>]*>', xml) if 'EditText' in t]
+if idx < len(nodes):
+    m = re.search(r'text="([^"]*)"', nodes[idx])
+    print(m.group(1) if m else "")
+PY
+}
+
+type_text() {
+  local rest=$1 chunk
+  while [ -n "$rest" ]; do
+    chunk=${rest:0:6}
+    rest=${rest:6}
+    adb shell input text "$chunk"
+    sleep 0.4
+  done
+}
+
 fill_field() {
-  local label=$1 text=$2 xy attempt=0 i
-  wait_text "$label" 20 || { echo "no field labelled $label"; return 1; }
+  local idx=$1 want=$2 xy got attempt=0 i
   while [ $attempt -lt 4 ]; do
-    xy=$(centre_of_text "$label")
-    [ -n "$xy" ] || { echo "no bounds for $label"; return 1; }
-    adb shell input tap $xy
-    sleep 1
-    type_text "$text"
-    adb shell input keyevent 4 >/dev/null 2>&1 || true
-    sleep 1
     dump
-    if grep -qF "text=\"$text\"" "$UI"; then
-      echo "$label typed exactly"
-      return 0
-    fi
-    echo "$label did not type cleanly on attempt $((attempt + 1)), clearing and retyping"
+    xy=$(field_centre "$idx")
+    [ -n "$xy" ] || { echo "field $idx is not on screen"; return 1; }
     adb shell input tap $xy
     sleep 1
     adb shell input keyevent KEYCODE_MOVE_END >/dev/null 2>&1 || true
     for ((i = 0; i < 40; i++)); do adb shell input keyevent KEYCODE_DEL >/dev/null 2>&1 || true; done
     sleep 1
+    type_text "$want"
+    adb shell input keyevent 4 >/dev/null 2>&1 || true
+    sleep 1
+    dump
+    got=$(field_text "$idx")
+    if [ "$got" = "$want" ]; then
+      echo "field $idx typed exactly"
+      return 0
+    fi
+    echo "field $idx held [$got] on attempt $((attempt + 1)), wanted [$want]"
     attempt=$((attempt + 1))
   done
-  echo "$label could not be typed exactly: wanted $text"
+  echo "field $idx could not be typed exactly: wanted $want"
   return 1
 }
 
-fill_field "Server URL" "http://10.0.2.2:8787"
-fill_field "Pairing code" "$CODE"
-
-dump
-python3 - "$UI" <<'PY'
-import re, sys
-xml = open(sys.argv[1]).read()
-values = []
-for tag in re.findall(r'<node[^>]*>', xml):
-    if "EditText" not in tag:
-        continue
-    m = re.search(r'text="([^"]*)"', tag)
-    values.append(m.group(1) if m else "")
-print("fields:", values)
-if "http://10.0.2.2:8787" not in values:
-    print("SERVER URL NOT TYPED")
-    sys.exit(1)
-PY
+wait_text "Connect server" 20 || { echo "the app is not on the connect screen"; exit 1; }
+fill_field 0 "http://10.0.2.2:8787"
+fill_field 1 "$CODE"
 
 xy=$(centre_of_text "Pair this phone")
 [ -n "$xy" ] || { echo "no Pair this phone button"; exit 1; }
