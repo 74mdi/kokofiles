@@ -285,7 +285,13 @@ fun TrashScreen(api: Api) {
 }
 
 @Composable
-fun SettingsScreen(prefs: Prefs, onChanged: () -> Unit, onSignOut: () -> Unit, onBackupNow: () -> Unit) {
+fun SettingsScreen(
+    prefs: Prefs,
+    onChanged: () -> Unit,
+    onSignOut: () -> Unit,
+    onBackupNow: () -> Unit,
+    onOpen: (String) -> Unit = {},
+) {
     val tokens = LocalTokens.current
     Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Settings", style = MaterialTheme.typography.headlineMedium)
@@ -299,6 +305,13 @@ fun SettingsScreen(prefs: Prefs, onChanged: () -> Unit, onSignOut: () -> Unit, o
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("light" to "Light", "dark" to "Dark", "system" to "System").forEach { (id, label) ->
                 Button(onClick = { prefs.theme = id; onChanged() }, enabled = prefs.theme != id) { Text(label) }
+            }
+        }
+        SectionTitle("More")
+        for ((label, key) in listOf("Webhooks" to "webhooks", "Trash" to "trash", "Connect phone" to "connect")) {
+            TextButton(onClick = { onOpen(key) }, modifier = Modifier.fillMaxWidth()) {
+                Text(label, modifier = Modifier.weight(1f))
+                Text("Open", color = tokens.muted)
             }
         }
         SectionTitle("Backups")

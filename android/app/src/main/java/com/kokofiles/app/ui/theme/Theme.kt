@@ -2,6 +2,8 @@ package com.kokofiles.app.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -86,21 +88,40 @@ fun KFilesTheme(design: String, theme: String, content: @Composable () -> Unit) 
         else -> isSystemInDarkTheme()
     }
     val tokens = tokensFor(design, dark)
+    // Every Material role that would otherwise fall back to a purple default is
+    // pinned to a token, including the ones NavigationBar and friends read.
     val scheme = if (dark) {
         darkColorScheme(
-            primary = tokens.accent, onPrimary = tokens.accentFg, background = tokens.bg, onBackground = tokens.fg,
-            surface = tokens.surface, onSurface = tokens.fg, surfaceVariant = tokens.surface2, onSurfaceVariant = tokens.muted,
-            outline = tokens.line, error = tokens.danger,
+            primary = tokens.accent, onPrimary = tokens.accentFg,
+            primaryContainer = tokens.surface2, onPrimaryContainer = tokens.fg,
+            secondary = tokens.muted, onSecondary = tokens.bg,
+            secondaryContainer = tokens.surface2, onSecondaryContainer = tokens.fg,
+            tertiary = tokens.muted, onTertiary = tokens.bg,
+            tertiaryContainer = tokens.surface2, onTertiaryContainer = tokens.fg,
+            background = tokens.bg, onBackground = tokens.fg,
+            surface = tokens.surface, onSurface = tokens.fg,
+            surfaceVariant = tokens.surface2, onSurfaceVariant = tokens.muted,
+            outline = tokens.line, outlineVariant = tokens.line, error = tokens.danger,
         )
     } else {
         lightColorScheme(
-            primary = tokens.accent, onPrimary = tokens.accentFg, background = tokens.bg, onBackground = tokens.fg,
-            surface = tokens.surface, onSurface = tokens.fg, surfaceVariant = tokens.surface2, onSurfaceVariant = tokens.muted,
-            outline = tokens.line, error = tokens.danger,
+            primary = tokens.accent, onPrimary = tokens.accentFg,
+            primaryContainer = tokens.surface2, onPrimaryContainer = tokens.fg,
+            secondary = tokens.muted, onSecondary = tokens.surface,
+            secondaryContainer = tokens.surface2, onSecondaryContainer = tokens.fg,
+            tertiary = tokens.muted, onTertiary = tokens.surface,
+            tertiaryContainer = tokens.surface2, onTertiaryContainer = tokens.fg,
+            background = tokens.bg, onBackground = tokens.fg,
+            surface = tokens.surface, onSurface = tokens.fg,
+            surfaceVariant = tokens.surface2, onSurfaceVariant = tokens.muted,
+            outline = tokens.line, outlineVariant = tokens.line, error = tokens.danger,
         )
     }
+    // Sharp corners: the radius is a token, and nothing is a pill.
+    val corner = RoundedCornerShape(tokens.radius.dp)
+    val shapes = Shapes(extraSmall = corner, small = corner, medium = corner, large = corner, extraLarge = corner)
     androidx.compose.runtime.CompositionLocalProvider(LocalTokens provides tokens) {
-        MaterialTheme(colorScheme = scheme, typography = typographyFor(tokens), content = content)
+        MaterialTheme(colorScheme = scheme, typography = typographyFor(tokens), shapes = shapes, content = content)
     }
 }
 

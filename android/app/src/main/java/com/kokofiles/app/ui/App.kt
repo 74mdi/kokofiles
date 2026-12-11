@@ -30,10 +30,18 @@ import com.kokofiles.app.data.Api
 import com.kokofiles.app.data.Prefs
 import com.kokofiles.app.work.CameraBackupWorker
 import com.kokofiles.app.ui.theme.KFilesTheme
+import com.kokofiles.app.ui.theme.LocalTokens
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import java.io.File
 
-private enum class Tab(val label: String) { Files("Files"), Transfers("Transfers"), Links("Links"), Settings("Settings") }
+// The bar carries the four places you use all the time. Webhooks, Trash and
+// Connect phone open from Settings, which is where a phone user looks for them.
+private enum class Tab(val label: String) {
+    Files("Files"), Shares("Shares"), Transfers("Backups"), Settings("Settings"),
+    Webhooks("Webhooks"), Trash("Trash"), Connect("Connect"),
+}
 
 @Composable
 fun KFilesRoot(prefs: Prefs) {
@@ -64,15 +72,33 @@ fun KFilesRoot(prefs: Prefs) {
     }
 
     KFilesTheme(design = design, theme = theme) {
+        val tokens = LocalTokens.current
         Scaffold(
             snackbarHost = { SnackbarHost(snackbar) },
             bottomBar = {
                 if (paired) {
-                    NavigationBar {
-                        NavigationBarItem(tab == Tab.Files, { tab = Tab.Files }, { Icon(Icons.Filled.Home, null) }, label = { Text(Tab.Files.label) })
-                        NavigationBarItem(tab == Tab.Transfers, { tab = Tab.Transfers }, { Icon(Icons.Filled.List, null) }, label = { Text(Tab.Transfers.label) })
-                        NavigationBarItem(tab == Tab.Links, { tab = Tab.Links }, { Icon(Icons.Filled.Share, null) }, label = { Text(Tab.Links.label) })
-                        NavigationBarItem(tab == Tab.Settings, { tab = Tab.Settings }, { Icon(Icons.Filled.Settings, null) }, label = { Text(Tab.Settings.label) })
+                    NavigationBar(containerColor = tokens.bg, tonalElevation = 0.dp) {
+                        val bar = listOf(
+                            Triple(Tab.Files, Icons.Filled.Home, "Files"),
+                            Triple(Tab.Shares, Icons.Filled.Share, "Shares"),
+                            Triple(Tab.Transfers, Icons.Filled.List, "Backups"),
+                            Triple(Tab.Settings, Icons.Filled.Settings, "Settings"),
+                        )
+                        for ((target, glyph, label) in bar) {
+                            NavigationBarItem(
+                                selected = tab == target,
+                                onClick = { tab = target },
+                                icon = { Icon(glyph, null) },
+                                label = { Text(label) },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = tokens.fg,
+                                    selectedTextColor = tokens.fg,
+                                    indicatorColor = tokens.surface2,
+                                    unselectedIconColor = tokens.muted,
+                                    unselectedTextColor = tokens.muted,
+                                ),
+                            )
+                        }
                     }
                 }
             },
@@ -83,9 +109,20 @@ fun KFilesRoot(prefs: Prefs) {
                 } else when (tab) {
                     Tab.Files -> FilesScreen(api, prefs, onPickUpload = { picker.launch(arrayOf("*/*")) }, uploadLabel = "Upload")
                     Tab.Transfers -> TransfersScreen(prefs)
-                    Tab.Links -> SharesScreen(api)
+                    Tab.Shares -> SharesScreen(api)
+                    Tab.Webhooks -> WebhooksScreen(api)
+                    Tab.Trash -> TrashScreen(api)
+                    Tab.Connect -> ConnectScreen(prefs) { paired = true }
                     Tab.Settings -> SettingsScreen(
                         prefs = prefs,
+                        onOpen = { name ->
+                            tab = when (name) {
+                                "webhooks" -> Tab.Webhooks
+                                "trash" -> Tab.Trash
+                                "connect" -> Tab.Connect
+                                else -> Tab.Settings
+                            }
+                        },
                         onChanged = { design = prefs.design; theme = prefs.theme },
                         onSignOut = { prefs.clear(); paired = false },
                         onBackupNow = {
