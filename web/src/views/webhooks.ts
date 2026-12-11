@@ -10,6 +10,7 @@ export async function webhooksView(outlet: HTMLElement): Promise<void> {
   const render = () => {
     outlet.replaceChildren(
       h("header", { class: "mb-6" },
+        h("p", { class: "kf-eyebrow mb-1 trove-only" }, "Automation"),
         h("h1", { class: "kf-display text-[24px]" }, "Webhooks"),
         h("p", { class: "kf-label" }, "Bots upload with a token. Every event can notify a bot."),
       ),

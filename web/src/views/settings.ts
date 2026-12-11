@@ -73,7 +73,8 @@ export async function settingsView(outlet: HTMLElement): Promise<void> {
 
   outlet.replaceChildren(
     h("header", { class: "mb-6" },
-      h("h1", { class: "kf-display text-[24px]" }, "Settings"),
+      h("p", { class: "kf-eyebrow mb-1 trove-only" }, "System"),
+        h("h1", { class: "kf-display text-[24px]" }, "Settings"),
       h("p", { class: "kf-label" }, "Appearance, storage, backups, and the danger zone"),
     ),
 

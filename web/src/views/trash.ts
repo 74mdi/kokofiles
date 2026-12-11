@@ -9,7 +9,8 @@ export async function trashView(outlet: HTMLElement): Promise<void> {
     outlet.replaceChildren(
       h("header", { class: "mb-5 flex items-start justify-between gap-4" },
         h("div", {},
-          h("h1", { class: "kf-display text-[24px]" }, "Trash"),
+          h("p", { class: "kf-eyebrow mb-1 trove-only" }, "Recovery"),
+        h("h1", { class: "kf-display text-[24px]" }, "Trash"),
           h("p", { class: "kf-label" }, `Deleted files stay ${state.retention_days} days, then the server clears them`),
         ),
         state.files.length + state.folders.length > 0

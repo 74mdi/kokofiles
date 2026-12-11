@@ -59,7 +59,8 @@ export async function connectView(outlet: HTMLElement): Promise<void> {
 
   outlet.replaceChildren(
     h("header", { class: "mb-6" },
-      h("h1", { class: "kf-display text-[24px]" }, "Connect phone"),
+      h("p", { class: "kf-eyebrow mb-1 trove-only" }, "Devices"),
+        h("h1", { class: "kf-display text-[24px]" }, "Connect phone"),
       h("p", { class: "kf-label" }, "Scan once. The app keeps a device token, not your password."),
     ),
     h("div", { class: "flex flex-wrap gap-6 items-start mb-8" },
