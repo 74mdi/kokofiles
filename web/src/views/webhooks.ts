@@ -159,11 +159,11 @@ export async function webhooksView(outlet: HTMLElement): Promise<void> {
     close = sheet({
       title: "New inbound token",
       body: h("div", { class: "space-y-3" },
-        h("label", { class: "block" }, h("span", { class: "kf-label block mb-1" }, "Name"), name),
-        h("label", { class: "block" }, h("span", { class: "kf-label block mb-1" }, "Folder"), path),
+        h("label", { class: "block" }, h("span", { class: "kf-label kf-field-label block mb-1" }, "Name"), name),
+        h("label", { class: "block" }, h("span", { class: "kf-label kf-field-label block mb-1" }, "Folder"), path),
         h("div", { class: "grid grid-cols-2 gap-3" },
-          h("label", { class: "block" }, h("span", { class: "kf-label block mb-1" }, "Max size (MB)"), maxMb),
-          h("label", { class: "block" }, h("span", { class: "kf-label block mb-1" }, "Expires (hours)"), hours),
+          h("label", { class: "block" }, h("span", { class: "kf-label kf-field-label block mb-1" }, "Max size (MB)"), maxMb),
+          h("label", { class: "block" }, h("span", { class: "kf-label kf-field-label block mb-1" }, "Expires (hours)"), hours),
         ),
       ),
       actions: [
@@ -204,9 +204,9 @@ export async function webhooksView(outlet: HTMLElement): Promise<void> {
     close = sheet({
       title: "New endpoint",
       body: h("div", { class: "space-y-3" },
-        h("label", { class: "block" }, h("span", { class: "kf-label block mb-1" }, "Name"), name),
-        h("label", { class: "block" }, h("span", { class: "kf-label block mb-1" }, "URL"), url),
-        h("label", { class: "block" }, h("span", { class: "kf-label block mb-1" }, "Events (* or comma separated)"), events),
+        h("label", { class: "block" }, h("span", { class: "kf-label kf-field-label block mb-1" }, "Name"), name),
+        h("label", { class: "block" }, h("span", { class: "kf-label kf-field-label block mb-1" }, "URL"), url),
+        h("label", { class: "block" }, h("span", { class: "kf-label kf-field-label block mb-1" }, "Events (* or comma separated)"), events),
         h("p", { class: "text-[11px]", style: "color: var(--kf-muted)" }, "file.uploaded, file.downloaded, file.deleted, share.created, upload.failed, backup.completed"),
       ),
       actions: [

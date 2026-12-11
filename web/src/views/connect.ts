@@ -7,7 +7,7 @@ export async function connectView(outlet: HTMLElement): Promise<void> {
   let devices: Device[] = [];
   let fingerprint = "";
 
-  const qrBox = h("div", { class: "kf-card p-4 w-[280px]" });
+  const qrBox = h("div", { class: "kf-card kf-qr-box p-4 w-[280px]" });
   const deviceList = h("div", { class: "kf-card overflow-hidden" });
   const fingerprintEl = h("p", { class: "kf-mono text-[11px]", style: "color: var(--kf-muted)" });
 
@@ -25,7 +25,7 @@ export async function connectView(outlet: HTMLElement): Promise<void> {
       h("div", { html: qr.svg, class: "mb-3", "aria-hidden": "true" }),
       h("p", { class: "kf-label mb-1" }, "Pairing code"),
       h("div", { class: "flex items-center gap-2" },
-        h("p", { class: "kf-mono text-[16px] tracking-widest flex-1" }, qr.code),
+        h("p", { class: "kf-mono kf-pair flex-1" }, qr.code),
         h("button", { class: "kf-btn kf-icon-btn", "aria-label": "Copy code", onClick: async () => { await copyText(qr!.code); toast("Code copied"); } }, icon("copy", 14)),
       ),
       h("p", { class: "kf-mono text-[11px] mt-2", style: "color: var(--kf-muted)" }, `expires ${relativeTime(qr.expires_at).replace(" ago", "")}`),

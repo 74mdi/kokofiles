@@ -25,14 +25,23 @@ export async function trashView(outlet: HTMLElement): Promise<void> {
       state.files.length === 0 && state.folders.length === 0
         ? emptyState("Trash is empty", "Deleted files land here first.")
         : h("div", { class: "kf-card overflow-hidden" },
+            h("div", { class: "kf-row kf-table-head hidden md:flex", style: "min-height:30px" },
+              h("div", { class: "w-6" }),
+              h("div", { class: "flex-1" }, "Name"),
+              h("div", { class: "w-[150px] text-right" }, "Deleted"),
+              h("div", { class: "w-[150px] text-right" }, "Actions"),
+            ),
             ...state.folders.map((folder) =>
               h("div", { class: "kf-row" },
                 h("div", { class: "w-6 flex justify-center", style: "color: var(--kf-muted)" }, icon("folder", 16)),
                 h("div", { class: "flex-1 min-w-0" },
                   h("p", { class: "text-[13px] truncate" }, folder.path),
-                  h("p", { class: "kf-mono text-[11px]", style: "color: var(--kf-muted)" }, `deleted ${relativeTime(folder.deleted_at)}`),
+                  h("p", { class: "kf-mono text-[11px]", style: "color: var(--kf-muted)" }, "folder"),
                 ),
-                h("button", { class: "kf-btn text-[12px]", onClick: async () => { await api.restore(folder.id); toast("Folder restored"); await refresh(); } }, "Restore"),
+                h("div", { class: "kf-mono text-[12px] w-[150px] text-right hidden md:block", style: "color: var(--kf-muted)" }, relativeTime(folder.deleted_at)),
+                h("div", { class: "w-[150px] flex justify-end" },
+                  h("button", { class: "kf-btn text-[12px]", onClick: async () => { await api.restore(folder.id); toast("Folder restored"); await refresh(); } }, "Restore"),
+                ),
               ),
             ),
             ...state.files.map((file) =>
@@ -40,9 +49,10 @@ export async function trashView(outlet: HTMLElement): Promise<void> {
                 h("div", { class: "w-6 flex justify-center", style: "color: var(--kf-muted)" }, icon("file", 16)),
                 h("div", { class: "flex-1 min-w-0" },
                   h("p", { class: "text-[13px] truncate" }, file.name),
-                  h("p", { class: "kf-mono text-[11px]", style: "color: var(--kf-muted)" }, `${formatBytes(file.size)} · deleted ${relativeTime(file.deleted_at)}`),
+                  h("p", { class: "kf-mono text-[11px]", style: "color: var(--kf-muted)" }, formatBytes(file.size)),
                 ),
-                h("div", { class: "flex gap-1" },
+                h("div", { class: "kf-mono text-[12px] w-[150px] text-right hidden md:block", style: "color: var(--kf-muted)" }, relativeTime(file.deleted_at)),
+                h("div", { class: "w-[150px] flex justify-end gap-1" },
                   h("button", { class: "kf-btn text-[12px]", onClick: async () => { await api.restore(file.id); toast("Restored"); await refresh(); } }, "Restore"),
                   h("button", { class: "kf-btn kf-btn-danger text-[12px]", onClick: async () => {
                     if (!(await confirmDialog("Delete forever", `“${file.name}” cannot be recovered.`, "Delete"))) return;

@@ -72,7 +72,7 @@ function rail(): HTMLElement {
     ),
     h("div", { class: "mt-auto px-4 pb-5 space-y-3" },
       h("div", { class: "kf-rule pt-3" },
-        h("p", { class: "kf-label mb-1" }, "Storage"),
+        h("p", { class: "kf-label kf-field-label mb-1" }, "Storage"),
         h("p", { class: "kf-mono text-[12px]", "data-storage-summary": "" }, `${store.storage.files} files · ${formatBytes(store.storage.logical_bytes)}`),
         store.storage.saved_bytes > 0
           ? h("p", { class: "kf-mono text-[11px]", style: "color: var(--kf-muted)" }, `${formatBytes(store.storage.saved_bytes)} saved by dedup`)
@@ -84,7 +84,7 @@ function rail(): HTMLElement {
           `${formatBytes(store.storage.stored_bytes)} on disk of ${formatBytes(store.storage.logical_bytes)}`),
       ),
       h("div", { class: "kf-rule pt-3" },
-        h("p", { class: "kf-label mb-1" }, "Design"),
+        h("p", { class: "kf-label kf-field-label mb-1" }, "Design"),
         h("div", { class: "flex gap-1" },
           ...(["ink", "trove"] as const).map((design) =>
             h("button", {

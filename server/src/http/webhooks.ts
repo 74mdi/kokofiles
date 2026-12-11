@@ -10,6 +10,13 @@ import { rmSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 
 type TokenRow = { id: string; user_id: string; name: string; token_hash: string; prefix: string; folder_id: string; max_bytes: number; expires_at: number | null; enabled: number; created_at: number; last_used_at: number | null };
+/** Events arrive as an array from the web client and as "*" or "a,b" from curl. One shape going in. */
+function normaliseEvents(input: unknown): string[] {
+  const list = Array.isArray(input) ? input : typeof input === "string" ? input.split(",") : [];
+  const cleaned = list.map((e) => String(e).trim()).filter(Boolean);
+  return cleaned.length > 0 ? cleaned : ["*"];
+}
+
 type EndpointRow = { id: string; user_id: string; name: string; url: string; secret: string; events: string; enabled: number; created_at: number };
 
 export function registerWebhookRoutes(app: App): void {
@@ -78,7 +85,7 @@ export function registerWebhookRoutes(app: App): void {
   app.router.post("/api/webhooks/endpoints", (ctx) => {
     const user = requireUser(ctx.user);
     return (async () => {
-      const body = (await ctx.req.json().catch(() => null)) as { name?: string; url?: string; events?: string[] } | null;
+      const body = (await ctx.req.json().catch(() => null)) as { name?: string; url?: string; events?: string[] | string } | null;
       if (!body?.url) throw new HttpError(400, "bad_request", "Send { url, events }.");
       await assertSafeTarget(body.url, app.cfg.webhooks.allow_private_targets).catch((err) => {
         throw new HttpError(400, "unsafe_url", `That URL cannot be used: ${err.message}.`);
@@ -86,7 +93,7 @@ export function registerWebhookRoutes(app: App): void {
       const secret = generateSecret();
       const id = uid();
       db.query("INSERT INTO webhook_endpoints(id, user_id, name, url, secret, events, enabled, created_at) VALUES(?,?,?,?,?,?,?,?)")
-        .run(id, user.id, (body.name ?? "endpoint").slice(0, 60), body.url, secret, JSON.stringify(body.events?.length ? body.events : ["*"]), 1, now());
+        .run(id, user.id, (body.name ?? "endpoint").slice(0, 60), body.url, secret, JSON.stringify(normaliseEvents(body.events)), 1, now());
       const row = db.query<EndpointRow, [string]>("SELECT * FROM webhook_endpoints WHERE id = ?").get(id)!;
       return jsonResponse({ endpoint: endpointJson(row), secret, note: "Store this secret; it signs every delivery." }, { status: 201 });
     })();
@@ -95,18 +102,19 @@ export function registerWebhookRoutes(app: App): void {
   app.router.patch("/api/webhooks/endpoints/:id", (ctx) => {
     const user = requireUser(ctx.user);
     return (async () => {
-      const body = (await ctx.req.json().catch(() => ({}))) as { enabled?: boolean; url?: string; events?: string[]; name?: string };
+      const body = (await ctx.req.json().catch(() => ({}))) as { enabled?: boolean; url?: string; events?: string[] | string; name?: string };
       const row = db.query<EndpointRow, [string, string]>("SELECT * FROM webhook_endpoints WHERE id = ? AND user_id = ?").get(ctx.params.id, user.id);
       if (!row) throw new HttpError(404, "not_found", "No such endpoint.");
       if (body.url) await assertSafeTarget(body.url, app.cfg.webhooks.allow_private_targets);
       db.query("UPDATE webhook_endpoints SET enabled = ?, url = ?, events = ?, name = ? WHERE id = ?").run(
         body.enabled === undefined ? row.enabled : body.enabled ? 1 : 0,
         body.url ?? row.url,
-        body.events ? JSON.stringify(body.events) : row.events,
+        body.events ? JSON.stringify(normaliseEvents(body.events)) : row.events,
         (body.name ?? row.name).slice(0, 60),
         row.id,
       );
-      return jsonResponse({ ok: true });
+      const updated = db.query<EndpointRow, [string]>("SELECT * FROM webhook_endpoints WHERE id = ?").get(row.id)!;
+      return jsonResponse({ ok: true, endpoint: endpointJson(updated) });
     })();
   });
 
@@ -256,5 +264,5 @@ function tokenJson(row: TokenRow & { folder_path?: string }) {
 }
 
 function endpointJson(row: EndpointRow) {
-  return { id: row.id, name: row.name, url: row.url, events: JSON.parse(row.events), enabled: !!row.enabled, created_at: row.created_at };
+  return { id: row.id, name: row.name, url: row.url, events: normaliseEvents(JSON.parse(row.events)), enabled: !!row.enabled, created_at: row.created_at };
 }

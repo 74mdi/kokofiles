@@ -79,6 +79,29 @@ describe("inbound bot uploads", () => {
   });
 });
 
+describe("endpoint events", () => {
+  // curl sends "events": "*" or "a,b"; the web client sends an array. The API
+  // used to store the string as-is, and every reader that expected a list then
+  // threw. One shape in, one shape out.
+  test("events sent as a string come back as a list", async () => {
+    const made = await c.call("POST", "/api/webhooks/endpoints", { name: "from curl", url: "https://example.com/hook", events: "*" });
+    expect(made.status).toBe(201);
+    expect(made.json.endpoint.events).toEqual(["*"]);
+
+    const listed = await c.call("GET", "/api/webhooks/endpoints");
+    expect(listed.json.endpoints[0].events).toEqual(["*"]);
+
+    const two = await c.call("POST", "/api/webhooks/endpoints", { name: "two", url: "https://example.com/two", events: "file.uploaded, file.deleted" });
+    expect(two.json.endpoint.events).toEqual(["file.uploaded", "file.deleted"]);
+
+    const patched = await c.call("PATCH", `/api/webhooks/endpoints/${two.json.endpoint.id}`, { events: "file.trashed" });
+    expect(patched.json.endpoint.events).toEqual(["file.trashed"]);
+
+    const empty = await c.call("POST", "/api/webhooks/endpoints", { name: "empty", url: "https://example.com/empty" });
+    expect(empty.json.endpoint.events).toEqual(["*"]);
+  });
+});
+
 describe("outbound events", () => {
   test("a file upload delivers a signed event that verifies", async () => {
     received = [];

@@ -43,8 +43,30 @@ export class Router {
         outlet.append(Object.assign(document.createElement("div"), { className: "p-10 text-center", textContent: "That page does not exist." }));
         return;
       }
-      await match.route.handler(outlet, { params: match.params, query: new URLSearchParams(location.search) });
-      this.current = path;
+      try {
+        await match.route.handler(outlet, { params: match.params, query: new URLSearchParams(location.search) });
+        this.current = path;
+      } catch (err) {
+        // A screen that cannot load says so and offers a retry. A blank page
+        // looks like the server is down when it is one bad record.
+        const message = err instanceof Error ? err.message : String(err);
+        const panel = document.createElement("div");
+        panel.className = "kf-card p-6 max-w-lg";
+        const title = document.createElement("p");
+        title.className = "kf-display text-[17px] mb-1";
+        title.textContent = "This screen could not load";
+        const detail = document.createElement("p");
+        detail.className = "kf-mono text-[12px] break-words";
+        detail.style.color = "var(--kf-muted)";
+        detail.textContent = message;
+        const retry = document.createElement("button");
+        retry.className = "kf-btn kf-btn-primary mt-4";
+        retry.textContent = "Try again";
+        retry.addEventListener("click", () => void this.render());
+        panel.append(title, detail, retry);
+        outlet.replaceChildren(panel);
+        console.error("view failed:", path, err);
+      }
     };
     if (!document.startViewTransition || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       await run();

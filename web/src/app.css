@@ -44,6 +44,126 @@
   letter-spacing: -0.01em;
 }
 
+/* Trove, per screen: the reference screens differ from Ink in structure too.
+   Tables get a small-caps mono header, rows are hairlines with no rounding,
+   settings become a label column and a control column, and the pairing code is
+   the loudest thing on the Connect screen. */
+
+.kf-table-head { display: none; }
+
+[data-design="trove"] .kf-table-head {
+  display: flex !important;
+  align-items: center;
+  min-height: 30px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--kf-line);
+  font-family: var(--kf-font-mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--kf-muted);
+}
+
+[data-design="trove"] .kf-card {
+  border-radius: 0;
+}
+
+[data-design="trove"] .kf-row {
+  border-radius: 0;
+  padding-left: 12px;
+  padding-right: 12px;
+}
+
+[data-design="trove"] .kf-row:hover {
+  background: var(--kf-surface-2);
+}
+
+[data-design="trove"] .kf-btn {
+  font-family: var(--kf-font-ui);
+  font-size: 12px;
+  letter-spacing: 0.01em;
+}
+
+[data-design="trove"] h2.kf-display {
+  border-top: 1px solid var(--kf-line);
+  padding-top: 12px;
+  font-size: 15px;
+  letter-spacing: 0.005em;
+}
+
+/* Sentences under a title stay sentences: mono caps is for labels and table
+   heads, not for a paragraph of help text. */
+[data-design="trove"] .kf-label {
+  font-family: var(--kf-font-ui);
+  font-size: 12px;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--kf-muted);
+}
+
+[data-design="trove"] .kf-table-head .kf-label,
+[data-design="trove"] .kf-stat-grid .kf-label,
+[data-design="trove"] .kf-field-label {
+  font-family: var(--kf-font-mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+/* Settings: label column, control column, hairline between rows. */
+[data-design="trove"] .kf-setting-row {
+  display: grid;
+  grid-template-columns: minmax(120px, 200px) 1fr;
+  align-items: center;
+  gap: 16px;
+  border-bottom: 1px solid var(--kf-line);
+  border-top: 0;
+  padding: 12px 0;
+}
+
+[data-design="trove"] .kf-setting-row > div:first-child p:first-child {
+  font-family: var(--kf-font-ui);
+  font-size: 13px;
+}
+
+[data-design="trove"] .kf-setting-row > div:last-child {
+  justify-self: end;
+}
+
+/* Storage telemetry reads like a readout, not a dashboard. */
+[data-design="trove"] .kf-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  border-top: 1px solid var(--kf-line);
+}
+
+[data-design="trove"] .kf-stat-grid > div {
+  padding: 12px 12px 12px 0;
+  border-bottom: 1px solid var(--kf-line);
+}
+
+[data-design="trove"] .kf-stat-grid p:last-child {
+  font-family: var(--kf-font-mono);
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+/* Connect: the pairing code is the loudest element on the screen. */
+[data-design="trove"] .kf-pair {
+  font-family: var(--kf-font-mono);
+  font-size: 24px;
+  line-height: 1.2;
+  letter-spacing: 0.18em;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-design="trove"] .kf-qr-box {
+  border-radius: 0;
+  border: 1px solid var(--kf-line);
+  background: var(--kf-surface);
+}
+
 /* Trove reads Name, Modified, Size, as its reference screens do. */
 [data-design="trove"] .col-name { order: 1; }
 [data-design="trove"] .col-mod { order: 2; }

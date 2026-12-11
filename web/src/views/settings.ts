@@ -8,7 +8,7 @@ export async function settingsView(outlet: HTMLElement): Promise<void> {
   const stats = await api.stats().catch(() => null);
 
   const row = (label: string, hint: string, control: Node) =>
-    h("div", { class: "flex items-start justify-between gap-6 py-3 kf-rule" },
+    h("div", { class: "flex items-start justify-between gap-6 py-3 kf-rule kf-setting-row" },
       h("div", { class: "min-w-0" },
         h("p", { class: "text-[13px]" }, label),
         h("p", { class: "text-[12px] mt-0.5", style: "color: var(--kf-muted)" }, hint),
@@ -100,7 +100,7 @@ export async function settingsView(outlet: HTMLElement): Promise<void> {
 
     h("section", { class: "mb-8" },
       h("h2", { class: "kf-display text-[17px] mb-3" }, "Storage"),
-      h("div", { class: "kf-card p-4 grid grid-cols-2 sm:grid-cols-4 gap-4" },
+      h("div", { class: "kf-card p-4 grid grid-cols-2 sm:grid-cols-4 gap-4 kf-stat-grid" },
         ...[
           ["Files", String(store.storage.files)],
           ["Stored", formatBytes(store.storage.logical_bytes)],

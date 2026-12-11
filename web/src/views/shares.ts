@@ -18,7 +18,7 @@ export async function sharesView(outlet: HTMLElement): Promise<void> {
       shares.length === 0
         ? emptyState("No share links", "Pick a file and create a link that expires when you say.", h("button", { class: "kf-btn", onClick: () => openNew() }, "Create a link"))
         : h("div", { class: "kf-card overflow-hidden" },
-            h("div", { class: "kf-row hidden md:flex", style: "min-height:32px;background:var(--kf-surface-2)" },
+            h("div", { class: "kf-row kf-table-head hidden md:flex", style: "min-height:32px;background:var(--kf-surface-2)" },
               h("div", { class: "flex-1 kf-label" }, "File"),
               h("div", { class: "kf-label w-40" }, "Expires"),
               h("div", { class: "kf-label w-24 text-right" }, "Downloads"),
@@ -77,9 +77,9 @@ export async function sharesView(outlet: HTMLElement): Promise<void> {
     close = sheet({
       title: "New share link",
       body: h("div", { class: "space-y-3" },
-        h("label", { class: "block" }, h("span", { class: "kf-label block mb-1" }, "File"), pick),
-        h("label", { class: "block" }, h("span", { class: "kf-label block mb-1" }, "Expires"), hours),
-        h("label", { class: "block" }, h("span", { class: "kf-label block mb-1" }, "Password"), password),
+        h("label", { class: "block" }, h("span", { class: "kf-label kf-field-label block mb-1" }, "File"), pick),
+        h("label", { class: "block" }, h("span", { class: "kf-label kf-field-label block mb-1" }, "Expires"), hours),
+        h("label", { class: "block" }, h("span", { class: "kf-label kf-field-label block mb-1" }, "Password"), password),
       ),
       actions: [
         { label: "Cancel", onClick: () => close() },
