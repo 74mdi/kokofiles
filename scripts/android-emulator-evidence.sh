@@ -156,7 +156,7 @@ capture "1-files" "Name"
 
 # The bar is Files, Shares, Connect, Trash, Settings. Backups and Webhooks are
 # reached from Settings, so they are captured through it below.
-for pair in "Shares:2-shares:Links anyone can open" "Connect:7-connect:Connect server" "Trash:6-trash:Trash" "Settings:4-settings:DESIGN"; do
+for pair in "Shares:2-shares:LINKS ANYONE CAN OPEN" "Connect:7-connect:Connect server" "Trash:6-trash:Trash" "Settings:4-settings:Design"; do
   label=$(echo "$pair" | cut -d: -f1)
   name=$(echo "$pair" | cut -d: -f2)
   want=$(echo "$pair" | cut -d: -f3)
@@ -174,7 +174,7 @@ shoot_trove() {
   sleep 2
   tap_label "Trove" || { echo "no Trove button in Settings"; return 1; }
   sleep 2
-  for pair in "Files:files:Name" "Shares:shares:Links anyone can open"; do
+  for pair in "Files:files:Name" "Shares:shares:LINKS ANYONE CAN OPEN"; do
     label=$(echo "$pair" | cut -d: -f1)
     name=$(echo "$pair" | cut -d: -f2)
     want=$(echo "$pair" | cut -d: -f3)
@@ -184,7 +184,7 @@ shoot_trove() {
   done
   tap_label "Settings" || true
   sleep 2
-  capture "trove-settings" "DESIGN"
+  capture "trove-settings" "Design"
   tap_label "Backups" || echo "no Backups row in Settings"
   sleep 2
   capture "trove-backups" "Camera backup"
