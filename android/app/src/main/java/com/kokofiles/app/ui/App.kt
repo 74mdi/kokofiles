@@ -2,6 +2,7 @@ package com.kokofiles.app.ui
 
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.togetherWith
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Row
@@ -128,6 +129,7 @@ fun KFilesRoot(prefs: Prefs) {
     var design by remember { mutableStateOf(prefs.design) }
     var theme by remember { mutableStateOf(prefs.theme) }
     var density by remember { mutableStateOf(prefs.density) }
+    val motion = motionEnabled(prefs.reducedMotion)
     var paired by remember { mutableStateOf(prefs.token != null && prefs.serverUrl.isNotBlank()) }
     var tab by remember { mutableStateOf(Tab.Files) }
     val snackbar = remember { SnackbarHostState() }
@@ -181,7 +183,26 @@ fun KFilesRoot(prefs: Prefs) {
             Column(Modifier.fillMaxSize().padding(padding)) {
                 if (!paired) {
                     ConnectScreen(prefs) { paired = true }
-                } else when (tab) {
+                } else androidx.compose.animation.AnimatedContent(
+                    targetState = tab,
+                    transitionSpec = {
+                        if (motion) {
+                            (
+                                androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)) +
+                                    androidx.compose.animation.slideInVertically(
+                                        animationSpec = androidx.compose.animation.core.tween(180),
+                                    ) { it / 40 }
+                                ).togetherWith(
+                                androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)),
+                            )
+                        } else {
+                            androidx.compose.animation.EnterTransition.None.togetherWith(
+                                androidx.compose.animation.ExitTransition.None,
+                            )
+                        }
+                    },
+                    label = "screen",
+                ) { current -> when (current) {
                     Tab.Files -> FilesScreen(api, prefs, onPickUpload = { picker.launch(arrayOf("*/*")) }, uploadLabel = "Upload")
                     Tab.Backups -> TransfersScreen(prefs)
                     Tab.Shares -> SharesScreen(api)
@@ -204,6 +225,7 @@ fun KFilesRoot(prefs: Prefs) {
                             scope.launch { snackbar.showSnackbar("Camera backup queued") }
                         },
                     )
+                }
                 }
             }
         }

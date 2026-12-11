@@ -36,9 +36,11 @@ class Prefs(context: Context) {
         get() = sp.getString("density", "comfortable") ?: "comfortable"
         set(value) = sp.edit { putString("density", value) }
 
-    var reduceMotion: Boolean
-        get() = sp.getBoolean("reduce_motion", false)
-        set(value) = sp.edit { putBoolean("reduce_motion", value) }
+    // "auto" follows the system's animator duration scale, "reduce" turns the
+    // app's own motion off. The site stores the same two values.
+    var reducedMotion: String
+        get() = sp.getString("reduced_motion", "auto") ?: "auto"
+        set(value) = sp.edit { putString("reduced_motion", value) }
 
     var cameraBackup: Boolean
         get() = sp.getBoolean("camera_backup", false)

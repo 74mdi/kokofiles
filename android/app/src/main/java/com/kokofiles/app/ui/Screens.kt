@@ -283,6 +283,7 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
     var actions by remember { mutableStateOf<FileDto?>(null) }
     var shareFor by remember { mutableStateOf<FileDto?>(null) }
     var moveOpen by remember { mutableStateOf(false) }
+    val motion = motionEnabled(prefs.reducedMotion)
 
     suspend fun refresh() {
         loading = true
@@ -379,9 +380,21 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
             }
         }
 
-        if (selected.isNotEmpty()) {
-            Spacer(Modifier.height(12.dp))
-            KfCard {
+        androidx.compose.animation.AnimatedVisibility(
+            visible = selected.isNotEmpty(),
+            enter = if (motion) {
+                androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(160)) +
+                    androidx.compose.animation.slideInVertically(
+                        animationSpec = androidx.compose.animation.core.tween(160),
+                    ) { -it / 3 }
+            } else {
+                androidx.compose.animation.EnterTransition.None
+            },
+            exit = if (motion) androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)) else androidx.compose.animation.ExitTransition.None,
+        ) {
+            Column {
+                Spacer(Modifier.height(12.dp))
+                KfCard {
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -400,6 +413,7 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
                             selected = emptySet()
                             refresh()
                         }
+                    }
                     }
                 }
             }
@@ -452,6 +466,7 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
             KfCard {
                 folders.forEachIndexed { index, folder ->
                     val key = "folder:${folder.id}"
+                    StaggerIn(index, motion) {
                     KfRow(last = index == folders.lastIndex && files.isEmpty()) {
                         KfCheck(key in selected, "Select ${folder.name}") { on ->
                             selected = if (on) selected + key else selected - key
@@ -468,8 +483,10 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
                         }
                         KfIconBtn(R.drawable.kf_trash, "Delete ${folder.name}") { confirmDelete = key }
                     }
+                    }
                 }
                 files.forEachIndexed { index, file ->
+                    StaggerIn(folders.size + index, motion) {
                     KfRow(last = index == files.lastIndex) {
                         KfCheck(file.id in selected, "Select ${file.name}") { on ->
                             selected = if (on) selected + file.id else selected - file.id
@@ -505,6 +522,7 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
                             scope.launch { save(file.name, api.fileBytes(file.id)) }
                         }
                         KfIconBtn(R.drawable.kf_more, "More actions for ${file.name}") { actions = file }
+                    }
                     }
                 }
             }
@@ -1615,6 +1633,12 @@ fun SettingsScreen(
                 listOf("light" to "Light", "dark" to "Dark", "system" to "System"),
                 prefs.theme,
             ) { prefs.theme = it; onChanged() }
+        }
+        KfSettingRow("Motion", "Reduce turns off the row stagger and the screen transition.") {
+            KfSegmented(
+                listOf("auto" to "Follow system", "reduce" to "Reduce"),
+                prefs.reducedMotion,
+            ) { prefs.reducedMotion = it; onChanged() }
         }
         KfSettingRow("Density", "Comfortable on a big screen, compact for long lists.") {
             KfSegmented(

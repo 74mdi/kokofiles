@@ -24,6 +24,12 @@ import androidx.compose.material3.Divider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -436,4 +442,61 @@ fun KfSegmented(options: List<Pair<String, String>>, current: String, onPick: (S
             KfBtn(label, primary = value == current, small = true) { onPick(value) }
         }
     }
+}
+
+/**
+ * Whether the app's own motion should run.
+ *
+ * Two things can turn it off: the switch in Settings, or the phone's animator
+ * duration scale being zero, which is what Android reports when someone has
+ * turned animations off for accessibility. Following the system by default is the
+ * honest starting position: the switch then says what is actually happening.
+ */
+@Composable
+fun motionEnabled(reducedMotion: String): Boolean {
+    val context = LocalContext.current
+    val systemReduced = remember {
+        runCatching {
+            android.provider.Settings.Global.getFloat(
+                context.contentResolver,
+                android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f,
+            ) == 0f
+        }.getOrDefault(false)
+    }
+    return when (reducedMotion) {
+        "reduce" -> false
+        else -> !systemReduced
+    }
+}
+
+/**
+ * The site's stagger: rows arrive a few at a time instead of all at once. Short
+ * and calm on purpose, and nothing at all when motion is off.
+ */
+@Composable
+fun StaggerIn(index: Int, enabled: Boolean, content: @Composable () -> Unit) {
+    var shown by remember { mutableStateOf(!enabled) }
+    LaunchedEffect(enabled) {
+        if (enabled) {
+            kotlinx.coroutines.delay((index * 25L).coerceAtMost(250L))
+            shown = true
+        }
+    }
+    val alpha by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (shown) 1f else 0f,
+        animationSpec = androidx.compose.animation.core.tween(180),
+        label = "row-alpha",
+    )
+    val offset by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (shown) 0f else 8f,
+        animationSpec = androidx.compose.animation.core.tween(180),
+        label = "row-offset",
+    )
+    Box(
+        Modifier.graphicsLayer {
+            this.alpha = alpha
+            translationY = offset.dp.toPx()
+        },
+    ) { content() }
 }
