@@ -81,9 +81,9 @@ class Api(var baseUrl: String, var token: String?) {
         sort: String = "name",
         dir: String = "asc",
     ): ListingDto {
-        val enc = java.net.URLEncoder::encode
-        val url = "/api/files?path=${enc(path, "UTF-8")}&sort=$sort&dir=$dir" +
-            if (query.isNotBlank()) "&q=${enc(query, "UTF-8")}" else ""
+        val enc: (String) -> String = { java.net.URLEncoder.encode(it, "UTF-8") }
+        val url = "/api/files?path=${enc(path)}&sort=$sort&dir=$dir" +
+            if (query.isNotBlank()) "&q=${enc(query)}" else ""
         return send(builder(url).get().build()) { json.decodeFromString(ListingDto.serializer(), it) }
     }
 
