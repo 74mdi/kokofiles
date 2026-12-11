@@ -89,6 +89,7 @@ PY
 
 # The empty state needs a server with nothing on it, so it is captured before
 # the seed, in both designs, and the seeded screens follow.
+wait_text "All files" 25 || wait_text "items" 5 || echo "the empty list never showed"
 adb exec-out screencap -p > "$OUT/0-files-empty.png"
 
 switch_design() {
@@ -107,8 +108,23 @@ seed_server
 adb shell am force-stop "$PKG"
 sleep 2
 adb shell am start -n "$PKG/$ACTIVITY" >/dev/null
-sleep 5
+# the cold start on this runner has taken up to 7 s, and a capture taken too
+# early is the splash screen, not the list
+wait_text "All files" 25 || wait_text "items" 5 || echo "the Files list never showed, the capture may be the splash"
+sleep 2
 adb exec-out screencap -p > "$OUT/1-files.png"
+
+wait_text() {
+  local want=$1 tries=${2:-20} i
+  for ((i = 0; i < tries; i++)); do
+    adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+    adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-wait.xml" || true
+    if grep -qF "text=\"$want\"" "$OUT/ui-wait.xml"; then return 0; fi
+    sleep 1
+  done
+  return 1
+}
 
 for pair in "Shares:2-shares" "Backups:3-backups" "Settings:4-settings"; do
   label=${pair%%:*}
