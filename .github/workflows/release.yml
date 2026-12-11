@@ -35,7 +35,14 @@ jobs:
 
       - name: Compile and package
         working-directory: android
-        run: gradle assembleDebug --no-daemon
+        run: |
+          tag="${{ github.event.inputs.tag || github.ref_name }}"
+          version="${tag#v}"
+          # alpha.6 -> versionCode 6, so an install over an older alpha is an upgrade
+          code=$(printf '%s' "$version" | sed -n 's/.*[.-]\([0-9]\{1,6\}\)$/\1/p')
+          [ -n "$code" ] || code=1
+          echo "building $version (versionCode $code)"
+          gradle assembleDebug --no-daemon -PkfVersion="$version" -PkfVersionCode="$code"
 
       - name: Report the APK
         run: |

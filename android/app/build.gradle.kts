@@ -14,8 +14,12 @@ android {
         applicationId = "com.kokofiles.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        // The tag is the version. It used to be a constant, so every alpha said
+        // 0.1.0 in Android's own app list and there was no way to tell which build
+        // was installed. The release workflow passes the tag; the default is the
+        // last one cut, for the local and instrumented builds.
+        versionCode = (project.findProperty("kfVersionCode") as String?)?.toInt() ?: 6
+        versionName = (project.findProperty("kfVersion") as String?) ?: "0.1.0-alpha.6"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
     }
