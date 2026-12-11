@@ -39,6 +39,13 @@ mkdir -p "$OUT"
 
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 
+# A software-rendered emulator under load throws "System UI isn't responding"
+# over the app, which then eats every tap and every uiautomator dump.
+adb shell settings put global hide_error_dialogs 1
+adb shell settings put global window_animation_scale 0
+adb shell settings put global transition_animation_scale 0
+adb shell settings put global animator_duration_scale 0
+
 adb shell am force-stop "$PKG"
 sleep 2
 adb shell am start -W -n "$PKG/$ACTIVITY" | tee "$OUT/cold-start.txt"
@@ -86,6 +93,26 @@ for pair in "Transfers:2-transfers" "Links:3-links" "Settings:4-settings"; do
 done
 tap_label "Files" || true
 sleep 2
+
+# The second design: the switch lives in Settings, and the screens are captured
+# again under the other name. Missing labels are reported, never silently skipped.
+shoot_trove() {
+  tap_label "Settings" || { echo "could not open Settings for the design switch"; return 1; }
+  sleep 2
+  tap_label "Trove" || { echo "no Trove button in Settings"; return 1; }
+  sleep 2
+  for pair in "Files:files" "Shares:shares" "Backups:backups"; do
+    label=${pair%%:*}
+    name=${pair##*:}
+    tap_label "$label" || echo "could not tap $label"
+    sleep 2
+    adb exec-out screencap -p > "$OUT/trove-$name.png"
+  done
+  tap_label "Settings" || true
+  sleep 2
+  adb exec-out screencap -p > "$OUT/trove-settings.png"
+}
+shoot_trove || echo "trove capture incomplete"
 
 size=$(adb shell wm size | sed 's/.*: //')
 w=${size%x*}

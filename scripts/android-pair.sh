@@ -27,9 +27,13 @@ dump() {
 wait_text() {
   local want=$1 tries=${2:-20} i
   for ((i = 0; i < tries; i++)); do
+    # a stuck system dialog covers the app; clear it before looking
+    if adb shell dumpsys window 2>/dev/null | grep -q "Application Not Responding"; then
+      adb shell input keyevent 4 >/dev/null 2>&1 || true
+    fi
     dump
     if grep -qF "text=\"$want\"" "$UI"; then return 0; fi
-    sleep 1
+    sleep 2
   done
   return 1
 }
