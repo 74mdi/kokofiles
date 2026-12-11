@@ -106,7 +106,9 @@ wait_text() {
     adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
     adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
     adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-wait.xml" || true
-    if grep -qF "text=\"$want\"" "$OUT/ui-wait.xml"; then return 0; fi
+    # substring, not the whole attribute: the count renders as "4 items" and the
+    # section title as "DESIGN", so an exact match never fired
+    if grep -qF "$want" "$OUT/ui-wait.xml"; then return 0; fi
     sleep 1
   done
   return 1
@@ -152,7 +154,7 @@ tap_label "Files" || true
 sleep 2
 capture "1-files" "items"
 
-for pair in "Shares:2-shares:Shared links" "Backups:3-backups:Camera backup" "Settings:4-settings:Design"; do
+for pair in "Shares:2-shares:Shared links" "Backups:3-backups:Camera backup" "Settings:4-settings:DESIGN"; do
   label=$(echo "$pair" | cut -d: -f1)
   name=$(echo "$pair" | cut -d: -f2)
   want=$(echo "$pair" | cut -d: -f3)
@@ -180,7 +182,7 @@ shoot_trove() {
   done
   tap_label "Settings" || true
   sleep 2
-  capture "trove-settings" "Design"
+  capture "trove-settings" "DESIGN"
 }
 shoot_trove || echo "trove capture incomplete"
 
