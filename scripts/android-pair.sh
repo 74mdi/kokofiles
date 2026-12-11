@@ -116,11 +116,24 @@ type_text() {
   done
 }
 
+# ESCAPE, not BACK. BACK closes the keyboard when the keyboard is really up, and
+# leaves the app when dumpsys was stale about it: one run lost the app to the
+# launcher this way and every later dump was the home screen, which looked exactly
+# like a pairing failure. ESCAPE only ever dismisses the input method.
 close_keyboard() {
   if adb shell dumpsys input_method 2>/dev/null | grep -q "mInputShown=true"; then
-    adb shell input keyevent 4 >/dev/null 2>&1 || true
+    adb shell input keyevent 111 >/dev/null 2>&1 || true
     sleep 1
+    if adb shell dumpsys input_method 2>/dev/null | grep -q "mInputShown=true"; then
+      adb shell input keyevent 111 >/dev/null 2>&1 || true
+      sleep 1
+    fi
   fi
+}
+
+# Which window has focus, so a failure says whether the app left the screen.
+focused_package() {
+  adb shell dumpsys window 2>/dev/null | grep -m1 "mCurrentFocus" | sed 's/.*\/\{0,1\}\([a-zA-Z0-9._]*\)\/[^ ]*.*/\1/' || echo "?"
 }
 
 fill_field() {
@@ -188,6 +201,9 @@ if wait_text "Files" 25; then
   exit 0
 fi
 echo "PAIRING FAILED: the app never showed Files"
+echo "focused window: $(focused_package)"
 adb exec-out screencap -p > "$OUT/0-pairing-failed.png"
+adb logcat -d -s AndroidRuntime:E KFiles:* > "$OUT/pairing-logcat.txt" 2>/dev/null || true
+grep -m5 "FATAL EXCEPTION" "$OUT/pairing-logcat.txt" 2>/dev/null || echo "no crash in logcat, the app left the screen rather than dying"
 dump
 exit 1
