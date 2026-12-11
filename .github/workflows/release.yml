@@ -61,9 +61,10 @@ jobs:
             gh release upload "$tag" "$apk" --clobber
             gh release edit "$tag" --notes-file /tmp/notes.md
           else
+            # The title follows the tag: it used to say alpha.1 on every release.
             gh release create "$tag" "$apk" \
               --prerelease \
-              --title "KFiles 0.1.0-alpha.1 (Android, debug)" \
+              --title "KFiles ${tag#v} (Android, debug)" \
               --notes-file /tmp/notes.md
           fi
           gh release view "$tag" --json url,tagName,assets --jq '{url,tagName,assets:[.assets[]|{name,size}]}'
