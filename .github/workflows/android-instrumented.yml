@@ -51,8 +51,6 @@ jobs:
             pkg=com.kokofiles.app.debug
             mkdir -p "$RUNNER_TEMP/shots"
 
-            # the action runs each line in its own shell, so -p instead of cd
-            gradle -p android connectedDebugAndroidTest --no-daemon --stacktrace
 
             adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 
@@ -86,6 +84,10 @@ jobs:
             # memory with the app in the foreground
             adb shell dumpsys meminfo $pkg > "$RUNNER_TEMP/shots/meminfo.txt" || true
             grep -E "TOTAL PSS|TOTAL RSS|Native Heap|Dalvik Heap" "$RUNNER_TEMP/shots/meminfo.txt" | head -6 || true
+
+            # the tests run last, so a failing test cannot cost the evidence above
+            # (each line is its own shell, so -p instead of cd)
+            gradle -p android connectedDebugAndroidTest --no-daemon --stacktrace
 
       - name: Collect screenshots and numbers
         if: always()

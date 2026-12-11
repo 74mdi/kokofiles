@@ -83,5 +83,8 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation(composeBom)
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    // Puts the ComponentActivity createComposeRule() launches into the debug
+    // manifest. Without it every test fails with "Unable to resolve activity".
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
 }
