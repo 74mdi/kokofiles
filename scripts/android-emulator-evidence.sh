@@ -142,6 +142,9 @@ shoot_trove || echo "trove capture incomplete"
 # here cannot cost the screens above.
 switch_design "Ink" || echo "could not switch back to Ink for the More screens"
 extra_screen() {
+  # if a previous screen closed the app, bring it back before looking for the bar
+  adb shell am start -n "$PKG/$ACTIVITY" >/dev/null 2>&1 || true
+  sleep 1
   tap_label "Settings" || return 1
   sleep 2
   tap_label "$1" || return 1
@@ -154,8 +157,6 @@ for pair in "Webhooks:5-webhooks" "Trash:6-trash" "Connect phone:7-connect"; do
   label=${pair%%:*}
   name=${pair##*:}
   extra_screen "$label" "$name" || echo "could not capture $label"
-  adb shell input keyevent KEYCODE_BACK
-  sleep 1
 done
 tap_label "Files" || true
 sleep 2

@@ -1,6 +1,7 @@
 package com.kokofiles.app.ui
 
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
@@ -73,6 +74,11 @@ fun KFilesRoot(prefs: Prefs) {
 
     KFilesTheme(design = design, theme = theme) {
         val tokens = LocalTokens.current
+        // The screens behind Settings > More are destinations, not the bottom of
+        // the app: system back returns to Settings instead of closing the app.
+        BackHandler(enabled = paired && (tab == Tab.Webhooks || tab == Tab.Trash || tab == Tab.Connect)) {
+            tab = Tab.Settings
+        }
         Scaffold(
             snackbarHost = { SnackbarHost(snackbar) },
             bottomBar = {
