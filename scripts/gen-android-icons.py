@@ -12,6 +12,13 @@ Never edit the generated kf_*.xml by hand: the next run overwrites it and the tw
 clients drift apart. If the app needs an icon the site does not have, add it to
 the site's ICONS table or draw it separately under a different name.
 """
+import json
+import os
+import pathlib
+import re
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+src = (ROOT / 'web/src/ui.ts').read_text()
 block = src[src.index('const ICONS: Record<string, string> = {'):src.index('export function icon')]
 pairs = re.findall(r'(\w+):\s*\'(.*?)\',\n', block, re.S)
 
