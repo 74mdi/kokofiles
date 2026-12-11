@@ -7,9 +7,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.List
-import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -69,9 +69,9 @@ fun KFilesRoot(prefs: Prefs) {
             bottomBar = {
                 if (paired) {
                     NavigationBar {
-                        NavigationBarItem(tab == Tab.Files, { tab = Tab.Files }, { Icon(Icons.Filled.Folder, null) }, label = { Text(Tab.Files.label) })
+                        NavigationBarItem(tab == Tab.Files, { tab = Tab.Files }, { Icon(Icons.Filled.Home, null) }, label = { Text(Tab.Files.label) })
                         NavigationBarItem(tab == Tab.Transfers, { tab = Tab.Transfers }, { Icon(Icons.Filled.List, null) }, label = { Text(Tab.Transfers.label) })
-                        NavigationBarItem(tab == Tab.Links, { tab = Tab.Links }, { Icon(Icons.Filled.Refresh, null) }, label = { Text(Tab.Links.label) })
+                        NavigationBarItem(tab == Tab.Links, { tab = Tab.Links }, { Icon(Icons.Filled.Share, null) }, label = { Text(Tab.Links.label) })
                         NavigationBarItem(tab == Tab.Settings, { tab = Tab.Settings }, { Icon(Icons.Filled.Settings, null) }, label = { Text(Tab.Settings.label) })
                     }
                 }

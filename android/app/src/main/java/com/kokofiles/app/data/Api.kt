@@ -1,0 +1,206 @@
+package com.kokofiles.app.data
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.asRequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.File
+import java.util.concurrent.TimeUnit
+
+/**
+ * The KFiles API over OkHttp. One client for the app; a bearer token from pairing.
+ * Everything suspends off the main thread.
+ */
+class Api(var baseUrl: String, var token: String?) {
+
+    private val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(120, TimeUnit.SECONDS)
+        .writeTimeout(120, TimeUnit.SECONDS)
+        .build()
+
+    class ApiException(val status: Int, val code: String, message: String) : Exception(message)
+
+    private fun url(path: String): String = baseUrl.trimEnd('/') + path
+
+    private fun builder(path: String): Request.Builder {
+        val b = Request.Builder().url(url(path))
+        token?.let { b.header("Authorization", "Bearer $it") }
+        return b
+    }
+
+    private suspend fun <T> send(request: Request, parse: (String) -> T): T = withContext(Dispatchers.IO) {
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                val err = runCatching { json.decodeFromString<ErrorDto>(body) }.getOrDefault(ErrorDto())
+                throw ApiException(response.code, err.error, err.message.ifBlank { "HTTP ${response.code}" })
+            }
+            parse(body)
+        }
+    }
+
+    suspend fun login(username: String, password: String): String {
+        val body = json.encodeToString(LoginRequest.serializer(), LoginRequest(username, password))
+            .toRequestBody("application/json".toMediaType())
+        val request = builder("/api/auth/login").post(body).build()
+        val cookie = withContext(Dispatchers.IO) {
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) throw ApiException(response.code, "login", "That password did not work.")
+                response.header("set-cookie")?.substringBefore(";") ?: ""
+            }
+        }
+        sessionCookie = cookie
+        return cookie
+    }
+
+    /** Session cookie for the web-style endpoints; the app normally uses a bearer token. */
+    var sessionCookie: String? = null
+
+    suspend fun claim(code: String, deviceName: String): ClaimResponse {
+        val body = json.encodeToString(ClaimRequest.serializer(), ClaimRequest(code.trim().uppercase(), deviceName))
+            .toRequestBody("application/json".toMediaType())
+        val request = builder("/api/pair/claim").post(body).build()
+        return send(request) { json.decodeFromString(ClaimResponse.serializer(), it) }
+    }
+
+    suspend fun list(path: String): ListingDto =
+        send(builder("/api/files?path=${java.net.URLEncoder.encode(path, "UTF-8")}").get().build()) {
+            json.decodeFromString(ListingDto.serializer(), it)
+        }
+
+    suspend fun me(): SettingsResponse =
+        send(builder("/api/settings").get().build()) { json.decodeFromString(SettingsResponse.serializer(), it) }
+
+    suspend fun saveSettings(patch: Map<String, String>): SettingsResponse {
+        val body = json.encodeToString(kotlinx.serialization.json.JsonObject.serializer(),
+            kotlinx.serialization.json.JsonObject(patch.mapValues { kotlinx.serialization.json.JsonPrimitive(it.value) }))
+            .toRequestBody("application/json".toMediaType())
+        return send(builder("/api/settings").patch(body).build()) { json.decodeFromString(SettingsResponse.serializer(), it) }
+    }
+
+    suspend fun shares(): List<ShareDto> =
+        send(builder("/api/shares").get().build()) { json.decodeFromString(SharesResponse.serializer(), it).shares }
+
+    suspend fun createShare(fileId: String, hours: Int?): ShareDto {
+        val body = json.encodeToString(CreateShareRequest.serializer(), CreateShareRequest(fileId, hours))
+            .toRequestBody("application/json".toMediaType())
+        return send(builder("/api/shares").post(body).build()) { json.decodeFromString(CreateShareResponse.serializer(), it).share }
+    }
+
+    suspend fun revokeShare(id: String) {
+        send(builder("/api/shares/$id").delete().build()) { it }
+    }
+
+    suspend fun webhookTokens(): List<WebhookTokenDto> =
+        send(builder("/api/webhooks/tokens").get().build()) { json.decodeFromString(WebhookTokensResponse.serializer(), it).tokens }
+
+    suspend fun devices(): DevicesResponse =
+        send(builder("/api/devices").get().build()) { json.decodeFromString(DevicesResponse.serializer(), it) }
+
+    suspend fun revokeDevice(id: String) {
+        send(builder("/api/devices/$id").delete().build()) { it }
+    }
+
+    suspend fun trash(): TrashResponse =
+        send(builder("/api/trash").get().build()) { json.decodeFromString(TrashResponse.serializer(), it) }
+
+    suspend fun restore(id: String) {
+        send(builder("/api/trash/$id/restore").post("".toRequestBody()).build()) { it }
+    }
+
+    suspend fun purge(id: String) {
+        send(builder("/api/trash/$id").delete().build()) { it }
+    }
+
+    suspend fun deleteFile(id: String) {
+        send(builder("/api/files/$id").delete().build()) { it }
+    }
+
+    suspend fun newFolder(path: String, name: String) {
+        val payload = """{"path":${json.encodeToString(kotlinx.serialization.builtins.serializer<String>(), path)},"name":${json.encodeToString(kotlinx.serialization.builtins.serializer<String>(), name)}}"""
+        send(builder("/api/folders").post(payload.toRequestBody("application/json".toMediaType())).build()) { it }
+    }
+
+    // ---- chunked upload ----
+
+    suspend fun initUpload(path: String, name: String, size: Long, sha256: String, chunkSize: Int): InitUploadResponse {
+        val body = json.encodeToString(InitUploadRequest.serializer(), InitUploadRequest(path, name, size, sha256, chunkSize))
+            .toRequestBody("application/json".toMediaType())
+        return send(builder("/api/upload/init").post(body).build()) { json.decodeFromString(InitUploadResponse.serializer(), it) }
+    }
+
+    suspend fun uploadState(id: String): UploadStateDto =
+        send(builder("/api/upload/$id/state").get().build()) { json.decodeFromString(UploadStateDto.serializer(), it) }
+
+    suspend fun putChunk(id: String, index: Int, bytes: ByteArray, sha256: String) {
+        val body = bytes.toRequestBody("application/octet-stream".toMediaType())
+        val request = builder("/api/upload/$id/$index").put(body).header("X-Chunk-Sha256", sha256).build()
+        send(request) { it }
+    }
+
+    suspend fun finishUpload(id: String): FinishUploadResponse =
+        send(builder("/api/upload/$id/finish").post("".toRequestBody()).build()) {
+            json.decodeFromString(FinishUploadResponse.serializer(), it)
+        }
+
+    /** Upload a local file in chunks, resuming whatever the server already has. */
+    suspend fun uploadFile(file: File, remotePath: String, onProgress: (Float) -> Unit = {}): FileDto {
+        val chunkSize = 4 * 1024 * 1024
+        val fullSha = sha256Of(file)
+        val init = initUpload(remotePath, file.name, file.length(), fullSha, chunkSize)
+        val state = runCatching { uploadState(init.id) }.getOrNull()
+        val have = state?.received?.toSet() ?: emptySet()
+        val count = state?.chunkCount ?: init.chunkCount
+        file.inputStream().use { input ->
+            val buffer = ByteArray(chunkSize)
+            for (index in 0 until count) {
+                val read = readFully(input, buffer)
+                if (index in have) continue
+                val chunk = buffer.copyOf(read)
+                putChunk(init.id, index, chunk, sha256Of(chunk))
+                onProgress((index + 1).toFloat() / count)
+            }
+        }
+        return finishUpload(init.id).file
+    }
+
+    private fun readFully(input: java.io.InputStream, buffer: ByteArray): Int {
+        var total = 0
+        while (total < buffer.size) {
+            val n = input.read(buffer, total, buffer.size - total)
+            if (n <= 0) break
+            total += n
+        }
+        return total
+    }
+
+    fun sha256Of(file: File): String = java.security.MessageDigest.getInstance("SHA-256").run {
+        file.inputStream().use { input ->
+            val buf = ByteArray(1 shl 16)
+            while (true) {
+                val n = input.read(buf)
+                if (n <= 0) break
+                update(buf, 0, n)
+            }
+        }
+        digest().joinToString("") { "%02x".format(it) }
+    }
+
+    fun sha256Of(bytes: ByteArray): String =
+        java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
+    @Suppress("unused")
+    private fun filePart(file: File): MultipartBody.Part =
+        MultipartBody.Part.createFormData("file", file.name, file.asRequestBody("application/octet-stream".toMediaType()))
+
+    @Suppress("unused")
+    private fun rawBody(file: File): RequestBody = file.asRequestBody("application/octet-stream".toMediaType())
+}
