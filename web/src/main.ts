@@ -150,3 +150,5 @@ export function signOut(): void {
     void boot();
   });
 }
+
+void boot();
