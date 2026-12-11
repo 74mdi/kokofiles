@@ -53,6 +53,7 @@ jobs:
           sha=$(sha256sum "$apk" | cut -d' ' -f1)
           # notes for this tag when they exist, the alpha.1 file otherwise
           notes="android/RELEASE-NOTES-${tag}.md"
+          [ -f "$notes" ] || notes="android/RELEASE-NOTES-${tag#v}.md"
           [ -f "$notes" ] || notes=android/RELEASE-NOTES-0.1.0-alpha.1.md
           cp "$notes" /tmp/notes.md
           printf '\n\n---\n\nBuilt from `%s` by the release workflow. APK sha256: `%s`\n' "$tag" "$sha" >> /tmp/notes.md
