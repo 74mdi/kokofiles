@@ -40,6 +40,10 @@ data class ListingDto(
     val breadcrumbs: List<CrumbDto> = emptyList(),
     val folders: List<FolderDto> = emptyList(),
     val files: List<FileDto> = emptyList(),
+    // What the folder holds, as opposed to what this page carries. The two differ
+    // when a folder has more than one page, and the screen says so.
+    @SerialName("total_files") val totalFiles: Int = 0,
+    @SerialName("total_folders") val totalFolders: Int = 0,
 )
 
 @Serializable

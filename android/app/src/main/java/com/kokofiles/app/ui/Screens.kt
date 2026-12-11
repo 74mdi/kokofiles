@@ -267,6 +267,8 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
     var path by remember { mutableStateOf("/") }
     var folders by remember { mutableStateOf<List<FolderDto>>(emptyList()) }
     var files by remember { mutableStateOf<List<FileDto>>(emptyList()) }
+    var totalFiles by remember { mutableStateOf(0) }
+    var totalFolders by remember { mutableStateOf(0) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
@@ -291,6 +293,8 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
             val listing = api.list(path, query, sort, "asc")
             folders = listing.folders
             files = listing.files
+            totalFiles = listing.totalFiles
+            totalFolders = listing.totalFolders
             error = null
         } catch (e: Exception) {
             error = e.message
@@ -308,10 +312,15 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
         }
     }
 
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-            .padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 96.dp),
+    // A lazy list, not a Column with a scroll: a folder of a thousand files used to
+    // compose all thousand rows at once, which cost 297 MB and 550ms frames on the
+    // emulator. The heading, the toolbar and the rest are items here, so the rows are
+    // the only things recycled.
+    LazyColumn(
+        Modifier.fillMaxSize().padding(start = 20.dp, end = 20.dp, top = 24.dp),
+        contentPadding = PaddingValues(bottom = 96.dp),
     ) {
+        item(key = "head") {
         if (!ink) KfLabel("Workspace", modifier = Modifier.padding(bottom = 4.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
@@ -346,8 +355,10 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
             }
         }
 
-        Spacer(Modifier.height(12.dp))
+        }
 
+        item(key = "toolbar") {
+        Spacer(Modifier.height(12.dp))
         // The site's toolbar wraps at phone width: search and the 132dp sort box on
         // the first line, the Zip button under them. There is no view toggle here:
         // the app has one view, so the button would switch nothing.
@@ -380,6 +391,9 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
             }
         }
 
+        }
+
+        item(key = "selection") {
         androidx.compose.animation.AnimatedVisibility(
             visible = selected.isNotEmpty(),
             enter = if (motion) {
@@ -419,15 +433,26 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
             }
         }
 
-        if (files.size >= Api.LIST_LIMIT || folders.size >= Api.LIST_LIMIT) {
+        }
+
+        item(key = "notice") {
+        // The server reports what the folder holds and the app shows what it is
+        // showing. When those differ, this line says so: a file manager that shows
+        // 500 of 1,000 files and says nothing is how a file gets lost.
+        val shownItems = files.size + folders.size
+        val allItems = totalFiles + totalFolders
+        if (allItems > shownItems) {
             Text(
-                "Showing the first " + Api.LIST_LIMIT + " items. Move some into folders to see the rest.",
+                "Showing the first $shownItems of $allItems items. Move some into folders to see the rest.",
                 style = kfMono11(), modifier = Modifier.padding(top = 8.dp),
             )
         }
         error?.let { Text(it, color = tokens.danger, style = kfText(), modifier = Modifier.padding(top = 8.dp)) }
         notice?.let { Text(it, style = kfText(), color = tokens.muted, modifier = Modifier.padding(top = 8.dp)) }
 
+        }
+
+        item(key = "pinned") {
         // pinned: the site shows the first four folders as cards, Trove only
         if (!ink && folders.isNotEmpty()) {
             Spacer(Modifier.height(16.dp))
@@ -457,23 +482,32 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
             Spacer(Modifier.height(8.dp))
         }
 
+        }
+
+        item(key = "loading") {
         if (loading && files.isEmpty() && folders.isEmpty()) {
             Row(Modifier.fillMaxWidth().padding(20.dp), horizontalArrangement = Arrangement.Center) { CircularProgressIndicator() }
         }
 
+        }
+
         if (!loading && files.isEmpty() && folders.isEmpty()) {
+            item(key = "empty") {
             KfEmpty(
                 if (query.isNotBlank()) "No matches here" else "This folder is empty",
                 if (query.isNotBlank()) "Nothing in this folder matches \u201c$query\u201d." else "Upload files or create a webhook for your bots.",
             ) { KfBtn("Upload files", primary = true, iconRes = R.drawable.kf_upload, onClick = onPickUpload) }
+            }
         } else if (files.isNotEmpty() || folders.isNotEmpty()) {
             // No column header on a phone: the site hides it below md and gives the
-            // width to the name. The rows live in one card, as they do there.
-            KfCard {
-                folders.forEachIndexed { index, folder ->
-                    val key = "folder:${folder.id}"
-                    StaggerIn(index, motion) {
-                    KfRow(last = index == folders.lastIndex && files.isEmpty()) {
+            // width to the name. The rows still read as one card, drawn by the rows
+            // themselves so the list can stay lazy.
+            val total = folders.size + files.size
+            folders.forEachIndexed { index, folder ->
+                val key = "folder:${folder.id}"
+                item(key = key) {
+                StaggerIn(index, motion) {
+                KfCardRow(first = index == 0, last = index == total - 1) {
                         KfCheck(key in selected, "Select ${folder.name}") { on ->
                             selected = if (on) selected + key else selected - key
                         }
@@ -488,12 +522,15 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
                             scope.launch { save("${folder.name}.zip", api.folderZipBytes(folder.id)) }
                         }
                         KfIconBtn(R.drawable.kf_trash, "Delete ${folder.name}") { confirmDelete = key }
-                    }
-                    }
                 }
-                files.forEachIndexed { index, file ->
-                    StaggerIn(folders.size + index, motion) {
-                    KfRow(last = index == files.lastIndex) {
+                }
+                }
+            }
+            files.forEachIndexed { index, file ->
+                val position = folders.size + index
+                item(key = "file:${file.id}") {
+                StaggerIn(position, motion) {
+                KfCardRow(first = position == 0, last = position == total - 1) {
                         KfCheck(file.id in selected, "Select ${file.name}") { on ->
                             selected = if (on) selected + file.id else selected - file.id
                         }
@@ -528,12 +565,13 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
                             scope.launch { save(file.name, api.fileBytes(file.id)) }
                         }
                         KfIconBtn(R.drawable.kf_more, "More actions for ${file.name}") { actions = file }
-                    }
-                    }
+                }
+                }
                 }
             }
         }
 
+        item(key = "drop") {
         Spacer(Modifier.height(12.dp))
         // The site's dashed drop zone, kept as an element and made the phone's
         // version of it: there is nothing to drag on a touch screen, so a tap opens
@@ -544,6 +582,7 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
             path,
             onClick = onPickUpload,
         )
+        }
     }
 
     if (newFolderOpen) {

@@ -60,6 +60,34 @@ export function registerFileRoutes(app: App): void {
         `SELECT * FROM files WHERE user_id = ? AND folder_id = ? AND deleted_at IS NULL ORDER BY ${sortCol} ${dir} LIMIT ? OFFSET ?`,
       ).all(user.id, folder.id, limit, offset);
     }
+    // How many there are, not how many this page carries. total used to be the page
+    // length, so a client could not tell a folder of 500 from a folder of 5,000 and
+    // the app showed the first page as if it were the whole folder.
+    const countRow = (sql: string, args: unknown[]): number =>
+      Number((db.query(sql).get(...(args as never[])) as { n?: number } | null)?.n ?? 0);
+    let totalFiles: number;
+    let totalFolders: number;
+    if (q) {
+      const like = `%${q.replace(/[%_\\]/g, (m) => "\\" + m)}%`;
+      const scope = path === "/" ? "/%" : `${path}/%`;
+      totalFiles = countRow(
+        "SELECT count(*) AS n FROM files f JOIN folders d ON d.id = f.folder_id WHERE f.user_id = ? AND f.deleted_at IS NULL AND f.name LIKE ? ESCAPE '\\' AND (d.path = ? OR d.path LIKE ?)",
+        [user.id, like, path, scope],
+      );
+      totalFolders = countRow(
+        "SELECT count(*) AS n FROM folders WHERE user_id = ? AND deleted_at IS NULL AND name LIKE ? ESCAPE '\\' AND (path = ? OR path LIKE ?)",
+        [user.id, like, path, scope],
+      );
+    } else {
+      totalFiles = countRow(
+        "SELECT count(*) AS n FROM files WHERE user_id = ? AND folder_id = ? AND deleted_at IS NULL",
+        [user.id, folder.id],
+      );
+      totalFolders = countRow(
+        "SELECT count(*) AS n FROM folders WHERE user_id = ? AND parent_id = ? AND deleted_at IS NULL",
+        [user.id, folder.id],
+      );
+    }
     return jsonResponse({
       path: folder.path,
       folder: folderJson(folder),
@@ -67,6 +95,8 @@ export function registerFileRoutes(app: App): void {
       folders: folders.map(folderJson),
       files: files.map((f) => fileJson(f, folder.path)),
       total: files.length,
+      total_files: totalFiles,
+      total_folders: totalFolders,
       sort, dir: dir.toLowerCase(),
     });
   }

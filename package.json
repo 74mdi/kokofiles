@@ -10,6 +10,7 @@
     "build": "bun run scripts/build.ts",
     "test": "bun test server/test",
     "bench": "bun run bench/bench.ts",
+    "bench:rss": "bun run bench/rss-steps.ts",
     "typecheck": "bunx tsc --noEmit -p ."
   },
   "dependencies": {

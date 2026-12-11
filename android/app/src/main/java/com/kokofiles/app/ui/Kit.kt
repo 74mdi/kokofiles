@@ -35,6 +35,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
@@ -500,4 +502,46 @@ fun StaggerIn(index: Int, enabled: Boolean, content: @Composable () -> Unit) {
             translationY = offset.dp.toPx()
         },
     ) { content() }
+}
+
+/**
+ * One row of a hairline card, when the card's rows are lazy items.
+ *
+ * A LazyColumn cannot draw a border around a range of its own items, so the card is
+ * drawn by its rows instead: the first rounds its top corners and draws the top
+ * hairline, the last rounds its bottom and draws the bottom one, and every row draws
+ * its own two sides. Visually it is the same card, and the list stays lazy, which is
+ * the whole point: a thousand composed rows cost a thousand rows of memory.
+ */
+@Composable
+fun KfCardRow(first: Boolean, last: Boolean, content: @Composable RowScope.() -> Unit) {
+    val t = LocalTokens.current
+    val radius = t.radiusLg.dp
+    val shape = RoundedCornerShape(
+        topStart = if (first) radius else 0.dp,
+        topEnd = if (first) radius else 0.dp,
+        bottomStart = if (last) radius else 0.dp,
+        bottomEnd = if (last) radius else 0.dp,
+    )
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(t.surface)
+            .drawBehind {
+                val w = 1.dp.toPx()
+                drawRect(t.line, topLeft = Offset(0f, 0f), size = Size(w, size.height))
+                drawRect(t.line, topLeft = Offset(size.width - w, 0f), size = Size(w, size.height))
+                if (first) drawRect(t.line, topLeft = Offset(0f, 0f), size = Size(size.width, w))
+                if (last) drawRect(t.line, topLeft = Offset(0f, size.height - w), size = Size(size.width, w))
+            },
+    ) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = t.rowHeight.dp).padding(horizontal = t.rowPad.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(t.rowPad.dp),
+            content = content,
+        )
+        if (!last) Divider(color = t.line)
+    }
 }
