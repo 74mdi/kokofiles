@@ -116,9 +116,20 @@ type_text() {
   done
 }
 
+close_keyboard() {
+  if adb shell dumpsys input_method 2>/dev/null | grep -q "mInputShown=true"; then
+    adb shell input keyevent 4 >/dev/null 2>&1 || true
+    sleep 1
+  fi
+}
+
 fill_field() {
   local idx=$1 want=$2 desc=${3:-} xy got attempt=0 i
   while [ $attempt -lt 6 ]; do
+    # A tap aimed at a field the keyboard is covering lands on the keyboard, and
+    # the typing then goes into whatever already had focus. That is how the URL
+    # field ended up holding the pairing code.
+    close_keyboard
     dump
     xy=$(field_centre "$idx" "$desc")
     if [ -z "$xy" ]; then
@@ -135,11 +146,7 @@ fill_field() {
     for ((i = 0; i < 40; i++)); do adb shell input keyevent KEYCODE_DEL >/dev/null 2>&1 || true; done
     sleep 1
     type_text "$want"
-    # Only dismiss the keyboard when it is actually up: a Back press with no
-    # keyboard leaves the app, and every later dump then has no field at all.
-    if adb shell dumpsys input_method 2>/dev/null | grep -q "mInputShown=true"; then
-      adb shell input keyevent 4 >/dev/null 2>&1 || true
-    fi
+    close_keyboard
     sleep 1
     dump
     got=$(field_text "$idx")
@@ -157,6 +164,19 @@ fill_field() {
 wait_text "Connect server" 20 || { echo "the app is not on the connect screen"; exit 1; }
 fill_field 0 "http://10.0.2.2:8787" "Server URL field"
 fill_field 1 "$CODE" "Pairing code field"
+
+# Both fields again, in one read: typing into the wrong field is silent, and the
+# only symptom is a pairing that fails with a confusing message.
+close_keyboard
+dump
+got0=$(field_text 0)
+got1=$(field_text 1)
+if [ "$got0" != "http://10.0.2.2:8787" ] || [ "$got1" != "$CODE" ]; then
+  echo "fields held [$got0] and [$got1], retyping both"
+  fill_field 0 "http://10.0.2.2:8787" "Server URL field" || true
+  fill_field 1 "$CODE" "Pairing code field" || true
+  close_keyboard
+fi
 
 xy=$(centre_of_text "Pair this phone")
 [ -n "$xy" ] || { echo "no Pair this phone button"; exit 1; }
