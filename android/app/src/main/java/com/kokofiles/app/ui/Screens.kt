@@ -57,6 +57,9 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.material3.RadioButton
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -692,67 +695,156 @@ fun TransfersScreen(prefs: Prefs) {
 fun SharesScreen(api: Api) {
     val tokens = LocalTokens.current
     val ink = tokens.id == "ink"
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
     var shares by remember { mutableStateOf<List<ShareDto>>(emptyList()) }
-    LaunchedEffect(Unit) { runCatching { shares = api.shares() } }
-    Column(Modifier.fillMaxSize().padding(20.dp)) {
+    var loaded by remember { mutableStateOf(false) }
+    var pickable by remember { mutableStateOf<List<FileDto>>(emptyList()) }
+    var newOpen by remember { mutableStateOf(false) }
+    var chosen by remember { mutableStateOf<String?>(null) }
+    var expiry by remember { mutableStateOf("0") }
+    var revoke by remember { mutableStateOf<ShareDto?>(null) }
+    var notice by remember { mutableStateOf<String?>(null) }
+
+    suspend fun reload() {
+        runCatching { shares = api.shares() }
+        loaded = true
+    }
+    LaunchedEffect(Unit) { reload() }
+
+    fun shareUrl(share: ShareDto): String = api.baseUrl.trimEnd('/') + "/s/" + share.slug
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
+        if (!ink) Eyebrow("Sharing")
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                if (!ink) Eyebrow("Sharing")
-                Text("Shared links", style = MaterialTheme.typography.headlineMedium)
+                Text("Shares", style = MaterialTheme.typography.headlineMedium)
+                Text(
+                    "Links anyone can open, with optional expiry and password",
+                    style = MaterialTheme.typography.bodySmall, color = tokens.muted,
+                )
             }
-            TextButton(onClick = { scope.launch { runCatching { shares = api.shares() } } }) {
-                Icon(Icons.Filled.Refresh, contentDescription = "Refresh")
-            }
-        }
-        if (ink) {
-            Text(
-                if (shares.size == 1) "1 link" else "${shares.size} links",
-                style = MaterialTheme.typography.labelSmall, color = tokens.muted,
-            )
-            if (shares.isNotEmpty()) {
-                Row(
-                    Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("NAME", style = MaterialTheme.typography.labelSmall, color = tokens.muted, modifier = Modifier.weight(1f))
-                    Text("LINK", style = MaterialTheme.typography.labelSmall, color = tokens.muted)
-                    Spacer(Modifier.width(80.dp))
-                }
-                Divider(color = tokens.fg, thickness = 1.dp)
-            }
-        }
-        if (shares.isEmpty()) {
-            EmptyNote(
-                "No shared links yet",
-                "A file's menu makes one. The link stops working the moment you revoke it.",
-            )
-        }
-        LazyColumn {
-            items(shares, key = { it.id }) { share ->
-                if (ink) {
-                    Row(Modifier.fillMaxWidth().height(tokens.rowHeight.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(share.name.ifBlank { share.slug }, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                        Text("/s/${share.slug}", style = MaterialTheme.typography.labelSmall, color = tokens.muted)
-                        TextButton(onClick = { scope.launch { runCatching { api.revokeShare(share.id); shares = api.shares() } } }) {
-                            Text("Revoke", color = tokens.muted)
+            Button(
+                onClick = {
+                    scope.launch {
+                        runCatching { pickable = api.list("/").files }.onSuccess { list ->
+                            chosen = list.firstOrNull()?.id
+                            newOpen = list.isNotEmpty()
+                            if (list.isEmpty()) notice = "Upload a file first"
                         }
                     }
-                    Divider(color = tokens.line)
-                } else {
-                    Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(share.name.ifBlank { share.slug }, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("/s/${share.slug}", style = MaterialTheme.typography.labelSmall, color = tokens.muted)
-                        }
-                        TextButton(onClick = { scope.launch { runCatching { api.revokeShare(share.id); shares = api.shares() } } }) {
-                            Text("Revoke", color = tokens.muted)
-                        }
-                    }
-                    Divider(color = tokens.line)
-                }
+                },
+                shape = RoundedCornerShape(tokens.radius.dp),
+            ) {
+                Icon(painterResource(R.drawable.kf_plus), contentDescription = null, modifier = Modifier.size(14.dp), tint = tokens.accentFg)
+                Spacer(Modifier.size(6.dp))
+                Text("New link")
             }
         }
+
+        notice?.let {
+            Text(it, style = MaterialTheme.typography.bodySmall, color = tokens.muted, modifier = Modifier.padding(top = 8.dp))
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        if (loaded && shares.isEmpty()) {
+            Column(Modifier.fillMaxWidth().padding(vertical = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("No share links", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Pick a file and create a link that expires when you say.",
+                    style = MaterialTheme.typography.bodySmall, color = tokens.muted,
+                )
+            }
+        }
+
+        for (share in shares) {
+            val url = shareUrl(share)
+            Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(share.name.ifBlank { share.slug }, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(url, style = MaterialTheme.typography.labelSmall, color = tokens.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                IconButton(onClick = {
+                    clipboard.setText(AnnotatedString(url))
+                    notice = "Link copied"
+                }) {
+                    Icon(painterResource(R.drawable.kf_copy), contentDescription = "Copy link", tint = tokens.muted, modifier = Modifier.size(16.dp))
+                }
+                IconButton(onClick = {
+                    runCatching {
+                        context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+                    }
+                }) {
+                    Icon(painterResource(R.drawable.kf_chevron), contentDescription = "Open link", tint = tokens.muted, modifier = Modifier.size(16.dp))
+                }
+                IconButton(onClick = { revoke = share }) {
+                    Icon(painterResource(R.drawable.kf_trash), contentDescription = "Revoke link", tint = tokens.muted, modifier = Modifier.size(16.dp))
+                }
+            }
+            Divider(color = tokens.line)
+        }
+    }
+
+    if (newOpen) {
+        AlertDialog(
+            onDismissRequest = { newOpen = false },
+            title = { Text("New share link") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("File", style = MaterialTheme.typography.labelSmall, color = tokens.muted)
+                    for (file in pickable.take(6)) {
+                        Row(
+                            Modifier.fillMaxWidth().clickable { chosen = file.id }.padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = chosen == file.id, onClick = { chosen = file.id })
+                            Text(file.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    Text("Expires", style = MaterialTheme.typography.labelSmall, color = tokens.muted)
+                    for ((key, label) in listOf("0" to "No expiry", "24" to "1 day", "168" to "7 days", "720" to "30 days")) {
+                        Row(
+                            Modifier.fillMaxWidth().clickable { expiry = key }.padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = expiry == key, onClick = { expiry = key })
+                            Text(label)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val id = chosen
+                    newOpen = false
+                    if (id != null) {
+                        scope.launch {
+                            runCatching { api.createShare(id, expiry.toIntOrNull()?.takeIf { it > 0 }) }
+                                .onSuccess { reload(); notice = "Link created" }
+                                .onFailure { notice = "Could not create the link" }
+                        }
+                    }
+                }) { Text("Create") }
+            },
+            dismissButton = { TextButton(onClick = { newOpen = false }) { Text("Cancel") } },
+        )
+    }
+
+    revoke?.let { share ->
+        AlertDialog(
+            onDismissRequest = { revoke = null },
+            title = { Text("Revoke link") },
+            text = { Text("Anyone holding this link loses access immediately.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    revoke = null
+                    scope.launch { runCatching { api.revokeShare(share.id); reload() } }
+                }) { Text("Revoke", color = tokens.danger) }
+            },
+            dismissButton = { TextButton(onClick = { revoke = null }) { Text("Cancel") } },
+        )
     }
 }
 
