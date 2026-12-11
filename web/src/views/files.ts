@@ -46,6 +46,7 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
   );
 
   const header = h("header", { class: "mb-5" },
+    h("p", { class: "kf-eyebrow mb-1 trove-only" }, "Workspace"),
     h("div", { class: "flex items-start justify-between gap-4 mb-3" },
       h("div", {},
         h("h1", { class: "kf-display text-[24px] leading-tight" }, path === "/" ? "Files" : path.split("/").filter(Boolean).pop()!),
@@ -152,13 +153,13 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
     const row = h("div", { class: "kf-row", role: "row", tabindex: "0", "data-file": file.id },
       checkbox,
       h("div", { class: "w-6 flex justify-center", style: "color: var(--kf-muted)" }, file.thumb ? h("img", { src: api.thumbUrl(file.id), alt: "", class: "w-6 h-6 object-cover rounded-sm", loading: "lazy" }) : icon("file", 16)),
-      h("div", { class: "flex-1 min-w-0" },
+      h("div", { class: "col-name flex-1 min-w-0" },
         h("p", { class: "truncate text-[13px]" }, file.name),
         h("p", { class: "kf-mono text-[11px] md:hidden", style: "color: var(--kf-muted)" }, `${formatBytes(file.size)} · ${relativeTime(file.created_at)}`),
       ),
-      h("div", { class: "kf-mono text-[12px] w-24 text-right hidden md:block", style: "color: var(--kf-muted)" }, formatBytes(file.size)),
-      h("div", { class: "kf-mono text-[12px] w-28 text-right hidden md:block", style: "color: var(--kf-muted)", title: absoluteTime(file.created_at) }, relativeTime(file.created_at)),
-      h("div", { class: "flex items-center gap-1" },
+      h("div", { class: "col-size kf-mono text-[12px] w-24 text-right hidden md:block", style: "color: var(--kf-muted)" }, formatBytes(file.size)),
+      h("div", { class: "col-mod kf-mono text-[12px] w-28 text-right hidden md:block", style: "color: var(--kf-muted)", title: absoluteTime(file.created_at) }, relativeTime(file.created_at)),
+      h("div", { class: "col-actions flex items-center gap-1" },
         h("button", { class: "kf-btn kf-icon-btn kf-btn-quiet", "aria-label": `Preview ${file.name}`, onClick: (e: Event) => { e.stopPropagation(); openPreview(file); } }, icon("play", 14)),
         h("a", { class: "kf-btn kf-icon-btn kf-btn-quiet", href: api.downloadUrl(file.id), download: file.name, "aria-label": `Download ${file.name}` }, icon("download", 14)),
         h("button", { class: "kf-btn kf-icon-btn kf-btn-quiet", "aria-label": `More actions for ${file.name}`, onClick: (e: Event) => { e.stopPropagation(); openActions(file); } }, icon("more", 14)),
@@ -181,10 +182,10 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
     return h("div", { class: "kf-row", role: "row" },
       checkbox,
       h("div", { class: "w-6 flex justify-center", style: "color: var(--kf-muted)" }, icon("folder", 16)),
-      h("a", { href: `/files${folder.path}`, class: "flex-1 min-w-0 truncate text-[13px]" }, folder.name),
-      h("div", { class: "kf-mono text-[12px] w-24 text-right hidden md:block", style: "color: var(--kf-muted)" }, "folder"),
-      h("div", { class: "kf-mono text-[12px] w-28 text-right hidden md:block", style: "color: var(--kf-muted)" }, relativeTime(folder.updated_at)),
-      h("div", { class: "flex items-center gap-1" },
+      h("a", { href: `/files${folder.path}`, class: "col-name flex-1 min-w-0 truncate text-[13px]" }, folder.name),
+      h("div", { class: "col-size kf-mono text-[12px] w-24 text-right hidden md:block", style: "color: var(--kf-muted)" }, "folder"),
+      h("div", { class: "col-mod kf-mono text-[12px] w-28 text-right hidden md:block", style: "color: var(--kf-muted)" }, relativeTime(folder.updated_at)),
+      h("div", { class: "col-actions flex items-center gap-1" },
         h("a", { class: "kf-btn kf-icon-btn kf-btn-quiet", href: api.folderZipUrl(folder.id), download: "", "aria-label": `Download ${folder.name} as zip` }, icon("download", 14)),
         h("button", { class: "kf-btn kf-icon-btn kf-btn-quiet", "aria-label": `Delete ${folder.name}`, onClick: async () => {
           if (!(await confirmDialog("Move folder to trash", `Move “${folder.name}” and everything in it to the trash?`, "Move to trash"))) return;
@@ -214,9 +215,9 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
     h("div", { class: "kf-row hidden md:flex", style: "min-height:32px; background: var(--kf-surface-2)" },
       selectAll,
       h("div", { class: "w-6" }),
-      h("div", { class: "flex-1 kf-label" }, "Name"),
-      h("div", { class: "kf-label w-24 text-right" }, "Size"),
-      h("div", { class: "kf-label w-28 text-right" }, "Modified"),
+      h("div", { class: "col-name flex-1 kf-label" }, "Name"),
+      h("div", { class: "col-size kf-label w-24 text-right" }, "Size"),
+      h("div", { class: "col-mod kf-label w-28 text-right" }, "Modified"),
       h("div", { class: "w-[104px]" }),
     ),
     ...listing.folders.map(folderRow),
@@ -230,7 +231,20 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
     h("p", { class: "kf-mono text-[11px] mt-1" }, "4 MiB chunks, sha256 per chunk, resumes after a reload"),
   );
 
-  content.append(viewState.mode === "list" ? table : grid);
+  const pinned = listing.folders.length > 0
+    ? h("div", { class: "kf-pinned trove-only" },
+        ...listing.folders.slice(0, 4).map((folder) =>
+          h("a", { href: `/files${folder.path}`, class: "kf-pin" },
+            h("div", { class: "flex items-center gap-2 mb-2", style: "color: var(--kf-muted)" }, icon("folder", 14),
+              h("span", { class: "kf-eyebrow" }, "Pinned")),
+            h("p", { class: "text-[13px] truncate" }, folder.name),
+            h("p", { class: "kf-mono text-[11px] mt-1", style: "color: var(--kf-muted)" }, folder.path),
+          ),
+        ),
+      )
+    : null;
+
+  content.append(...[pinned, viewState.mode === "list" ? table : grid].filter(Boolean) as Node[]);
   if (listing.files.length === 0 && listing.folders.length === 0) {
     content.replaceChildren(emptyState(
       query ? "No matches here" : "This folder is empty",

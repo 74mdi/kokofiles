@@ -6,6 +6,78 @@
 
 @import "./tokens.css";
 
+/* Design-specific structure. The two designs differ in layout, not only in colour. */
+[data-design="trove"] .ink-only,
+[data-design="ink"] .trove-only {
+  display: none !important;
+}
+
+[data-design="trove"] .kf-eyebrow {
+  font-family: var(--kf-font-mono);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--kf-muted);
+}
+
+[data-design="trove"] .kf-card {
+  background: var(--kf-surface);
+  border-color: var(--kf-line);
+  box-shadow: none;
+}
+
+[data-design="trove"] .kf-row {
+  min-height: var(--kf-row-height);
+}
+
+[data-design="trove"] .kf-btn {
+  border-radius: var(--kf-radius);
+  height: 36px;
+}
+
+[data-design="trove"] .kf-nav-link {
+  height: 38px;
+  font-family: var(--kf-font-ui);
+}
+
+[data-design="trove"] .kf-display {
+  letter-spacing: -0.01em;
+}
+
+/* Trove reads Name, Modified, Size, as its reference screens do. */
+[data-design="trove"] .col-name { order: 1; }
+[data-design="trove"] .col-mod { order: 2; }
+[data-design="trove"] .col-size { order: 3; }
+[data-design="trove"] .col-actions { order: 4; }
+
+.kf-status-card {
+  border: 1px solid var(--kf-line);
+  border-radius: var(--kf-radius);
+  padding: 10px;
+  background: var(--kf-surface-2);
+}
+
+.kf-pinned {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.kf-pin {
+  border: 1px solid var(--kf-line);
+  border-radius: var(--kf-radius-lg);
+  background: var(--kf-surface);
+  padding: 12px;
+  text-align: left;
+  transition: border-color var(--kf-dur-fast) var(--kf-ease), background var(--kf-dur-fast) var(--kf-ease);
+}
+
+.kf-pin:hover {
+  border-color: var(--kf-muted);
+  background: var(--kf-surface-2);
+}
+
 /* The whole palette is the neutral scale plus one accent. No hue anywhere else. */
 @theme {
   --font-sans: var(--kf-font-ui);
