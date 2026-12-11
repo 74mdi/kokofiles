@@ -22,7 +22,9 @@ services:
       TZ: ${TZ:-UTC}
     volumes:
       # Everything KFiles stores lives here: blobs, the tree, thumbnails and the SQLite index.
-      - ./data:/data
+      # A named volume is owned correctly on first start; if you would rather use a host directory,
+      # replace the line below with `- ./data:/data` and run `sudo chown -R 1000:1000 ./data` first.
+      - kfiles-data:/data
       # Config is mounted read-only; edit it on the host and restart.
       - ./kfiles.config.toml:/config/kfiles.config.toml:ro
     healthcheck:
@@ -31,3 +33,6 @@ services:
       timeout: 5s
       start_period: 10s
       retries: 3
+
+volumes:
+  kfiles-data:

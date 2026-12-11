@@ -32,7 +32,6 @@ jobs:
 
       - name: Start it with compose
         run: |
-          mkdir -p data
           KFILES_PASSWORD=ci-password-123 docker compose up -d --no-build
           docker compose ps
 

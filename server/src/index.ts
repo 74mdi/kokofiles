@@ -28,7 +28,20 @@ export async function startServer(overrides: StartOverrides = {}) {
   if (overrides.dataDir) cfg.server.data_dir = overrides.dataDir;
   applyOverrides(cfg, overrides);
   const dirs = makeDirs(cfg.server.data_dir);
-  for (const d of [dirs.root, dirs.files, dirs.tree, dirs.tmp, dirs.thumbs]) mkdirSync(d, { recursive: true });
+  try {
+    for (const d of [dirs.root, dirs.files, dirs.tree, dirs.tmp, dirs.thumbs]) mkdirSync(d, { recursive: true });
+  } catch (err) {
+    const code = (err as { code?: string })?.code ?? "";
+    if (code === "EACCES" || code === "EPERM" || code === "EROFS") {
+      console.error(
+        `[kfiles] cannot write to the data directory ${dirs.root} (${code}).\n` +
+        `         The process runs as uid ${process.getuid?.() ?? "?"}; the directory must be writable by it.\n` +
+        `         With a bind mount: sudo chown -R 1000:1000 ./data`,
+      );
+      process.exit(1);
+    }
+    throw err;
+  }
   cleanStaleTemp(dirs.tmp);
   const db = openDb(dirs.db);
   const owner = await ensureOwner(db, cfg, dirs.root);
