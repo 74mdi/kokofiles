@@ -28,8 +28,20 @@ class CameraBackupWorker(context: Context, params: WorkerParameters) : Coroutine
 
         val api = Api(prefs.serverUrl, prefs.token)
         val folder = prefs.cameraFolder
-        val existing = runCatching { api.list(folder) }.getOrElse {
-            return if (runAttemptCount < 3) Result.retry() else Result.failure()
+
+        // The backup folder may not exist yet on a fresh server. Make it once
+        // rather than retrying forever against a 404.
+        val existing = runCatching { api.list(folder) }.getOrElse { err ->
+            if (err is Api.ApiException && err.status == 404 && folder.trim('/').isNotEmpty()) {
+                val parent = folder.substringBeforeLast('/', "/").ifBlank { "/" }
+                val name = folder.trim('/').substringAfterLast('/')
+                runCatching { api.newFolder(parent, name) }
+                runCatching { api.list(folder) }.getOrElse {
+                    return if (runAttemptCount < 3) Result.retry() else Result.failure()
+                }
+            } else {
+                return if (runAttemptCount < 3) Result.retry() else Result.failure()
+            }
         }
         val known = existing.files.map { "${it.name}:${it.size}" }.toHashSet()
 
