@@ -31,7 +31,17 @@ done
 for d in Archive Receipts; do
   curl -s -b "$COOKIE" -X POST -H 'content-type: application/json' -d "{\"path\":\"/\",\"name\":\"$d\"}" http://127.0.0.1:8787/api/folders >/dev/null
 done
-echo "seeded 2 files and 2 folders"
+# one share, so the Shares screen has a row to show instead of only an empty state
+FILE_ID=$(curl -s -b "$COOKIE" "http://127.0.0.1:8787/api/files?path=/" \
+  | python3 -c "import json,sys; d=json.load(sys.stdin); print(next((f['id'] for f in d.get('files', []) if f['name']=='seed.csv'), ''))")
+if [ -n "$FILE_ID" ]; then
+  curl -s -b "$COOKIE" -X POST -H 'content-type: application/json' \
+    -d "{\"file_id\":\"$FILE_ID\",\"expires_hours\":24}" http://127.0.0.1:8787/api/shares >/dev/null
+  echo "seeded one share for seed.csv"
+else
+  echo "no seed.csv id, Shares will only show its empty state"
+fi
+echo "seeded 2 files, 2 folders and 1 share"
 }
 
 PKG=com.kokofiles.app.debug
@@ -87,33 +97,9 @@ PY
   adb shell input tap $xy
 }
 
-# The empty state needs a server with nothing on it, so it is captured before
-# the seed, in both designs, and the seeded screens follow.
-wait_text "All files" 25 || wait_text "items" 5 || echo "the empty list never showed"
-adb exec-out screencap -p > "$OUT/0-files-empty.png"
-
-switch_design() {
-  tap_label "Settings" || return 1
-  sleep 2
-  tap_label "$1" || return 1
-  sleep 2
-  tap_label "Files" || return 1
-  sleep 2
-}
-switch_design "Trove" || echo "could not switch to Trove for the empty state"
-adb exec-out screencap -p > "$OUT/trove-0-files-empty.png"
-switch_design "Ink" || echo "could not switch back to Ink"
-
-seed_server
-adb shell am force-stop "$PKG"
-sleep 2
-adb shell am start -n "$PKG/$ACTIVITY" >/dev/null
-# the cold start on this runner has taken up to 7 s, and a capture taken too
-# early is the splash screen, not the list
-wait_text "All files" 25 || wait_text "items" 5 || echo "the Files list never showed, the capture may be the splash"
-sleep 2
-adb exec-out screencap -p > "$OUT/1-files.png"
-
+# wait_text and capture belong above their first use: they used to be defined
+# further down, which made every earlier call a command-not-found and let a
+# splash screen be written as if it were the Files list.
 wait_text() {
   local want=$1 tries=${2:-20} i
   for ((i = 0; i < tries; i++)); do
@@ -126,12 +112,53 @@ wait_text() {
   return 1
 }
 
-for pair in "Shares:2-shares" "Backups:3-backups" "Settings:4-settings"; do
-  label=${pair%%:*}
-  name=${pair##*:}
+# A screenshot is only written under its real name when the screen it is meant to
+# show is on screen. Otherwise it is kept and reported as unverified, because a
+# mislabeled screenshot is worse than a missing one.
+capture() {
+  local name=$1 want=$2
+  if wait_text "$want" 15; then
+    sleep 1
+    adb exec-out screencap -p > "$OUT/$name.png"
+    echo "captured $name, screen showed [$want]"
+  else
+    adb exec-out screencap -p > "$OUT/$name-unverified.png"
+    echo "UNVERIFIED $name: [$want] was not on screen, kept as $name-unverified.png"
+  fi
+}
+
+# The empty state needs a server with nothing on it, so it is captured before
+# the seed, in both designs, and the seeded screens follow.
+capture "0-files-empty" "items"
+
+switch_design() {
+  tap_label "Settings" || return 1
+  sleep 2
+  tap_label "$1" || return 1
+  sleep 2
+  tap_label "Files" || return 1
+  sleep 2
+}
+switch_design "Trove" || echo "could not switch to Trove for the empty state"
+capture "trove-0-files-empty" "All files"
+switch_design "Ink" || echo "could not switch back to Ink"
+
+seed_server
+# No restart: a restart is what put the splash screen in front of the camera.
+# Leaving and returning to Files recreates the screen, which reloads the list.
+tap_label "Shares" || true
+sleep 2
+tap_label "Files" || true
+sleep 2
+capture "1-files" "items"
+
+for pair in "Shares:2-shares:Shared links" "Backups:3-backups:Camera backup" "Settings:4-settings:Design"; do
+  label=$(echo "$pair" | cut -d: -f1)
+  name=$(echo "$pair" | cut -d: -f2)
+  want=$(echo "$pair" | cut -d: -f3)
   tap_label "$label" || echo "could not tap $label"
   sleep 2
-  adb exec-out screencap -p > "$OUT/$name.png"
+  capture "$name" "$want"
 done
 tap_label "Files" || true
 sleep 2
@@ -143,16 +170,17 @@ shoot_trove() {
   sleep 2
   tap_label "Trove" || { echo "no Trove button in Settings"; return 1; }
   sleep 2
-  for pair in "Files:files" "Shares:shares" "Backups:backups"; do
-    label=${pair%%:*}
-    name=${pair##*:}
+  for pair in "Files:files:All files" "Shares:shares:Shared links" "Backups:backups:Camera backup"; do
+    label=$(echo "$pair" | cut -d: -f1)
+    name=$(echo "$pair" | cut -d: -f2)
+    want=$(echo "$pair" | cut -d: -f3)
     tap_label "$label" || echo "could not tap $label"
     sleep 2
-    adb exec-out screencap -p > "$OUT/trove-$name.png"
+    capture "trove-$name" "$want"
   done
   tap_label "Settings" || true
   sleep 2
-  adb exec-out screencap -p > "$OUT/trove-settings.png"
+  capture "trove-settings" "Design"
 }
 shoot_trove || echo "trove capture incomplete"
 
@@ -160,21 +188,23 @@ shoot_trove || echo "trove capture incomplete"
 # here cannot cost the screens above.
 switch_design "Ink" || echo "could not switch back to Ink for the More screens"
 extra_screen() {
+  local label=$1 name=$2 want=$3
   # if a previous screen closed the app, bring it back before looking for the bar
   adb shell am start -n "$PKG/$ACTIVITY" >/dev/null 2>&1 || true
   sleep 1
   tap_label "Settings" || return 1
   sleep 2
-  tap_label "$1" || return 1
+  tap_label "$label" || return 1
   sleep 2
-  adb exec-out screencap -p > "$OUT/$2.png"
+  capture "$name" "$want"
   adb shell input keyevent KEYCODE_BACK
   sleep 2
 }
-for pair in "Webhooks:5-webhooks" "Trash:6-trash" "Connect phone:7-connect"; do
-  label=${pair%%:*}
-  name=${pair##*:}
-  extra_screen "$label" "$name" || echo "could not capture $label"
+for pair in "Webhooks:5-webhooks:Webhooks" "Trash:6-trash:Trash is empty" "Connect phone:7-connect:Connect server"; do
+  label=$(echo "$pair" | cut -d: -f1)
+  name=$(echo "$pair" | cut -d: -f2)
+  want=$(echo "$pair" | cut -d: -f3)
+  extra_screen "$label" "$name" "$want" || echo "could not capture $label"
 done
 tap_label "Files" || true
 sleep 2
