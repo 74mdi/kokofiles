@@ -1,5 +1,12 @@
 package com.kokofiles.app.ui
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.IconButton
@@ -29,7 +36,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
@@ -221,7 +227,7 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
                         .padding(start = 20.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(Icons.Filled.List, contentDescription = null, tint = tokens.muted, modifier = Modifier.size(18.dp))
+                    FolderGlyph(tokens.muted)
                     Spacer(Modifier.size(14.dp))
                     Column(Modifier.weight(1f)) {
                         Text(folder.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -298,6 +304,27 @@ private fun RowMenu(onShare: () -> Unit, onDelete: () -> Unit) {
             DropdownMenuItem(text = { Text("Share link") }, onClick = { open = false; onShare() })
             DropdownMenuItem(text = { Text("Move to trash") }, onClick = { open = false; onDelete() })
         }
+    }
+}
+
+// The core icon set has no folder, and the extended pack is megabytes for one
+// shape, so the reference's folder outline is drawn here instead.
+@Composable
+private fun FolderGlyph(tint: Color, size: Dp = 18.dp) {
+    Canvas(Modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        val stroke = Stroke(width = w * 0.085f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val path = Path().apply {
+            moveTo(w * 0.07f, h * 0.80f)
+            lineTo(w * 0.07f, h * 0.24f)
+            lineTo(w * 0.40f, h * 0.24f)
+            lineTo(w * 0.50f, h * 0.38f)
+            lineTo(w * 0.93f, h * 0.38f)
+            lineTo(w * 0.93f, h * 0.80f)
+            close()
+        }
+        drawPath(path, color = tint, style = stroke)
     }
 }
 
