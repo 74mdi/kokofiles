@@ -628,7 +628,11 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
         // KFiles from another app lands in the root folder.
         KfDropZone(
             "Tap to upload to ",
-            "4 MiB chunks, sha256 per chunk, resumes after a reload",
+            // One line, because at 360 wide the site's longer sentence wraps to two and
+            // the share note would then push the zone's last line below the fold. The
+            // zone is three lines tall here, the same as the site's, and the test is
+            // the screenshot: every line has to be readable without scrolling.
+            "4 MiB chunks \u00b7 resumes after a reload",
             path,
             note = "Or share files to KFiles from any app",
             onClick = onPickUpload,
@@ -1975,8 +1979,13 @@ private fun KfGridCard(
             .border(1.dp, t.line, RoundedCornerShape(t.radiusLg.dp))
             .clickable(onClick = onClick),
     ) {
+        // One surface, not a grey media panel with a white strip under it. The site's
+        // kf-thumb is surface-2 in the stylesheet, but the site's card samples as a
+        // single white surface with the hairline as its only edge, and that is what
+        // the app has to look like: measured 255,255,255 across the site card against
+        // 245,245,244 here.
         Box(
-            Modifier.fillMaxWidth().aspectRatio(4f / 3f).background(t.surface2),
+            Modifier.fillMaxWidth().aspectRatio(4f / 3f).background(t.surface),
             contentAlignment = Alignment.Center,
         ) {
             if (thumbUrl != null) {
