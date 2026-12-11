@@ -2,7 +2,6 @@
 import type { App } from "../types.ts";
 import { now, uid } from "../util.ts";
 import { ID_HEADER, SIGNATURE_HEADER, TIMESTAMP_HEADER, sign } from "./sign.ts";
-import { lookup } from "node:dns/promises";
 
 export type WebhookPayload = { type: string; timestamp: string; data: Record<string, unknown> };
 
@@ -21,6 +20,7 @@ export async function assertSafeTarget(url: string, allowPrivate: boolean): Prom
   if (host.includes(":")) {
     if (host === "::1" || host.startsWith("fc") || host.startsWith("fd") || host.startsWith("fe80")) throw new Error("private address blocked");
   }
+  const { lookup } = await import("node:dns/promises");
   const addrs = await lookup(host, { all: true }).catch(() => [] as { address: string; family: number }[]);
   for (const a of addrs) {
     if (a.family === 4 && PRIVATE_V4.some((re) => re.test(a.address))) throw new Error("host resolves to a private address");

@@ -1,0 +1,142 @@
+// Settings: design switch, theme, palette, storage, export and backup, danger zone.
+import { api } from "../api.ts";
+import { refreshChrome, signOut } from "../main.ts";
+import { saveSettings, store } from "../state.ts";
+import { confirmDialog, emptyState, formatBytes, h, icon, toast } from "../ui.ts";
+
+export async function settingsView(outlet: HTMLElement): Promise<void> {
+  const stats = await api.stats().catch(() => null);
+
+  const row = (label: string, hint: string, control: Node) =>
+    h("div", { class: "flex items-start justify-between gap-6 py-3 kf-rule" },
+      h("div", { class: "min-w-0" },
+        h("p", { class: "text-[13px]" }, label),
+        h("p", { class: "text-[12px] mt-0.5", style: "color: var(--kf-muted)" }, hint),
+      ),
+      h("div", { class: "shrink-0" }, control),
+    );
+
+  const segmented = <T extends string>(name: string, options: { value: T; label: string }[], current: T, onPick: (value: T) => void) => {
+    const wrap = h("div", { class: "flex gap-1", role: "group", "aria-label": name });
+    for (const option of options) {
+      const btn = h("button", {
+        class: "kf-btn text-[12px]",
+        "aria-pressed": String(option.value === current),
+        onClick: () => {
+          for (const child of wrap.querySelectorAll("button")) child.setAttribute("aria-pressed", "false");
+          btn.setAttribute("aria-pressed", "true");
+          onPick(option.value);
+        },
+      }, option.label) as HTMLButtonElement;
+      wrap.append(btn);
+    }
+    return wrap;
+  };
+
+  const accentInput = h("input", {
+    type: "color", value: store.settings.accent || "#18181b", "aria-label": "Accent colour",
+    style: "width:38px;height:34px;border:1px solid var(--kf-line);border-radius:var(--kf-radius);background:var(--kf-surface)",
+    onChange: (e: Event) => void saveSettings({ accent: (e.target as HTMLInputElement).value }),
+  }) as HTMLInputElement;
+
+  const backupButton = h("button", { class: "kf-btn", onClick: async () => {
+    const est = await api.backupEstimate();
+    if (!(await confirmDialog("Backup all files", `This downloads every stored file as one zip: ${formatBytes(est.bytes)} across ${est.files} file(s).`, "Download backup"))) return;
+    const a = h("a", { href: api.backupUrl(), download: "" });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    toast("Backup download started");
+  } }, icon("download", 14), "Backup all files") as HTMLButtonElement;
+
+  const designCards = h("div", { class: "grid sm:grid-cols-2 gap-3" },
+    ...(["ink", "trove"] as const).map((design) =>
+      h("button", {
+        class: "kf-card p-4 text-left",
+        "aria-pressed": String(store.settings.design === design),
+        style: store.settings.design === design ? "border-color: var(--kf-fg)" : "",
+        onClick: async () => {
+          await saveSettings({ design });
+          await settingsView(outlet);
+          refreshChrome();
+          toast(design === "ink" ? "Ink" : "Trove");
+        },
+      },
+        h("p", { class: "kf-display text-[15px] mb-1" }, design === "ink" ? "Ink" : "Trove"),
+        h("p", { class: "text-[12px]", style: "color: var(--kf-muted)" },
+          design === "ink"
+            ? "Strict monochrome, Space Grotesk, hairlines, compact rows."
+            : "Ink and paper, Alata and Instrument Sans, tonal surfaces, softer radii."),
+      ),
+    ),
+  );
+
+  outlet.replaceChildren(
+    h("header", { class: "mb-6" },
+      h("h1", { class: "kf-display text-[24px]" }, "Settings"),
+      h("p", { class: "kf-label" }, "Appearance, storage, backups, and the danger zone"),
+    ),
+
+    h("section", { class: "mb-8" },
+      h("h2", { class: "kf-display text-[17px] mb-3" }, "Design"),
+      designCards,
+      h("div", { class: "mt-2" },
+        row("Theme", "Follows the system unless you pick one.", segmented("Theme", [
+          { value: "light", label: "Light" }, { value: "dark", label: "Dark" }, { value: "system", label: "System" },
+        ], store.settings.theme, (v) => void saveSettings({ theme: v }))),
+        row("Neutral scale", "One scale for the whole palette.", segmented("Scale", [
+          { value: "zinc", label: "Zinc" }, { value: "stone", label: "Stone" }, { value: "neutral", label: "Neutral" }, { value: "slate", label: "Slate" },
+        ], store.settings.scale, (v) => void saveSettings({ scale: v }))),
+        row("Accent", "Used only for selection, focus and active indicators.", accentInput),
+        row("Density", "Comfortable on web, compact for long lists.", segmented("Density", [
+          { value: "comfortable", label: "Comfortable" }, { value: "compact", label: "Compact" },
+        ], store.settings.density, (v) => void saveSettings({ density: v }))),
+        row("Motion", "Reduce turns off stagger and route transitions.", segmented("Motion", [
+          { value: "auto", label: "Follow system" }, { value: "reduce", label: "Reduce" },
+        ], store.settings.reduced_motion, (v) => void saveSettings({ reduced_motion: v }))),
+      ),
+    ),
+
+    h("section", { class: "mb-8" },
+      h("h2", { class: "kf-display text-[17px] mb-3" }, "Storage"),
+      h("div", { class: "kf-card p-4 grid grid-cols-2 sm:grid-cols-4 gap-4" },
+        ...[
+          ["Files", String(store.storage.files)],
+          ["Stored", formatBytes(store.storage.logical_bytes)],
+          ["On disk", formatBytes(store.storage.stored_bytes)],
+          ["Saved by dedup", formatBytes(store.storage.saved_bytes)],
+        ].map(([label, value]) =>
+          h("div", {}, h("p", { class: "kf-label mb-1" }, label), h("p", { class: "kf-mono text-[15px]" }, value)),
+        ),
+      ),
+      stats
+        ? h("div", { class: "kf-card mt-3 p-4" },
+            h("p", { class: "kf-label mb-2" }, "By type"),
+            ...stats.by_type.map((t) =>
+              h("div", { class: "flex items-baseline justify-between py-1 text-[12px]" },
+                h("span", { class: "kf-mono" }, t.mime),
+                h("span", { class: "kf-mono", style: "color: var(--kf-muted)" }, `${t.files} · ${formatBytes(t.bytes)}`),
+              ),
+            ),
+          )
+        : null,
+    ),
+
+    h("section", { class: "mb-8" },
+      h("h2", { class: "kf-display text-[17px] mb-3" }, "Export and backup"),
+      row("Export all", "A zip of the metadata index: every file record as JSON and CSV, shares, webhook tokens, devices.",
+        h("a", { class: "kf-btn", href: api.exportUrl(), download: "" }, icon("download", 14), "Export all")),
+      row("Backup all files", "Every stored file in one streaming zip. The server never holds the archive in memory.", backupButton),
+    ),
+
+    h("section", { class: "mb-8" },
+      h("h2", { class: "kf-display text-[17px] mb-3" }, "Danger zone"),
+      row("Empty trash", "Deletes everything in the trash for good.", h("button", { class: "kf-btn kf-btn-danger", onClick: async () => {
+        if (!(await confirmDialog("Empty trash", "Every item in the trash is deleted for good.", "Delete forever"))) return;
+        await api.emptyTrash();
+        toast("Trash emptied");
+      } }, "Empty trash")),
+      row("Sign out", "Ends this browser session. Paired devices keep their own tokens.", h("button", { class: "kf-btn", onClick: () => signOut() }, "Sign out")),
+    ),
+  );
+}

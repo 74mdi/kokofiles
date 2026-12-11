@@ -1,12 +1,11 @@
 // Small shared helpers: ids, mime, names, time, sizes, hashing.
-import { createHash } from "node:crypto";
 import { extname } from "node:path";
 
 export const now = () => Math.floor(Date.now() / 1000);
 export const uid = () => Bun.randomUUIDv7();
 
 export function sha256Hex(data: Uint8Array | string): string {
-  return createHash("sha256").update(data).digest("hex");
+  return new Bun.CryptoHasher("sha256").update(data).digest("hex");
 }
 
 export function newHasher() {

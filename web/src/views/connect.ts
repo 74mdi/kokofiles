@@ -1,0 +1,84 @@
+// Connect phone: a QR the app scans, the server fingerprint, and the paired device list.
+import { api, type Device } from "../api.ts";
+import { confirmDialog, copyText, emptyState, h, icon, relativeTime, toast } from "../ui.ts";
+
+export async function connectView(outlet: HTMLElement): Promise<void> {
+  let qr: { code: string; svg: string; expires_at: number; fingerprint: string; url: string } | null = null;
+  let devices: Device[] = [];
+  let fingerprint = "";
+
+  const qrBox = h("div", { class: "kf-card p-4 w-[280px]" });
+  const deviceList = h("div", { class: "kf-card overflow-hidden" });
+  const fingerprintEl = h("p", { class: "kf-mono text-[11px]", style: "color: var(--kf-muted)" });
+
+  async function load(): Promise<void> {
+    const res = await api.devices();
+    devices = res.devices;
+    fingerprint = res.fingerprint;
+    fingerprintEl.textContent = `server fingerprint ${fingerprint}`;
+    renderDevices();
+  }
+
+  async function newCode(): Promise<void> {
+    qr = await api.pairQr();
+    qrBox.replaceChildren(
+      h("div", { html: qr.svg, class: "mb-3", "aria-hidden": "true" }),
+      h("p", { class: "kf-label mb-1" }, "Pairing code"),
+      h("div", { class: "flex items-center gap-2" },
+        h("p", { class: "kf-mono text-[16px] tracking-widest flex-1" }, qr.code),
+        h("button", { class: "kf-btn kf-icon-btn", "aria-label": "Copy code", onClick: async () => { await copyText(qr!.code); toast("Code copied"); } }, icon("copy", 14)),
+      ),
+      h("p", { class: "kf-mono text-[11px] mt-2", style: "color: var(--kf-muted)" }, `expires ${relativeTime(qr.expires_at).replace(" ago", "")}`),
+      h("p", { class: "kf-mono text-[11px] mt-1 break-all", style: "color: var(--kf-muted)" }, qr.url),
+    );
+  }
+
+  function renderDevices(): void {
+    deviceList.replaceChildren(
+      ...(devices.length === 0
+        ? [emptyState("No devices paired", "Open KFiles on the phone, choose Connect, and scan the code.")]
+        : devices.map((device) =>
+            h("div", { class: "kf-row" },
+              h("div", { class: "flex-1 min-w-0" },
+                h("p", { class: "text-[13px] truncate" }, device.name),
+                h("p", { class: "kf-mono text-[11px]", style: "color: var(--kf-muted)" },
+                  `${device.platform} · paired ${relativeTime(device.created_at)}${device.last_seen_at ? ` · seen ${relativeTime(device.last_seen_at)}` : ""}${device.revoked_at ? " · revoked" : ""}`),
+              ),
+              device.revoked_at
+                ? h("span", { class: "kf-badge" }, "revoked")
+                : h("button", { class: "kf-btn kf-btn-danger text-[12px]", onClick: async () => {
+                    if (!(await confirmDialog("Revoke device", `${device.name} loses access immediately.`, "Revoke"))) return;
+                    await api.revokeDevice(device.id);
+                    toast("Device revoked");
+                    await load();
+                  } }, "Revoke"),
+            ),
+          )),
+    );
+  }
+
+  outlet.replaceChildren(
+    h("header", { class: "mb-6" },
+      h("h1", { class: "kf-display text-[24px]" }, "Connect phone"),
+      h("p", { class: "kf-label" }, "Scan once. The app keeps a device token, not your password."),
+    ),
+    h("div", { class: "flex flex-wrap gap-6 items-start mb-8" },
+      qrBox,
+      h("div", { class: "flex-1 min-w-[260px] space-y-3" },
+        h("p", { class: "text-[13px] leading-6" }, "In the KFiles app: ", h("span", { class: "kf-mono" }, "Connect"), " → ", h("span", { class: "kf-mono" }, "Scan QR"), ". The code works once and expires in five minutes."),
+        fingerprintEl,
+        h("div", { class: "flex gap-2" },
+          h("button", { class: "kf-btn kf-btn-primary", onClick: () => void newCode() }, icon("qr", 14), "New code"),
+          h("button", { class: "kf-btn", onClick: () => void load() }, icon("refresh", 14), "Refresh devices"),
+        ),
+      ),
+    ),
+    h("section", {},
+      h("h2", { class: "kf-display text-[17px] mb-3" }, "Paired devices"),
+      deviceList,
+    ),
+  );
+
+  await newCode();
+  await load();
+}

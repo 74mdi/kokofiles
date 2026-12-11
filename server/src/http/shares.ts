@@ -3,7 +3,6 @@ import type { App, Ctx } from "../types.ts";
 import { HttpError, requireUser } from "./auth.ts";
 import { getFile } from "./common.ts";
 import { errorResponse, jsonResponse, now, uid } from "../util.ts";
-import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 
 type ShareRow = { id: string; user_id: string; file_id: string; slug: string; expires_at: number | null; password_hash: string | null; downloads: number; created_at: number; revoked_at: number | null };
@@ -17,7 +16,7 @@ export function registerShareRoutes(app: App): void {
       const body = (await ctx.req.json().catch(() => null)) as { file_id?: string; expires_hours?: number; password?: string } | null;
       if (!body?.file_id) throw new HttpError(400, "bad_request", "Send { file_id }.");
       const file = getFile(app, user.id, body.file_id);
-      const slug = randomBytes(9).toString("base64url");
+      const slug = Buffer.from(crypto.getRandomValues(new Uint8Array(9))).toString("base64url");
       const expires = body.expires_hours && body.expires_hours > 0 ? now() + Math.round(body.expires_hours * 3600) : null;
       const pwHash = body.password ? await Bun.password.hash(body.password, { algorithm: "argon2id", memoryCost: 19456, timeCost: 2 }) : null;
       const id = uid();

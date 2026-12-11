@@ -1,0 +1,74 @@
+// Hash-free routing with the View Transitions API when the browser has it.
+export type RouteContext = { params: Record<string, string>; query: URLSearchParams };
+export type RouteHandler = (outlet: HTMLElement, ctx: RouteContext) => void | Promise<void>;
+
+type Route = { pattern: string; segments: string[]; handler: RouteHandler };
+
+export class Router {
+  private routes: Route[] = [];
+  private outlet: HTMLElement | null = null;
+  private current = "";
+
+  on(pattern: string, handler: RouteHandler): void {
+    this.routes.push({ pattern, segments: pattern.split("/").filter(Boolean), handler });
+  }
+
+  mount(outlet: HTMLElement): void {
+    this.outlet = outlet;
+    window.addEventListener("popstate", () => void this.render());
+    document.addEventListener("click", (e) => {
+      const link = (e.target as HTMLElement | null)?.closest("a[data-link]") as HTMLAnchorElement | null;
+      if (!link) return;
+      if (link.target === "_blank" || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      e.preventDefault();
+      void this.navigate(link.getAttribute("href") ?? "/");
+    });
+  }
+
+  async navigate(path: string, opts: { replace?: boolean } = {}): Promise<void> {
+    if (path === location.pathname + location.search) return;
+    if (opts.replace) history.replaceState(null, "", path);
+    else history.pushState(null, "", path);
+    await this.render();
+  }
+
+  async render(): Promise<void> {
+    const outlet = this.outlet;
+    if (!outlet) return;
+    const path = location.pathname;
+    const match = this.match(path);
+    const run = async () => {
+      outlet.replaceChildren();
+      if (!match) {
+        outlet.append(Object.assign(document.createElement("div"), { className: "p-10 text-center", textContent: "That page does not exist." }));
+        return;
+      }
+      await match.route.handler(outlet, { params: match.params, query: new URLSearchParams(location.search) });
+      this.current = path;
+    };
+    if (!document.startViewTransition || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      await run();
+      return;
+    }
+    await (document.startViewTransition(run) as any).finished.catch(() => {});
+  }
+
+  private match(path: string): { route: Route; params: Record<string, string> } | null {
+    const parts = path.split("/").filter(Boolean);
+    for (const route of this.routes) {
+      const params: Record<string, string> = {};
+      let ok = true;
+      for (let i = 0; i < route.segments.length; i++) {
+        const seg = route.segments[i];
+        if (seg === "*") { params["*"] = parts.slice(i).join("/"); break; }
+        if (parts[i] === undefined) { ok = false; break; }
+        if (seg.startsWith(":")) { params[seg.slice(1)] = decodeURIComponent(parts[i]); continue; }
+        if (seg !== parts[i]) { ok = false; break; }
+      }
+      if (ok && (route.segments.length === parts.length || route.segments[route.segments.length - 1] === "*")) {
+        return { route, params };
+      }
+    }
+    return null;
+  }
+}

@@ -1,0 +1,132 @@
+// Typed wrapper over the KFiles API. One place that knows about errors and auth.
+export class ApiError extends Error {
+  constructor(public status: number, public code: string, message: string, public body: any = null) {
+    super(message);
+  }
+}
+
+export type FileRow = {
+  id: string;
+  name: string;
+  size: number;
+  mime: string;
+  sha256: string;
+  tags: string[];
+  thumb: boolean;
+  path: string;
+  created_at: number;
+  updated_at: number;
+};
+
+export type FolderRow = { id: string; name: string; path: string; created_at: number; updated_at: number };
+
+export type Listing = {
+  path: string;
+  folder: FolderRow;
+  breadcrumbs: { name: string; path: string }[];
+  folders: FolderRow[];
+  files: FileRow[];
+};
+
+export type Settings = {
+  design: "ink" | "trove";
+  theme: "light" | "dark" | "system";
+  scale: "zinc" | "stone" | "neutral" | "slate";
+  accent: string;
+  density: "comfortable" | "compact";
+  reduced_motion: "auto" | "reduce";
+  auto_clean_days: number;
+};
+
+let onUnauthorized: (() => void) | null = null;
+export function setUnauthorizedHandler(fn: () => void) {
+  onUnauthorized = fn;
+}
+
+export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers);
+  if (init.body && !(init.body instanceof Blob) && !(init.body instanceof ArrayBuffer) && typeof init.body === "string" && !headers.has("content-type")) {
+    headers.set("content-type", "application/json");
+  }
+  const res = await fetch(path, { ...init, headers, credentials: "same-origin" });
+  const text = await res.text();
+  let body: any = null;
+  if (text) {
+    try { body = JSON.parse(text); } catch { body = text; }
+  }
+  if (!res.ok) {
+    if (res.status === 401) onUnauthorized?.();
+    throw new ApiError(res.status, body?.error ?? "error", body?.message ?? `Request failed (${res.status}).`, body);
+  }
+  return body as T;
+}
+
+const get = <T>(path: string) => request<T>(path);
+const post = <T>(path: string, body?: unknown) => request<T>(path, { method: "POST", body: body === undefined ? undefined : JSON.stringify(body) });
+const patch = <T>(path: string, body?: unknown) => request<T>(path, { method: "PATCH", body: body === undefined ? undefined : JSON.stringify(body) });
+const del = <T>(path: string) => request<T>(path, { method: "DELETE" });
+
+export const api = {
+  me: () => get<{ user: { id: string; username: string }; settings: Settings; storage: Storage }>("/api/auth/me"),
+  login: (username: string, password: string) => post<{ ok: boolean }>("/api/auth/login", { username, password }),
+  logout: () => post<{ ok: boolean }>("/api/auth/logout"),
+
+  list: (path: string, params: Record<string, string> = {}) => {
+    const q = new URLSearchParams({ path, ...params });
+    return get<Listing>(`/api/files?${q}`);
+  },
+  downloadUrl: (id: string, inline = false) => `/api/files/${id}${inline ? "?inline=1" : ""}`,
+  thumbUrl: (id: string) => `/api/files/${id}/thumb`,
+  rename: (id: string, body: { name?: string; path?: string }) => patch<{ file: FileRow }>(`/api/files/${id}`, body),
+  trashFile: (id: string) => del<{ ok: boolean }>(`/api/files/${id}`),
+  batch: (ids: string[], op: "copy" | "move" | "delete", path?: string) => post<{ count: number }>("/api/files/batch", { ids, op, path }),
+  newFolder: (path: string, name: string) => post<{ folder: FolderRow }>("/api/folders", { path, name }),
+  trashFolder: (id: string) => del<{ ok: boolean }>(`/api/folders/${id}`),
+  folderZipUrl: (id: string) => `/api/folders/${id}/zip`,
+
+  trash: () => get<{ files: (FileRow & { deleted_at: number })[]; folders: (FolderRow & { deleted_at: number })[]; retention_days: number }>("/api/trash"),
+  restore: (id: string) => post<{ ok: boolean }>(`/api/trash/${id}/restore`),
+  purge: (id: string) => del<{ ok: boolean }>(`/api/trash/${id}`),
+  emptyTrash: () => post<{ deleted: number }>("/api/trash/empty"),
+
+  shares: () => get<{ shares: Share[] }>("/api/shares"),
+  createShare: (file_id: string, opts: { expires_hours?: number; password?: string }) => post<{ share: Share }>("/api/shares", { file_id, ...opts }),
+  revokeShare: (id: string) => del<{ ok: boolean }>(`/api/shares/${id}`),
+
+  webhookTokens: () => get<{ tokens: WebhookToken[] }>("/api/webhooks/tokens"),
+  createWebhookToken: (body: { name: string; path: string; max_bytes?: number; expires_hours?: number }) => post<{ token: WebhookToken; secret: string }>("/api/webhooks/tokens", body),
+  updateWebhookToken: (id: string, body: Record<string, unknown>) => patch<{ ok: boolean }>(`/api/webhooks/tokens/${id}`, body),
+  deleteWebhookToken: (id: string) => del<{ ok: boolean }>(`/api/webhooks/tokens/${id}`),
+  webhookTokenLog: (id: string) => get<{ hits: WebhookHit[] }>(`/api/webhooks/tokens/${id}/log`),
+  endpoints: () => get<{ endpoints: Endpoint[] }>("/api/webhooks/endpoints"),
+  createEndpoint: (body: { name: string; url: string; events: string[] }) => post<{ endpoint: Endpoint; secret: string }>("/api/webhooks/endpoints", body),
+  updateEndpoint: (id: string, body: Record<string, unknown>) => patch<{ ok: boolean }>(`/api/webhooks/endpoints/${id}`, body),
+  deleteEndpoint: (id: string) => del<{ ok: boolean }>(`/api/webhooks/endpoints/${id}`),
+  endpointLog: (id: string) => get<{ deliveries: Delivery[] }>(`/api/webhooks/endpoints/${id}/log`),
+  testEndpoint: (id: string) => post<{ ok: boolean; status: number; error: string | null }>(`/api/webhooks/endpoints/${id}/test`),
+
+  pairQr: () => post<{ code: string; payload: string; svg: string; expires_at: number; fingerprint: string; url: string }>("/api/pair/qr"),
+  devices: () => get<{ devices: Device[]; fingerprint: string }>("/api/devices"),
+  revokeDevice: (id: string) => del<{ ok: boolean }>(`/api/devices/${id}`),
+
+  settings: () => get<{ settings: Settings; storage: Storage }>("/api/settings"),
+  saveSettings: (body: Partial<Settings>) => patch<{ settings: Settings }>("/api/settings", body),
+  stats: () => get<{ storage: Storage; by_folder: { path: string; bytes: number; files: number }[]; by_type: { mime: string; bytes: number; files: number }[] }>("/api/settings/stats"),
+  activity: () => get<{ events: { id: string; type: string; at: number; data: Record<string, any> }[] }>("/api/activity"),
+  exportUrl: () => "/api/settings/export-all",
+  backupUrl: () => "/api/backup/all",
+  backupEstimate: () => get<{ bytes: number; files: number }>("/api/backup/all/estimate"),
+
+  initUpload: (body: { path: string; name: string; size: number; sha256: string; chunk_size: number }) => post<{ id: string; chunk_size: number; chunk_count: number }>("/api/upload/init", body),
+  uploadState: (id: string) => get<{ id: string; received: number[]; missing: number[]; chunk_size: number; chunk_count: number; status: string }>(`/api/upload/${id}/state`),
+  putChunk: (id: string, n: number, chunk: Blob, hash: string) => request<{ ok: boolean }>(`/api/upload/${id}/${n}`, { method: "PUT", body: chunk, headers: { "x-chunk-sha256": hash } }),
+  finishUpload: (id: string) => post<{ file: FileRow; deduped: boolean; saved_bytes: number }>(`/api/upload/${id}/finish`),
+};
+
+export type Storage = { files: number; logical_bytes: number; stored_bytes: number; saved_bytes: number; blobs: number };
+export type Share = { id: string; slug: string; name: string; file_id: string; expires_at: number | null; password: boolean; downloads: number; created_at: number; revoked: boolean; url: string };
+export type WebhookToken = { id: string; name: string; prefix: string; path: string; max_bytes: number; expires_at: number | null; enabled: boolean; created_at: number; last_used_at: number | null; curl: string };
+export type WebhookHit = { id: string; ts: number; ip: string; bytes: number; filename: string | null; result: string; status: number; dedup: number };
+export type Endpoint = { id: string; name: string; url: string; events: string[]; enabled: boolean; created_at: number };
+export type Delivery = { id: string; event_id: string; type: string; state: string; attempts: number; last_status: number | null; last_error: string | null; created_at: number; payload: any };
+export type Device = { id: string; name: string; platform: string; created_at: number; last_seen_at: number | null; revoked_at: number | null };

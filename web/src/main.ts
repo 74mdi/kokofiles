@@ -1,0 +1,152 @@
+// Shell: rail on desktop, bottom nav on phones, and the route table.
+import { api } from "./api.ts";
+import { Router } from "./router.ts";
+import { applyAppearance, loadSession, saveSettings, store } from "./state.ts";
+import { formatBytes, h, icon, toast } from "./ui.ts";
+import { filesView } from "./views/files.ts";
+import { sharesView } from "./views/shares.ts";
+import { webhooksView } from "./views/webhooks.ts";
+import { connectView } from "./views/connect.ts";
+import { trashView } from "./views/trash.ts";
+import { settingsView } from "./views/settings.ts";
+import { shareView } from "./views/share.ts";
+import { renderLogin } from "./views/login.ts";
+
+const NAV = [
+  { href: "/files", label: "Files", icon: "files" },
+  { href: "/shares", label: "Shares", icon: "share" },
+  { href: "/webhooks", label: "Webhooks", icon: "webhook" },
+  { href: "/connect", label: "Connect phone", icon: "phone" },
+  { href: "/trash", label: "Trash", icon: "trash" },
+  { href: "/settings", label: "Settings", icon: "settings" },
+];
+
+const router = new Router();
+
+export function nav(href: string): void {
+  void router.navigate(href);
+}
+
+export function refreshChrome(): void {
+  const storageEl = document.querySelector<HTMLElement>("[data-storage-summary]");
+  if (storageEl) {
+    storageEl.textContent = `${store.storage.files} files · ${formatBytes(store.storage.logical_bytes)}`;
+  }
+  const designButtons = document.querySelectorAll<HTMLButtonElement>("[data-design-quick]");
+  for (const btn of designButtons) {
+    btn.setAttribute("aria-pressed", String(btn.dataset.designQuick === store.settings.design));
+  }
+  const active = NAV.find((n) => location.pathname === n.href || (n.href === "/files" && location.pathname.startsWith("/files")));
+  for (const link of document.querySelectorAll<HTMLAnchorElement>("[data-nav-link]")) {
+    if (active && link.getAttribute("href") === active.href) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  }
+}
+
+function rail(): HTMLElement {
+  return h("aside", { class: "kf-rail fixed inset-y-0 left-0 w-[220px] border-r flex flex-col", style: "border-color: var(--kf-line); background: var(--kf-bg)" },
+    h("div", { class: "px-4 pt-5 pb-4" },
+      h("a", { href: "/files", "data-link": "", class: "flex items-baseline gap-2" },
+        h("span", { class: "kf-display text-[19px] tracking-tight" }, "KFiles"),
+        h("span", { class: "kf-label" }, "koko"),
+      ),
+    ),
+    h("nav", { class: "px-2 space-y-0.5", "aria-label": "Main" },
+      ...NAV.map((item) =>
+        h("a", { href: item.href, "data-link": "", "data-nav-link": "", class: "kf-nav-link" },
+          icon(item.icon, 16),
+          h("span", {}, item.label),
+        ),
+      ),
+    ),
+    h("div", { class: "mt-auto px-4 pb-5 space-y-3" },
+      h("div", { class: "kf-rule pt-3" },
+        h("p", { class: "kf-label mb-1" }, "Storage"),
+        h("p", { class: "kf-mono text-[12px]", "data-storage-summary": "" }, `${store.storage.files} files · ${formatBytes(store.storage.logical_bytes)}`),
+        store.storage.saved_bytes > 0
+          ? h("p", { class: "kf-mono text-[11px]", style: "color: var(--kf-muted)" }, `${formatBytes(store.storage.saved_bytes)} saved by dedup`)
+          : null,
+      ),
+      h("div", { class: "kf-rule pt-3" },
+        h("p", { class: "kf-label mb-1" }, "Design"),
+        h("div", { class: "flex gap-1" },
+          ...(["ink", "trove"] as const).map((design) =>
+            h("button", {
+              class: "kf-btn flex-1 justify-center text-[12px]",
+              "data-design-quick": design,
+              "aria-pressed": String(store.settings.design === design),
+              onClick: async () => {
+                try {
+                  await saveSettings({ design });
+                  refreshChrome();
+                  toast(design === "ink" ? "Ink" : "Trove");
+                } catch { toast("Could not switch design", { tone: "bad" }); }
+              },
+            }, design === "ink" ? "Ink" : "Trove"),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+function mobileNav(): HTMLElement {
+  return h("nav", { class: "kf-mobile-nav fixed bottom-0 inset-x-0 border-t z-40 items-stretch", style: "border-color: var(--kf-line); background: var(--kf-bg)", "aria-label": "Main" },
+    ...NAV.map((item) =>
+      h("a", { href: item.href, "data-link": "", "data-nav-link": "", class: "flex-1 flex flex-col items-center gap-1 py-2 text-[10px]", style: "color: var(--kf-muted)" },
+        icon(item.icon, 18),
+        h("span", {}, item.label.replace("Connect phone", "Connect")),
+      ),
+    ),
+  );
+}
+
+export async function boot(): Promise<void> {
+  applyAppearance();
+  const authed = await loadSession();
+  const root = document.getElementById("app")!;
+  root.replaceChildren();
+
+  if (!authed) {
+    renderLogin(root, async () => {
+      await loadSession();
+      await boot();
+      await router.navigate(location.pathname === "/" ? "/files" : location.pathname, { replace: true });
+    });
+    return;
+  }
+
+  const outlet = h("main", { class: "px-5 md:px-8 py-6 pb-24 md:pb-10 max-w-[1160px]" });
+  const shell = h("div", { class: "min-h-dvh md:ml-[220px]" }, outlet);
+  root.append(rail(), shell, mobileNav());
+
+  router.on("/", (el) => filesView(el, { params: {}, query: new URLSearchParams() }, "/"));
+  router.on("/files", (el) => filesView(el, { params: {}, query: new URLSearchParams() }, "/"));
+  router.on("/files/*", (el, ctx) => filesView(el, ctx, `/${ctx.params["*"] ?? ""}`));
+  router.on("/shares", (el) => sharesView(el));
+  router.on("/webhooks", (el) => webhooksView(el));
+  router.on("/connect", (el) => connectView(el));
+  router.on("/trash", (el) => trashView(el));
+  router.on("/settings", (el) => settingsView(el));
+  router.on("/s/:slug", (el, ctx) => shareView(el, ctx.params.slug));
+  router.on("/login", (el) => el.append(h("div", { class: "p-8" }, "You are signed in.")));
+
+  router.mount(outlet);
+  await router.render();
+  refreshChrome();
+
+  document.addEventListener("click", (e) => {
+    const link = (e.target as HTMLElement | null)?.closest("a[href^='/']") as HTMLAnchorElement | null;
+    if (link && !link.hasAttribute("data-link")) {
+      e.preventDefault();
+      void router.navigate(link.getAttribute("href")!);
+    }
+  });
+}
+
+export function signOut(): void {
+  void api.logout().finally(() => {
+    store.user = null;
+    void boot();
+  });
+}

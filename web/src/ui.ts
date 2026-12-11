@@ -1,0 +1,189 @@
+// DOM helpers, the inline icon set, formatting, and the small interaction primitives.
+import { gsap } from "gsap";
+
+export function h<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  props: Record<string, any> = {},
+  ...children: (Node | string | null | undefined | false)[]
+): HTMLElementTagNameMap[K] {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k === "class") el.className = String(v);
+    else if (k === "html") el.innerHTML = String(v);
+    else if (k.startsWith("on") && typeof v === "function") el.addEventListener(k.slice(2).toLowerCase(), v as EventListener);
+    else if (k === "dataset") Object.assign(el.dataset, v);
+    else if (k in el && typeof v !== "string") (el as any)[k] = v;
+    else el.setAttribute(k, String(v));
+  }
+  for (const child of children) {
+    if (child === null || child === undefined || child === false) continue;
+    el.append(typeof child === "string" ? document.createTextNode(child) : child);
+  }
+  return el;
+}
+
+const ICONS: Record<string, string> = {
+  files: '<path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h4l1.5 2h6.5A1.5 1.5 0 0 1 18 8.5v8A1.5 1.5 0 0 1 16.5 18h-12A1.5 1.5 0 0 1 3 16.5z"/>',
+  folder: '<path d="M3 7a1 1 0 0 1 1-1h4.6l1.6 2H19a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/>',
+  file: '<path d="M6 3h7l5 5v13H6z"/><path d="M13 3v5h5"/>',
+  share: '<circle cx="6" cy="12" r="2.5"/><circle cx="17" cy="6" r="2.5"/><circle cx="17" cy="18" r="2.5"/><path d="M8.3 10.8 14.7 7.2M8.3 13.2l6.4 3.6"/>',
+  webhook: '<path d="M12 3v6"/><path d="M7 8a5 5 0 1 0 10 0"/><path d="M4 21h16"/>',
+  phone: '<rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18.5h2"/>',
+  trash: '<path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 14h10l1-14"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1"/>',
+  upload: '<path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/>',
+  download: '<path d="M12 4v12"/><path d="m7 11 5 5 5-5"/><path d="M4 20h16"/>',
+  search: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  close: '<path d="M6 6l12 12M18 6 6 18"/>',
+  grid: '<rect x="4" y="4" width="6.5" height="6.5"/><rect x="13.5" y="4" width="6.5" height="6.5"/><rect x="4" y="13.5" width="6.5" height="6.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5"/>',
+  list: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  chevron: '<path d="m9 6 6 6-6 6"/>',
+  check: '<path d="m5 13 4 4L19 7"/>',
+  copy: '<rect x="8" y="8" width="12" height="12" rx="1.5"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/>',
+  qr: '<rect x="3.5" y="3.5" width="6" height="6"/><rect x="14.5" y="3.5" width="6" height="6"/><rect x="3.5" y="14.5" width="6" height="6"/><path d="M14.5 14.5h2v2h-2zM19 14.5h1.5M19 19h1.5M14.5 19H19"/>',
+  back: '<path d="m14 6-6 6 6 6"/>',
+  play: '<path d="M7 4.5v15l13-7.5z"/>',
+  refresh: '<path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v4h-4"/>',
+};
+
+export function icon(name: keyof typeof ICONS | string, size = 16): SVGSVGElement {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("width", String(size));
+  svg.setAttribute("height", String(size));
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", "1.4");
+  svg.setAttribute("stroke-linecap", "round");
+  svg.setAttribute("stroke-linejoin", "round");
+  svg.setAttribute("aria-hidden", "true");
+  svg.innerHTML = ICONS[name] ?? ICONS.file;
+  return svg;
+}
+
+export function formatBytes(n: number): string {
+  if (!Number.isFinite(n) || n < 0) return "—";
+  if (n < 1024) return `${n} B`;
+  const units = ["KB", "MB", "GB", "TB"];
+  let v = n / 1024;
+  let i = 0;
+  while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
+  return `${v.toFixed(v < 10 ? 1 : 0)} ${units[i]}`;
+}
+
+export function relativeTime(unix: number): string {
+  const diff = Math.round(Date.now() / 1000 - unix);
+  if (diff < 60) return "just now";
+  if (diff < 3600) return `${Math.floor(diff / 60)} min ago`;
+  if (diff < 86400) return `${Math.floor(diff / 3600)} h ago`;
+  if (diff < 86400 * 30) return `${Math.floor(diff / 86400)} d ago`;
+  return new Date(unix * 1000).toISOString().slice(0, 10);
+}
+
+export function absoluteTime(unix: number): string {
+  return new Date(unix * 1000).toLocaleString(undefined, {
+    year: "numeric", month: "short", day: "2-digit", hour: "2-digit", minute: "2-digit",
+  });
+}
+
+let toastEl: HTMLElement | null = null;
+let toastTimer: number | undefined;
+export function toast(message: string, opts: { tone?: "ok" | "bad" } = {}): void {
+  if (!toastEl) {
+    toastEl = h("div", { class: "kf-toast", role: "status", "aria-live": "polite" });
+    document.body.append(toastEl);
+  }
+  toastEl.textContent = message;
+  toastEl.style.color = opts.tone === "bad" ? "var(--kf-danger)" : "var(--kf-fg)";
+  gsap.killTweensOf(toastEl);
+  gsap.to(toastEl, { opacity: 1, y: 0, duration: 0.18, ease: "power2.out" });
+  window.clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => {
+    if (toastEl) gsap.to(toastEl, { opacity: 0, y: 8, duration: 0.16, ease: "power2.in" });
+  }, 2600);
+}
+
+export type SheetOptions = { title: string; body: Node; actions?: { label: string; primary?: boolean; danger?: boolean; onClick: () => void | Promise<void> }[]; onClose?: () => void };
+
+export function sheet(opts: SheetOptions): () => void {
+  const scrim = h("div", { class: "kf-scrim" });
+  const panel = h("div", { class: "kf-sheet", role: "dialog", "aria-modal": "true", "aria-label": opts.title });
+  const close = () => {
+    gsap.to([scrim, panel], { opacity: 0, duration: 0.14, ease: "power2.in", onComplete: () => { scrim.remove(); panel.remove(); } });
+    document.removeEventListener("keydown", onKey);
+    opts.onClose?.();
+  };
+  const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
+  document.addEventListener("keydown", onKey);
+  scrim.addEventListener("click", close);
+
+  const header = h("div", { class: "flex items-start justify-between gap-4 mb-4" },
+    h("h2", { class: "kf-display text-[18px]" }, opts.title),
+    h("button", { class: "kf-btn kf-icon-btn kf-btn-quiet", "aria-label": "Close", onClick: close }, icon("close")),
+  );
+  const body = h("div", { class: "space-y-3" }, opts.body);
+  const footer = h("div", { class: "flex justify-end gap-2 mt-5" });
+  for (const action of opts.actions ?? []) {
+    footer.append(h("button", {
+      class: `kf-btn${action.primary ? " kf-btn-primary" : ""}${action.danger ? " kf-btn-danger" : ""}`,
+      onClick: async (e: Event) => {
+        const btn = e.currentTarget as HTMLButtonElement;
+        btn.disabled = true;
+        try { await action.onClick(); } finally { btn.disabled = false; }
+      },
+    }, action.label));
+  }
+  if ((opts.actions ?? []).length === 0) footer.remove();
+  panel.append(header, body, footer);
+  document.body.append(scrim, panel);
+  gsap.fromTo([scrim], { opacity: 0 }, { opacity: 1, duration: 0.14 });
+  gsap.fromTo(panel, { opacity: 0, y: 10, scale: 0.99 }, { opacity: 1, y: 0, scale: 1, duration: 0.18, ease: "power2.out" });
+  (panel.querySelector("input, textarea, select, button") as HTMLElement | null)?.focus();
+  return close;
+}
+
+export function confirmDialog(title: string, message: string, confirmLabel = "Confirm"): Promise<boolean> {
+  return new Promise((resolve) => {
+    let answered = false;
+    const close = sheet({
+      title,
+      body: h("p", { class: "text-[13px]", style: "color: var(--kf-muted)" }, message),
+      actions: [
+        { label: "Cancel", onClick: () => { answered = true; close(); resolve(false); } },
+        { label: confirmLabel, danger: true, onClick: () => { answered = true; close(); resolve(true); } },
+      ],
+      onClose: () => { if (!answered) resolve(false); },
+    });
+  });
+}
+
+export function emptyState(title: string, detail: string, action?: Node): HTMLElement {
+  return h("div", { class: "py-16 text-center" },
+    h("p", { class: "kf-display text-[16px] mb-1" }, title),
+    h("p", { class: "text-[13px]", style: "color: var(--kf-muted)" }, detail),
+    action ? h("div", { class: "mt-4 flex justify-center" }, action) : null,
+  );
+}
+
+export function copyText(text: string): Promise<void> {
+  return navigator.clipboard.writeText(text).catch(() => {
+    const ta = h("textarea", { style: "position:fixed;opacity:0" });
+    ta.value = text;
+    document.body.append(ta);
+    ta.select();
+    document.execCommand("copy");
+    ta.remove();
+  });
+}
+
+export const prefersReducedMotion = (): boolean =>
+  window.matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.dataset.reducedMotion === "reduce";
+
+export function staggerIn(nodes: NodeListOf<Element> | Element[]): void {
+  if (prefersReducedMotion()) return;
+  const list = Array.from(nodes as ArrayLike<Element>).slice(0, 24);
+  if (!list.length) return;
+  gsap.fromTo(list, { opacity: 0, y: 6 }, { opacity: 1, y: 0, duration: 0.18, stagger: 0.03, ease: "power2.out", overwrite: true });
+}

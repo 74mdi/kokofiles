@@ -1,7 +1,5 @@
 // Streaming ZIP writer: constant memory, no temp archive on disk.
 // Entries use a data descriptor (flag bit 3), UTF-8 names (bit 11), ZIP64 fields when a size needs them.
-import { createDeflateRaw } from "node:zlib";
-import { Readable } from "node:stream";
 
 const CRC_TABLE = (() => {
   const t = new Uint32Array(256);
@@ -60,6 +58,8 @@ function concat(parts: Uint8Array[]): Uint8Array {
 }
 
 async function* deflateSource(src: AsyncIterable<Uint8Array>): AsyncGenerator<Uint8Array> {
+  // Loaded on first use: most archives are stored, and this keeps boot memory down.
+  const [{ createDeflateRaw }, { Readable }] = await Promise.all([import("node:zlib"), import("node:stream")]);
   const stream = Readable.from(src as any, { objectMode: false }).pipe(createDeflateRaw({ level: 6 }));
   for await (const chunk of stream) yield chunk as Uint8Array;
 }

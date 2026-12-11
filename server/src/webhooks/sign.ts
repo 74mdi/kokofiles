@@ -1,5 +1,4 @@
 // Standard Webhooks signing: HMAC-SHA256 over "{id}.{timestamp}.{raw body}" with a whsec_ secret.
-import { createHmac, timingSafeEqual } from "node:crypto";
 
 export const SIGNATURE_HEADER = "webhook-signature";
 export const ID_HEADER = "webhook-id";
@@ -15,8 +14,16 @@ function keyBytes(secret: string): Buffer {
 }
 
 export function sign(id: string, timestamp: number, body: string, secret: string): string {
-  const mac = createHmac("sha256", keyBytes(secret)).update(`${id}.${timestamp}.${body}`).digest("base64");
-  return `v1,${mac}`;
+  const hasher = new Bun.CryptoHasher("sha256", keyBytes(secret));
+  hasher.update(`${id}.${timestamp}.${body}`);
+  return `v1,${hasher.digest("base64")}`;
+}
+
+function timingSafeEqualStr(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
 }
 
 /** Constant-time verification with a replay window, the same code docs/WEBHOOKS.md hands to bot authors. */
@@ -28,9 +35,7 @@ export function verify(opts: { id: string; timestamp: string | number; body: str
   const expected = sign(opts.id, ts, opts.body, opts.secret);
   const given = opts.signature.split(" ").map((s) => s.trim());
   for (const sig of given) {
-    const a = Buffer.from(sig);
-    const b = Buffer.from(expected);
-    if (a.length === b.length && timingSafeEqual(a, b)) return true;
+    if (timingSafeEqualStr(sig, expected)) return true;
   }
   return false;
 }

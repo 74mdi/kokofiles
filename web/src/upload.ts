@@ -1,0 +1,176 @@
+// Chunked, resumable uploads: hash in a worker, register, send 4 MiB chunks, resume after a reload.
+import { api } from "./api.ts";
+import { toHex } from "./sha256.ts";
+
+export type UploadState = "queued" | "hashing" | "uploading" | "done" | "error";
+
+export type UploadItem = {
+  key: string;
+  file: File;
+  name: string;
+  path: string;
+  size: number;
+  state: UploadState;
+  hashed: number;
+  sent: number;
+  chunkCount: number;
+  chunkSize: number;
+  error?: string;
+  deduped?: boolean;
+  savedBytes?: number;
+  uploadId?: string;
+  resumed?: boolean;
+};
+
+type Listener = (items: UploadItem[]) => void;
+
+const STORAGE_KEY = "kf-pending-uploads";
+const CHUNK = 4 * 1024 * 1024;
+
+function keyFor(path: string, file: File): string {
+  return `${path}\u0000${file.name}\u0000${file.size}\u0000${file.lastModified}`;
+}
+
+function readPending(): Record<string, string> {
+  try { return JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}"); } catch { return {}; }
+}
+function writePending(map: Record<string, string>): void {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(map)); } catch {}
+}
+
+function hashFile(file: File, onProgress: (hashed: number) => void): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker("/assets/hash.js");
+    worker.onmessage = (event: MessageEvent) => {
+      const data = event.data as { type: string; hashed?: number; sha256?: string; message?: string };
+      if (data.type === "progress") onProgress(data.hashed ?? 0);
+      else if (data.type === "done") { worker.terminate(); resolve(data.sha256!); }
+      else if (data.type === "error") { worker.terminate(); reject(new Error(data.message)); }
+    };
+    worker.onerror = (err) => { worker.terminate(); reject(new Error(err.message)); };
+    worker.postMessage({ file });
+  });
+}
+
+async function chunkHash(blob: Blob): Promise<string> {
+  const buf = await blob.arrayBuffer();
+  return toHex(new Uint8Array(await crypto.subtle.digest("SHA-256", buf)));
+}
+
+export class Uploads {
+  items: UploadItem[] = [];
+  private listeners = new Set<Listener>();
+  private running = false;
+
+  subscribe(fn: Listener): () => void {
+    this.listeners.add(fn);
+    fn(this.items);
+    return () => this.listeners.delete(fn);
+  }
+
+  private emit(): void {
+    for (const fn of this.listeners) fn([...this.items]);
+  }
+
+  enqueue(files: File[], path: string): void {
+    for (const file of files) {
+      const key = keyFor(path, file);
+      if (this.items.some((i) => i.key === key && i.state !== "done" && i.state !== "error")) continue;
+      this.items.push({
+        key, file, name: file.name, path, size: file.size, state: "queued",
+        hashed: 0, sent: 0, chunkCount: Math.max(1, Math.ceil(file.size / CHUNK)), chunkSize: CHUNK,
+      });
+    }
+    this.emit();
+    void this.pump();
+  }
+
+  clearFinished(): void {
+    this.items = this.items.filter((i) => i.state === "uploading" || i.state === "hashing" || i.state === "queued");
+    this.emit();
+  }
+
+  private async pump(): Promise<void> {
+    if (this.running) return;
+    this.running = true;
+    try {
+      for (;;) {
+        const next = this.items.find((i) => i.state === "queued");
+        if (!next) break;
+        await this.runOne(next);
+      }
+    } finally {
+      this.running = false;
+      this.emit();
+    }
+  }
+
+  private async runOne(item: UploadItem): Promise<void> {
+    try {
+      item.state = "hashing";
+      item.hashed = 0;
+      this.emit();
+      const sha256 = await hashFile(item.file, (hashed) => { item.hashed = hashed; this.emit(); });
+
+      const pending = readPending();
+      let uploadId = pending[item.key];
+      let startChunk = 0;
+
+      if (uploadId) {
+        try {
+          const state = await api.uploadState(uploadId);
+          if (state.status === "open") {
+            startChunk = state.received.length ? Math.max(...state.received) + 1 : 0;
+            item.resumed = state.received.length > 0;
+            item.sent = state.received.length * state.chunkSize;
+            item.chunkCount = state.chunk_count;
+            item.chunkSize = state.chunk_size;
+          } else {
+            uploadId = undefined;
+          }
+        } catch {
+          uploadId = undefined;
+        }
+      }
+
+      if (!uploadId) {
+        const init = await api.initUpload({
+          path: item.path, name: item.name, size: item.size, sha256, chunk_size: CHUNK,
+        });
+        uploadId = init.id;
+        item.chunkCount = init.chunk_count;
+        item.chunkSize = init.chunk_size;
+        pending[item.key] = uploadId;
+        writePending(pending);
+      }
+
+      item.uploadId = uploadId;
+      item.state = "uploading";
+      this.emit();
+
+      for (let n = startChunk; n < item.chunkCount; n++) {
+        const start = n * item.chunkSize;
+        const blob = item.file.slice(start, Math.min(start + item.chunkSize, item.size));
+        const hash = await chunkHash(blob);
+        await api.putChunk(uploadId, n, blob, hash);
+        item.sent = Math.min(start + blob.size, item.size);
+        this.emit();
+      }
+
+      const done = await api.finishUpload(uploadId);
+      item.state = "done";
+      item.deduped = done.deduped;
+      item.savedBytes = done.saved_bytes;
+      const map = readPending();
+      delete map[item.key];
+      writePending(map);
+      this.emit();
+    } catch (err) {
+      item.state = "error";
+      item.error = err instanceof Error ? err.message : String(err);
+      this.emit();
+    }
+  }
+}
+
+export const uploads = new Uploads();

@@ -1,0 +1,317 @@
+@import "tailwindcss";
+@plugin "daisyui" {
+  themes: false;
+  logs: false;
+}
+
+@import "./tokens.css";
+
+/* The whole palette is the neutral scale plus one accent. No hue anywhere else. */
+@theme {
+  --font-sans: var(--kf-font-ui);
+  --font-mono: var(--kf-font-mono);
+}
+
+html,
+body {
+  background: var(--kf-bg);
+  color: var(--kf-fg);
+  font-family: var(--kf-font-ui);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  font-size: 14px;
+  line-height: 20px;
+}
+
+::selection {
+  background: var(--kf-fg);
+  color: var(--kf-bg);
+}
+
+:focus-visible {
+  outline: var(--kf-focus-width) solid var(--kf-focus, var(--kf-fg));
+  outline-offset: 2px;
+}
+
+.kf-mono {
+  font-family: var(--kf-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.kf-display {
+  font-family: var(--kf-font-display);
+  font-weight: 400;
+  letter-spacing: -0.01em;
+}
+
+.kf-label {
+  font-family: var(--kf-font-mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--kf-muted);
+}
+
+.kf-rule {
+  border-top: 1px solid var(--kf-line);
+}
+
+.kf-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--kf-line);
+  border-radius: var(--kf-radius);
+  background: var(--kf-surface);
+  color: var(--kf-fg);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background var(--kf-dur-fast) var(--kf-ease), border-color var(--kf-dur-fast) var(--kf-ease);
+}
+.kf-btn:hover:not(:disabled) {
+  background: var(--kf-surface-2);
+  border-color: var(--kf-outline, var(--kf-muted));
+}
+.kf-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.kf-btn-primary {
+  background: var(--kf-accent);
+  color: var(--kf-accent-fg);
+  border-color: var(--kf-accent);
+}
+.kf-btn-primary:hover:not(:disabled) {
+  background: var(--kf-accent);
+  filter: brightness(1.08);
+}
+.kf-btn-quiet {
+  border-color: transparent;
+  background: transparent;
+}
+.kf-btn-danger {
+  color: var(--kf-danger);
+  border-color: var(--kf-line);
+}
+.kf-icon-btn {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  justify-content: center;
+}
+
+.kf-input,
+.kf-select {
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--kf-line);
+  border-radius: var(--kf-radius);
+  background: var(--kf-surface);
+  color: var(--kf-fg);
+  font-size: 13px;
+  font-family: inherit;
+}
+.kf-input::placeholder {
+  color: var(--kf-muted);
+}
+.kf-input:focus,
+.kf-select:focus {
+  outline: none;
+  border-color: var(--kf-fg);
+}
+
+.kf-card {
+  border: 1px solid var(--kf-line);
+  border-radius: var(--kf-radius-lg);
+  background: var(--kf-surface);
+}
+
+.kf-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: var(--kf-row-height);
+  padding: 0 12px;
+  border-bottom: 1px solid var(--kf-line);
+  transition: background var(--kf-dur-fast) var(--kf-ease);
+}
+.kf-row:last-child {
+  border-bottom: 0;
+}
+.kf-row:hover {
+  background: var(--kf-surface-2);
+}
+.kf-row[aria-selected="true"] {
+  background: var(--kf-surface-2);
+  box-shadow: inset 2px 0 0 var(--kf-accent);
+}
+
+.kf-nav-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: var(--kf-radius);
+  color: var(--kf-muted);
+  font-size: 13px;
+  transition: color var(--kf-dur-fast) var(--kf-ease), background var(--kf-dur-fast) var(--kf-ease);
+}
+.kf-nav-link:hover {
+  color: var(--kf-fg);
+  background: var(--kf-surface-2);
+}
+.kf-nav-link[aria-current="page"] {
+  color: var(--kf-fg);
+  background: var(--kf-surface-2);
+  font-weight: 500;
+}
+
+.kf-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 20px;
+  padding: 0 8px;
+  border: 1px solid var(--kf-line);
+  border-radius: 9999px;
+  font-family: var(--kf-font-mono);
+  font-size: 11px;
+  color: var(--kf-muted);
+}
+.kf-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: var(--kf-success);
+}
+
+.kf-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translate(-50%, 8px);
+  opacity: 0;
+  z-index: 60;
+  padding: 10px 14px;
+  border: 1px solid var(--kf-line);
+  border-radius: var(--kf-radius);
+  background: var(--kf-surface);
+  color: var(--kf-fg);
+  font-size: 13px;
+  box-shadow: 0 1px 0 var(--kf-line);
+}
+
+.kf-scrim {
+  position: fixed;
+  inset: 0;
+  background: color-mix(in oklab, var(--kf-bg) 70%, transparent);
+  z-index: 50;
+}
+
+.kf-sheet {
+  position: fixed;
+  z-index: 51;
+  background: var(--kf-surface);
+  border: 1px solid var(--kf-line);
+  border-radius: var(--kf-radius-lg);
+  padding: 20px;
+  width: min(460px, calc(100vw - 32px));
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.kf-preview img,
+.kf-preview video {
+  max-width: 100%;
+  max-height: 62vh;
+  object-fit: contain;
+  border-radius: var(--kf-radius);
+}
+
+.kf-grid-card {
+  border: 1px solid var(--kf-line);
+  border-radius: var(--kf-radius-lg);
+  background: var(--kf-surface);
+  overflow: hidden;
+}
+.kf-grid-card:hover {
+  border-color: var(--kf-muted);
+}
+.kf-thumb {
+  aspect-ratio: 4 / 3;
+  display: grid;
+  place-items: center;
+  background: var(--kf-surface-2);
+  color: var(--kf-muted);
+}
+
+.kf-progress {
+  height: 4px;
+  background: var(--kf-surface-3);
+  border-radius: 9999px;
+  overflow: hidden;
+}
+.kf-progress > span {
+  display: block;
+  height: 100%;
+  background: var(--kf-accent);
+  transition: width 120ms linear;
+}
+
+.kf-drop {
+  border: 1px dashed var(--kf-line);
+  border-radius: var(--kf-radius-lg);
+  padding: 28px;
+  text-align: center;
+  color: var(--kf-muted);
+}
+.kf-drop[data-active="true"] {
+  border-color: var(--kf-fg);
+  color: var(--kf-fg);
+  background: var(--kf-surface-2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+[data-reduced-motion="reduce"] *,
+[data-reduced-motion="reduce"] *::before,
+[data-reduced-motion="reduce"] *::after {
+  animation-duration: 0.01ms !important;
+  transition-duration: 0.01ms !important;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 180ms;
+  animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+
+@media (max-width: 900px) {
+  .kf-rail {
+    display: none;
+  }
+  .kf-mobile-nav {
+    display: flex;
+  }
+}
+@media (min-width: 901px) {
+  .kf-mobile-nav {
+    display: none;
+  }
+}
