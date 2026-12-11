@@ -2,6 +2,7 @@ package com.kokofiles.app.data
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
@@ -125,7 +126,7 @@ class Api(var baseUrl: String, var token: String?) {
     }
 
     suspend fun newFolder(path: String, name: String) {
-        val payload = """{"path":${json.encodeToString(kotlinx.serialization.builtins.serializer<String>(), path)},"name":${json.encodeToString(kotlinx.serialization.builtins.serializer<String>(), name)}}"""
+        val payload = """{"path":${json.encodeToString<String>(path)},"name":${json.encodeToString<String>(name)}}"""
         send(builder("/api/folders").post(payload.toRequestBody("application/json".toMediaType())).build()) { it }
     }
 
