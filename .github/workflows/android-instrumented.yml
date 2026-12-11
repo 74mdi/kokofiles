@@ -57,48 +57,7 @@ jobs:
           profile: pixel_6
           disable-animations: true
           emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
-          script: |
-            set -x
-            pkg=com.kokofiles.app.debug
-            mkdir -p "$RUNNER_TEMP/shots"
-
-
-            adb install -r android/app/build/outputs/apk/debug/app-debug.apk
-
-            # cold start: force-stop, then time the launch until the first frame
-            adb shell am force-stop $pkg
-            sleep 2
-            adb shell am start -W -n $pkg/com.kokofiles.app.MainActivity | tee "$RUNNER_TEMP/shots/cold-start.txt"
-            sleep 3
-
-            size=$(adb shell wm size | sed 's/.*: //')
-            w=${size%x*}; h=${size#*x}
-            y=$((h - 60))
-
-            shot() { adb exec-out screencap -p > "$RUNNER_TEMP/shots/$1.png"; }
-            shot 1-files
-            # four tabs across the bottom bar
-            for i in 1 2 3 4; do
-              name=$(echo "1-files 2-transfers 3-links 4-settings" | cut -d' ' -f$i)
-              x=$(( w * (2 * i - 1) / 8 ))
-              adb shell input tap $x $y
-              sleep 2
-              shot "$name"
-            done
-
-            # scroll the files list and read the jank counter
-            adb shell input tap $((w / 8)) $y; sleep 2
-            for i in 1 2 3 4 5; do adb shell input swipe $((w / 2)) $((h * 3 / 4)) $((w / 2)) $((h / 4)) 120; done
-            adb shell dumpsys gfxinfo $pkg > "$RUNNER_TEMP/shots/gfxinfo.txt" || true
-            grep -A3 "Total frames rendered" "$RUNNER_TEMP/shots/gfxinfo.txt" | head -8 || true
-
-            # memory with the app in the foreground
-            adb shell dumpsys meminfo $pkg > "$RUNNER_TEMP/shots/meminfo.txt" || true
-            grep -E "TOTAL PSS|TOTAL RSS|Native Heap|Dalvik Heap" "$RUNNER_TEMP/shots/meminfo.txt" | head -6 || true
-
-            # the tests run last, so a failing test cannot cost the evidence above
-            # (each line is its own shell, so -p instead of cd)
-            gradle -p android connectedDebugAndroidTest --no-daemon --stacktrace
+          script: bash scripts/android-emulator-evidence.sh
 
       - name: Collect screenshots and numbers
         if: always()
