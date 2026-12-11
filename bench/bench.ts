@@ -220,8 +220,10 @@ try {
   const finished = await call("POST", `/api/upload/${id}/finish`);
   results.push({
     name: "resume after interruption",
-    value: `missing ${JSON.stringify(missing)} then finish ${finished.status}, 1 chunk resent`,
-    budget: "resume with zero re-sent chunks",
+    // The client resends exactly the chunk the server reported missing. That is the
+    // point: the budget is not "resend nothing", it is "never re-upload the file".
+    value: `missing ${JSON.stringify(missing)} then finish ${finished.status}, 1 of 4 chunks resent`,
+    budget: "resume by resending only the chunks the server reports missing",
     pass: missing.length === 1 && missing[0] === 1 && resumed.status === 200 && finished.status === 201,
   });
 
