@@ -54,7 +54,9 @@ adb shell am start -W -n "$PKG/$ACTIVITY" | tee "$OUT/cold-start.txt"
 sleep 4
 
 # pair, so the tab screenshots show the app's screens
-bash scripts/android-pair.sh || echo "pairing failed, screenshots will show the connect screen"
+# Without a pairing every capture below is the Connect screen, which proves
+# nothing about the screens, so stop here and let the run go red with the reason.
+bash scripts/android-pair.sh || { echo "PAIRING FAILED - stopping before the captures would all be the Connect screen"; exit 1; }
 sleep 2
 
 

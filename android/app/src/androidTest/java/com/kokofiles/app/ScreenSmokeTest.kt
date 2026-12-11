@@ -55,7 +55,7 @@ class ScreenSmokeTest {
     @Test
     fun transfersScreenRenders() {
         composeScreen { TransfersScreen(prefs) }
-        compose.onNodeWithText("Transfers").assertIsDisplayed()
+        compose.onNodeWithText("Backups").assertIsDisplayed()
     }
 
     @Test

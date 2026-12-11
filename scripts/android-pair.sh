@@ -56,22 +56,45 @@ for tag in re.findall(r'<node[^>]*>', xml):
 PY
 }
 
-fill_field() {
-  local label=$1 text=$2 xy rest chunk
-  wait_text "$label" 20 || { echo "no field labelled $label"; return 1; }
-  xy=$(centre_of_text "$label")
-  [ -n "$xy" ] || { echo "no bounds for $label"; return 1; }
-  adb shell input tap $xy
-  sleep 1
-  rest="$text"
+type_text() {
+  local rest=$1 chunk
   while [ -n "$rest" ]; do
     chunk=${rest:0:6}
     rest=${rest:6}
     adb shell input text "$chunk"
     sleep 0.4
   done
-  adb shell input keyevent 4 >/dev/null 2>&1 || true
-  sleep 1
+}
+
+# adb input text drops characters on a loaded emulator, and a dropped character
+# in the server URL is a pairing that silently fails. Type, read the field back,
+# and retype the whole value when it did not land exactly.
+fill_field() {
+  local label=$1 text=$2 xy attempt=0 i
+  wait_text "$label" 20 || { echo "no field labelled $label"; return 1; }
+  while [ $attempt -lt 4 ]; do
+    xy=$(centre_of_text "$label")
+    [ -n "$xy" ] || { echo "no bounds for $label"; return 1; }
+    adb shell input tap $xy
+    sleep 1
+    type_text "$text"
+    adb shell input keyevent 4 >/dev/null 2>&1 || true
+    sleep 1
+    dump
+    if grep -qF "text=\"$text\"" "$UI"; then
+      echo "$label typed exactly"
+      return 0
+    fi
+    echo "$label did not type cleanly on attempt $((attempt + 1)), clearing and retyping"
+    adb shell input tap $xy
+    sleep 1
+    adb shell input keyevent KEYCODE_MOVE_END >/dev/null 2>&1 || true
+    for ((i = 0; i < 40; i++)); do adb shell input keyevent KEYCODE_DEL >/dev/null 2>&1 || true; done
+    sleep 1
+    attempt=$((attempt + 1))
+  done
+  echo "$label could not be typed exactly: wanted $text"
+  return 1
 }
 
 fill_field "Server URL" "http://10.0.2.2:8787"
