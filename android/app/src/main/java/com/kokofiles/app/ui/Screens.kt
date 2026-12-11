@@ -741,6 +741,14 @@ private fun parsePairPayload(text: String): Pair<String, String>? = runCatching 
     if (url.isBlank() || code.isBlank()) null else url to code
 }.getOrNull()
 
+/** A colour from the accent field, or null when it is blank or unreadable. */
+private fun parseAccent(value: String): Color? {
+    val clean = value.trim().removePrefix("#")
+    if (clean.length != 6) return null
+    val rgb = clean.toLongOrNull(16) ?: return null
+    return Color(0xFF000000L or rgb)
+}
+
 private fun expiryLabel(hours: String): String = when (hours) {
     "1" -> "1 hour"
     "24" -> "1 day"
@@ -1593,6 +1601,7 @@ fun SettingsScreen(
     val ink = tokens.id == "ink"
     var stats by remember { mutableStateOf<StatsDto?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
+    var accentOpen by remember { mutableStateOf(false) }
 
     fun api(): Api = Api(prefs.serverUrl, prefs.token)
 
@@ -1634,17 +1643,36 @@ fun SettingsScreen(
                 prefs.theme,
             ) { prefs.theme = it; onChanged() }
         }
-        KfSettingRow("Motion", "Reduce turns off the row stagger and the screen transition.") {
+        KfSettingRow("Neutral scale", "One scale for the whole palette.") {
             KfSegmented(
-                listOf("auto" to "Follow system", "reduce" to "Reduce"),
-                prefs.reducedMotion,
-            ) { prefs.reducedMotion = it; onChanged() }
+                listOf("zinc" to "Zinc", "stone" to "Stone", "neutral" to "Neutral", "slate" to "Slate"),
+                prefs.scale,
+            ) { prefs.scale = it; onChanged() }
+        }
+        KfSettingRow("Accent", "Used only for selection, focus and active indicators.") {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(
+                    Modifier.size(34.dp).clip(RoundedCornerShape(tokens.radius.dp))
+                        .background(parseAccent(prefs.accent) ?: tokens.accent)
+                        .border(1.dp, tokens.line, RoundedCornerShape(tokens.radius.dp))
+                        .clickable { accentOpen = true },
+                )
+                if (prefs.accent.isNotBlank()) {
+                    KfBtn("Reset") { prefs.accent = ""; onChanged() }
+                }
+            }
         }
         KfSettingRow("Density", "Comfortable on a big screen, compact for long lists.") {
             KfSegmented(
                 listOf("comfortable" to "Comfortable", "compact" to "Compact"),
                 prefs.density,
             ) { prefs.density = it; onChanged() }
+        }
+        KfSettingRow("Motion", "Reduce turns off the row stagger and the screen transition.") {
+            KfSegmented(
+                listOf("auto" to "Follow system", "reduce" to "Reduce"),
+                prefs.reducedMotion,
+            ) { prefs.reducedMotion = it; onChanged() }
         }
 
         Spacer(Modifier.height(28.dp))
@@ -1763,6 +1791,57 @@ fun SettingsScreen(
         }
         Spacer(Modifier.height(12.dp))
         Text("Server " + prefs.serverUrl, style = kfMono11())
+    }
+
+    if (accentOpen) {
+        var hex by remember { mutableStateOf(prefs.accent.ifBlank { "#18181B" }) }
+        // The site uses the system colour picker. Android has none in Compose, so
+        // this is a small set of accents plus a hex field, and it stores the same
+        // value the site stores, so a colour set on one client shows on the other.
+        val swatches = listOf("#18181B", "#1C1917", "#B42318", "#1B6B33", "#1D4ED8", "#8A5300", "#6D28D9", "#0E7490")
+        AlertDialog(
+            onDismissRequest = { accentOpen = false },
+            title = { Text("Accent", style = kfDisplay(17)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (swatch in swatches.take(4)) {
+                            Box(
+                                Modifier.size(32.dp).clip(RoundedCornerShape(tokens.radius.dp))
+                                    .background(parseAccent(swatch) ?: tokens.accent)
+                                    .border(1.dp, tokens.line, RoundedCornerShape(tokens.radius.dp))
+                                    .clickable { hex = swatch },
+                            )
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (swatch in swatches.drop(4)) {
+                            Box(
+                                Modifier.size(32.dp).clip(RoundedCornerShape(tokens.radius.dp))
+                                    .background(parseAccent(swatch) ?: tokens.accent)
+                                    .border(1.dp, tokens.line, RoundedCornerShape(tokens.radius.dp))
+                                    .clickable { hex = swatch },
+                            )
+                        }
+                    }
+                    KfLabel("Hex")
+                    KfInput(hex, { hex = it }, "#18181B", modifier = Modifier.fillMaxWidth())
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val chosen = hex.trim()
+                    accentOpen = false
+                    if (chosen.isBlank() || parseAccent(chosen) != null) {
+                        prefs.accent = chosen
+                        onChanged()
+                    } else {
+                        notice = "That is not a six-digit colour"
+                    }
+                }) { Text("Use colour") }
+            },
+            dismissButton = { TextButton(onClick = { accentOpen = false }) { Text("Cancel") } },
+        )
     }
 }
 

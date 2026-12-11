@@ -89,14 +89,45 @@ private val TroveDark = TroveLight.copy(
     danger = Color(0xFFFFB4AB), success = Color(0xFF7DD99A),
 )
 
-fun tokensFor(design: String, dark: Boolean, density: String = "comfortable"): KFilesTokens {
+fun tokensFor(
+    design: String,
+    dark: Boolean,
+    density: String = "comfortable",
+    scale: String = "stone",
+    accent: String = "",
+): KFilesTokens {
     val base = when (design) {
         "trove" -> if (dark) TroveDark else TroveLight
         else -> if (dark) InkDark else InkLight
     }
     // Compact is the same palette with tighter rows, which is what the site's
     // density setting was always meant to do and, until now, did not.
-    return if (density == "compact") base.copy(rowHeight = 36, rowPad = 8) else base
+    val densed = if (density == "compact") base.copy(rowHeight = 36, rowPad = 8) else base
+    // The neutral scale replaces the greys and nothing else, the same way the site's
+    // data-scale blocks do: the design still owns type, radii and density.
+    val palette = NEUTRALS[scale]?.let { if (dark) it.second else it.first }
+    val scaled = if (palette != null) {
+        densed.copy(
+            bg = palette.bg,
+            fg = palette.fg,
+            muted = palette.muted,
+            line = palette.line,
+            surface = palette.surface,
+            surface2 = palette.surface2,
+        )
+    } else {
+        densed
+    }
+    val custom = parseHexColour(accent)
+    return if (custom != null) scaled.copy(accent = custom) else scaled
+}
+
+/** A colour from the accent field, or null when it is blank or unreadable. */
+private fun parseHexColour(value: String): Color? {
+    val clean = value.trim().removePrefix("#")
+    if (clean.length != 6) return null
+    val rgb = clean.toLongOrNull(16) ?: return null
+    return Color(0xFF000000L or rgb)
 }
 
 val LocalTokens = androidx.compose.runtime.staticCompositionLocalOf { InkLight }
@@ -111,13 +142,20 @@ private fun typographyFor(tokens: KFilesTokens) = Typography(
 )
 
 @Composable
-fun KFilesTheme(design: String, theme: String, density: String = "comfortable", content: @Composable () -> Unit) {
+fun KFilesTheme(
+    design: String,
+    theme: String,
+    density: String = "comfortable",
+    scale: String = "stone",
+    accent: String = "",
+    content: @Composable () -> Unit,
+) {
     val dark = when (theme) {
         "dark" -> true
         "light" -> false
         else -> isSystemInDarkTheme()
     }
-    val tokens = tokensFor(design, dark, density)
+    val tokens = tokensFor(design, dark, density, scale, accent)
     // Every Material role that would otherwise fall back to a purple default is
     // pinned to a token, including the ones NavigationBar and friends read.
     val scheme = if (dark) {

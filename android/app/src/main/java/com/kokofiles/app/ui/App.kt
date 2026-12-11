@@ -129,6 +129,8 @@ fun KFilesRoot(prefs: Prefs) {
     var design by remember { mutableStateOf(prefs.design) }
     var theme by remember { mutableStateOf(prefs.theme) }
     var density by remember { mutableStateOf(prefs.density) }
+    var scale by remember { mutableStateOf(prefs.scale) }
+    var accent by remember { mutableStateOf(prefs.accent) }
     val motion = motionEnabled(prefs.reducedMotion)
     var paired by remember { mutableStateOf(prefs.token != null && prefs.serverUrl.isNotBlank()) }
     var tab by remember { mutableStateOf(Tab.Files) }
@@ -154,7 +156,7 @@ fun KFilesRoot(prefs: Prefs) {
         }
     }
 
-    KFilesTheme(design = design, theme = theme, density = density) {
+    KFilesTheme(design = design, theme = theme, density = density, scale = scale, accent = accent) {
         val tokens = LocalTokens.current
         // The screens behind Settings > More are destinations, not the bottom of
         // the app: system back returns to Settings instead of closing the app.
@@ -218,7 +220,7 @@ fun KFilesRoot(prefs: Prefs) {
                                 else -> Tab.Settings
                             }
                         },
-                        onChanged = { design = prefs.design; theme = prefs.theme; density = prefs.density },
+                        onChanged = { design = prefs.design; theme = prefs.theme; density = prefs.density; scale = prefs.scale; accent = prefs.accent },
                         onSignOut = { prefs.clear(); paired = false },
                         onBackupNow = {
                             CameraBackupWorker.enqueueNow(context)

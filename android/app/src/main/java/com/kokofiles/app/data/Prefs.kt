@@ -32,6 +32,11 @@ class Prefs(context: Context) {
         get() = sp.getString("scale", "stone") ?: "stone"
         set(value) = sp.edit { putString("scale", value) }
 
+    // Empty means the design's own accent, which is what the site stores too.
+    var accent: String
+        get() = sp.getString("accent", "") ?: ""
+        set(value) = sp.edit { putString("accent", value) }
+
     var density: String
         get() = sp.getString("density", "comfortable") ?: "comfortable"
         set(value) = sp.edit { putString("density", value) }
