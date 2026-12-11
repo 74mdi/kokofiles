@@ -744,9 +744,17 @@ fun SettingsScreen(
             }
         }
         SectionTitle("More")
-        for ((label, key) in listOf("Webhooks" to "webhooks", "Trash" to "trash", "Connect phone" to "connect")) {
+        // Two destinations the bar does not carry. The site keeps Webhooks here
+        // and has no Backups screen at all, so both are rows with their state.
+        for ((label, detail, key) in listOf(
+            Triple("Webhooks", "Tokens for bot uploads, and the events they send", "webhooks"),
+            Triple("Backups", "Camera backup, and uploads that resume", "backups"),
+        )) {
             TextButton(onClick = { onOpen(key) }, modifier = Modifier.fillMaxWidth()) {
-                Text(label, modifier = Modifier.weight(1f))
+                Column(Modifier.weight(1f)) {
+                    Text(label, style = MaterialTheme.typography.bodyMedium)
+                    Text(detail, style = MaterialTheme.typography.bodySmall, color = tokens.muted)
+                }
                 Text("Open", color = tokens.muted)
             }
         }
