@@ -1,0 +1,91 @@
+// Phone pairing: one-time code + QR, device registration with a device API token.
+import type { App, Ctx } from "../types.ts";
+import { getJsonSetting, setJsonSetting } from "../db.ts";
+import { HttpError, newApiToken, requireUser } from "./auth.ts";
+import { errorResponse, jsonResponse, now } from "../util.ts";
+import { generateKeyPairSync, createHash, randomBytes } from "node:crypto";
+import QRCode from "qrcode";
+
+type ServerKey = { public_raw_b64: string; private_pem: string };
+
+function serverKey(app: App): { publicRaw: string; fingerprint: string } {
+  let key = getJsonSetting<ServerKey | null>(app.db, "server_key", null);
+  if (!key) {
+    const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+    const raw = publicKey.export({ type: "spki", format: "der" }).subarray(-32);
+    key = { public_raw_b64: raw.toString("base64"), private_pem: privateKey.export({ type: "pkcs8", format: "pem" }).toString() };
+    setJsonSetting(app.db, "server_key", key);
+  }
+  const raw = Buffer.from(key.public_raw_b64, "base64");
+  const fp = createHash("sha256").update(raw).digest("hex").slice(0, 32).match(/.{4}/g)!.join(":");
+  return { publicRaw: key.public_raw_b64, fingerprint: fp };
+}
+
+export function serverFingerprint(app: App): string { return serverKey(app).fingerprint; }
+
+export function registerPairRoutes(app: App): void {
+  const db = app.db;
+
+  app.router.post("/api/pair/qr", (ctx) => {
+    const user = requireUser(ctx.user);
+    return (async () => {
+      const code = randomBytes(5).toString("hex").toUpperCase();
+      const expires = now() + 300;
+      db.query("INSERT INTO pair_codes(code, user_id, created_at, expires_at) VALUES(?,?,?,?)").run(code, user.id, now(), expires);
+      const { fingerprint } = serverKey(app);
+      const base = app.cfg.server.public_url || `http://${ctx.req.headers.get("host") ?? `127.0.0.1:${app.cfg.server.port}`}`;
+      const payload = JSON.stringify({ v: 1, url: base, code, fp: fingerprint });
+      const svg = await QRCode.toString(payload, { type: "svg", margin: 1, width: 240, color: { dark: "#111113", light: "#FFFFFF" } });
+      return jsonResponse({ code, payload, svg, expires_at: expires, fingerprint, url: base });
+    })();
+  });
+
+  app.router.post("/api/pair/claim", (ctx) => {
+    return (async () => {
+      const body = (await ctx.req.json().catch(() => null)) as { code?: string; name?: string; platform?: string; pubkey?: string } | null;
+      if (!body?.code) throw new HttpError(400, "bad_request", "Send { code, name, platform }.");
+      const row = db.query<{ code: string; user_id: string; expires_at: number; claimed_at: number | null }, [string]>(
+        "SELECT * FROM pair_codes WHERE code = ?",
+      ).get(body.code.trim().toUpperCase());
+      if (!row) return errorResponse(404, "bad_code", "That pairing code is not valid.");
+      if (row.claimed_at) return errorResponse(409, "already_claimed", "That code has already been used. Generate a new one.");
+      if (row.expires_at < now()) return errorResponse(410, "expired", "That code expired. Generate a new one.");
+      const deviceId = crypto.randomUUID();
+      const name = (body.name ?? "Android device").slice(0, 80);
+      const token = newApiToken(db, row.user_id, `device: ${name}`);
+      db.query("INSERT INTO devices(id, user_id, name, platform, pubkey, token_id, created_at, last_seen_at) VALUES(?,?,?,?,?,?,?,?)")
+        .run(deviceId, row.user_id, name, body.platform ?? "android", body.pubkey ?? null, token.id, now(), now());
+      db.query("UPDATE pair_codes SET claimed_at = ?, device_id = ? WHERE code = ?").run(now(), deviceId, row.code);
+      return jsonResponse({
+        ok: true, device_id: deviceId, token: token.token,
+        server: { url: app.cfg.server.public_url || `http://${ctx.req.headers.get("host") ?? "127.0.0.1"}`, fingerprint: serverKey(app).fingerprint },
+      }, { status: 201 });
+    })();
+  }, { public: true });
+
+  app.router.get("/api/devices", (ctx) => {
+    const user = requireUser(ctx.user);
+    const rows = db.query<{ id: string; name: string; platform: string; created_at: number; last_seen_at: number | null; revoked_at: number | null }, [string]>(
+      "SELECT id, name, platform, created_at, last_seen_at, revoked_at FROM devices WHERE user_id = ? ORDER BY created_at DESC",
+    ).all(user.id);
+    return jsonResponse({ devices: rows, fingerprint: serverKey(app).fingerprint });
+  });
+
+  app.router.patch("/api/devices/:id", (ctx) => {
+    const user = requireUser(ctx.user);
+    return (async () => {
+      const body = (await ctx.req.json().catch(() => ({}))) as { seen?: boolean; name?: string };
+      if (body.seen) db.query("UPDATE devices SET last_seen_at = ? WHERE id = ? AND user_id = ?").run(now(), ctx.params.id, user.id);
+      if (body.name) db.query("UPDATE devices SET name = ? WHERE id = ? AND user_id = ?").run(body.name.slice(0, 80), ctx.params.id, user.id);
+      return jsonResponse({ ok: true });
+    })();
+  });
+
+  app.router.delete("/api/devices/:id", (ctx) => {
+    const user = requireUser(ctx.user);
+    const dev = db.query<{ token_id: string | null }, [string, string]>("SELECT token_id FROM devices WHERE id = ? AND user_id = ?").get(ctx.params.id, user.id);
+    if (dev?.token_id) db.query("UPDATE api_tokens SET revoked_at = ? WHERE id = ?").run(now(), dev.token_id);
+    db.query("UPDATE devices SET revoked_at = ? WHERE id = ? AND user_id = ?").run(now(), ctx.params.id, user.id);
+    return jsonResponse({ ok: true });
+  });
+}
