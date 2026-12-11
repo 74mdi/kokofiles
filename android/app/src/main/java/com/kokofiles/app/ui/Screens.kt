@@ -50,6 +50,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -145,19 +151,31 @@ fun ConnectScreen(prefs: Prefs, onPaired: () -> Unit) {
 @Composable
 fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: String) {
     val tokens = LocalTokens.current
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val ink = tokens.id == "ink"
+
     var path by remember { mutableStateOf("/") }
     var folders by remember { mutableStateOf<List<FolderDto>>(emptyList()) }
     var files by remember { mutableStateOf<List<FileDto>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
+    var query by remember { mutableStateOf("") }
+    var sort by remember { mutableStateOf("name") }
+    var sortOpen by remember { mutableStateOf(false) }
+    // selection holds file ids and "folder:<id>" entries, the same shape the site uses
+    var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
     var newFolderOpen by remember { mutableStateOf(false) }
     var newFolderName by remember { mutableStateOf("") }
+    var notice by remember { mutableStateOf<String?>(null) }
+    var confirmDelete by remember { mutableStateOf<String?>(null) }
+    var details by remember { mutableStateOf<FileDto?>(null) }
+    var shareLink by remember { mutableStateOf<String?>(null) }
 
     suspend fun refresh() {
         loading = true
         try {
-            val listing = api.list(path)
+            val listing = api.list(path, query, sort, "asc")
             folders = listing.folders
             files = listing.files
             error = null
@@ -168,183 +186,233 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
         }
     }
 
-    LaunchedEffect(path) { refresh() }
+    LaunchedEffect(path, sort) { refresh() }
 
-    // Ink and Trove are two designs, not one design in two typefaces. Ink is the
-    // editorial one: a dense single-line table with column rules and no status
-    // card, the way the web client's Ink reads.
-    val ink = tokens.id == "ink"
-
-    Column(Modifier.fillMaxSize()) {
-        // app bar: title, search, overflow
-        Row(
-            Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                if (!ink) Eyebrow("Workspace")
-                Text("Files", style = MaterialTheme.typography.headlineMedium)
-            }
-            IconButton(onClick = { }) { Icon(Icons.Filled.Search, contentDescription = "Search", tint = tokens.muted) }
-            IconButton(onClick = { }) { Icon(Icons.Filled.MoreVert, contentDescription = "More", tint = tokens.muted) }
+    fun save(name: String, bytes: ByteArray) {
+        scope.launch {
+            val where = runCatching { saveToDownloads(context, name, bytes) }.getOrNull()
+            notice = if (where != null) "Saved $name to Downloads" else "Could not save $name"
         }
+    }
 
-        if (ink) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
+        // eyebrow over the title, Folder and Upload on the title line
+        if (!ink) Eyebrow("Workspace")
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "home server \u00b7 " + (if (error == null) "connected" else "offline"),
-                style = MaterialTheme.typography.labelSmall,
-                color = if (error == null) tokens.muted else tokens.danger,
-                modifier = Modifier.padding(start = 20.dp, top = 2.dp),
+                if (path == "/") "Files" else path.trimEnd('/').substringAfterLast('/'),
+                style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f),
             )
-        } else {
-        // status card: which server this is, and whether it is answering
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)
-                .background(tokens.surface2, RoundedCornerShape(tokens.radius.dp))
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(Icons.Filled.Home, contentDescription = null, tint = tokens.muted, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.size(8.dp))
-            Text("Home server", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-            Text(
-                if (error == null) "Connected" else "Offline",
-                style = MaterialTheme.typography.labelSmall,
-                color = if (error == null) tokens.fg else tokens.danger,
-            )
-        }
-        }
-
-        if (ink) {
-            // The count and the two actions sit above the column labels, so the
-            // labels stay directly over the columns they name.
-            Row(
-                Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 14.dp, bottom = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    "${folders.size + files.size} items",
-                    style = MaterialTheme.typography.labelSmall, color = tokens.muted, modifier = Modifier.weight(1f),
-                )
-                OutlinedButton(onClick = { newFolderOpen = true }, shape = RoundedCornerShape(tokens.radius.dp)) {
-                    Text("New folder")
-                }
-                Spacer(Modifier.size(8.dp))
-                Button(onClick = onPickUpload, shape = RoundedCornerShape(tokens.radius.dp)) { Text(uploadLabel) }
-            }
-            Row(
-                Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("NAME", style = MaterialTheme.typography.labelSmall, color = tokens.muted, modifier = Modifier.weight(1f))
-                Text("TYPE", style = MaterialTheme.typography.labelSmall, color = tokens.muted, modifier = Modifier.width(52.dp))
-                Text("MODIFIED", style = MaterialTheme.typography.labelSmall, color = tokens.muted)
-                Spacer(Modifier.size(44.dp))
-            }
-            Divider(color = tokens.fg, thickness = 1.dp)
-        } else {
-
-        // section header: what this list is, and the two things you can do to it
-        Row(
-            Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("All files", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-            Button(onClick = onPickUpload, shape = RoundedCornerShape(tokens.radius.dp)) { Text(uploadLabel) }
-            Spacer(Modifier.size(8.dp))
             OutlinedButton(onClick = { newFolderOpen = true }, shape = RoundedCornerShape(tokens.radius.dp)) {
-                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.size(4.dp))
-                Text("New")
+                Icon(painterResource(R.drawable.kf_plus), contentDescription = null, modifier = Modifier.size(14.dp), tint = tokens.fg)
+                Spacer(Modifier.size(6.dp))
+                Text("Folder")
+            }
+            Spacer(Modifier.size(8.dp))
+            Button(onClick = onPickUpload, shape = RoundedCornerShape(tokens.radius.dp)) {
+                Icon(painterResource(R.drawable.kf_upload), contentDescription = null, modifier = Modifier.size(14.dp), tint = tokens.accentFg)
+                Spacer(Modifier.size(6.dp))
+                Text(uploadLabel)
             }
         }
+
+        Spacer(Modifier.height(14.dp))
+
+        // controls: search, sort, zip. No view toggle: the app has one view.
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                query, { query = it },
+                placeholder = { Text("Search this folder", style = MaterialTheme.typography.bodySmall, color = tokens.muted) },
+                singleLine = true,
+                shape = RoundedCornerShape(tokens.radius.dp),
+                textStyle = MaterialTheme.typography.bodySmall,
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { query = ""; scope.launch { refresh() } }) {
+                            Icon(painterResource(R.drawable.kf_close), contentDescription = "Clear search", tint = tokens.muted)
+                        }
+                    }
+                },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { scope.launch { refresh() } }),
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.size(8.dp))
+            Box {
+                OutlinedButton(onClick = { sortOpen = true }, shape = RoundedCornerShape(tokens.radius.dp)) {
+                    Text(sortLabel(sort))
+                    Icon(painterResource(R.drawable.kf_chevron), contentDescription = null, modifier = Modifier.size(14.dp), tint = tokens.muted)
+                }
+                DropdownMenu(expanded = sortOpen, onDismissRequest = { sortOpen = false }) {
+                    for ((key, label) in listOf("name" to "Name", "size" to "Size", "date" to "Modified", "type" to "Type")) {
+                        DropdownMenuItem(text = { Text(label) }, onClick = { sortOpen = false; sort = key })
+                    }
+                }
+            }
+            Spacer(Modifier.size(8.dp))
+            OutlinedButton(onClick = {
+                scope.launch {
+                    val zipId = folders.firstOrNull { path == "/" }?.id
+                    if (zipId != null) save("folder.zip", api.folderZipBytes(zipId)) else notice = "Nothing to zip here"
+                }
+            }, shape = RoundedCornerShape(tokens.radius.dp)) {
+                Icon(painterResource(R.drawable.kf_download), contentDescription = null, modifier = Modifier.size(14.dp), tint = tokens.fg)
+                Spacer(Modifier.size(6.dp))
+                Text("Zip")
+            }
+        }
+
+        if (selected.isNotEmpty()) {
+            Spacer(Modifier.height(10.dp))
+            Row(
+                Modifier.fillMaxWidth().background(tokens.surface2, RoundedCornerShape(tokens.radius.dp))
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("${selected.size} selected", style = MaterialTheme.typography.labelSmall, color = tokens.fg, modifier = Modifier.weight(1f))
+                TextButton(onClick = {
+                    val ids = selected.filter { !it.startsWith("folder:") }
+                    scope.launch {
+                        for (id in ids) runCatching { api.deleteFile(id) }
+                        selected = emptySet()
+                        refresh()
+                    }
+                }) { Text("Trash", color = tokens.danger) }
+                TextButton(onClick = { selected = emptySet() }) { Text("Clear", color = tokens.muted) }
+            }
+        }
+
+        error?.let { Text(it, color = tokens.danger, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp)) }
+        notice?.let {
+            Text(it, style = MaterialTheme.typography.bodySmall, color = tokens.muted, modifier = Modifier.padding(top = 8.dp))
+        }
+
+        // pinned: the site shows the first four folders as cards, Trove only
+        if (!ink && folders.isNotEmpty()) {
+            Spacer(Modifier.height(14.dp))
+            for (chunk in folders.take(4).chunked(2)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                    for (folder in chunk) {
+                        Column(
+                            Modifier.weight(1f).clickable { path = folder.path }
+                                .background(tokens.surface, RoundedCornerShape(tokens.radius.dp))
+                                .padding(12.dp),
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(painterResource(R.drawable.kf_folder), contentDescription = null, tint = tokens.muted, modifier = Modifier.size(14.dp))
+                                Spacer(Modifier.size(8.dp))
+                                Eyebrow("Pinned")
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Text(folder.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(folder.path, style = MaterialTheme.typography.labelSmall, color = tokens.muted)
+                        }
+                    }
+                    if (chunk.size == 1) Spacer(Modifier.weight(1f))
+                }
+                Spacer(Modifier.height(12.dp))
+            }
         }
 
         if (loading) {
             Row(Modifier.fillMaxWidth().padding(20.dp), horizontalArrangement = Arrangement.Center) { CircularProgressIndicator() }
         }
-        error?.let { Text(it, color = tokens.danger, modifier = Modifier.padding(horizontal = 20.dp)) }
 
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
-            if (!loading && folders.isEmpty() && files.isEmpty()) {
-                item {
-                    Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("This folder is empty.", style = MaterialTheme.typography.bodyMedium)
-                        Text(
-                            "Upload a file, or make a folder to put one in.",
-                            style = MaterialTheme.typography.bodySmall, color = tokens.muted,
-                        )
-                        Spacer(Modifier.size(12.dp))
-                        Button(onClick = onPickUpload, shape = RoundedCornerShape(tokens.radius.dp)) { Text(uploadLabel) }
-                    }
+        // the table
+        Row(
+            Modifier.fillMaxWidth().background(tokens.surface2).padding(horizontal = 8.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Checkbox(
+                checked = selected.isNotEmpty() && selected.size == files.size + folders.size,
+                onCheckedChange = { on ->
+                    selected = if (on) {
+                        files.map { it.id }.toSet() + folders.map { "folder:${it.id}" }.toSet()
+                    } else emptySet()
+                },
+                colors = CheckboxDefaults.colors(checkedColor = tokens.accent, uncheckedColor = tokens.line),
+            )
+            Text("Name", style = MaterialTheme.typography.labelSmall, color = tokens.muted, modifier = Modifier.weight(1f))
+            Text("Size", style = MaterialTheme.typography.labelSmall, color = tokens.muted, modifier = Modifier.width(72.dp))
+            Text("Modified", style = MaterialTheme.typography.labelSmall, color = tokens.muted, modifier = Modifier.width(84.dp))
+            Spacer(Modifier.width(88.dp))
+        }
+        Divider(color = tokens.line)
+
+        for (folder in folders) {
+            val key = "folder:${folder.id}"
+            Row(
+                Modifier.fillMaxWidth().height(tokens.rowHeight.dp).clickable { path = folder.path }.padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Checkbox(
+                    checked = key in selected,
+                    onCheckedChange = { on -> selected = if (on) selected + key else selected - key },
+                    colors = CheckboxDefaults.colors(checkedColor = tokens.accent, uncheckedColor = tokens.line),
+                )
+                Icon(painterResource(R.drawable.kf_folder), contentDescription = null, tint = tokens.muted, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.size(10.dp))
+                Text(folder.name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Text("folder", style = MaterialTheme.typography.labelSmall, color = tokens.muted, modifier = Modifier.width(72.dp))
+                Text(relativeTime(folder.updatedAt), style = MaterialTheme.typography.labelSmall, color = tokens.muted, modifier = Modifier.width(84.dp))
+                IconButton(onClick = { scope.launch { save("${folder.name}.zip", api.folderZipBytes(folder.id)) } }) {
+                    Icon(painterResource(R.drawable.kf_download), contentDescription = "Download ${folder.name} as zip", tint = tokens.muted, modifier = Modifier.size(16.dp))
+                }
+                IconButton(onClick = { confirmDelete = key }) {
+                    Icon(painterResource(R.drawable.kf_trash), contentDescription = "Delete ${folder.name}", tint = tokens.muted, modifier = Modifier.size(16.dp))
                 }
             }
-            items(folders, key = { it.id }) { folder ->
-                if (ink) {
-                    InkRow(
-                        name = folder.name, type = "DIR", meta = dayLabel(folder.updatedAt),
-                        onClick = { path = folder.path },
-                        onShare = { scope.launch { runCatching { api.createShare(folder.id, 24) } } },
-                        onDelete = { scope.launch { runCatching { api.deleteFile(folder.id); refresh() } } },
-                    )
-                } else {
-                Row(
-                    Modifier.fillMaxWidth().clickable { path = folder.path }
-                        .padding(start = 20.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(painterResource(R.drawable.kf_folder), contentDescription = null, tint = tokens.muted, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.size(14.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(folder.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            "Folder \u00b7 ${dayLabel(folder.updatedAt)}",
-                            style = MaterialTheme.typography.labelSmall, color = tokens.muted,
-                        )
-                    }
-                    RowMenu(
-                        onShare = { scope.launch { runCatching { api.createShare(folder.id, 24) } } },
-                        onDelete = { scope.launch { runCatching { api.deleteFile(folder.id); refresh() } } },
-                    )
-                }
-                Divider(color = tokens.line)
-                }
-            }
-            items(files, key = { it.id }) { file ->
-                if (ink) {
-                    InkRow(
-                        name = file.name, type = typeBadge(file.name),
-                        meta = humanSize(file.size) + " \u00b7 " + dayLabel(file.updatedAt),
-                        onShare = { scope.launch { runCatching { api.createShare(file.id, 24) } } },
-                        onDelete = { scope.launch { runCatching { api.deleteFile(file.id); refresh() } } },
-                    )
-                } else {
-                Row(
-                    Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+            Divider(color = tokens.line)
+        }
+
+        for (file in files) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Checkbox(
+                    checked = file.id in selected,
+                    onCheckedChange = { on -> selected = if (on) selected + file.id else selected - file.id },
+                    colors = CheckboxDefaults.colors(checkedColor = tokens.accent, uncheckedColor = tokens.line),
+                )
+                Icon(painterResource(R.drawable.kf_file), contentDescription = null, tint = tokens.muted, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.size(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(file.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
-                        typeBadge(file.name),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = tokens.muted,
-                        modifier = Modifier
-                            .background(tokens.surface2, RoundedCornerShape(tokens.radius.dp))
-                            .padding(horizontal = 6.dp, vertical = 3.dp),
-                    )
-                    Spacer(Modifier.size(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(file.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            "${humanSize(file.size)} \u00b7 ${dayLabel(file.updatedAt)}",
-                            style = MaterialTheme.typography.labelSmall, color = tokens.muted,
-                        )
-                    }
-                    RowMenu(
-                        onShare = { scope.launch { runCatching { api.createShare(file.id, 24) } } },
-                        onDelete = { scope.launch { runCatching { api.deleteFile(file.id); refresh() } } },
+                        humanSize(file.size) + " \u00b7 " + relativeTime(file.createdAt),
+                        style = MaterialTheme.typography.labelSmall, color = tokens.muted,
                     )
                 }
-                Divider(color = tokens.line)
+                IconButton(onClick = { details = file }) {
+                    Icon(painterResource(R.drawable.kf_play), contentDescription = "Preview ${file.name}", tint = tokens.muted, modifier = Modifier.size(14.dp))
+                }
+                IconButton(onClick = { scope.launch { save(file.name, api.fileBytes(file.id)) } }) {
+                    Icon(painterResource(R.drawable.kf_download), contentDescription = "Download ${file.name}", tint = tokens.muted, modifier = Modifier.size(16.dp))
+                }
+                IconButton(onClick = { confirmDelete = file.id }) {
+                    Icon(painterResource(R.drawable.kf_more), contentDescription = "More actions for ${file.name}", tint = tokens.muted, modifier = Modifier.size(16.dp))
+                }
+            }
+            Divider(color = tokens.line)
+        }
+
+        if (!loading && files.isEmpty() && folders.isEmpty()) {
+            Column(Modifier.fillMaxWidth().padding(vertical = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    if (query.isNotBlank()) "No matches here" else "This folder is empty",
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Text(
+                    if (query.isNotBlank()) "Nothing in this folder matches \u201c$query\u201d."
+                    else "Upload files or create a webhook for your bots.",
+                    style = MaterialTheme.typography.bodySmall, color = tokens.muted,
+                )
+                Spacer(Modifier.height(14.dp))
+                Button(onClick = onPickUpload, shape = RoundedCornerShape(tokens.radius.dp)) {
+                    Icon(painterResource(R.drawable.kf_upload), contentDescription = null, modifier = Modifier.size(14.dp), tint = tokens.accentFg)
+                    Spacer(Modifier.size(6.dp))
+                    Text("Upload files")
                 }
             }
         }
@@ -365,6 +433,99 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
             },
             dismissButton = { TextButton(onClick = { newFolderOpen = false }) { Text("Cancel") } },
         )
+    }
+
+    confirmDelete?.let { key ->
+        val isFolder = key.startsWith("folder:")
+        val id = if (isFolder) key.removePrefix("folder:") else key
+        val label = if (isFolder) folders.firstOrNull { it.id == id }?.name else files.firstOrNull { it.id == id }?.name
+        AlertDialog(
+            onDismissRequest = { confirmDelete = null },
+            title = { Text(if (isFolder) "Move folder to trash" else "Move to trash") },
+            text = { Text(if (isFolder) "Move \u201c${label ?: "this folder"}\u201d and everything in it to the trash?" else "Move \u201c${label ?: "this file"}\u201d to the trash?") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDelete = null
+                    scope.launch { runCatching { api.deleteFile(id); refresh() } }
+                }) { Text("Move to trash", color = tokens.danger) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Cancel") } },
+        )
+    }
+
+    details?.let { file ->
+        AlertDialog(
+            onDismissRequest = { details = null },
+            title = { Text(file.name) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Size " + humanSize(file.size), style = MaterialTheme.typography.bodySmall)
+                    Text("Type " + file.mime, style = MaterialTheme.typography.bodySmall)
+                    Text("Path " + file.path, style = MaterialTheme.typography.bodySmall)
+                    Text("Modified " + relativeTime(file.updatedAt), style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val f = file
+                    details = null
+                    scope.launch {
+                        runCatching { api.createShare(f.id, 24) }
+                            .onSuccess { shareLink = api.baseUrl.trimEnd('/') + "/s/" + it.slug }
+                    }
+                }) { Text("Share link") }
+            },
+            dismissButton = { TextButton(onClick = { details = null }) { Text("Close") } },
+        )
+    }
+
+    shareLink?.let { link ->
+        AlertDialog(
+            onDismissRequest = { shareLink = null },
+            title = { Text("Shared link") },
+            text = { Text(link) },
+            confirmButton = { TextButton(onClick = { shareLink = null }) { Text("Done") } },
+        )
+    }
+}
+
+private fun sortLabel(key: String): String = when (key) {
+    "size" -> "Size"
+    "date" -> "Modified"
+    "type" -> "Type"
+    else -> "Name"
+}
+
+private fun relativeTime(unix: Long): String {
+    if (unix <= 0) return ""
+    val diff = System.currentTimeMillis() / 1000 - unix
+    return when {
+        diff < 60 -> "just now"
+        diff < 3600 -> "${diff / 60} min ago"
+        diff < 86400 -> "${diff / 3600} h ago"
+        diff < 86400 * 30 -> "${diff / 86400} d ago"
+        else -> java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault()).format(java.util.Date(unix * 1000))
+    }
+}
+
+/** Write bytes where the user can find them: Downloads on Q+, the app's own
+ *  external Downloads folder below that. */
+private fun saveToDownloads(context: android.content.Context, name: String, bytes: ByteArray): String? {
+    val safe = name.replace('/', '_')
+    return if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+        val values = android.content.ContentValues().apply {
+            put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, safe)
+            put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "application/octet-stream")
+            put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS)
+        }
+        val uri = context.contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return null
+        context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+        uri.toString()
+    } else {
+        val dir = context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS) ?: return null
+        val out = java.io.File(dir, safe)
+        out.writeBytes(bytes)
+        out.absolutePath
     }
 }
 

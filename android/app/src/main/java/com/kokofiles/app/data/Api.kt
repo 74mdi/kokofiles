@@ -75,10 +75,35 @@ class Api(var baseUrl: String, var token: String?) {
         return send(request) { json.decodeFromString(ClaimResponse.serializer(), it) }
     }
 
-    suspend fun list(path: String): ListingDto =
-        send(builder("/api/files?path=${java.net.URLEncoder.encode(path, "UTF-8")}").get().build()) {
-            json.decodeFromString(ListingDto.serializer(), it)
+    suspend fun list(
+        path: String,
+        query: String = "",
+        sort: String = "name",
+        dir: String = "asc",
+    ): ListingDto {
+        val enc = java.net.URLEncoder::encode
+        val url = "/api/files?path=${enc(path, "UTF-8")}&sort=$sort&dir=$dir" +
+            if (query.isNotBlank()) "&q=${enc(query, "UTF-8")}" else ""
+        return send(builder(url).get().build()) { json.decodeFromString(ListingDto.serializer(), it) }
+    }
+
+    /** The bytes of a file, for saving it on the device. */
+    suspend fun fileBytes(id: String): ByteArray = withContext(Dispatchers.IO) {
+        val request = builder("/api/files/$id").get().build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw ApiException(response.code, "http_${response.code}", response.message)
+            response.body?.bytes() ?: ByteArray(0)
         }
+    }
+
+    /** The bytes of a folder as a zip, the same archive the site's Zip button gives. */
+    suspend fun folderZipBytes(id: String): ByteArray = withContext(Dispatchers.IO) {
+        val request = builder("/api/folders/$id/zip").get().build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw ApiException(response.code, "http_${response.code}", response.message)
+            response.body?.bytes() ?: ByteArray(0)
+        }
+    }
 
     /** Mint a bearer API token using the session cookie from login(). */
     suspend fun createApiToken(name: String): String {
