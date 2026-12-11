@@ -1,0 +1,46 @@
+# KFiles configuration. Every value can be overridden with KFILES_<SECTION>_<KEY>
+# (for example KFILES_SERVER_PORT=9000 or KFILES_FTP_ENABLED=false).
+
+[server]
+port = 8787
+host = "127.0.0.1"
+data_dir = "./data"
+public_url = ""          # set when behind a reverse proxy, e.g. "https://files.example.com"
+tls = false              # true only when KFiles terminates TLS itself
+tls_cert = ""
+tls_key = ""
+
+[auth]
+password = ""            # empty: generated on first run into data/INITIAL_PASSWORD
+session_days = 30
+
+[storage]
+chunk_size = 4194304     # 4 MiB resumable chunks
+trash_retention_days = 30
+thumbnails = true
+ffmpeg = "ffmpeg"
+
+[ftp]
+enabled = true
+host = "0.0.0.0"
+port = 2121
+pasv_min = 50000
+pasv_max = 50100
+pasv_host = "127.0.0.1"  # the address clients should reach for passive transfers
+user = "kfiles"
+password = ""            # empty: the owner password
+
+[webhooks]
+max_body_bytes = 5368709120
+retry_attempts = 5
+timeout_ms = 15000
+allow_private_targets = false
+
+[backup]
+enabled = false
+schedule = "daily"       # daily | weekly
+folders = []
+destination = ""
+
+[limits]
+max_upload_bytes = 0     # 0 = no cap
