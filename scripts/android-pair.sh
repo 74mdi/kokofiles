@@ -82,8 +82,11 @@ dump
 python3 - "$OUT/ui.xml" <<'PY'
 import re, sys
 xml = open(sys.argv[1]).read()
-url = re.search(r'<node[^>]*class="[^"]*EditText[^"]*"[^>]*text="([^"]*)"', xml)
-got = url.group(1) if url else ""
+fields = [t for t in re.findall(r'<node[^>]*>', xml) if "EditText" in t]
+def attr(tag, name):
+    m = re.search(name + r'="([^"]*)"', tag)
+    return m.group(1) if m else ""
+got = attr(fields[0], "text") if fields else ""
 print("server url typed:", got)
 if got != "http://10.0.2.2:8787":
     print("SERVER URL TRUNCATED")
