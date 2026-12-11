@@ -3,22 +3,34 @@
 # emulator-runner script gets its own shell, so this lives in a file and is
 # called once.
 #
-# Installs the debug APK, times a cold start, taps through the four tabs taking a
-# screenshot of each, reads the jank counter after a scroll, dumps memory, and
-# finally runs the instrumented tests. Evidence first, tests last, so a red test
-# cannot cost the numbers.
+# Starts a real KFiles server, seeds it, installs the debug APK, pairs the app,
+# times a cold start, taps through the four tabs taking a screenshot of each,
+# reads the jank counter after a scroll, dumps memory, and finally runs the
+# instrumented tests. Evidence first, tests last, so a red test cannot cost the
+# numbers.
 set -x
 
 export PATH="$HOME/.bun/bin:$PATH"
 
-# A real KFiles server for the app to talk to. Started here rather than in an
-# earlier step, because a background process does not survive the end of a step.
 DATA="${RUNNER_TEMP:-/tmp}/kfiles-data"
 KFILES_DATA="$DATA" KFILES_PASSWORD=benchpass KFILES_PORT=8787 \
   nohup bun run server/src/index.ts > "${RUNNER_TEMP:-/tmp}/kfiles.log" 2>&1 &
 SERVER=$!
 for i in $(seq 1 40); do curl -sf -o /dev/null http://127.0.0.1:8787/api/health && break; sleep 1; done
 curl -sf http://127.0.0.1:8787/api/health && echo " <- the emulator reaches this at 10.0.2.2:8787"
+
+# a little content, so the app's screens show files and folders
+COOKIE=$(curl -s -i -X POST -H 'content-type: application/json' -d '{"password":"benchpass"}' \
+  http://127.0.0.1:8787/api/auth/login | awk 'tolower($1)=="set-cookie:"{print $2}' | cut -d';' -f1)
+printf 'month,amount\n2026-01,1200\n' > /tmp/seed.csv
+printf '# notes\n' > /tmp/seed.md
+for f in seed.csv seed.md; do
+  curl -s -b "$COOKIE" -X POST --data-binary "@/tmp/$f" "http://127.0.0.1:8787/api/files/raw?path=/&name=$f" >/dev/null
+done
+for d in Archive Receipts; do
+  curl -s -b "$COOKIE" -X POST -H 'content-type: application/json' -d "{\"path\":\"/\",\"name\":\"$d\"}" http://127.0.0.1:8787/api/folders >/dev/null
+done
+echo "seeded 2 files and 2 folders"
 
 PKG=com.kokofiles.app.debug
 ACTIVITY=com.kokofiles.app.MainActivity
@@ -30,29 +42,54 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 adb shell am force-stop "$PKG"
 sleep 2
 adb shell am start -W -n "$PKG/$ACTIVITY" | tee "$OUT/cold-start.txt"
-sleep 3
+sleep 4
+
+# pair, so the tab screenshots show the app's screens
+bash scripts/android-pair.sh || echo "pairing failed, screenshots will show the connect screen"
+sleep 2
+
+adb exec-out screencap -p > "$OUT/1-files.png"
+
+# Tabs by label, not by a guessed y: the bottom bar sits well above h-60 and a
+# tap in the gesture area changes nothing.
+tap_label() {
+  adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-tabs.xml" || true
+  local xy
+  xy=$(python3 - "$OUT/ui-tabs.xml" "$1" <<'PY'
+import re, sys
+xml = open(sys.argv[1]).read()
+want = sys.argv[2]
+for tag in re.findall(r'<node[^>]*>', xml):
+    m = re.search(r'text="([^"]*)"', tag)
+    if not m or m.group(1).strip() != want:
+        continue
+    b = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', tag)
+    if not b:
+        continue
+    x1, y1, x2, y2 = map(int, b.groups())
+    print((x1 + x2) // 2, (y1 + y2) // 2)
+    break
+PY
+)
+  if [ -z "$xy" ]; then echo "no tab labelled $1"; return 1; fi
+  adb shell input tap $xy
+}
+
+for pair in "Transfers:2-transfers" "Links:3-links" "Settings:4-settings"; do
+  label=${pair%%:*}
+  name=${pair##*:}
+  tap_label "$label" || echo "could not tap $label"
+  sleep 2
+  adb exec-out screencap -p > "$OUT/$name.png"
+done
+tap_label "Files" || true
+sleep 2
 
 size=$(adb shell wm size | sed 's/.*: //')
 w=${size%x*}
 h=${size#*x}
-y=$((h - 60))
-
-# pair first, so the tab screenshots show the app's screens and not the form
-bash scripts/android-pair.sh || echo "pairing failed, screenshots will show the connect screen"
-
-adb exec-out screencap -p > "$OUT/1-files.png"
-i=1
-for name in 2-transfers 3-links 4-settings; do
-  i=$((i + 1))
-  x=$(( w * (2 * i - 1) / 8 ))
-  adb shell input tap "$x" "$y"
-  sleep 2
-  adb exec-out screencap -p > "$OUT/$name.png"
-done
-
-# back to Files, then scroll it and read the frame stats
-adb shell input tap $((w / 8)) "$y"
-sleep 2
 n=0
 while [ $n -lt 5 ]; do
   adb shell input swipe $((w / 2)) $((h * 3 / 4)) $((w / 2)) $((h / 4)) 120
