@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -159,6 +160,11 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
 
     LaunchedEffect(path) { refresh() }
 
+    // Ink and Trove are two designs, not one design in two typefaces. Ink is the
+    // editorial one: a dense single-line table with column rules and no status
+    // card, the way the web client's Ink reads.
+    val ink = tokens.id == "ink"
+
     Column(Modifier.fillMaxSize()) {
         // app bar: title, search, overflow
         Row(
@@ -170,6 +176,14 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
             IconButton(onClick = { }) { Icon(Icons.Filled.MoreVert, contentDescription = "More", tint = tokens.muted) }
         }
 
+        if (ink) {
+            Text(
+                "home server \u00b7 " + (if (error == null) "connected" else "offline"),
+                style = MaterialTheme.typography.labelSmall,
+                color = if (error == null) tokens.muted else tokens.danger,
+                modifier = Modifier.padding(start = 20.dp, top = 2.dp),
+            )
+        } else {
         // status card: which server this is, and whether it is answering
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)
@@ -186,6 +200,35 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
                 color = if (error == null) tokens.fg else tokens.danger,
             )
         }
+        }
+
+        if (ink) {
+            // column labels over a rule, then the two actions as quiet buttons
+            Row(
+                Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("NAME", style = MaterialTheme.typography.labelSmall, color = tokens.muted, modifier = Modifier.weight(1f))
+                Text("TYPE", style = MaterialTheme.typography.labelSmall, color = tokens.muted, modifier = Modifier.width(52.dp))
+                Text("MODIFIED", style = MaterialTheme.typography.labelSmall, color = tokens.muted)
+                Spacer(Modifier.size(44.dp))
+            }
+            Divider(color = tokens.fg, thickness = 1.dp)
+            Row(
+                Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 10.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "${folders.size + files.size} items",
+                    style = MaterialTheme.typography.labelSmall, color = tokens.muted, modifier = Modifier.weight(1f),
+                )
+                OutlinedButton(onClick = { newFolderOpen = true }, shape = RoundedCornerShape(tokens.radius.dp)) {
+                    Text("New folder")
+                }
+                Spacer(Modifier.size(8.dp))
+                Button(onClick = onPickUpload, shape = RoundedCornerShape(tokens.radius.dp)) { Text(uploadLabel) }
+            }
+        } else {
 
         // section header: what this list is, and the two things you can do to it
         Row(
@@ -200,6 +243,7 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
                 Spacer(Modifier.size(4.dp))
                 Text("New")
             }
+        }
         }
 
         if (loading) {
@@ -222,6 +266,14 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
                 }
             }
             items(folders, key = { it.id }) { folder ->
+                if (ink) {
+                    InkRow(
+                        name = folder.name, type = "DIR", meta = dayLabel(folder.updatedAt),
+                        onClick = { path = folder.path },
+                        onShare = { scope.launch { runCatching { api.createShare(folder.id, 24) } } },
+                        onDelete = { scope.launch { runCatching { api.deleteFile(folder.id); refresh() } } },
+                    )
+                } else {
                 Row(
                     Modifier.fillMaxWidth().clickable { path = folder.path }
                         .padding(start = 20.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
@@ -242,8 +294,17 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
                     )
                 }
                 Divider(color = tokens.line)
+                }
             }
             items(files, key = { it.id }) { file ->
+                if (ink) {
+                    InkRow(
+                        name = file.name, type = typeBadge(file.name),
+                        meta = humanSize(file.size) + " \u00b7 " + dayLabel(file.updatedAt),
+                        onShare = { scope.launch { runCatching { api.createShare(file.id, 24) } } },
+                        onDelete = { scope.launch { runCatching { api.deleteFile(file.id); refresh() } } },
+                    )
+                } else {
                 Row(
                     Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -305,6 +366,31 @@ private fun RowMenu(onShare: () -> Unit, onDelete: () -> Unit) {
             DropdownMenuItem(text = { Text("Move to trash") }, onClick = { open = false; onDelete() })
         }
     }
+}
+
+// One line, hairline under it, mono columns: the Ink row.
+@Composable
+private fun InkRow(
+    name: String,
+    type: String,
+    meta: String,
+    onClick: (() -> Unit)? = null,
+    onShare: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val tokens = LocalTokens.current
+    val base = Modifier.fillMaxWidth().height(tokens.rowHeight.dp)
+    Row(
+        if (onClick != null) base.clickable { onClick() } else base,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Spacer(Modifier.size(20.dp))
+        Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Text(type, style = MaterialTheme.typography.labelSmall, color = tokens.muted, modifier = Modifier.width(52.dp))
+        Text(meta, style = MaterialTheme.typography.labelSmall, color = tokens.muted)
+        RowMenu(onShare = onShare, onDelete = onDelete)
+    }
+    Divider(color = tokens.line)
 }
 
 // The core icon set has no folder, and the extended pack is megabytes for one
