@@ -131,7 +131,7 @@ capture() {
 
 # The empty state needs a server with nothing on it, so it is captured before
 # the seed, in both designs, and the seeded screens follow.
-capture "0-files-empty" "items"
+capture "0-files-empty" "Name"
 
 switch_design() {
   tap_label "Settings" || return 1
@@ -142,7 +142,7 @@ switch_design() {
   sleep 2
 }
 switch_design "Trove" || echo "could not switch to Trove for the empty state"
-capture "trove-0-files-empty" "All files"
+capture "trove-0-files-empty" "Name"
 switch_design "Ink" || echo "could not switch back to Ink"
 
 seed_server
@@ -152,7 +152,7 @@ tap_label "Shares" || true
 sleep 2
 tap_label "Files" || true
 sleep 2
-capture "1-files" "items"
+capture "1-files" "Name"
 
 # The bar is Files, Shares, Connect, Trash, Settings. Backups and Webhooks are
 # reached from Settings, so they are captured through it below.
@@ -174,7 +174,7 @@ shoot_trove() {
   sleep 2
   tap_label "Trove" || { echo "no Trove button in Settings"; return 1; }
   sleep 2
-  for pair in "Files:files:All files" "Shares:shares:Shared links"; do
+  for pair in "Files:files:Name" "Shares:shares:Shared links"; do
     label=$(echo "$pair" | cut -d: -f1)
     name=$(echo "$pair" | cut -d: -f2)
     want=$(echo "$pair" | cut -d: -f3)
