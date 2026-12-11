@@ -1,6 +1,7 @@
 package com.kokofiles.app.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -226,6 +227,8 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
                 singleLine = true,
                 shape = RoundedCornerShape(tokens.radius.dp),
                 textStyle = MaterialTheme.typography.bodySmall,
+                // the site's controls are one compact row, not a form
+                modifier = Modifier.weight(1f).height(44.dp),
                 trailingIcon = {
                     if (query.isNotEmpty()) {
                         IconButton(onClick = { query = ""; scope.launch { refresh() } }) {
@@ -235,13 +238,16 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
                 },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { scope.launch { refresh() } }),
-                modifier = Modifier.weight(1f),
             )
             Spacer(Modifier.size(8.dp))
             Box {
                 OutlinedButton(onClick = { sortOpen = true }, shape = RoundedCornerShape(tokens.radius.dp)) {
-                    Text(sortLabel(sort))
-                    Icon(painterResource(R.drawable.kf_chevron), contentDescription = null, modifier = Modifier.size(14.dp), tint = tokens.muted)
+                    Text(sortLabel(sort), style = MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.size(4.dp))
+                    Icon(
+                        painterResource(R.drawable.kf_chevron), contentDescription = null,
+                        modifier = Modifier.size(12.dp).rotate(90f), tint = tokens.muted,
+                    )
                 }
                 DropdownMenu(expanded = sortOpen, onDismissRequest = { sortOpen = false }) {
                     for ((key, label) in listOf("name" to "Name", "size" to "Size", "date" to "Modified", "type" to "Type")) {
@@ -318,27 +324,7 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
             Row(Modifier.fillMaxWidth().padding(20.dp), horizontalArrangement = Arrangement.Center) { CircularProgressIndicator() }
         }
 
-        // the table
-        Row(
-            Modifier.fillMaxWidth().background(tokens.surface2).padding(horizontal = 8.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Checkbox(
-                checked = selected.isNotEmpty() && selected.size == files.size + folders.size,
-                onCheckedChange = { on ->
-                    selected = if (on) {
-                        files.map { it.id }.toSet() + folders.map { "folder:${it.id}" }.toSet()
-                    } else emptySet()
-                },
-                colors = CheckboxDefaults.colors(checkedColor = tokens.accent, uncheckedColor = tokens.line),
-            )
-            Text("Name", style = MaterialTheme.typography.labelSmall, color = tokens.muted, modifier = Modifier.weight(1f))
-            Text("Size", style = MaterialTheme.typography.labelSmall, color = tokens.muted, modifier = Modifier.width(72.dp))
-            Text("Modified", style = MaterialTheme.typography.labelSmall, color = tokens.muted, modifier = Modifier.width(84.dp))
-            Spacer(Modifier.width(88.dp))
-        }
-        Divider(color = tokens.line)
-
+        // No column header on a phone: the site hides it and gives the width to the name.
         for (folder in folders) {
             val key = "folder:${folder.id}"
             Row(
@@ -353,8 +339,6 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
                 Icon(painterResource(R.drawable.kf_folder), contentDescription = null, tint = tokens.muted, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.size(10.dp))
                 Text(folder.name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                Text("folder", style = MaterialTheme.typography.labelSmall, color = tokens.muted, modifier = Modifier.width(72.dp))
-                Text(relativeTime(folder.updatedAt), style = MaterialTheme.typography.labelSmall, color = tokens.muted, modifier = Modifier.width(84.dp))
                 IconButton(onClick = { scope.launch { save("${folder.name}.zip", api.folderZipBytes(folder.id)) } }) {
                     Icon(painterResource(R.drawable.kf_download), contentDescription = "Download ${folder.name} as zip", tint = tokens.muted, modifier = Modifier.size(16.dp))
                 }
