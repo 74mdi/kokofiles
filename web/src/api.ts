@@ -67,6 +67,7 @@ const patch = <T>(path: string, body?: unknown) => request<T>(path, { method: "P
 const del = <T>(path: string) => request<T>(path, { method: "DELETE" });
 
 export const api = {
+  authState: () => get<{ signed_in: boolean }>("/api/auth/state"),
   me: () => get<{ user: { id: string; username: string }; settings: Settings; storage: Storage }>("/api/auth/me"),
   login: (username: string, password: string) => post<{ ok: boolean }>("/api/auth/login", { username, password }),
   logout: () => post<{ ok: boolean }>("/api/auth/logout"),

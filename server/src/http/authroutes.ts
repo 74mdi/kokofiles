@@ -34,6 +34,10 @@ export function registerAuthRoutes(app: App): void {
     return jsonResponse({ ok: true }, { headers: { "set-cookie": clearCookie(secure) } });
   });
 
+  // The client asks this first. It always answers 200, so a signed-out visitor
+  // never produces a 401 in the console for the normal case of not being signed in.
+  app.router.get("/api/auth/state", (ctx) => jsonResponse({ signed_in: !!ctx.user }), { public: true });
+
   app.router.get("/api/auth/me", (ctx) => {
     const user = requireUser(ctx.user);
     return jsonResponse({

@@ -119,18 +119,37 @@ function mobileNav(): HTMLElement {
 
 export async function boot(): Promise<void> {
   applyAppearance();
-  const authed = await loadSession();
   const root = document.getElementById("app")!;
-  root.replaceChildren();
 
-  if (!authed) {
-    renderLogin(root, async () => {
-      await loadSession();
-      await boot();
-      await router.navigate(location.pathname === "/" ? "/files" : location.pathname, { replace: true });
-    });
+  // A first-time visitor gets the sign-in screen on the first paint, without
+  // waiting for a round trip: it is what they are going to see anyway, and the
+  // largest element on the page should not wait on the network. A browser that
+  // signed in before waits for the session so the app never flashes in.
+  const seenBefore = localStorage.getItem("kf_signed") === "1";
+  if (!seenBefore) {
+    root.replaceChildren();
+    renderLogin(root, () => onSignedIn(root));
+    if (await loadSession()) await bootApp(root);
     return;
   }
+
+  if (!(await loadSession())) {
+    root.replaceChildren();
+    renderLogin(root, () => onSignedIn(root));
+    return;
+  }
+  await bootApp(root);
+}
+
+async function onSignedIn(root: HTMLElement): Promise<void> {
+  localStorage.setItem("kf_signed", "1");
+  await loadSession();
+  await bootApp(root);
+  await router.navigate(location.pathname === "/" ? "/files" : location.pathname, { replace: true });
+}
+
+async function bootApp(root: HTMLElement): Promise<void> {
+  root.replaceChildren();
 
   const outlet = h("main", { class: "px-5 md:px-8 py-6 pb-24 md:pb-10 max-w-[1160px]" });
   const shell = h("div", { class: "min-h-dvh md:ml-[220px]" }, outlet);
@@ -163,6 +182,7 @@ export async function boot(): Promise<void> {
 export function signOut(): void {
   void api.logout().finally(() => {
     store.user = null;
+    localStorage.removeItem("kf_signed");
     void boot();
   });
 }

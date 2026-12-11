@@ -1,5 +1,6 @@
 // bun run build: tokens -> css -> js -> dist, then report the gzipped JS size against the 120 KB budget.
-import { mkdirSync, rmSync, cpSync, readdirSync, statSync } from "node:fs";
+import { mkdirSync, rmSync, cpSync, readdirSync, readFileSync, statSync, writeFileSync, renameSync, unlinkSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 
@@ -36,8 +37,29 @@ const worker = Bun.spawnSync(
 );
 if (worker.exitCode !== 0) process.exit(worker.exitCode ?? 1);
 
-cpSync(join(root, "web", "index.html"), join(dist, "index.html"));
 cpSync(join(root, "web", "public"), join(dist), { recursive: true });
+
+// Hash the client bundle so the server can serve it immutable, and point the
+// hash worker at its own hashed name before hashing app.js.
+const assets = join(dist, "assets");
+const hashOf = (bytes: Buffer | string) => createHash("sha256").update(bytes).digest("hex").slice(0, 8);
+const workerHash = hashOf(readFileSync(join(assets, "hash.js")));
+renameSync(join(assets, "hash.js"), join(assets, `hash-${workerHash}.js`));
+
+let appSrc = readFileSync(join(assets, "app.js"), "utf8").replace("/assets/hash.js", `/assets/hash-${workerHash}.js`);
+writeFileSync(join(assets, "app.js"), appSrc);
+const appHash = hashOf(appSrc);
+renameSync(join(assets, "app.js"), join(assets, `app-${appHash}.js`));
+
+// The stylesheet goes inline: it is small, and one fewer blocking request is
+// the cheapest first-paint win available.
+const cssText = readFileSync(join(assets, "app.css"), "utf8");
+unlinkSync(join(assets, "app.css"));
+
+const html = readFileSync(join(root, "web", "index.html"), "utf8")
+  .replace("</head>", `<style>${cssText}</style>\n  </head>`)
+  .replace("/assets/app.js", `/assets/app-${appHash}.js`);
+writeFileSync(join(dist, "index.html"), html);
 
 const files = readdirSync(join(dist, "assets")).map((name) => {
   const path = join(dist, "assets", name);
@@ -46,7 +68,7 @@ const files = readdirSync(join(dist, "assets")).map((name) => {
   return { name, bytes, gz };
 });
 const jsTotal = files.filter((f) => f.name.endsWith(".js")).reduce((n, f) => n + f.gz, 0);
-const cssTotal = files.filter((f) => f.name.endsWith(".css")).reduce((n, f) => n + f.gz, 0);
+const cssTotal = gzipSync(Buffer.from(cssText)).length;
 
 console.log("");
 for (const f of files) {

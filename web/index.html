@@ -9,11 +9,21 @@
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <!-- The font stylesheet does not block the first paint: text renders in the
+         fallback face and swaps when the woff2 files arrive. -->
     <link
       rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Alata&family=Instrument+Sans:wght@400;500;600&family=Source+Code+Pro:wght@400;500&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500&family=IBM+Plex+Mono:wght@400;500&family=Alata&family=Instrument+Sans:wght@400;500&family=Source+Code+Pro:wght@400;500&display=swap"
+      media="print"
+      onload="this.media='all'"
     />
-    <link rel="stylesheet" href="/assets/app.css" />
+    <noscript>
+      <link
+        rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500&family=IBM+Plex+Mono:wght@400&family=Alata&family=Instrument+Sans:wght@400;500&family=Source+Code+Pro:wght@400&display=swap"
+      />
+    </noscript>
+    <!-- app.css is inlined here by scripts/build.ts: one round trip fewer before paint. -->
     <script type="module" src="/assets/app.js"></script>
   </head>
   <body>

@@ -42,6 +42,14 @@ media.addEventListener("change", () => { if (store.settings.theme === "system") 
 
 export async function loadSession(): Promise<boolean> {
   try {
+    // /api/auth/state always answers 200; /api/auth/me answers 401 when signed
+    // out, which the browser logs as a console error. Ask the cheap one first.
+    const state = await api.authState();
+    if (!state.signed_in) {
+      store.user = null;
+      applyAppearance();
+      return false;
+    }
     const me = await api.me();
     store.user = me.user;
     store.settings = me.settings;
