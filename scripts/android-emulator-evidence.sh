@@ -121,6 +121,33 @@ scroll_to_label() {
   return 1
 }
 
+# The toolbar's view toggle is an icon button: it has a content description, not a
+# text, so tap_label never sees it.
+tap_desc() {
+  adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-desc.xml" || true
+  local xy
+  xy=$(python3 - "$OUT/ui-desc.xml" "$1" <<'PY'
+import re, sys
+xml = open(sys.argv[1]).read()
+want = sys.argv[2]
+for tag in re.findall(r'<node[^>]*>', xml):
+    d = re.search(r'content-desc="([^"]*)"', tag)
+    if not d or d.group(1).strip() != want:
+        continue
+    b = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', tag)
+    if not b:
+        continue
+    x1, y1, x2, y2 = map(int, b.groups())
+    print((x1 + x2) // 2, (y1 + y2) // 2)
+    break
+PY
+)
+  if [ -z "$xy" ]; then echo "no control described $1"; return 1; fi
+  adb shell input tap $xy
+}
+
 wait_text() {
   local want=$1 tries=${2:-20} i
   for ((i = 0; i < tries; i++)); do
@@ -189,6 +216,17 @@ shoot_tabs() {
     tap_label "$label" || echo "could not tap $label"
     sleep 2
     capture "$prefix$name" "$want"
+    # Files has two views; the grid is the one that used to exist only on the site.
+    if [ "$name" = "files" ]; then
+      if tap_desc "Switch to grid"; then
+        sleep 2
+        capture "${prefix}files-grid" "$want"
+        tap_desc "Switch to list" || echo "could not switch back to the list"
+        sleep 1
+      else
+        echo "no view toggle on Files, the grid was not captured"
+      fi
+    fi
   done
 }
 
