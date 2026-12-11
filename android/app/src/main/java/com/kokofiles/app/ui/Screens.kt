@@ -704,6 +704,7 @@ fun SharesScreen(api: Api) {
     var newOpen by remember { mutableStateOf(false) }
     var chosen by remember { mutableStateOf<String?>(null) }
     var expiry by remember { mutableStateOf("0") }
+    var password by remember { mutableStateOf("") }
     var revoke by remember { mutableStateOf<ShareDto?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
 
@@ -804,6 +805,13 @@ fun SharesScreen(api: Api) {
                             Text(file.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
+                    OutlinedTextField(
+                        password, { password = it },
+                        label = { Text("Optional password") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(tokens.radius.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                     Text("Expires", style = MaterialTheme.typography.labelSmall, color = tokens.muted)
                     for ((key, label) in listOf("0" to "No expiry", "24" to "1 day", "168" to "7 days", "720" to "30 days")) {
                         Row(
@@ -820,9 +828,10 @@ fun SharesScreen(api: Api) {
                 TextButton(onClick = {
                     val id = chosen
                     newOpen = false
+                    password = ""
                     if (id != null) {
                         scope.launch {
-                            runCatching { api.createShare(id, expiry.toIntOrNull()?.takeIf { it > 0 }) }
+                            runCatching { api.createShare(id, expiry.toIntOrNull()?.takeIf { it > 0 }, password.trim().ifEmpty { null }) }
                                 .onSuccess { reload(); notice = "Link created" }
                                 .onFailure { notice = "Could not create the link" }
                         }

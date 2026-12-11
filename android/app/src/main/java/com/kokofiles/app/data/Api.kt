@@ -125,9 +125,17 @@ class Api(var baseUrl: String, var token: String?) {
     suspend fun shares(): List<ShareDto> =
         send(builder("/api/shares").get().build()) { json.decodeFromString(SharesResponse.serializer(), it).shares }
 
-    suspend fun createShare(fileId: String, hours: Int?): ShareDto {
-        val body = json.encodeToString(CreateShareRequest.serializer(), CreateShareRequest(fileId, hours))
-            .toRequestBody("application/json".toMediaType())
+    suspend fun createShare(fileId: String, hours: Int?, password: String? = null): ShareDto {
+        // The password is optional and the site sends it in the same field; an
+        // empty string means no password, so it is left out entirely.
+        val payload = buildString {
+            append("{\"file_id\":")
+            append(json.encodeToString<String>(fileId))
+            if (hours != null) { append(",\"expires_hours\":").append(hours) }
+            if (!password.isNullOrEmpty()) { append(",\"password\":").append(json.encodeToString<String>(password)) }
+            append("}")
+        }
+        val body = payload.toRequestBody("application/json".toMediaType())
         return send(builder("/api/shares").post(body).build()) { json.decodeFromString(CreateShareResponse.serializer(), it).share }
     }
 
