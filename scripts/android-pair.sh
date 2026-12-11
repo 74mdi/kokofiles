@@ -81,8 +81,11 @@ nodes = [t for t in re.findall(r'<node[^>]*>', xml) if 'EditText' in t]
 # nodes the tree happens to carry on a loaded emulator.
 if want:
     named = [t for t in re.findall(r'<node[^>]*>', xml) if 'content-desc="' in t and want in t]
+    # A named field is found by its own name, so the index that follows is the
+    # index into that one-element list, not into the screen's fields.
     if named:
         nodes = named
+        idx = 0
 if idx < len(nodes):
     b = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', nodes[idx])
     if b:
