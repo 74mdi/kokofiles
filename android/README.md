@@ -32,3 +32,14 @@ Compose performance rules are applied where they matter: `LazyColumn` with stabl
 ## Not yet verified
 
 Nothing in this module has been compiled on a device or an emulator here: this sandbox has no Android SDK, no JDK 17 and no Gradle. The first honest statement about it will come from the `android` workflow run, and the cold-start, scroll-fps and memory budgets stay unmeasured until there is a build on real hardware.
+
+## Signing
+
+`assembleDebug` and `assembleRelease` in CI are both signed with the Android
+debug key, so both install by sideload. `assembleRelease` turns on R8 shrinking;
+that is the only difference that matters for behaviour. Neither is Play-ready,
+and a build signed with a different key will not install over them: uninstall
+first.
+
+A real release key is a file the owner has to supply. Until then, treat every
+APK from this repo as a debug-key build.

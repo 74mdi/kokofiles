@@ -43,9 +43,15 @@ Measured, not estimated: 41 server tests green, `bun run bench` for the runtime
 budgets, Lighthouse 12 on the login page (performance 95, accessibility 100, best
 practices 100, SEO 100).
 
-Not yet proven: the Android app has never run on a phone or emulator here. It
-compiles and packages; cold start, frame rate and memory are unmeasured. See
-[android/README.md](android/README.md).
+Not yet proven: the Android app has not been run on a physical phone. It runs in
+CI on an API 34 emulator - launched, timed, screenshotted and covered by a Compose
+smoke test per screen - so the numbers in the run summary are real, but an
+emulator is not a phone. See [android/README.md](android/README.md).
+
+**Signing.** The debug APK from a tagged release, and `assembleRelease` in CI, are
+both signed with the Android debug key. They install by sideload and they cannot
+go to the Play Store, and a build signed with another key will not upgrade over
+them. Real signing waits for a keystore.
 
 ## Docs
 
