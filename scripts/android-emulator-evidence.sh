@@ -228,20 +228,28 @@ for i in $(seq 1 1000); do
   curl -s -b "$COOKIE" -X POST --data-binary "@/tmp/tiny.txt" \
     "http://127.0.0.1:8787/api/files/raw?path=/&name=perf-$i.txt" >/dev/null
 done
-adb shell am start -n "$PKG/$ACTIVITY" >/dev/null 2>&1 || true
+# Back to Ink, then leave Files and come back: the screen reloads its listing when
+# it is recreated, and a tab that is already showing Files does not reload. Without
+# this the perf shot showed the four seeded files and the swipes scrolled nothing,
+# which is exactly what the unverified capture said.
+switch_design "Ink" || echo "could not switch to Ink for the perf step"
+tap_label "Files" || true
+sleep 2
+tap_label "Shares" || true
 sleep 2
 tap_label "Files" || true
-sleep 3
+sleep 4
 capture "perf-1000-files" "perf-1.txt"
 
 # Jank is read from the app's own frame statistics rather than a stopwatch: reset,
 # scroll a fixed number of swipes, then read what the pipeline recorded.
 adb shell dumpsys gfxinfo "$PKG" reset >/dev/null 2>&1 || true
 n=0
-while [ $n -lt 10 ]; do
+while [ $n -lt 12 ]; do
   adb shell input swipe $((w / 2)) $((h * 3 / 4)) $((w / 2)) $((h / 4)) 120
   n=$((n + 1))
 done
+sleep 2
 adb shell dumpsys gfxinfo "$PKG" > "$OUT/gfxinfo-1000.txt" || true
 echo "--- 1,000-item scroll, frames as the app recorded them ---"
 grep -E "Total frames rendered|Janky frames|50th percentile|90th percentile|95th percentile|99th percentile|Number Missed Vsync|Number Slow UI thread" "$OUT/gfxinfo-1000.txt" | head -10 || true
