@@ -224,7 +224,22 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
     ...listing.files.map(fileRow),
   );
 
-  const grid = h("div", { class: "grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3" }, ...listing.files.map(gridCard));
+  // Folders belong in the grid too. They were files-only, so switching to grid hid
+  // every folder and left the breadcrumb as the only way into one.
+  function folderCard(folder: FolderRow): HTMLElement {
+    return h("a", { href: `/files${folder.path}`, class: "kf-grid-card block", "data-folder": folder.id },
+      h("div", { class: "kf-thumb" }, icon("folder", 22)),
+      h("div", { class: "p-2" },
+        h("p", { class: "truncate text-[12px]" }, folder.name),
+        h("p", { class: "kf-mono text-[11px]", style: "color: var(--kf-muted)" }, "folder"),
+      ),
+    );
+  }
+
+  const grid = h("div", { class: "grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3" },
+    ...listing.folders.map(folderCard),
+    ...listing.files.map(gridCard),
+  );
 
   const drop = h("div", { class: "kf-drop mt-3" },
     h("p", { class: "text-[13px]" }, "Drop files to upload to ", h("span", { class: "kf-mono" }, path)),

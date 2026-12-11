@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -273,6 +274,9 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
     var error by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
     var sort by remember { mutableStateOf("name") }
+    // List is the default, the same as the site. The toggle sits in the toolbar,
+    // where the site keeps it.
+    var gridView by remember { mutableStateOf(false) }
     var sortOpen by remember { mutableStateOf(false) }
     // selection holds file ids and "folder:<id>" entries, the same shape the site uses
     var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -389,6 +393,11 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
                     if (zipId != null) save("folder.zip", api.folderZipBytes(zipId)) else notice = "Nothing to zip here"
                 }
             }
+            KfIconBtn(
+                if (gridView) R.drawable.kf_list else R.drawable.kf_grid,
+                if (gridView) "Switch to list" else "Switch to grid",
+                size = 16,
+            ) { gridView = !gridView }
         }
 
         }
@@ -503,6 +512,7 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
             // width to the name. The rows still read as one card, drawn by the rows
             // themselves so the list can stay lazy.
             val total = folders.size + files.size
+            if (!gridView) {
             folders.forEachIndexed { index, folder ->
                 val key = "folder:${folder.id}"
                 item(key = key) {
@@ -567,6 +577,41 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
                         KfIconBtn(R.drawable.kf_more, "More actions for ${file.name}") { actions = file }
                 }
                 }
+                }
+            }
+            } else {
+                // Grid: two cards across, folders first, the order the list uses. It is
+                // a row of two per lazy item rather than a nested lazy grid, so the
+                // outer list stays lazy.
+                val cells: List<Any> = folders.map { it as Any } + files.map { it as Any }
+                val rowCount = (cells.size + 1) / 2
+                for (r in 0 until rowCount) {
+                    item(key = "grid:" + r) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            for (c in 0 until 2) {
+                                val index = r * 2 + c
+                                if (index < cells.size) {
+                                    Box(Modifier.weight(1f)) {
+                                        when (val cell = cells[index]) {
+                                            is FolderDto -> KfGridCard(
+                                                name = cell.name, sub = "folder",
+                                                iconRes = R.drawable.kf_folder, thumbUrl = null, token = prefs.token,
+                                            ) { path = cell.path }
+                                            is FileDto -> KfGridCard(
+                                                name = cell.name, sub = humanSize(cell.size),
+                                                iconRes = R.drawable.kf_file,
+                                                thumbUrl = if (cell.thumb) api.thumbUrl(cell.id) else null,
+                                                token = prefs.token,
+                                            ) { details = cell }
+                                            else -> Unit
+                                        }
+                                    }
+                                } else {
+                                    Spacer(Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -1899,6 +1944,52 @@ fun DevicesList(devices: List<DeviceDto>) {
                 Text(device.platform, style = MaterialTheme.typography.labelSmall, color = LocalTokens.current.muted)
             }
             Divider(color = LocalTokens.current.line)
+        }
+    }
+}
+
+/**
+ * One card in the grid: the site's kf-grid-card, a 4:3 tile with the file's
+ * thumbnail or its glyph, then the name and a mono second line.
+ */
+@Composable
+private fun KfGridCard(
+    name: String,
+    sub: String,
+    iconRes: Int,
+    thumbUrl: String?,
+    token: String?,
+    onClick: () -> Unit,
+) {
+    val t = LocalTokens.current
+    Column(
+        Modifier
+            .clip(RoundedCornerShape(t.radiusLg.dp))
+            .background(t.surface)
+            .border(1.dp, t.line, RoundedCornerShape(t.radiusLg.dp))
+            .clickable(onClick = onClick),
+    ) {
+        Box(
+            Modifier.fillMaxWidth().aspectRatio(4f / 3f).background(t.surface2),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (thumbUrl != null) {
+                AsyncImage(
+                    model = ImageRequest.Builder(LocalContext.current).data(thumbUrl)
+                        .addHeader("Authorization", "Bearer " + (token ?: ""))
+                        .crossfade(true)
+                        .build(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Icon(painterResource(iconRes), contentDescription = null, tint = t.muted, modifier = Modifier.size(22.dp))
+            }
+        }
+        Column(Modifier.padding(8.dp)) {
+            Text(name, style = kfText().copy(fontSize = 12.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(sub, style = kfMono11(), maxLines = 1)
         }
     }
 }
