@@ -177,6 +177,30 @@ class Api(var baseUrl: String, var token: String?) {
         send(builder("/api/files/$id").delete().build()) { it }
     }
 
+    // One request for a whole selection: move every chosen file to a folder, or
+    // trash them together. The site does the same, so a large selection is one
+    // round trip rather than one per file.
+    suspend fun batch(ids: List<String>, op: String, path: String? = null) {
+        val payload = buildString {
+            append("{\"ids\":[")
+            append(ids.joinToString(",") { json.encodeToString<String>(it) })
+            append("],\"op\":")
+            append(json.encodeToString<String>(op))
+            if (path != null) { append(",\"path\":").append(json.encodeToString<String>(path)) }
+            append("}")
+        }
+        send(builder("/api/files/batch").post(payload.toRequestBody("application/json".toMediaType())).build()) { it }
+    }
+
+    suspend fun rename(id: String, name: String) {
+        val payload = """{"name":${json.encodeToString<String>(name)}}"""
+        send(builder("/api/files/$id").patch(payload.toRequestBody("application/json".toMediaType())).build()) { it }
+    }
+
+    suspend fun emptyTrash() {
+        send(builder("/api/trash/empty").post("".toRequestBody()).build()) { it }
+    }
+
     suspend fun newFolder(path: String, name: String) {
         val payload = """{"path":${json.encodeToString<String>(path)},"name":${json.encodeToString<String>(name)}}"""
         send(builder("/api/folders").post(payload.toRequestBody("application/json".toMediaType())).build()) { it }

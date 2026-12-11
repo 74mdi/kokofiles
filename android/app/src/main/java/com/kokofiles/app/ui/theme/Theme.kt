@@ -36,6 +36,8 @@ data class KFilesTokens(
     val danger: Color,
     val success: Color,
     val radius: Int,
+    // the site's --kf-radius-lg: cards and drop zones, one step softer than a button
+    val radiusLg: Int,
     val rowHeight: Int,
     val display: FontFamily,
     val ui: FontFamily,
@@ -62,7 +64,7 @@ private val PlexMono = FontFamily(
 private val InkLight = KFilesTokens(
     id = "ink", bg = Color(0xFFFAFAF9), fg = Color(0xFF1C1917), muted = Color(0xFF78716C), line = Color(0xFFE7E5E4),
     surface = Color(0xFFFFFFFF), surface2 = Color(0xFFF5F5F4), accent = Color(0xFF1C1917), accentFg = Color(0xFFFAFAF9),
-    danger = Color(0xFFB42318), success = Color(0xFF1B6B33), radius = 4, rowHeight = 44,
+    danger = Color(0xFFB42318), success = Color(0xFF1B6B33), radius = 4, radiusLg = 6, rowHeight = 44,
     display = SpaceGrotesk, ui = SpaceGrotesk, mono = PlexMono,
 )
 
@@ -75,7 +77,7 @@ private val InkDark = InkLight.copy(
 private val TroveLight = KFilesTokens(
     id = "trove", bg = Color(0xFFFAFAFA), fg = Color(0xFF111113), muted = Color(0xFF52525B), line = Color(0xFFE4E4E7),
     surface = Color(0xFFFFFFFF), surface2 = Color(0xFFF4F4F5), accent = Color(0xFF18181B), accentFg = Color(0xFFFFFFFF),
-    danger = Color(0xFFBA1A1A), success = Color(0xFF146C2E), radius = 10, rowHeight = 48,
+    danger = Color(0xFFBA1A1A), success = Color(0xFF146C2E), radius = 6, radiusLg = 10, rowHeight = 48,
     display = Alata, ui = InstrumentSans, mono = PlexMono,
 )
 

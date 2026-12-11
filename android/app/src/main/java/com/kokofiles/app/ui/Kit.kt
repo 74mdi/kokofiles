@@ -1,0 +1,401 @@
+package com.kokofiles.app.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Divider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.kokofiles.app.ui.theme.LocalTokens
+
+/**
+ * The web client's primitives, one for one.
+ *
+ * The site is a set of CSS classes with fixed heights: a 34px button, a 34px
+ * input, a card with a 1px hairline and a radius, a 44px row inside it, a mono
+ * label in caps. Material's own defaults are taller and rounder than any of
+ * that, so each screen was drifting away from the site by a few dp per control.
+ * These are the classes, and the screens are built out of them, which is the
+ * only way the two clients can keep the same box in the same place.
+ */
+
+/** The site's base text: 13px in the UI family. */
+@Composable
+fun kfText(): TextStyle {
+    val t = LocalTokens.current
+    return TextStyle(fontFamily = t.ui, fontSize = 13.sp, color = t.fg)
+}
+
+/** The site's .kf-mono at 11px, muted: sizes, paths, counts. */
+@Composable
+fun kfMono11(): TextStyle {
+    val t = LocalTokens.current
+    return TextStyle(fontFamily = t.mono, fontSize = 11.sp, color = t.muted)
+}
+
+/** The site's .kf-mono at 12px, muted: right-hand columns. */
+@Composable
+fun kfMono12(): TextStyle {
+    val t = LocalTokens.current
+    return TextStyle(fontFamily = t.mono, fontSize = 12.sp, color = t.muted)
+}
+
+/** The site's .kf-display at a given px size, with its -0.01em tracking. */
+@Composable
+fun kfDisplay(size: Int): TextStyle {
+    val t = LocalTokens.current
+    return TextStyle(fontFamily = t.display, fontSize = size.sp, letterSpacing = (size * -0.01f).sp, color = t.fg)
+}
+
+/** .kf-card: hairline border, radius-lg, surface fill. */
+@Composable
+fun KfCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    val t = LocalTokens.current
+    val shape = RoundedCornerShape(t.radiusLg.dp)
+    Column(
+        modifier.fillMaxWidth().clip(shape).background(t.surface).border(1.dp, t.line, shape),
+        content = content,
+    )
+}
+
+/** .kf-row: min-height row-height, 12dp side padding, 12dp gaps, hairline below. */
+@Composable
+fun KfRow(
+    modifier: Modifier = Modifier,
+    last: Boolean = false,
+    onClick: (() -> Unit)? = null,
+    content: @Composable RowScope.() -> Unit,
+) {
+    val t = LocalTokens.current
+    Column(modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = t.rowHeight.dp)
+                .let { if (onClick != null) it.clickable { onClick() } else it }
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            content = content,
+        )
+        if (!last) Divider(color = t.line)
+    }
+}
+
+/** .kf-label: mono, 11px, caps, wide tracking, muted. */
+@Composable
+fun KfLabel(text: String, modifier: Modifier = Modifier, color: Color? = null) {
+    val t = LocalTokens.current
+    Text(
+        text = text.uppercase(),
+        modifier = modifier,
+        style = TextStyle(fontFamily = t.mono, fontSize = 11.sp, letterSpacing = 0.9.sp),
+        color = color ?: t.muted,
+        maxLines = 1,
+    )
+}
+
+/** .kf-btn: 34dp tall, 12dp side padding, 1px hairline, 13px medium text. */
+@Composable
+fun KfBtn(
+    label: String,
+    modifier: Modifier = Modifier,
+    primary: Boolean = false,
+    danger: Boolean = false,
+    small: Boolean = false,
+    iconRes: Int? = null,
+    onClick: () -> Unit,
+) {
+    val t = LocalTokens.current
+    val shape = RoundedCornerShape(t.radius.dp)
+    val fg = when {
+        primary -> t.accentFg
+        danger -> t.danger
+        else -> t.fg
+    }
+    Row(
+        modifier
+            .height(34.dp)
+            .clip(shape)
+            .background(if (primary) t.accent else t.surface)
+            .border(1.dp, if (primary) t.accent else t.line, shape)
+            .clickable { onClick() }
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (iconRes != null) {
+            Icon(painterResource(iconRes), contentDescription = null, tint = fg, modifier = Modifier.size(14.dp))
+        }
+        Text(
+            label,
+            style = TextStyle(fontFamily = t.ui, fontSize = if (small) 12.sp else 13.sp, fontWeight = FontWeight.Medium),
+            color = fg,
+            maxLines = 1,
+        )
+    }
+}
+
+/** .kf-icon-btn: a 34dp square, no border, one 14dp glyph. */
+@Composable
+fun KfIconBtn(
+    iconRes: Int,
+    description: String,
+    modifier: Modifier = Modifier,
+    tint: Color? = null,
+    size: Int = 14,
+    onClick: (() -> Unit)? = null,
+) {
+    val t = LocalTokens.current
+    Box(
+        modifier
+            .size(34.dp)
+            .clip(RoundedCornerShape(t.radius.dp))
+            .let { if (onClick != null) it.clickable { onClick() } else it },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(painterResource(iconRes), contentDescription = description, tint = tint ?: t.muted, modifier = Modifier.size(size.dp))
+    }
+}
+
+/** .kf-input: 34dp tall, 10dp side padding, 13px text. */
+@Composable
+fun KfInput(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+    imeAction: ImeAction = ImeAction.Done,
+    onIme: () -> Unit = {},
+) {
+    val t = LocalTokens.current
+    val shape = RoundedCornerShape(t.radius.dp)
+    Box(
+        modifier
+            .height(34.dp)
+            .clip(shape)
+            .background(t.surface)
+            .border(1.dp, t.line, shape)
+            .padding(horizontal = 10.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        if (value.isEmpty()) {
+            Text(placeholder, style = TextStyle(fontFamily = t.ui, fontSize = 13.sp), color = t.muted, maxLines = 1)
+        }
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = true,
+            textStyle = TextStyle(fontFamily = t.ui, fontSize = 13.sp, color = t.fg),
+            cursorBrush = SolidColor(t.fg),
+            keyboardOptions = KeyboardOptions(imeAction = imeAction),
+            keyboardActions = KeyboardActions(onSearch = { onIme() }, onDone = { onIme() }),
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+/** .kf-select: a 34dp bordered box showing the current choice and a chevron. */
+@Composable
+fun KfSelect(label: String, modifier: Modifier = Modifier, width: Int = 132, onClick: () -> Unit) {
+    val t = LocalTokens.current
+    val shape = RoundedCornerShape(t.radius.dp)
+    Row(
+        modifier
+            .width(width.dp)
+            .height(34.dp)
+            .clip(shape)
+            .background(t.surface)
+            .border(1.dp, t.line, shape)
+            .clickable { onClick() }
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, style = TextStyle(fontFamily = t.ui, fontSize = 13.sp), color = t.fg, modifier = Modifier.weight(1f), maxLines = 1)
+        Icon(painterResource(com.kokofiles.app.R.drawable.kf_chevron), contentDescription = null, tint = t.muted, modifier = Modifier.size(12.dp))
+    }
+}
+
+/** .kf-drop: a dashed box, centred, muted, 28dp of padding. */
+@Composable
+fun KfDropZone(
+    title: String,
+    mono: String,
+    path: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val t = LocalTokens.current
+    val shape = RoundedCornerShape(t.radiusLg.dp)
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .clickable { onClick() }
+            .drawBehind {
+                drawRoundRect(
+                    color = t.line,
+                    cornerRadius = CornerRadius(t.radiusLg.dp.toPx()),
+                    style = Stroke(
+                        width = 1.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 5.dp.toPx())),
+                    ),
+                )
+            }
+            .padding(28.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = title + path,
+            style = TextStyle(fontFamily = t.ui, fontSize = 13.sp),
+            color = t.muted,
+            textAlign = TextAlign.Center,
+        )
+        Text(mono, style = kfMono11(), textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp))
+    }
+}
+
+/** emptyState: 64dp of air, a 16px display title, one muted line, an action. */
+@Composable
+fun KfEmpty(title: String, detail: String, action: (@Composable () -> Unit)? = null) {
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = 64.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(title, style = kfDisplay(16))
+        Text(
+            detail,
+            style = TextStyle(fontFamily = LocalTokens.current.ui, fontSize = 13.sp),
+            color = LocalTokens.current.muted,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+        if (action != null) Box(Modifier.padding(top = 16.dp)) { action() }
+    }
+}
+
+/** A .kf-setting-row: label over a hint, the control held to the right. */
+@Composable
+fun KfSettingRow(label: String, hint: String, control: @Composable () -> Unit) {
+    val t = LocalTokens.current
+    Column(Modifier.fillMaxWidth()) {
+        Divider(color = t.line)
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 12.dp),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(24.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(label, style = TextStyle(fontFamily = t.ui, fontSize = 13.sp), color = t.fg)
+                Text(
+                    hint,
+                    style = TextStyle(fontFamily = t.ui, fontSize = 12.sp),
+                    color = t.muted,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+            control()
+        }
+    }
+}
+
+/** A section heading with its one-line detail and its action, as the site has it. */
+@Composable
+fun KfSection(title: String, detail: String, action: (@Composable () -> Unit)? = null) {
+    val t = LocalTokens.current
+    Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), verticalAlignment = Alignment.Top) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = kfDisplay(17))
+            Text(
+                detail,
+                style = TextStyle(fontFamily = t.ui, fontSize = 12.sp),
+                color = t.muted,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+        if (action != null) action()
+    }
+}
+
+/** The page heading: eyebrow (Trove only), 24px title, mono subtitle. */
+@Composable
+fun KfHeading(title: String, subtitle: String? = null, eyebrow: String? = null, actions: (@Composable () -> Unit)? = null) {
+    val t = LocalTokens.current
+    Column(Modifier.fillMaxWidth().padding(bottom = 20.dp)) {
+        if (eyebrow != null && t.id != "ink") KfLabel(eyebrow, modifier = Modifier.padding(bottom = 4.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f)) {
+                Text(title, style = kfDisplay(24))
+                if (subtitle != null) {
+                    Text(
+                        subtitle.uppercase(),
+                        style = TextStyle(fontFamily = t.mono, fontSize = 11.sp, letterSpacing = 0.9.sp),
+                        color = t.muted,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+            }
+            if (actions != null) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) { actions() }
+            }
+        }
+    }
+}
+
+/** The row checkbox: a 16dp box, the site's size, not Material's 48dp touch target. */
+@Composable
+fun KfCheck(checked: Boolean, description: String, onChange: (Boolean) -> Unit) {
+    val t = LocalTokens.current
+    val shape = RoundedCornerShape(2.dp)
+    Box(
+        Modifier
+            .size(16.dp)
+            .clip(shape)
+            .background(if (checked) t.accent else t.surface)
+            .border(1.dp, if (checked) t.accent else t.line, shape)
+            .clickable { onChange(!checked) },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (checked) {
+            Icon(
+                painterResource(com.kokofiles.app.R.drawable.kf_check),
+                contentDescription = description,
+                tint = t.accentFg,
+                modifier = Modifier.size(10.dp),
+            )
+        }
+    }
+}

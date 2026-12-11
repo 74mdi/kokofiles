@@ -23,6 +23,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -156,6 +157,7 @@ fun ConnectScreen(prefs: Prefs, onPaired: () -> Unit) {
 fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: String) {
     val tokens = LocalTokens.current
     val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
     val ink = tokens.id == "ink"
 
@@ -175,6 +177,9 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
     var confirmDelete by remember { mutableStateOf<String?>(null) }
     var details by remember { mutableStateOf<FileDto?>(null) }
     var shareLink by remember { mutableStateOf<String?>(null) }
+    var actions by remember { mutableStateOf<FileDto?>(null) }
+    var shareFor by remember { mutableStateOf<FileDto?>(null) }
+    var moveOpen by remember { mutableStateOf(false) }
 
     suspend fun refresh() {
         loading = true
@@ -199,217 +204,215 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
         }
     }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
-        // eyebrow over the title, Folder and Upload on the title line
-        if (!ink) Eyebrow("Workspace")
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                if (path == "/") "Files" else path.trimEnd('/').substringAfterLast('/'),
-                style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f),
-            )
-            OutlinedButton(onClick = { newFolderOpen = true }, shape = RoundedCornerShape(tokens.radius.dp)) {
-                Icon(painterResource(R.drawable.kf_plus), contentDescription = null, modifier = Modifier.size(14.dp), tint = tokens.fg)
-                Spacer(Modifier.size(6.dp))
-                Text("Folder")
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            .padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 96.dp),
+    ) {
+        if (!ink) KfLabel("Workspace", modifier = Modifier.padding(bottom = 4.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f)) {
+                Text(if (path == "/") "Files" else path.trimEnd('/').substringAfterLast('/'), style = kfDisplay(24))
+                // The site shows a crumb trail only inside a folder, and hides it at the root.
+                if (path != "/") {
+                    val segments = path.trim('/').split('/').filter { it.isNotEmpty() }
+                    Row(
+                        Modifier.padding(top = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text("/", style = kfMono11(), modifier = Modifier.clickable { path = "/" })
+                        for ((index, segment) in segments.withIndex()) {
+                            Icon(
+                                painterResource(R.drawable.kf_chevron), contentDescription = null,
+                                tint = tokens.muted, modifier = Modifier.size(10.dp),
+                            )
+                            Text(
+                                segment,
+                                style = kfMono11(),
+                                color = if (index == segments.lastIndex) tokens.fg else tokens.muted,
+                                modifier = Modifier.clickable { path = "/" + segments.take(index + 1).joinToString("/") },
+                            )
+                        }
+                    }
+                }
             }
-            Spacer(Modifier.size(8.dp))
-            Button(onClick = onPickUpload, shape = RoundedCornerShape(tokens.radius.dp)) {
-                Icon(painterResource(R.drawable.kf_upload), contentDescription = null, modifier = Modifier.size(14.dp), tint = tokens.accentFg)
-                Spacer(Modifier.size(6.dp))
-                Text(uploadLabel)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                KfBtn("Folder", iconRes = R.drawable.kf_plus) { newFolderOpen = true }
+                KfBtn(uploadLabel, primary = true, iconRes = R.drawable.kf_upload, onClick = onPickUpload)
             }
         }
 
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(12.dp))
 
-        // controls: search, sort, zip. No view toggle: the app has one view.
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-                query, { query = it },
-                placeholder = { Text("Search this folder", style = MaterialTheme.typography.bodySmall, color = tokens.muted) },
-                singleLine = true,
-                shape = RoundedCornerShape(tokens.radius.dp),
-                textStyle = MaterialTheme.typography.bodySmall,
-                // the site's controls are one compact row, not a form
-                modifier = Modifier.weight(1f).height(44.dp),
-                trailingIcon = {
-                    if (query.isNotEmpty()) {
-                        IconButton(onClick = { query = ""; scope.launch { refresh() } }) {
-                            Icon(painterResource(R.drawable.kf_close), contentDescription = "Clear search", tint = tokens.muted)
-                        }
-                    }
-                },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { scope.launch { refresh() } }),
+        // The site's toolbar wraps at phone width: search and the 132dp sort box on
+        // the first line, the Zip button under them. There is no view toggle here:
+        // the app has one view, so the button would switch nothing.
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            KfInput(
+                query, { query = it }, "Search this folder",
+                modifier = Modifier.weight(1f), imeAction = ImeAction.Search,
+                onIme = { scope.launch { refresh() } },
             )
-            Spacer(Modifier.size(8.dp))
             Box {
-                OutlinedButton(onClick = { sortOpen = true }, shape = RoundedCornerShape(tokens.radius.dp)) {
-                    Text(sortLabel(sort), style = MaterialTheme.typography.bodySmall)
-                    Spacer(Modifier.size(4.dp))
-                    Icon(
-                        painterResource(R.drawable.kf_chevron), contentDescription = null,
-                        modifier = Modifier.size(12.dp).rotate(90f), tint = tokens.muted,
-                    )
-                }
+                KfSelect(sortLabel(sort)) { sortOpen = true }
                 DropdownMenu(expanded = sortOpen, onDismissRequest = { sortOpen = false }) {
                     for ((key, label) in listOf("name" to "Name", "size" to "Size", "date" to "Modified", "type" to "Type")) {
                         DropdownMenuItem(text = { Text(label) }, onClick = { sortOpen = false; sort = key })
                     }
                 }
             }
-            Spacer(Modifier.size(8.dp))
-            OutlinedButton(onClick = {
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            KfBtn("Zip", iconRes = R.drawable.kf_download) {
                 scope.launch {
                     val zipId = folders.firstOrNull { path == "/" }?.id
                     if (zipId != null) save("folder.zip", api.folderZipBytes(zipId)) else notice = "Nothing to zip here"
                 }
-            }, shape = RoundedCornerShape(tokens.radius.dp)) {
-                Icon(painterResource(R.drawable.kf_download), contentDescription = null, modifier = Modifier.size(14.dp), tint = tokens.fg)
-                Spacer(Modifier.size(6.dp))
-                Text("Zip")
             }
         }
 
         if (selected.isNotEmpty()) {
-            Spacer(Modifier.height(10.dp))
-            Row(
-                Modifier.fillMaxWidth().background(tokens.surface2, RoundedCornerShape(tokens.radius.dp))
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("${selected.size} selected", style = MaterialTheme.typography.labelSmall, color = tokens.fg, modifier = Modifier.weight(1f))
-                TextButton(onClick = {
-                    val ids = selected.filter { !it.startsWith("folder:") }
-                    scope.launch {
-                        for (id in ids) runCatching { api.deleteFile(id) }
-                        selected = emptySet()
-                        refresh()
+            Spacer(Modifier.height(12.dp))
+            KfCard {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    KfLabel("${selected.size} selected")
+                    Spacer(Modifier.weight(1f))
+                    KfBtn("Share", iconRes = R.drawable.kf_share) {
+                        shareFor = files.firstOrNull { it.id in selected }
                     }
-                }) { Text("Trash", color = tokens.danger) }
-                TextButton(onClick = { selected = emptySet() }) { Text("Clear", color = tokens.muted) }
+                    KfBtn("Move to\u2026") { moveOpen = true }
+                    KfBtn("Trash", danger = true, iconRes = R.drawable.kf_trash) {
+                        val ids = selected.filter { !it.startsWith("folder:") }
+                        scope.launch {
+                            runCatching { api.batch(ids, "delete") }
+                            selected = emptySet()
+                            refresh()
+                        }
+                    }
+                }
             }
         }
 
-        error?.let { Text(it, color = tokens.danger, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp)) }
-        notice?.let {
-            Text(it, style = MaterialTheme.typography.bodySmall, color = tokens.muted, modifier = Modifier.padding(top = 8.dp))
-        }
+        error?.let { Text(it, color = tokens.danger, style = kfText(), modifier = Modifier.padding(top = 8.dp)) }
+        notice?.let { Text(it, style = kfText(), color = tokens.muted, modifier = Modifier.padding(top = 8.dp)) }
 
         // pinned: the site shows the first four folders as cards, Trove only
         if (!ink && folders.isNotEmpty()) {
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(16.dp))
             for (chunk in folders.take(4).chunked(2)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     for (folder in chunk) {
                         Column(
                             Modifier.weight(1f).clickable { path = folder.path }
-                                .background(tokens.surface, RoundedCornerShape(tokens.radius.dp))
+                                .background(tokens.surface, RoundedCornerShape(tokens.radiusLg.dp))
+                                .border(1.dp, tokens.line, RoundedCornerShape(tokens.radiusLg.dp))
                                 .padding(12.dp),
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(painterResource(R.drawable.kf_folder), contentDescription = null, tint = tokens.muted, modifier = Modifier.size(14.dp))
-                                Spacer(Modifier.size(8.dp))
-                                Eyebrow("Pinned")
+                                Spacer(Modifier.width(8.dp))
+                                KfLabel("Pinned")
                             }
-                            Spacer(Modifier.height(6.dp))
-                            Text(folder.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(folder.path, style = MaterialTheme.typography.labelSmall, color = tokens.muted)
+                            Spacer(Modifier.height(8.dp))
+                            Text(folder.name, style = kfText(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(folder.path, style = kfMono11(), maxLines = 1)
                         }
                     }
                     if (chunk.size == 1) Spacer(Modifier.weight(1f))
                 }
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(8.dp))
             }
+            Spacer(Modifier.height(8.dp))
         }
 
-        if (loading) {
+        if (loading && files.isEmpty() && folders.isEmpty()) {
             Row(Modifier.fillMaxWidth().padding(20.dp), horizontalArrangement = Arrangement.Center) { CircularProgressIndicator() }
         }
 
-        // No column header on a phone: the site hides it and gives the width to the name.
-        for (folder in folders) {
-            val key = "folder:${folder.id}"
-            Row(
-                Modifier.fillMaxWidth().height(tokens.rowHeight.dp).clickable { path = folder.path }.padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Checkbox(
-                    checked = key in selected,
-                    onCheckedChange = { on -> selected = if (on) selected + key else selected - key },
-                    colors = CheckboxDefaults.colors(checkedColor = tokens.accent, uncheckedColor = tokens.line),
-                )
-                Icon(painterResource(R.drawable.kf_folder), contentDescription = null, tint = tokens.muted, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.size(10.dp))
-                Text(folder.name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                IconButton(onClick = { scope.launch { save("${folder.name}.zip", api.folderZipBytes(folder.id)) } }) {
-                    Icon(painterResource(R.drawable.kf_download), contentDescription = "Download ${folder.name} as zip", tint = tokens.muted, modifier = Modifier.size(16.dp))
-                }
-                IconButton(onClick = { confirmDelete = key }) {
-                    Icon(painterResource(R.drawable.kf_trash), contentDescription = "Delete ${folder.name}", tint = tokens.muted, modifier = Modifier.size(16.dp))
-                }
-            }
-            Divider(color = tokens.line)
-        }
-
-        for (file in files) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Checkbox(
-                    checked = file.id in selected,
-                    onCheckedChange = { on -> selected = if (on) selected + file.id else selected - file.id },
-                    colors = CheckboxDefaults.colors(checkedColor = tokens.accent, uncheckedColor = tokens.line),
-                )
-                Icon(painterResource(R.drawable.kf_file), contentDescription = null, tint = tokens.muted, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.size(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(file.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(
-                        humanSize(file.size) + " \u00b7 " + relativeTime(file.createdAt),
-                        style = MaterialTheme.typography.labelSmall, color = tokens.muted,
-                    )
-                }
-                IconButton(onClick = { details = file }) {
-                    Icon(painterResource(R.drawable.kf_play), contentDescription = "Preview ${file.name}", tint = tokens.muted, modifier = Modifier.size(14.dp))
-                }
-                IconButton(onClick = { scope.launch { save(file.name, api.fileBytes(file.id)) } }) {
-                    Icon(painterResource(R.drawable.kf_download), contentDescription = "Download ${file.name}", tint = tokens.muted, modifier = Modifier.size(16.dp))
-                }
-                IconButton(onClick = { confirmDelete = file.id }) {
-                    Icon(painterResource(R.drawable.kf_more), contentDescription = "More actions for ${file.name}", tint = tokens.muted, modifier = Modifier.size(16.dp))
-                }
-            }
-            Divider(color = tokens.line)
-        }
-
         if (!loading && files.isEmpty() && folders.isEmpty()) {
-            Column(Modifier.fillMaxWidth().padding(vertical = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    if (query.isNotBlank()) "No matches here" else "This folder is empty",
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                Text(
-                    if (query.isNotBlank()) "Nothing in this folder matches \u201c$query\u201d."
-                    else "Upload files or create a webhook for your bots.",
-                    style = MaterialTheme.typography.bodySmall, color = tokens.muted,
-                )
-                Spacer(Modifier.height(14.dp))
-                Button(onClick = onPickUpload, shape = RoundedCornerShape(tokens.radius.dp)) {
-                    Icon(painterResource(R.drawable.kf_upload), contentDescription = null, modifier = Modifier.size(14.dp), tint = tokens.accentFg)
-                    Spacer(Modifier.size(6.dp))
-                    Text("Upload files")
+            KfEmpty(
+                if (query.isNotBlank()) "No matches here" else "This folder is empty",
+                if (query.isNotBlank()) "Nothing in this folder matches \u201c$query\u201d." else "Upload files or create a webhook for your bots.",
+            ) { KfBtn("Upload files", primary = true, iconRes = R.drawable.kf_upload, onClick = onPickUpload) }
+        } else if (files.isNotEmpty() || folders.isNotEmpty()) {
+            // No column header on a phone: the site hides it below md and gives the
+            // width to the name. The rows live in one card, as they do there.
+            KfCard {
+                folders.forEachIndexed { index, folder ->
+                    val key = "folder:${folder.id}"
+                    KfRow(last = index == folders.lastIndex && files.isEmpty()) {
+                        KfCheck(key in selected, "Select ${folder.name}") { on ->
+                            selected = if (on) selected + key else selected - key
+                        }
+                        Box(Modifier.width(24.dp), contentAlignment = Alignment.Center) {
+                            Icon(painterResource(R.drawable.kf_folder), contentDescription = null, tint = tokens.muted, modifier = Modifier.size(16.dp))
+                        }
+                        Text(
+                            folder.name, style = kfText(), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f).clickable { path = folder.path },
+                        )
+                        KfIconBtn(R.drawable.kf_download, "Download ${folder.name} as zip") {
+                            scope.launch { save("${folder.name}.zip", api.folderZipBytes(folder.id)) }
+                        }
+                        KfIconBtn(R.drawable.kf_trash, "Delete ${folder.name}") { confirmDelete = key }
+                    }
+                }
+                files.forEachIndexed { index, file ->
+                    KfRow(last = index == files.lastIndex) {
+                        KfCheck(file.id in selected, "Select ${file.name}") { on ->
+                            selected = if (on) selected + file.id else selected - file.id
+                        }
+                        Box(Modifier.width(24.dp), contentAlignment = Alignment.Center) {
+                            Icon(painterResource(R.drawable.kf_file), contentDescription = null, tint = tokens.muted, modifier = Modifier.size(16.dp))
+                        }
+                        Column(Modifier.weight(1f).clickable { details = file }) {
+                            Text(file.name, style = kfText(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                humanSize(file.size) + " \u00b7 " + relativeTime(file.createdAt),
+                                style = kfMono11(), maxLines = 1,
+                            )
+                        }
+                        KfIconBtn(R.drawable.kf_play, "Preview ${file.name}") { details = file }
+                        KfIconBtn(R.drawable.kf_download, "Download ${file.name}") {
+                            scope.launch { save(file.name, api.fileBytes(file.id)) }
+                        }
+                        KfIconBtn(R.drawable.kf_more, "More actions for ${file.name}") { actions = file }
+                    }
                 }
             }
         }
+
+        Spacer(Modifier.height(12.dp))
+        // The site's dashed drop zone, kept as an element and made the phone's
+        // version of it: there is nothing to drag on a touch screen, so a tap opens
+        // the picker.
+        KfDropZone(
+            "Tap to upload to ",
+            "4 MiB chunks, sha256 per chunk, resumes after a reload",
+            path,
+            onClick = onPickUpload,
+        )
     }
 
     if (newFolderOpen) {
         AlertDialog(
             onDismissRequest = { newFolderOpen = false },
-            title = { Text("New folder") },
-            text = { OutlinedTextField(newFolderName, { newFolderName = it }, label = { Text("Name") }, singleLine = true) },
+            title = { Text("New folder", style = kfDisplay(17)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    KfLabel("Folder name")
+                    KfInput(newFolderName, { newFolderName = it }, "Folder name", modifier = Modifier.fillMaxWidth())
+                }
+            },
             confirmButton = {
                 TextButton(onClick = {
                     val name = newFolderName.trim()
@@ -428,8 +431,8 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
         val label = if (isFolder) folders.firstOrNull { it.id == id }?.name else files.firstOrNull { it.id == id }?.name
         AlertDialog(
             onDismissRequest = { confirmDelete = null },
-            title = { Text(if (isFolder) "Move folder to trash" else "Move to trash") },
-            text = { Text(if (isFolder) "Move \u201c${label ?: "this folder"}\u201d and everything in it to the trash?" else "Move \u201c${label ?: "this file"}\u201d to the trash?") },
+            title = { Text(if (isFolder) "Move folder to trash" else "Move to trash", style = kfDisplay(17)) },
+            text = { Text(if (isFolder) "Move \u201c${label ?: "this folder"}\u201d and everything in it to the trash?" else "Move \u201c${label ?: "this file"}\u201d to the trash?", style = kfText()) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = null
@@ -440,26 +443,140 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
         )
     }
 
+    // The site's row menu: rename, copy the link, make a share link, or trash it.
+    actions?.let { file ->
+        var name by remember(file.id) { mutableStateOf(file.name) }
+        AlertDialog(
+            onDismissRequest = { actions = null },
+            title = { Text(file.name, style = kfDisplay(17)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    KfLabel("Rename")
+                    KfInput(name, { name = it }, "File name", modifier = Modifier.fillMaxWidth())
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        KfBtn("Copy link", iconRes = R.drawable.kf_copy) {
+                            clipboard.setText(AnnotatedString(api.baseUrl.trimEnd('/') + "/api/files/" + file.id))
+                            notice = "Link copied"
+                        }
+                        KfBtn("Share link", iconRes = R.drawable.kf_share) {
+                            actions = null
+                            shareFor = file
+                        }
+                    }
+                    KfBtn("Move to trash", danger = true, iconRes = R.drawable.kf_trash) {
+                        actions = null
+                        confirmDelete = file.id
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val renamed = name.trim()
+                    actions = null
+                    if (renamed.isNotEmpty() && renamed != file.name) {
+                        scope.launch { runCatching { api.rename(file.id, renamed) }; refresh() }
+                    }
+                }) { Text("Save name") }
+            },
+            dismissButton = { TextButton(onClick = { actions = null }) { Text("Cancel") } },
+        )
+    }
+
+    // Share one file from here: the same expiry and optional password the Shares
+    // screen and the site ask for, so a link can never be made unprotected by
+    // accident on this path.
+    shareFor?.let { file ->
+        var hours by remember(file.id) { mutableStateOf("0") }
+        var password by remember(file.id) { mutableStateOf("") }
+        var expiryOpen by remember(file.id) { mutableStateOf(false) }
+        var made by remember(file.id) { mutableStateOf<String?>(null) }
+        AlertDialog(
+            onDismissRequest = { shareFor = null },
+            title = { Text("Share link", style = kfDisplay(17)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    KfLabel("Expires")
+                    Box {
+                        KfSelect(expiryLabel(hours), width = 180) { expiryOpen = true }
+                        DropdownMenu(expanded = expiryOpen, onDismissRequest = { expiryOpen = false }) {
+                            for ((value, label) in listOf(
+                                "0" to "No expiry", "1" to "1 hour", "24" to "1 day", "168" to "7 days", "720" to "30 days",
+                            )) {
+                                DropdownMenuItem(text = { Text(label) }, onClick = { expiryOpen = false; hours = value })
+                            }
+                        }
+                    }
+                    KfLabel("Password")
+                    KfInput(password, { password = it }, "Optional password", modifier = Modifier.fillMaxWidth())
+                    made?.let { url -> Text(url, style = kfMono11()) }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch {
+                        runCatching {
+                            api.createShare(file.id, hours.toIntOrNull()?.takeIf { it > 0 }, password.ifBlank { null })
+                        }.onSuccess {
+                            made = api.baseUrl.trimEnd('/') + "/s/" + it.slug
+                            refresh()
+                        }.onFailure {
+                            notice = it.message ?: "Could not create the link"
+                        }
+                    }
+                }) { Text("Create link") }
+            },
+            dismissButton = { TextButton(onClick = { shareFor = null }) { Text("Close") } },
+        )
+    }
+
+    if (moveOpen) {
+        var target by remember { mutableStateOf("/") }
+        AlertDialog(
+            onDismissRequest = { moveOpen = false },
+            title = { Text("Move files", style = kfDisplay(17)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    KfLabel("Destination folder")
+                    KfInput(target, { target = it }, "/photos/2026", modifier = Modifier.fillMaxWidth())
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val ids = selected.filter { !it.startsWith("folder:") }
+                    val destination = target.trim().ifBlank { "/" }
+                    moveOpen = false
+                    scope.launch {
+                        runCatching { api.batch(ids, "move", destination) }
+                            .onSuccess {
+                                notice = "Moved ${ids.size} file(s)"
+                                selected = emptySet()
+                                refresh()
+                            }
+                            .onFailure { notice = it.message ?: "Could not move" }
+                    }
+                }) { Text("Move") }
+            },
+            dismissButton = { TextButton(onClick = { moveOpen = false }) { Text("Cancel") } },
+        )
+    }
+
     details?.let { file ->
         AlertDialog(
             onDismissRequest = { details = null },
-            title = { Text(file.name) },
+            title = { Text(file.name, style = kfDisplay(17)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Size " + humanSize(file.size), style = MaterialTheme.typography.bodySmall)
-                    Text("Type " + file.mime, style = MaterialTheme.typography.bodySmall)
-                    Text("Path " + file.path, style = MaterialTheme.typography.bodySmall)
-                    Text("Modified " + relativeTime(file.updatedAt), style = MaterialTheme.typography.bodySmall)
+                    Text("Size " + humanSize(file.size), style = kfText())
+                    Text("Type " + file.mime, style = kfText())
+                    Text("Path " + file.path, style = kfText())
+                    Text("Modified " + relativeTime(file.updatedAt), style = kfText())
                 }
             },
             confirmButton = {
                 TextButton(onClick = {
                     val f = file
                     details = null
-                    scope.launch {
-                        runCatching { api.createShare(f.id, 24) }
-                            .onSuccess { shareLink = api.baseUrl.trimEnd('/') + "/s/" + it.slug }
-                    }
+                    shareFor = f
                 }) { Text("Share link") }
             },
             dismissButton = { TextButton(onClick = { details = null }) { Text("Close") } },
@@ -469,11 +586,19 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
     shareLink?.let { link ->
         AlertDialog(
             onDismissRequest = { shareLink = null },
-            title = { Text("Shared link") },
-            text = { Text(link) },
+            title = { Text("Shared link", style = kfDisplay(17)) },
+            text = { Text(link, style = kfMono11()) },
             confirmButton = { TextButton(onClick = { shareLink = null }) { Text("Done") } },
         )
     }
+}
+
+private fun expiryLabel(hours: String): String = when (hours) {
+    "1" -> "1 hour"
+    "24" -> "1 day"
+    "168" -> "7 days"
+    "720" -> "30 days"
+    else -> "No expiry"
 }
 
 private fun sortLabel(key: String): String = when (key) {
