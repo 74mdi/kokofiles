@@ -255,6 +255,25 @@ echo "--- 1,000-item scroll, frames as the app recorded them ---"
 grep -E "Total frames rendered|Janky frames|50th percentile|90th percentile|95th percentile|99th percentile|Number Missed Vsync|Number Slow UI thread" "$OUT/gfxinfo-1000.txt" | head -10 || true
 adb shell dumpsys gfxinfo "$PKG" > "$OUT/gfxinfo.txt" || true
 
+# The swipes left the list part way down, which is where a card drawn as one
+# composable would have shown a gap or a border that stayed behind. Shot here,
+# after the frame numbers are read, so the screencap cannot pollute them.
+adb exec-out screencap -p > "$OUT/perf-1000-midscroll.png"
+echo "captured perf-1000-midscroll.png part way down the 1,000-item list"
+
+# The cap has to be visible, not just returned. The app asks for 2,000 rows, so a
+# folder needs more than that before the notice has anything to say. These are
+# added after the measurement so the measured list stays the 1,000 the spec names.
+for i in $(seq 1 1200); do
+  curl -s -b "$COOKIE" -X POST --data-binary "@/tmp/tiny.txt" \
+    "http://127.0.0.1:8787/api/files/raw?path=/&name=cap-$i.txt" >/dev/null
+done
+tap_label "Shares" || true
+sleep 2
+tap_label "Files" || true
+sleep 4
+capture "perf-cap-notice" "Showing the first"
+
 adb shell dumpsys meminfo "$PKG" > "$OUT/meminfo.txt" || true
 grep -E "TOTAL PSS|TOTAL RSS|Native Heap|Dalvik Heap" "$OUT/meminfo.txt" | head -6 || true
 
