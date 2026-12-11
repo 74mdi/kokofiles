@@ -70,6 +70,7 @@ import com.kokofiles.app.data.FolderDto
 import com.kokofiles.app.data.Prefs
 import com.kokofiles.app.data.ShareDto
 import com.kokofiles.app.data.WebhookTokenDto
+import com.kokofiles.app.ui.theme.Eyebrow
 import com.kokofiles.app.ui.theme.LocalTokens
 import kotlinx.coroutines.launch
 
@@ -103,6 +104,7 @@ fun ConnectScreen(prefs: Prefs, onPaired: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (tokens.id != "ink") Eyebrow("Devices")
         Text("Connect server", style = MaterialTheme.typography.headlineMedium)
         Text("Paste the pairing code from the web client: Connect phone.", style = MaterialTheme.typography.bodySmall, color = tokens.muted)
         OutlinedTextField(server, { server = it }, label = { Text("Server URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -177,6 +179,7 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
             Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (!ink) Eyebrow("Workspace")
             Text("Files", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
             IconButton(onClick = { }) { Icon(Icons.Filled.Search, contentDescription = "Search", tint = tokens.muted) }
             IconButton(onClick = { }) { Icon(Icons.Filled.MoreVert, contentDescription = "More", tint = tokens.muted) }
@@ -489,7 +492,8 @@ fun TransfersScreen(prefs: Prefs) {
     if (tokens.id == "ink") {
         // Ink reads as a table of facts, not a card.
         Column(Modifier.fillMaxSize().padding(20.dp)) {
-            Text("Backups", style = MaterialTheme.typography.headlineMedium)
+            Eyebrow("Backups")
+        Text("Backups", style = MaterialTheme.typography.headlineMedium)
             Text(
                 "camera backup \u00b7 " + (if (prefs.cameraBackup) "on" else "off"),
                 style = MaterialTheme.typography.labelSmall, color = tokens.muted,
@@ -544,6 +548,7 @@ fun SharesScreen(api: Api) {
     LaunchedEffect(Unit) { runCatching { shares = api.shares() } }
     Column(Modifier.fillMaxSize().padding(20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            if (!ink) Eyebrow("Sharing")
             Text("Shared links", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
             TextButton(onClick = { scope.launch { runCatching { shares = api.shares() } } }) {
                 Icon(Icons.Filled.Refresh, contentDescription = "Refresh")
@@ -609,6 +614,7 @@ fun WebhooksScreen(api: Api) {
     var busy by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { runCatching { tokensList = api.webhookTokens() } }
     Column(Modifier.fillMaxSize().padding(20.dp)) {
+        if (tokens.id != "ink") Eyebrow("Automation")
         Text("Webhooks", style = MaterialTheme.typography.headlineMedium)
         Text("Bots upload with a token scoped to one folder.", style = MaterialTheme.typography.bodySmall, color = tokens.muted)
         if (tokensList.isEmpty()) {
@@ -668,6 +674,7 @@ fun TrashScreen(api: Api) {
         }
     }
     Column(Modifier.fillMaxSize().padding(20.dp)) {
+        if (tokens.id != "ink") Eyebrow("Recovery")
         Text("Trash", style = MaterialTheme.typography.headlineMedium)
         Text(
             if (retentionDays > 0) "Deleted files stay " + retentionDays + " days, then the server clears them."
@@ -722,6 +729,7 @@ fun SettingsScreen(
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        if (tokens.id != "ink") Eyebrow("System")
         Text("Settings", style = MaterialTheme.typography.headlineMedium)
         SectionTitle("Design")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

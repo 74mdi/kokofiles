@@ -10,7 +10,11 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.material3.Text
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import com.kokofiles.app.R
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -38,11 +42,28 @@ data class KFilesTokens(
     val mono: FontFamily,
 )
 
+// The same families the web client ships, subset to latin and bundled here so the
+// two clients are one type stack rather than the app falling back to the
+// platform's serif and sans.
+private val SpaceGrotesk = FontFamily(
+    Font(R.font.space_grotesk_400, FontWeight.Normal),
+    Font(R.font.space_grotesk_600, FontWeight.SemiBold),
+)
+private val InstrumentSans = FontFamily(
+    Font(R.font.instrument_sans_400, FontWeight.Normal),
+    Font(R.font.instrument_sans_600, FontWeight.SemiBold),
+)
+private val Alata = FontFamily(Font(R.font.alata_400, FontWeight.Normal))
+private val PlexMono = FontFamily(
+    Font(R.font.ibm_plex_mono_400, FontWeight.Normal),
+    Font(R.font.ibm_plex_mono_500, FontWeight.Medium),
+)
+
 private val InkLight = KFilesTokens(
     id = "ink", bg = Color(0xFFFAFAF9), fg = Color(0xFF1C1917), muted = Color(0xFF78716C), line = Color(0xFFE7E5E4),
     surface = Color(0xFFFFFFFF), surface2 = Color(0xFFF5F5F4), accent = Color(0xFF1C1917), accentFg = Color(0xFFFAFAF9),
     danger = Color(0xFFB42318), success = Color(0xFF1B6B33), radius = 4, rowHeight = 44,
-    display = FontFamily.SansSerif, ui = FontFamily.SansSerif, mono = FontFamily.Monospace,
+    display = SpaceGrotesk, ui = SpaceGrotesk, mono = PlexMono,
 )
 
 private val InkDark = InkLight.copy(
@@ -55,7 +76,7 @@ private val TroveLight = KFilesTokens(
     id = "trove", bg = Color(0xFFFAFAFA), fg = Color(0xFF111113), muted = Color(0xFF52525B), line = Color(0xFFE4E4E7),
     surface = Color(0xFFFFFFFF), surface2 = Color(0xFFF4F4F5), accent = Color(0xFF18181B), accentFg = Color(0xFFFFFFFF),
     danger = Color(0xFFBA1A1A), success = Color(0xFF146C2E), radius = 10, rowHeight = 48,
-    display = FontFamily.Serif, ui = FontFamily.SansSerif, mono = FontFamily.Monospace,
+    display = Alata, ui = InstrumentSans, mono = PlexMono,
 )
 
 private val TroveDark = TroveLight.copy(
@@ -128,4 +149,21 @@ fun KFilesTheme(design: String, theme: String, content: @Composable () -> Unit) 
 object KFilesDimens {
     val gutter = 16.dp
     val page = 20.dp
+}
+
+/**
+ * The mono eyebrow the site puts above a title: ten sp at 0.14 em tracking, upper
+ * case, muted. Same numbers as .kf-eyebrow in the web client.
+ */
+@Composable
+fun Eyebrow(text: String, modifier: Modifier = Modifier) {
+    val tokens = LocalTokens.current
+    Text(
+        text.uppercase(),
+        style = TextStyle(
+            fontFamily = tokens.mono, fontSize = 10.sp, letterSpacing = 1.4.sp,
+            fontWeight = FontWeight.Normal, color = tokens.muted,
+        ),
+        modifier = modifier,
+    )
 }
