@@ -154,7 +154,9 @@ tap_label "Files" || true
 sleep 2
 capture "1-files" "items"
 
-for pair in "Shares:2-shares:Shared links" "Backups:3-backups:Camera backup" "Settings:4-settings:DESIGN"; do
+# The bar is Files, Shares, Connect, Trash, Settings. Backups and Webhooks are
+# reached from Settings, so they are captured through it below.
+for pair in "Shares:2-shares:Shared links" "Connect:7-connect:Connect server" "Trash:6-trash:Trash" "Settings:4-settings:DESIGN"; do
   label=$(echo "$pair" | cut -d: -f1)
   name=$(echo "$pair" | cut -d: -f2)
   want=$(echo "$pair" | cut -d: -f3)
@@ -172,7 +174,7 @@ shoot_trove() {
   sleep 2
   tap_label "Trove" || { echo "no Trove button in Settings"; return 1; }
   sleep 2
-  for pair in "Files:files:All files" "Shares:shares:Shared links" "Backups:backups:Camera backup"; do
+  for pair in "Files:files:All files" "Shares:shares:Shared links"; do
     label=$(echo "$pair" | cut -d: -f1)
     name=$(echo "$pair" | cut -d: -f2)
     want=$(echo "$pair" | cut -d: -f3)
@@ -183,6 +185,9 @@ shoot_trove() {
   tap_label "Settings" || true
   sleep 2
   capture "trove-settings" "DESIGN"
+  tap_label "Backups" || echo "no Backups row in Settings"
+  sleep 2
+  capture "trove-backups" "Camera backup"
 }
 shoot_trove || echo "trove capture incomplete"
 
@@ -202,7 +207,7 @@ extra_screen() {
   adb shell input keyevent KEYCODE_BACK
   sleep 2
 }
-for pair in "Webhooks:5-webhooks:Webhooks" "Trash:6-trash:Trash is empty" "Connect phone:7-connect:Connect server"; do
+for pair in "Webhooks:5-webhooks:No tokens yet" "Backups:3-backups:Camera backup"; do
   label=$(echo "$pair" | cut -d: -f1)
   name=$(echo "$pair" | cut -d: -f2)
   want=$(echo "$pair" | cut -d: -f3)
