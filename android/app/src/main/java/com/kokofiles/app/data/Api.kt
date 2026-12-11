@@ -77,6 +77,13 @@ class Api(var baseUrl: String, var token: String?) {
             json.decodeFromString(ListingDto.serializer(), it)
         }
 
+    /** Mint a bearer API token using the session cookie from login(). */
+    suspend fun createApiToken(name: String): String {
+        val body = json.encodeToString(CreateTokenRequest.serializer(), CreateTokenRequest(name))
+            .toRequestBody("application/json".toMediaType())
+        return send(builder("/api/tokens").post(body).build()) { json.decodeFromString(CreateTokenResponse.serializer(), it).token }
+    }
+
     suspend fun me(): SettingsResponse =
         send(builder("/api/settings").get().build()) { json.decodeFromString(SettingsResponse.serializer(), it) }
 

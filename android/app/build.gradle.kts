@@ -86,5 +86,6 @@ dependencies {
     // Puts the ComponentActivity createComposeRule() launches into the debug
     // manifest. Without it every test fails with "Unable to resolve activity".
     debugImplementation("androidx.compose.ui:ui-test-manifest")
+    androidTestImplementation("androidx.work:work-testing:2.10.0")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
 }

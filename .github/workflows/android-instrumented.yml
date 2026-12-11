@@ -31,6 +31,17 @@ jobs:
           gradle assembleDebug assembleRelease --no-daemon
           ls -l app/build/outputs/apk/debug/ app/build/outputs/apk/release/
 
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Start a KFiles server for the app to talk to
+        run: |
+          bun install
+          KFILES_DATA="$RUNNER_TEMP/kfiles-data" KFILES_PASSWORD=benchpass KFILES_PORT=8787 \
+            nohup bun run server/src/index.ts > "$RUNNER_TEMP/kfiles.log" 2>&1 &
+          for i in $(seq 1 40); do curl -sf -o /dev/null http://127.0.0.1:8787/api/health && break; sleep 1; done
+          curl -sf http://127.0.0.1:8787/api/health
+          echo "the emulator reaches this at 10.0.2.2:8787"
+
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -96,6 +107,7 @@ jobs:
           name: android-emulator-evidence
           path: |
             ${{ runner.temp }}/shots/
+            ${{ runner.temp }}/kfiles.log
             android/app/build/reports/androidTests/
           if-no-files-found: warn
 

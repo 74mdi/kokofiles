@@ -158,3 +158,9 @@ data class TrashResponse(val files: List<FileDto> = emptyList(), val folders: Li
 
 @Serializable
 data class ErrorDto(val error: String = "", val message: String = "")
+
+@Serializable
+data class CreateTokenRequest(val name: String)
+
+@Serializable
+data class CreateTokenResponse(val id: String, val token: String, val note: String = "")

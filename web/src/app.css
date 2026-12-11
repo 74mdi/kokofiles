@@ -516,3 +516,21 @@ body {
     display: none;
   }
 }
+
+/* On a phone the label column has no room: the row stacks, and a segmented
+   control wraps instead of running off the right edge. */
+@media (max-width: 640px) {
+  [data-design="trove"] .kf-setting-row {
+    grid-template-columns: 1fr;
+    gap: 8px;
+    padding: 14px 0;
+  }
+
+  [data-design="trove"] .kf-setting-row > div:last-child {
+    justify-self: stretch;
+  }
+
+  [data-design="trove"] .kf-setting-row > div:last-child > div {
+    flex-wrap: wrap;
+  }
+}
