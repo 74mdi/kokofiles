@@ -71,11 +71,18 @@ type_text() {
 # class, not by their label: once a field has text the label floats and the node
 # that carried the label text is gone, which is what broke the labelled lookup.
 field_centre() {
-  python3 - "$UI" "$1" <<'PY'
+  python3 - "$UI" "$1" "$2" <<'PY'
 import re, sys
 xml = open(sys.argv[1]).read()
 idx = int(sys.argv[2])
+want = sys.argv[3] if len(sys.argv) > 3 else ""
 nodes = [t for t in re.findall(r'<node[^>]*>', xml) if 'EditText' in t]
+# The app names its two fields, so the tap does not depend on how many EditText
+# nodes the tree happens to carry on a loaded emulator.
+if want:
+    named = [t for t in re.findall(r'<node[^>]*>', xml) if 'content-desc="' in t and want in t]
+    if named:
+        nodes = named
 if idx < len(nodes):
     b = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', nodes[idx])
     if b:
@@ -107,10 +114,10 @@ type_text() {
 }
 
 fill_field() {
-  local idx=$1 want=$2 xy got attempt=0 i
+  local idx=$1 want=$2 desc=${3:-} xy got attempt=0 i
   while [ $attempt -lt 6 ]; do
     dump
-    xy=$(field_centre "$idx")
+    xy=$(field_centre "$idx" "$desc")
     if [ -z "$xy" ]; then
       # uiautomator returns an empty or stale tree on a loaded emulator; the
       # screen was already confirmed, so retry the dump before giving up
@@ -125,7 +132,11 @@ fill_field() {
     for ((i = 0; i < 40; i++)); do adb shell input keyevent KEYCODE_DEL >/dev/null 2>&1 || true; done
     sleep 1
     type_text "$want"
-    adb shell input keyevent 4 >/dev/null 2>&1 || true
+    # Only dismiss the keyboard when it is actually up: a Back press with no
+    # keyboard leaves the app, and every later dump then has no field at all.
+    if adb shell dumpsys input_method 2>/dev/null | grep -q "mInputShown=true"; then
+      adb shell input keyevent 4 >/dev/null 2>&1 || true
+    fi
     sleep 1
     dump
     got=$(field_text "$idx")
@@ -141,8 +152,8 @@ fill_field() {
 }
 
 wait_text "Connect server" 20 || { echo "the app is not on the connect screen"; exit 1; }
-fill_field 0 "http://10.0.2.2:8787"
-fill_field 1 "$CODE"
+fill_field 0 "http://10.0.2.2:8787" "Server URL field"
+fill_field 1 "$CODE" "Pairing code field"
 
 xy=$(centre_of_text "Pair this phone")
 [ -n "$xy" ] || { echo "no Pair this phone button"; exit 1; }

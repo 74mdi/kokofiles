@@ -156,9 +156,9 @@ fun ConnectScreen(prefs: Prefs, onPaired: () -> Unit) {
         KfCard {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 KfLabel("Server URL")
-                KfInput(server, { server = it }, "http://192.168.1.10:8787", modifier = Modifier.fillMaxWidth())
+                KfInput(server, { server = it }, "http://192.168.1.10:8787", modifier = Modifier.fillMaxWidth(), description = "Server URL field")
                 KfLabel("Pairing code")
-                KfInput(code, { code = it }, "The code from Connect phone", modifier = Modifier.fillMaxWidth())
+                KfInput(code, { code = it }, "The code from Connect phone", modifier = Modifier.fillMaxWidth(), description = "Pairing code field")
                 Spacer(Modifier.height(4.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     KfBtn(if (busy) "Pairing\u2026" else "Pair this phone", primary = true) {

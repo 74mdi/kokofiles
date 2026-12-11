@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -33,6 +34,8 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -200,15 +203,20 @@ fun KfInput(
     modifier: Modifier = Modifier,
     imeAction: ImeAction = ImeAction.Done,
     onIme: () -> Unit = {},
+    description: String? = null,
 ) {
     val t = LocalTokens.current
     val shape = RoundedCornerShape(t.radius.dp)
+    val label = description
     Box(
         modifier
             .height(34.dp)
             .clip(shape)
             .background(t.surface)
             .border(1.dp, t.line, shape)
+            // A label the accessibility tree can name, so a test can find this
+            // field without counting EditText nodes on the screen.
+            .then(if (label != null) Modifier.semantics { contentDescription = label } else Modifier)
             .padding(horizontal = 10.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
@@ -223,7 +231,7 @@ fun KfInput(
             cursorBrush = SolidColor(t.fg),
             keyboardOptions = KeyboardOptions(imeAction = imeAction),
             keyboardActions = KeyboardActions(onSearch = { onIme() }, onDone = { onIme() }),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxSize(),
         )
     }
 }
