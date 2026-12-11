@@ -14,21 +14,25 @@ data class NeutralPalette(
 )
 
 /** The four scales, each light and dark, in the order the Settings row shows them. */
-val NEUTRALS: Map<String, Pair<NeutralPalette, NeutralPalette>> = mapOf(
-    "stone" to (
+val NEUTRALS: Map<String, Pair<NeutralPalette, NeutralPalette>> = buildMap {
+    put(
+        "stone",
         NeutralPalette(bg = Color(0xFFFAFAF9), fg = Color(0xFF1C1917), muted = Color(0xFF78716C), line = Color(0xFFE7E5E4), surface = Color(0xFFFFFFFF), surface2 = Color(0xFFF5F5F4)) to
             NeutralPalette(bg = Color(0xFF0C0A09), fg = Color(0xFFFAFAF9), muted = Color(0xFFA8A29E), line = Color(0xFF292524), surface = Color(0xFF141211), surface2 = Color(0xFF1C1917)),
-    ),
-    "zinc" to (
+    )
+    put(
+        "zinc",
         NeutralPalette(bg = Color(0xFFFAFAFA), fg = Color(0xFF18181B), muted = Color(0xFF71717A), line = Color(0xFFE4E4E7), surface = Color(0xFFFFFFFF), surface2 = Color(0xFFF4F4F5)) to
             NeutralPalette(bg = Color(0xFF09090B), fg = Color(0xFFFAFAFA), muted = Color(0xFFA1A1AA), line = Color(0xFF27272A), surface = Color(0xFF18181B), surface2 = Color(0xFF27272A)),
-    ),
-    "neutral" to (
+    )
+    put(
+        "neutral",
         NeutralPalette(bg = Color(0xFFFAFAFA), fg = Color(0xFF171717), muted = Color(0xFF737373), line = Color(0xFFE5E5E5), surface = Color(0xFFFFFFFF), surface2 = Color(0xFFF5F5F5)) to
             NeutralPalette(bg = Color(0xFF0A0A0A), fg = Color(0xFFFAFAFA), muted = Color(0xFFA3A3A3), line = Color(0xFF262626), surface = Color(0xFF171717), surface2 = Color(0xFF262626)),
-    ),
-    "slate" to (
+    )
+    put(
+        "slate",
         NeutralPalette(bg = Color(0xFFF8FAFC), fg = Color(0xFF0F172A), muted = Color(0xFF64748B), line = Color(0xFFE2E8F0), surface = Color(0xFFFFFFFF), surface2 = Color(0xFFF1F5F9)) to
             NeutralPalette(bg = Color(0xFF0B1120), fg = Color(0xFFF1F5F9), muted = Color(0xFF94A3B8), line = Color(0xFF1E293B), surface = Color(0xFF111827), surface2 = Color(0xFF1E293B)),
-    ),
-)
+    )
+}

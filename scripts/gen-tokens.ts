@@ -72,19 +72,16 @@ const kotlin: string[] = [
   ")",
   "",
   "/** The four scales, each light and dark, in the order the Settings row shows them. */",
-  "val NEUTRALS: Map<String, Pair<NeutralPalette, NeutralPalette>> = mapOf(",
+  "val NEUTRALS: Map<String, Pair<NeutralPalette, NeutralPalette>> = buildMap {",
 ];
 for (const [name, palette] of Object.entries(NEUTRALS)) {
   const light = palette.light;
   const dark = palette.dark;
   const c = (hex: string) => `Color(0xFF${hex.replace("#", "").toUpperCase()})`;
-  kotlin.push(
-    `    "${name}" to (`,
-    `        NeutralPalette(bg = ${c(light.bg)}, fg = ${c(light.fg)}, muted = ${c(light.muted)}, line = ${c(light.line)}, surface = ${c(light.surface)}, surface2 = ${c(light.surface2)}) to`,
-    `            NeutralPalette(bg = ${c(dark.bg)}, fg = ${c(dark.fg)}, muted = ${c(dark.muted)}, line = ${c(dark.line)}, surface = ${c(dark.surface)}, surface2 = ${c(dark.surface2)}),`,
-    `    ),`,
-  );
+  const one = (p: Record<string, string>) =>
+    `NeutralPalette(bg = ${c(p.bg)}, fg = ${c(p.fg)}, muted = ${c(p.muted)}, line = ${c(p.line)}, surface = ${c(p.surface)}, surface2 = ${c(p.surface2)})`;
+  kotlin.push(`    put(`, `        "${name}",`, `        ${one(light)} to`, `            ${one(dark)},`, `    )`);
 }
-kotlin.push(")", "");
+kotlin.push("}", "");
 await Bun.write("android/app/src/main/java/com/kokofiles/app/ui/theme/Neutrals.kt", kotlin.join("\n"));
 console.log(`Neutrals.kt written (${kotlin.length} lines)`);
