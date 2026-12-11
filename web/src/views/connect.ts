@@ -1,6 +1,6 @@
 // Connect phone: a QR the app scans, the server fingerprint, and the paired device list.
 import { api, type Device } from "../api.ts";
-import { confirmDialog, copyText, emptyState, h, icon, relativeTime, toast } from "../ui.ts";
+import { confirmDialog, copyText, countdown, emptyState, h, icon, relativeTime, toast } from "../ui.ts";
 
 export async function connectView(outlet: HTMLElement): Promise<void> {
   let qr: { code: string; svg: string; expires_at: number; fingerprint: string; url: string } | null = null;
@@ -19,6 +19,20 @@ export async function connectView(outlet: HTMLElement): Promise<void> {
     renderDevices();
   }
 
+  // The code lives for minutes, so it says how many are left and counts down.
+  let tick: number | undefined;
+  function expiryLine(expiresAt: number): HTMLElement {
+    const el = h("p", { class: "kf-mono text-[11px] mt-2", style: "color: var(--kf-muted)" });
+    const paint = () => {
+      const left = expiresAt - Date.now() / 1000;
+      el.textContent = left > 0 ? `expires in ${countdown(expiresAt)}` : "expired, make a new code";
+    };
+    paint();
+    if (tick) clearInterval(tick);
+    tick = setInterval(paint, 1000) as unknown as number;
+    return el;
+  }
+
   async function newCode(): Promise<void> {
     qr = await api.pairQr();
     qrBox.replaceChildren(
@@ -28,7 +42,7 @@ export async function connectView(outlet: HTMLElement): Promise<void> {
         h("p", { class: "kf-mono kf-pair flex-1" }, qr.code),
         h("button", { class: "kf-btn kf-icon-btn", "aria-label": "Copy code", onClick: async () => { await copyText(qr!.code); toast("Code copied"); } }, icon("copy", 14)),
       ),
-      h("p", { class: "kf-mono text-[11px] mt-2", style: "color: var(--kf-muted)" }, `expires ${relativeTime(qr.expires_at).replace(" ago", "")}`),
+      expiryLine(qr.expires_at),
       h("p", { class: "kf-mono text-[11px] mt-1 break-all", style: "color: var(--kf-muted)" }, qr.url),
     );
   }

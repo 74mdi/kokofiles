@@ -5,6 +5,7 @@
 }
 
 @import "./tokens.css";
+@import "./fonts.css";
 
 /* Design-specific structure. The two designs differ in layout, not only in colour. */
 [data-design="trove"] .ink-only,
@@ -290,6 +291,14 @@ body {
 .kf-btn-danger {
   color: var(--kf-danger);
   border-color: var(--kf-line);
+}
+/* A row action stays monochrome: status hues are for sync, webhook and storage
+   health. The confirmation dialog is where red belongs. */
+.kf-btn-danger-quiet {
+  color: var(--kf-fg);
+}
+.kf-btn-danger-quiet:hover {
+  color: var(--kf-danger);
 }
 .kf-icon-btn {
   width: 34px;

@@ -85,6 +85,24 @@ export function relativeTime(unix: number): string {
   return new Date(unix * 1000).toISOString().slice(0, 10);
 }
 
+/** "in 5 minutes". relativeTime() answers the past; an expiry needs the future. */
+export function timeUntil(unix: number): string {
+  const diff = Math.round(unix - Date.now() / 1000);
+  if (diff <= 0) return "expired";
+  if (diff < 60) return `in ${diff} s`;
+  if (diff < 3600) return `in ${Math.floor(diff / 60)} min`;
+  if (diff < 86400) return `in ${Math.floor(diff / 3600)} h`;
+  return `in ${Math.floor(diff / 86400)} d`;
+}
+
+/** mm:ss left, for a code that has minutes to live. */
+export function countdown(unix: number): string {
+  const left = Math.max(0, Math.round(unix - Date.now() / 1000));
+  const m = Math.floor(left / 60);
+  const s = left % 60;
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
+
 export function absoluteTime(unix: number): string {
   return new Date(unix * 1000).toLocaleString(undefined, {
     year: "numeric", month: "short", day: "2-digit", hour: "2-digit", minute: "2-digit",

@@ -14,7 +14,7 @@ export async function trashView(outlet: HTMLElement): Promise<void> {
           h("p", { class: "kf-label" }, `Deleted files stay ${state.retention_days} days, then the server clears them`),
         ),
         state.files.length + state.folders.length > 0
-          ? h("button", { class: "kf-btn kf-btn-danger", onClick: async () => {
+          ? h("button", { class: "kf-btn kf-btn-danger-quiet", onClick: async () => {
               if (!(await confirmDialog("Empty trash", "This deletes every item in the trash for good.", "Delete forever"))) return;
               await api.emptyTrash();
               toast("Trash emptied");
@@ -54,7 +54,7 @@ export async function trashView(outlet: HTMLElement): Promise<void> {
                 h("div", { class: "kf-mono text-[12px] w-[150px] text-right hidden md:block", style: "color: var(--kf-muted)" }, relativeTime(file.deleted_at)),
                 h("div", { class: "w-[150px] flex justify-end gap-1" },
                   h("button", { class: "kf-btn text-[12px]", onClick: async () => { await api.restore(file.id); toast("Restored"); await refresh(); } }, "Restore"),
-                  h("button", { class: "kf-btn kf-btn-danger text-[12px]", onClick: async () => {
+                  h("button", { class: "kf-btn kf-btn-danger-quiet text-[12px]", onClick: async () => {
                     if (!(await confirmDialog("Delete forever", `“${file.name}” cannot be recovered.`, "Delete"))) return;
                     await api.purge(file.id);
                     toast("Deleted");
@@ -64,6 +64,10 @@ export async function trashView(outlet: HTMLElement): Promise<void> {
               ),
             ),
           ),
+      h("p", { class: "kf-mono text-[11px] mt-4", style: "color: var(--kf-muted)" },
+        state.files.length + state.folders.length === 0
+          ? `Nothing to clear. Deleted items are kept ${state.retention_days} days, then removed for good.`
+          : `${state.files.length} file${state.files.length === 1 ? "" : "s"} and ${state.folders.length} folder${state.folders.length === 1 ? "" : "s"} in the trash · cleared ${state.retention_days} days after deletion`),
     );
   };
 
