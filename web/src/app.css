@@ -209,6 +209,15 @@
   background: var(--kf-surface-2);
 }
 
+/* Density. This control existed and changed nothing: state.ts set data-density on
+   the root and no rule read it, so Comfortable and Compact rendered the same. Two
+   tokens is what it switches. The selector carries data-design so it outweighs the
+   per-design row height above rather than losing to it. */
+[data-design][data-density="compact"] {
+  --kf-row-height: 36px;
+  --kf-row-pad: 8px;
+}
+
 /* The whole palette is the neutral scale plus one accent. No hue anywhere else. */
 @theme {
   --font-sans: var(--kf-font-ui);
@@ -349,7 +358,7 @@ body {
   align-items: center;
   gap: 12px;
   min-height: var(--kf-row-height);
-  padding: 0 12px;
+  padding: 0 var(--kf-row-pad);
   border-bottom: 1px solid var(--kf-line);
   transition: background var(--kf-dur-fast) var(--kf-ease);
 }

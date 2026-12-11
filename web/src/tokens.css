@@ -3,6 +3,7 @@
   color-scheme: light dark;
   --kf-focus-width: 2px;
   --kf-row-height: 44px;
+  --kf-row-pad: 12px;
 }
 
 [data-design="ink"][data-theme="light"] {
@@ -30,6 +31,7 @@
   --kf-dur-slow: 240ms;
   --kf-ease: cubic-bezier(0.2, 0, 0, 1);
   --kf-row-height: 44px;
+  --kf-row-pad: 12px;
 }
 
 [data-design="ink"][data-theme="dark"] {
@@ -57,6 +59,7 @@
   --kf-dur-slow: 240ms;
   --kf-ease: cubic-bezier(0.2, 0, 0, 1);
   --kf-row-height: 44px;
+  --kf-row-pad: 12px;
 }
 
 [data-design="trove"][data-theme="light"] {
@@ -84,6 +87,7 @@
   --kf-dur-slow: 180ms;
   --kf-ease: cubic-bezier(0.2, 0, 0, 1);
   --kf-row-height: 48px;
+  --kf-row-pad: 12px;
 }
 
 [data-design="trove"][data-theme="dark"] {
@@ -111,6 +115,7 @@
   --kf-dur-slow: 180ms;
   --kf-ease: cubic-bezier(0.2, 0, 0, 1);
   --kf-row-height: 48px;
+  --kf-row-pad: 12px;
 }
 
 [data-scale="stone"][data-theme="light"] {

@@ -109,9 +109,9 @@ fun KfRow(
                 .fillMaxWidth()
                 .heightIn(min = t.rowHeight.dp)
                 .let { if (onClick != null) it.clickable { onClick() } else it }
-                .padding(horizontal = 12.dp),
+                .padding(horizontal = t.rowPad.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(t.rowPad.dp),
             content = content,
         )
         if (!last) Divider(color = t.line)

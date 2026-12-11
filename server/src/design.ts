@@ -7,7 +7,7 @@ export type DesignTokens = {
   typography: { display: string; ui: string; mono: string; scale: Record<string, string> };
   radius: Record<string, string>;
   motion: { fast: string; base: string; slow: string; ease: string };
-  density: { row: string };
+  density: { row: string; pad: string };
 };
 
 export const INK_TOKENS: DesignTokens = {
@@ -35,7 +35,7 @@ export const INK_TOKENS: DesignTokens = {
   },
   radius: { sm: "2px", base: "4px", lg: "6px", full: "9999px" },
   motion: { fast: "120ms", base: "180ms", slow: "240ms", ease: "cubic-bezier(0.2, 0, 0, 1)" },
-  density: { row: "44px" },
+  density: { row: "44px", pad: "12px" },
 };
 
 export const TROVE_TOKENS: DesignTokens = {
@@ -63,7 +63,7 @@ export const TROVE_TOKENS: DesignTokens = {
   },
   radius: { sm: "4px", base: "6px", lg: "10px", full: "9999px" },
   motion: { fast: "100ms", base: "180ms", slow: "180ms", ease: "cubic-bezier(0.2, 0, 0, 1)" },
-  density: { row: "48px" },
+  density: { row: "48px", pad: "12px" },
 };
 
 export const DESIGNS: Record<string, DesignTokens> = { ink: INK_TOKENS, trove: TROVE_TOKENS };

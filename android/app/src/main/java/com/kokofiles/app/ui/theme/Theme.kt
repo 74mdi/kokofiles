@@ -39,6 +39,8 @@ data class KFilesTokens(
     // the site's --kf-radius-lg: cards and drop zones, one step softer than a button
     val radiusLg: Int,
     val rowHeight: Int,
+    // the site's --kf-row-pad: density switches the row height and this together
+    val rowPad: Int,
     val display: FontFamily,
     val ui: FontFamily,
     val mono: FontFamily,
@@ -64,7 +66,7 @@ private val PlexMono = FontFamily(
 private val InkLight = KFilesTokens(
     id = "ink", bg = Color(0xFFFAFAF9), fg = Color(0xFF1C1917), muted = Color(0xFF78716C), line = Color(0xFFE7E5E4),
     surface = Color(0xFFFFFFFF), surface2 = Color(0xFFF5F5F4), accent = Color(0xFF1C1917), accentFg = Color(0xFFFAFAF9),
-    danger = Color(0xFFB42318), success = Color(0xFF1B6B33), radius = 4, radiusLg = 6, rowHeight = 44,
+    danger = Color(0xFFB42318), success = Color(0xFF1B6B33), radius = 4, radiusLg = 6, rowHeight = 44, rowPad = 12,
     display = SpaceGrotesk, ui = SpaceGrotesk, mono = PlexMono,
 )
 
@@ -77,7 +79,7 @@ private val InkDark = InkLight.copy(
 private val TroveLight = KFilesTokens(
     id = "trove", bg = Color(0xFFFAFAFA), fg = Color(0xFF111113), muted = Color(0xFF52525B), line = Color(0xFFE4E4E7),
     surface = Color(0xFFFFFFFF), surface2 = Color(0xFFF4F4F5), accent = Color(0xFF18181B), accentFg = Color(0xFFFFFFFF),
-    danger = Color(0xFFBA1A1A), success = Color(0xFF146C2E), radius = 6, radiusLg = 10, rowHeight = 48,
+    danger = Color(0xFFBA1A1A), success = Color(0xFF146C2E), radius = 6, radiusLg = 10, rowHeight = 48, rowPad = 12,
     display = Alata, ui = InstrumentSans, mono = PlexMono,
 )
 
@@ -87,9 +89,14 @@ private val TroveDark = TroveLight.copy(
     danger = Color(0xFFFFB4AB), success = Color(0xFF7DD99A),
 )
 
-fun tokensFor(design: String, dark: Boolean): KFilesTokens = when (design) {
-    "trove" -> if (dark) TroveDark else TroveLight
-    else -> if (dark) InkDark else InkLight
+fun tokensFor(design: String, dark: Boolean, density: String = "comfortable"): KFilesTokens {
+    val base = when (design) {
+        "trove" -> if (dark) TroveDark else TroveLight
+        else -> if (dark) InkDark else InkLight
+    }
+    // Compact is the same palette with tighter rows, which is what the site's
+    // density setting was always meant to do and, until now, did not.
+    return if (density == "compact") base.copy(rowHeight = 36, rowPad = 8) else base
 }
 
 val LocalTokens = androidx.compose.runtime.staticCompositionLocalOf { InkLight }
@@ -104,13 +111,13 @@ private fun typographyFor(tokens: KFilesTokens) = Typography(
 )
 
 @Composable
-fun KFilesTheme(design: String, theme: String, content: @Composable () -> Unit) {
+fun KFilesTheme(design: String, theme: String, density: String = "comfortable", content: @Composable () -> Unit) {
     val dark = when (theme) {
         "dark" -> true
         "light" -> false
         else -> isSystemInDarkTheme()
     }
-    val tokens = tokensFor(design, dark)
+    val tokens = tokensFor(design, dark, density)
     // Every Material role that would otherwise fall back to a purple default is
     // pinned to a token, including the ones NavigationBar and friends read.
     val scheme = if (dark) {

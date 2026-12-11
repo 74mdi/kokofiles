@@ -1616,6 +1616,12 @@ fun SettingsScreen(
                 prefs.theme,
             ) { prefs.theme = it; onChanged() }
         }
+        KfSettingRow("Density", "Comfortable on a big screen, compact for long lists.") {
+            KfSegmented(
+                listOf("comfortable" to "Comfortable", "compact" to "Compact"),
+                prefs.density,
+            ) { prefs.density = it; onChanged() }
+        }
 
         Spacer(Modifier.height(28.dp))
 

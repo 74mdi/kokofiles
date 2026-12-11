@@ -30,6 +30,7 @@ const lines: string[] = [
   "  color-scheme: light dark;",
   "  --kf-focus-width: 2px;",
   "  --kf-row-height: 44px;",
+  "  --kf-row-pad: 12px;",
   "}",
   "",
 ];
@@ -49,6 +50,7 @@ for (const design of Object.values(DESIGNS)) {
     lines.push(`  --kf-dur-slow: ${design.motion.slow};`);
     lines.push(`  --kf-ease: ${design.motion.ease};`);
     lines.push(`  --kf-row-height: ${design.density.row};`);
+    lines.push(`  --kf-row-pad: ${design.density.pad};`);
     lines.push("}");
     lines.push("");
   }
