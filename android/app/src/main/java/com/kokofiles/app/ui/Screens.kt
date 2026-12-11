@@ -1,6 +1,20 @@
 package com.kokofiles.app.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -119,6 +133,8 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
     var files by remember { mutableStateOf<List<FileDto>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
+    var newFolderOpen by remember { mutableStateOf(false) }
+    var newFolderName by remember { mutableStateOf("") }
 
     suspend fun refresh() {
         loading = true
@@ -137,51 +153,182 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
     LaunchedEffect(path) { refresh() }
 
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Files", style = MaterialTheme.typography.headlineMedium)
-                Text(path, style = MaterialTheme.typography.labelSmall, color = tokens.muted)
-            }
-            Button(onClick = onPickUpload, shape = RoundedCornerShape(tokens.radius.dp)) { Text(uploadLabel) }
+        // app bar: title, search, overflow
+        Row(
+            Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Files", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
+            IconButton(onClick = { }) { Icon(Icons.Filled.Search, contentDescription = "Search", tint = tokens.muted) }
+            IconButton(onClick = { }) { Icon(Icons.Filled.MoreVert, contentDescription = "More", tint = tokens.muted) }
         }
+
+        // status card: which server this is, and whether it is answering
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)
+                .background(tokens.surface2, RoundedCornerShape(tokens.radius.dp))
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Filled.Home, contentDescription = null, tint = tokens.muted, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.size(8.dp))
+            Text("Home server", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+            Text(
+                if (error == null) "Connected" else "Offline",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (error == null) tokens.fg else tokens.danger,
+            )
+        }
+
+        // section header: what this list is, and the two things you can do to it
+        Row(
+            Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("All files", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            Button(onClick = onPickUpload, shape = RoundedCornerShape(tokens.radius.dp)) { Text(uploadLabel) }
+            Spacer(Modifier.size(8.dp))
+            OutlinedButton(onClick = { newFolderOpen = true }, shape = RoundedCornerShape(tokens.radius.dp)) {
+                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.size(4.dp))
+                Text("New")
+            }
+        }
+
         if (loading) {
             Row(Modifier.fillMaxWidth().padding(20.dp), horizontalArrangement = Arrangement.Center) { CircularProgressIndicator() }
         }
         error?.let { Text(it, color = tokens.danger, modifier = Modifier.padding(horizontal = 20.dp)) }
-        LazyColumn(Modifier.fillMaxSize()) {
+
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
+            if (!loading && folders.isEmpty() && files.isEmpty()) {
+                item {
+                    Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("This folder is empty.", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "Upload a file, or make a folder to put one in.",
+                            style = MaterialTheme.typography.bodySmall, color = tokens.muted,
+                        )
+                        Spacer(Modifier.size(12.dp))
+                        Button(onClick = onPickUpload, shape = RoundedCornerShape(tokens.radius.dp)) { Text(uploadLabel) }
+                    }
+                }
+            }
             items(folders, key = { it.id }) { folder ->
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+                    Modifier.fillMaxWidth().clickable { path = folder.path }
+                        .padding(start = 20.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(Icons.Filled.List, contentDescription = null, tint = tokens.muted, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.size(12.dp))
-                    Text(folder.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    TextButton(onClick = { path = folder.path }) { Text("Open") }
+                    Spacer(Modifier.size(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(folder.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            "Folder \u00b7 ${dayLabel(folder.updatedAt)}",
+                            style = MaterialTheme.typography.labelSmall, color = tokens.muted,
+                        )
+                    }
+                    RowMenu(
+                        onShare = { scope.launch { runCatching { api.createShare(folder.id, 24) } } },
+                        onDelete = { scope.launch { runCatching { api.deleteFile(folder.id); refresh() } } },
+                    )
                 }
                 Divider(color = tokens.line)
             }
             items(files, key = { it.id }) { file ->
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+                    Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    Text(
+                        typeBadge(file.name),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = tokens.muted,
+                        modifier = Modifier
+                            .background(tokens.surface2, RoundedCornerShape(tokens.radius.dp))
+                            .padding(horizontal = 6.dp, vertical = 3.dp),
+                    )
+                    Spacer(Modifier.size(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(file.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(humanSize(file.size), style = MaterialTheme.typography.labelSmall, color = tokens.muted)
+                        Text(
+                            "${humanSize(file.size)} \u00b7 ${dayLabel(file.updatedAt)}",
+                            style = MaterialTheme.typography.labelSmall, color = tokens.muted,
+                        )
                     }
-                    TextButton(onClick = {
-                        scope.launch {
-                            runCatching { api.createShare(file.id, 24) }
-                        }
-                    }) { Icon(Icons.Filled.Share, contentDescription = "Share", modifier = Modifier.size(18.dp)) }
-                    TextButton(onClick = { scope.launch { runCatching { api.deleteFile(file.id); refresh() } } }) {
-                        Icon(Icons.Filled.Delete, contentDescription = "Delete", tint = tokens.danger, modifier = Modifier.size(18.dp))
-                    }
+                    RowMenu(
+                        onShare = { scope.launch { runCatching { api.createShare(file.id, 24) } } },
+                        onDelete = { scope.launch { runCatching { api.deleteFile(file.id); refresh() } } },
+                    )
                 }
                 Divider(color = tokens.line)
             }
         }
+    }
+
+    if (newFolderOpen) {
+        AlertDialog(
+            onDismissRequest = { newFolderOpen = false },
+            title = { Text("New folder") },
+            text = { OutlinedTextField(newFolderName, { newFolderName = it }, label = { Text("Name") }, singleLine = true) },
+            confirmButton = {
+                TextButton(onClick = {
+                    val name = newFolderName.trim()
+                    newFolderOpen = false
+                    newFolderName = ""
+                    if (name.isNotEmpty()) scope.launch { runCatching { api.newFolder(path, name); refresh() } }
+                }) { Text("Create") }
+            },
+            dismissButton = { TextButton(onClick = { newFolderOpen = false }) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
+private fun RowMenu(onShare: () -> Unit, onDelete: () -> Unit) {
+    val tokens = LocalTokens.current
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) {
+            Icon(Icons.Filled.MoreVert, contentDescription = "Actions", tint = tokens.muted)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(text = { Text("Share link") }, onClick = { open = false; onShare() })
+            DropdownMenuItem(text = { Text("Move to trash") }, onClick = { open = false; onDelete() })
+        }
+    }
+}
+
+private fun typeBadge(name: String): String {
+    val ext = name.substringAfterLast('.', "").uppercase()
+    return when {
+        ext.isEmpty() -> "FILE"
+        ext.length > 4 -> ext.take(4)
+        else -> ext
+    }
+}
+
+private fun dayLabel(unix: Long): String {
+    if (unix <= 0) return ""
+    val then = java.util.Calendar.getInstance().apply { timeInMillis = unix * 1000 }
+    val now = java.util.Calendar.getInstance()
+    val sameYear = then.get(java.util.Calendar.YEAR) == now.get(java.util.Calendar.YEAR)
+    val a = java.util.Calendar.getInstance().apply {
+        timeInMillis = unix * 1000
+        set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
+        set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+    }
+    val b = java.util.Calendar.getInstance().apply {
+        set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
+        set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+    }
+    val days = ((b.timeInMillis - a.timeInMillis) / 86_400_000L).toInt()
+    return when {
+        days == 0 -> "Today"
+        days == 1 -> "Yesterday"
+        sameYear -> java.text.SimpleDateFormat("MMM d", java.util.Locale.getDefault()).format(java.util.Date(unix * 1000))
+        else -> java.text.SimpleDateFormat("MMM d, yyyy", java.util.Locale.getDefault()).format(java.util.Date(unix * 1000))
     }
 }
 
@@ -294,7 +441,12 @@ fun SettingsScreen(
     onOpen: (String) -> Unit = {},
 ) {
     val tokens = LocalTokens.current
-    Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    // bottom padding equals the navigation bar, so the last row is never clipped
+    Column(
+        Modifier.fillMaxSize().padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 96.dp)
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
         Text("Settings", style = MaterialTheme.typography.headlineMedium)
         SectionTitle("Design")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
