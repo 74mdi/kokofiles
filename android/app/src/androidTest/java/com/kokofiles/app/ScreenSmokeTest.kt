@@ -61,7 +61,7 @@ class ScreenSmokeTest {
     @Test
     fun sharesScreenRenders() {
         composeScreen { SharesScreen(offline) }
-        compose.onNodeWithText("Shared links").assertIsDisplayed()
+        compose.onNodeWithText("Shares").assertIsDisplayed()
     }
 
     @Test
