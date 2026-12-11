@@ -29,10 +29,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import com.kokofiles.app.ShareIntake
 import com.kokofiles.app.data.Api
 import com.kokofiles.app.data.Prefs
 import com.kokofiles.app.work.CameraBackupWorker
@@ -156,6 +159,27 @@ fun KFilesRoot(prefs: Prefs) {
         }
     }
 
+    // Files shared in from another app upload to the root folder and the app opens
+    // on Files, so the result is visible rather than silent.
+    val shared = ShareIntake.pending.collectAsState()
+    LaunchedEffect(shared.value, paired) {
+        if (!paired) return@LaunchedEffect
+        val uris = ShareIntake.take()
+        for (uri in uris) {
+            try {
+                val name = sharedName(context, uri)
+                val cache = File(context.cacheDir, name)
+                context.contentResolver.openInputStream(uri)?.use { input -> cache.outputStream().use { input.copyTo(it) } }
+                api.uploadFile(cache, "/") { }
+                cache.delete()
+                snackbar.showSnackbar("Uploaded $name to /")
+            } catch (e: Exception) {
+                snackbar.showSnackbar(e.message ?: "Could not upload the shared file")
+            }
+        }
+        if (uris.isNotEmpty()) tab = Tab.Files
+    }
+
     KFilesTheme(design = design, theme = theme, density = density, scale = scale, accent = accent) {
         val tokens = LocalTokens.current
         // The screens behind Settings > More are destinations, not the bottom of
@@ -232,4 +256,18 @@ fun KFilesRoot(prefs: Prefs) {
             }
         }
     }
+}
+
+/** The name the sharing app gives the file, which a content:// URI does not carry. */
+private fun sharedName(context: android.content.Context, uri: Uri): String {
+    runCatching {
+        context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+            val index = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+            if (index >= 0 && cursor.moveToFirst()) {
+                val name = cursor.getString(index)
+                if (!name.isNullOrBlank()) return name
+            }
+        }
+    }
+    return uri.lastPathSegment?.substringAfterLast('/') ?: "shared-upload.bin"
 }

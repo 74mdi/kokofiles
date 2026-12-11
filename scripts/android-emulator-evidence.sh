@@ -73,6 +73,32 @@ sleep 4
 bash scripts/android-pair.sh || { echo "PAIRING FAILED - stopping before the captures would all be the Connect screen"; exit 1; }
 sleep 2
 
+# The phone's version of dropping a file onto the app is the share sheet. This
+# fires the intent a gallery would fire, with a real content:// URI from the app's
+# own provider, and then asks the server whether the file arrived.
+share_test() {
+  local name=shared-from-another-app.txt cookie i
+  cookie=$(curl -s -i -X POST -H 'content-type: application/json' -d '{"password":"benchpass"}' \
+    http://127.0.0.1:8787/api/auth/login | awk 'tolower($1)=="set-cookie:"{print $2}' | cut -d';' -f1)
+  printf 'shared from another app\n' > /tmp/shared-file.txt
+  adb shell "run-as $PKG mkdir -p files/share" >/dev/null 2>&1 || true
+  adb shell "run-as $PKG sh -c 'cat > files/share/$name'" < /tmp/shared-file.txt
+  adb shell am start -a android.intent.action.SEND -t text/plain \
+    --eu android.intent.extra.STREAM "content://$PKG.fileprovider/share/$name" \
+    --grant-read-uri-permission -n "$PKG/com.kokofiles.app.MainActivity" >/dev/null 2>&1 || true
+  for i in $(seq 1 15); do
+    if curl -s -b "$cookie" "http://127.0.0.1:8787/api/files?path=/" | grep -q "$name"; then
+      echo "SHARE UPLOADED: $name arrived through a share intent"
+      return 0
+    fi
+    sleep 2
+  done
+  echo "SHARE FAILED: $name never reached the server"
+  adb logcat -d -s AndroidRuntime:E KFiles:* > "$OUT/share-logcat.txt" 2>/dev/null || true
+  return 1
+}
+
+
 
 # Tabs by label, not by a guessed y: the bottom bar sits well above h-60 and a
 # tap in the gesture area changes nothing.
@@ -249,6 +275,15 @@ shoot_settings() {
   tap_label "Settings" || true
   sleep 2
 }
+
+# before the tab sweep: a share has to be uploaded, and the shot proves it landed
+if share_test; then
+  tap_label "Shares" >/dev/null 2>&1 || true
+  sleep 2
+  tap_label "Files" >/dev/null 2>&1 || true
+  sleep 3
+  capture "shared-file-files" "shared-from-another-app.txt"
+fi
 
 shoot_tabs ""
 shoot_settings ""

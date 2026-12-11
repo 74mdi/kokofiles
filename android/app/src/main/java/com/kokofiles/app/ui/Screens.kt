@@ -621,10 +621,15 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
         // The site's dashed drop zone, kept as an element and made the phone's
         // version of it: there is nothing to drag on a touch screen, so a tap opens
         // the picker.
+        // The site says "Drop files to upload to" because a browser has drag and
+        // drop. A phone does not, so this says what it does, and the second line
+        // names the thing that really is a drop on Android: sharing a file to
+        // KFiles from another app lands in the root folder.
         KfDropZone(
             "Tap to upload to ",
             "4 MiB chunks, sha256 per chunk, resumes after a reload",
             path,
+            note = "Or share files to KFiles from any app",
             onClick = onPickUpload,
         )
         }

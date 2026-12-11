@@ -273,6 +273,7 @@ fun KfDropZone(
     mono: String,
     path: String,
     modifier: Modifier = Modifier,
+    note: String? = null,
     onClick: () -> Unit,
 ) {
     val t = LocalTokens.current
@@ -302,6 +303,9 @@ fun KfDropZone(
             textAlign = TextAlign.Center,
         )
         Text(mono, style = kfMono11(), textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp))
+        note?.let {
+            Text(it, style = kfMono11(), color = t.muted, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp))
+        }
     }
 }
 
