@@ -1,0 +1,91 @@
+// One background interval for everything scheduled: webhook retries, trash auto-clean, blob GC, scheduled backups.
+import type { App } from "./types.ts";
+import { deliverDue } from "./webhooks/dispatch.ts";
+import { now, uid } from "./util.ts";
+import { zipToFile, type ZipEntry } from "./zip.ts";
+import { existsSync, mkdirSync, readdirSync, statSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import type { FileRow } from "./http/common.ts";
+
+export function startJobs(app: App) {
+  const db = app.db;
+  let stopped = false;
+  let lastBackupCheck = 0;
+
+  const timer = setInterval(() => { void tick(); }, 5000);
+  void tick();
+
+  async function tick() {
+    if (stopped) return;
+    try { await deliverDue(app, 10); } catch (err) { console.error("[kfiles] webhook retry failed", err); }
+    try { await everyFewMinutes(); } catch (err) { console.error("[kfiles] job failed", err); }
+  }
+
+  async function everyFewMinutes() {
+    const t = now();
+    const last = db.query<{ last_run: number }, [string]>("SELECT last_run FROM jobs WHERE key = 'housekeeping'").get("housekeeping")?.last_run ?? 0;
+    if (t - last < 300) return;
+    db.query("INSERT INTO jobs(key, last_run) VALUES('housekeeping', ?) ON CONFLICT(key) DO UPDATE SET last_run = excluded.last_run").run(t);
+
+    // trash auto-clean
+    const days = app.cfg.storage.trash_retention_days;
+    if (days > 0) {
+      const cutoff = t - days * 86400;
+      const old = db.query<FileRow, [number]>("SELECT * FROM files WHERE deleted_at IS NOT NULL AND deleted_at < ?").all(cutoff);
+      for (const f of old) db.query("DELETE FROM files WHERE id = ?").run(f.id);
+      if (old.length) console.log(`[kfiles] trash auto-clean removed ${old.length} file(s)`);
+    }
+
+    // blob GC: any stored blob with no live or trashed file row pointing at it
+    const referenced = new Set(db.query<{ sha256: string }, []>("SELECT DISTINCT sha256 FROM files").all().map((r) => r.sha256));
+    let removed = 0;
+    for (const path of walk(app.dirs.files)) {
+      const sha = path.slice(path.lastIndexOf("/") + 1);
+      if (sha.length === 64 && !referenced.has(sha)) { rmSync(path, { force: true }); removed++; }
+    }
+    if (removed) console.log(`[kfiles] blob GC removed ${removed} unreferenced blob(s)`);
+
+    await scheduledBackup(t);
+  }
+
+  async function scheduledBackup(t: number) {
+    if (!app.cfg.backup.enabled || !app.cfg.backup.destination) return;
+    if (t - lastBackupCheck < 3600) return;
+    lastBackupCheck = t;
+    const every = app.cfg.backup.schedule === "weekly" ? 7 * 86400 : 86400;
+    const last = db.query<{ last_run: number }, [string]>("SELECT last_run FROM jobs WHERE key = 'backup'").get("backup")?.last_run ?? 0;
+    if (t - last < every) return;
+    const rows = db.query<FileRow & { folder_path: string }, []>(
+      `SELECT f.*, d.path AS folder_path FROM files f JOIN folders d ON d.id = f.folder_id WHERE f.deleted_at IS NULL ORDER BY d.path, f.name`,
+    ).all();
+    const wanted = app.cfg.backup.folders.length ? app.cfg.backup.folders : ["/"];
+    const picked = rows.filter((r) => wanted.some((w) => r.folder_path === w || r.folder_path.startsWith(w === "/" ? "/" : `${w}/`)));
+    const dest = app.cfg.backup.destination.replace(/\/$/, "");
+    mkdirSync(dest, { recursive: true });
+    const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+    const out = join(dest, `kfiles-backup-${stamp}.zip`);
+    const entries: ZipEntry[] = picked.map((r) => ({
+      name: (r.folder_path === "/" ? "" : r.folder_path.slice(1) + "/") + r.name,
+      size: r.size, mtime: r.created_at, compress: false,
+      read: () => Bun.file(app.blobs.blobPath(r.sha256)).stream() as AsyncIterable<Uint8Array>,
+    }));
+    const result = await zipToFile(out, (async function* () { for (const e of entries) yield e; })());
+    db.query("INSERT INTO jobs(key, last_run, detail) VALUES('backup', ?, ?) ON CONFLICT(key) DO UPDATE SET last_run = excluded.last_run, detail = excluded.detail")
+      .run(t, JSON.stringify({ path: out, bytes: result.bytes, files: picked.length }));
+    app.emit("backup.completed", { ownerId: rows[0]?.user_id ?? "", path: out, bytes: result.bytes, files: picked.length });
+    console.log(`[kfiles] scheduled backup written to ${out} (${picked.length} files)`);
+  }
+
+  return {
+    stop() { stopped = true; clearInterval(timer); },
+  };
+}
+
+function* walk(dir: string): Generator<string> {
+  if (!existsSync(dir)) return;
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) yield* walk(full);
+    else yield full;
+  }
+}
