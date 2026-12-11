@@ -74,6 +74,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.unit.dp
 import coil.request.ImageRequest
 import coil.compose.AsyncImage
@@ -128,6 +130,7 @@ fun ConnectScreen(prefs: Prefs, onPaired: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var devices by remember { mutableStateOf<List<DeviceDto>>(emptyList()) }
     var fingerprint by remember { mutableStateOf("") }
+    var scanning by remember { mutableStateOf(false) }
 
     suspend fun loadDevices() {
         val token = prefs.token
@@ -138,6 +141,28 @@ fun ConnectScreen(prefs: Prefs, onPaired: () -> Unit) {
         }
     }
     LaunchedEffect(prefs.token) { loadDevices() }
+
+    // One pairing path, two ways in: the typed code and the scanned QR both end up
+    // here, so a scan cannot behave differently from typing.
+    fun doPair(serverUrl: String, codeValue: String) {
+        if (busy) return
+        busy = true
+        status = ""
+        scope.launch {
+            try {
+                prefs.serverUrl = serverUrl
+                val claim = Api(serverUrl, null).claim(codeValue, prefs.deviceName)
+                prefs.token = claim.token
+                status = "Paired."
+                onPaired()
+                loadDevices()
+            } catch (e: Exception) {
+                status = e.message ?: "Could not pair."
+            } finally {
+                busy = false
+            }
+        }
+    }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
@@ -161,30 +186,11 @@ fun ConnectScreen(prefs: Prefs, onPaired: () -> Unit) {
                 KfInput(code, { code = it }, "The code from Connect phone", modifier = Modifier.fillMaxWidth(), description = "Pairing code field")
                 Spacer(Modifier.height(4.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    KfBtn(if (busy) "Pairing\u2026" else "Pair this phone", primary = true) {
-                        if (!busy) {
-                            busy = true
-                            status = ""
-                            scope.launch {
-                                try {
-                                    prefs.serverUrl = server
-                                    val api = Api(server, null)
-                                    val claim = api.claim(code, prefs.deviceName)
-                                    prefs.token = claim.token
-                                    status = "Paired."
-                                    onPaired()
-                                    loadDevices()
-                                } catch (e: Exception) {
-                                    status = e.message ?: "Could not pair."
-                                } finally {
-                                    busy = false
-                                }
-                            }
-                        }
-                    }
-                    if (!prefs.token.isNullOrBlank()) {
-                        KfBtn("Refresh devices", iconRes = R.drawable.kf_refresh) { scope.launch { loadDevices() } }
-                    }
+                    KfBtn(if (busy) "Pairing\u2026" else "Pair this phone", primary = true) { doPair(server, code) }
+                    KfBtn("Scan QR", iconRes = R.drawable.kf_qr) { scanning = true }
+                }
+                if (!prefs.token.isNullOrBlank()) {
+                    KfBtn("Refresh devices", iconRes = R.drawable.kf_refresh) { scope.launch { loadDevices() } }
                 }
             }
         }
@@ -217,6 +223,34 @@ fun ConnectScreen(prefs: Prefs, onPaired: () -> Unit) {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    if (scanning) {
+        Dialog(
+            onDismissRequest = { scanning = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Box(
+                Modifier.fillMaxWidth().padding(16.dp)
+                    .background(tokens.surface, RoundedCornerShape(tokens.radiusLg.dp))
+                    .border(1.dp, tokens.line, RoundedCornerShape(tokens.radiusLg.dp)),
+            ) {
+                QrScanner(
+                    onCode = { text ->
+                        scanning = false
+                        val parsed = parsePairPayload(text)
+                        if (parsed == null) {
+                            status = "That QR code is not a KFiles pairing code."
+                        } else {
+                            server = parsed.first
+                            code = parsed.second
+                            doPair(parsed.first, parsed.second)
+                        }
+                    },
+                    onClose = { scanning = false },
+                )
             }
         }
     }
@@ -677,6 +711,17 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
         )
     }
 }
+
+/**
+ * The web client's QR carries JSON: { v, url, code, fp }. Anything else is not one
+ * of ours, and saying so beats a pairing that fails with a confusing message.
+ */
+private fun parsePairPayload(text: String): Pair<String, String>? = runCatching {
+    val obj = org.json.JSONObject(text)
+    val url = obj.optString("url").trim()
+    val code = obj.optString("code").trim()
+    if (url.isBlank() || code.isBlank()) null else url to code
+}.getOrNull()
 
 private fun expiryLabel(hours: String): String = when (hours) {
     "1" -> "1 hour"
