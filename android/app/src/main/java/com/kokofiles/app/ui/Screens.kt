@@ -331,6 +331,7 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
                     )
                 }
                 Divider(color = tokens.line)
+                }
             }
         }
     }
