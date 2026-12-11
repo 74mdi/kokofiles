@@ -19,6 +19,7 @@ SERVER=$!
 for i in $(seq 1 40); do curl -sf -o /dev/null http://127.0.0.1:8787/api/health && break; sleep 1; done
 curl -sf http://127.0.0.1:8787/api/health && echo " <- the emulator reaches this at 10.0.2.2:8787"
 
+seed_server() {
 # a little content, so the app's screens show files and folders
 COOKIE=$(curl -s -i -X POST -H 'content-type: application/json' -d '{"password":"benchpass"}' \
   http://127.0.0.1:8787/api/auth/login | awk 'tolower($1)=="set-cookie:"{print $2}' | cut -d';' -f1)
@@ -31,6 +32,7 @@ for d in Archive Receipts; do
   curl -s -b "$COOKIE" -X POST -H 'content-type: application/json' -d "{\"path\":\"/\",\"name\":\"$d\"}" http://127.0.0.1:8787/api/folders >/dev/null
 done
 echo "seeded 2 files and 2 folders"
+}
 
 PKG=com.kokofiles.app.debug
 ACTIVITY=com.kokofiles.app.MainActivity
@@ -55,7 +57,6 @@ sleep 4
 bash scripts/android-pair.sh || echo "pairing failed, screenshots will show the connect screen"
 sleep 2
 
-adb exec-out screencap -p > "$OUT/1-files.png"
 
 # Tabs by label, not by a guessed y: the bottom bar sits well above h-60 and a
 # tap in the gesture area changes nothing.
@@ -83,6 +84,29 @@ PY
   if [ -z "$xy" ]; then echo "no tab labelled $1"; return 1; fi
   adb shell input tap $xy
 }
+
+# The empty state needs a server with nothing on it, so it is captured before
+# the seed, in both designs, and the seeded screens follow.
+adb exec-out screencap -p > "$OUT/0-files-empty.png"
+
+switch_design() {
+  tap_label "Settings" || return 1
+  sleep 2
+  tap_label "$1" || return 1
+  sleep 2
+  tap_label "Files" || return 1
+  sleep 2
+}
+switch_design "Trove" || echo "could not switch to Trove for the empty state"
+adb exec-out screencap -p > "$OUT/trove-0-files-empty.png"
+switch_design "Ink" || echo "could not switch back to Ink"
+
+seed_server
+adb shell am force-stop "$PKG"
+sleep 2
+adb shell am start -n "$PKG/$ACTIVITY" >/dev/null
+sleep 5
+adb exec-out screencap -p > "$OUT/1-files.png"
 
 for pair in "Shares:2-shares" "Backups:3-backups" "Settings:4-settings"; do
   label=${pair%%:*}
@@ -113,6 +137,28 @@ shoot_trove() {
   adb exec-out screencap -p > "$OUT/trove-settings.png"
 }
 shoot_trove || echo "trove capture incomplete"
+
+# The screens that live behind Settings -> More, captured last so a wrong tap
+# here cannot cost the screens above.
+switch_design "Ink" || echo "could not switch back to Ink for the More screens"
+extra_screen() {
+  tap_label "Settings" || return 1
+  sleep 2
+  tap_label "$1" || return 1
+  sleep 2
+  adb exec-out screencap -p > "$OUT/$2.png"
+  adb shell input keyevent KEYCODE_BACK
+  sleep 2
+}
+for pair in "Webhooks:5-webhooks" "Trash:6-trash" "Connect phone:7-connect"; do
+  label=${pair%%:*}
+  name=${pair##*:}
+  extra_screen "$label" "$name" || echo "could not capture $label"
+  adb shell input keyevent KEYCODE_BACK
+  sleep 1
+done
+tap_label "Files" || true
+sleep 2
 
 size=$(adb shell wm size | sed 's/.*: //')
 w=${size%x*}
