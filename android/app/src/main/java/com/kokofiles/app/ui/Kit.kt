@@ -419,3 +419,13 @@ fun KfBadge(text: String, dot: Color? = null, color: Color? = null) {
         Text(text, style = TextStyle(fontFamily = t.mono, fontSize = 11.sp), color = color ?: t.muted, maxLines = 1)
     }
 }
+
+/** The site's segmented control: the choice in use is the filled one. */
+@Composable
+fun KfSegmented(options: List<Pair<String, String>>, current: String, onPick: (String) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        for ((value, label) in options) {
+            KfBtn(label, primary = value == current, small = true) { onPick(value) }
+        }
+    }
+}

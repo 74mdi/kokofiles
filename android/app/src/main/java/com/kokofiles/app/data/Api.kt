@@ -96,6 +96,37 @@ class Api(var baseUrl: String, var token: String?) {
         }
     }
 
+    /** Storage and per-type totals, the numbers the site's Settings screen shows. */
+    suspend fun stats(): StatsDto =
+        send(builder("/api/settings/stats").get().build()) { json.decodeFromString(StatsDto.serializer(), it) }
+
+    /** The metadata archive: every record as JSON and CSV, the site's Export all. */
+    suspend fun exportAllBytes(): ByteArray = withContext(Dispatchers.IO) {
+        val request = builder("/api/settings/export-all").get().build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw ApiException(response.code, "http_${response.code}", response.message)
+            response.body?.bytes() ?: ByteArray(0)
+        }
+    }
+
+    /**
+     * Every stored file in one zip, the site's Backup all files. The server streams
+     * it; the app holds it in memory to hand it to Downloads, which is why the
+     * screen asks for a size estimate before starting.
+     */
+    suspend fun backupAllBytes(): ByteArray = withContext(Dispatchers.IO) {
+        val request = builder("/api/backup/all").get().build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw ApiException(response.code, "http_${response.code}", response.message)
+            response.body?.bytes() ?: ByteArray(0)
+        }
+    }
+
+    suspend fun backupEstimate(): Long =
+        send(builder("/api/backup/all/estimate").get().build()) {
+            json.decodeFromString(BackupEstimateDto.serializer(), it).bytes
+        }
+
     /** The bytes of a folder as a zip, the same archive the site's Zip button gives. */
     suspend fun folderZipBytes(id: String): ByteArray = withContext(Dispatchers.IO) {
         val request = builder("/api/folders/$id/zip").get().build()

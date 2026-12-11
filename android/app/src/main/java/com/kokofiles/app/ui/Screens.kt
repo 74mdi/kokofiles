@@ -75,6 +75,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.kokofiles.app.data.WebhookHitDto
+import com.kokofiles.app.data.StatsDto
+import com.kokofiles.app.data.EndpointDto
+import com.kokofiles.app.data.DeliveryDto
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.TextStyle
 import com.kokofiles.app.data.Api
 import com.kokofiles.app.data.DeviceDto
 import com.kokofiles.app.data.FileDto
@@ -111,45 +117,104 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) {
 fun ConnectScreen(prefs: Prefs, onPaired: () -> Unit) {
     val tokens = LocalTokens.current
     val scope = rememberCoroutineScope()
+    val ink = tokens.id == "ink"
     var server by remember { mutableStateOf(prefs.serverUrl) }
     var code by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var devices by remember { mutableStateOf<List<DeviceDto>>(emptyList()) }
+    var fingerprint by remember { mutableStateOf("") }
 
-    Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (tokens.id != "ink") Eyebrow("Devices")
-        Text("Connect server", style = MaterialTheme.typography.headlineMedium)
-        Text("Paste the pairing code from the web client: Connect phone.", style = MaterialTheme.typography.bodySmall, color = tokens.muted)
-        OutlinedTextField(server, { server = it }, label = { Text("Server URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(code, { code = it }, label = { Text("Pairing code") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        Button(
-            onClick = {
-                busy = true
-                status = ""
-                scope.launch {
-                    try {
-                        prefs.serverUrl = server
-                        val api = Api(server, null)
-                        val claim = api.claim(code, prefs.deviceName)
-                        prefs.token = claim.token
-                        status = "Paired."
-                        onPaired()
-                    } catch (e: Exception) {
-                        status = e.message ?: "Could not pair."
-                    } finally {
-                        busy = false
+    suspend fun loadDevices() {
+        val token = prefs.token
+        if (token.isNullOrBlank()) return
+        runCatching { Api(prefs.serverUrl, token).devices() }.onSuccess {
+            devices = it.devices
+            fingerprint = it.fingerprint
+        }
+    }
+    LaunchedEffect(prefs.token) { loadDevices() }
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            .padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 96.dp),
+    ) {
+        if (!ink) KfLabel("Devices", modifier = Modifier.padding(bottom = 4.dp))
+        // The site's /connect shows a QR for a phone to scan. This is that phone,
+        // so its own screen takes the code instead and lists the devices this
+        // server has paired.
+        Text("Connect server", style = kfDisplay(24))
+        Text(
+            "Paste the code the web client shows. The app keeps a device token, not your password.".uppercase(),
+            style = kfMono11(), modifier = Modifier.padding(top = 4.dp, bottom = 20.dp),
+        )
+
+        KfCard {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                KfLabel("Server URL")
+                KfInput(server, { server = it }, "http://192.168.1.10:8787", modifier = Modifier.fillMaxWidth())
+                KfLabel("Pairing code")
+                KfInput(code, { code = it }, "The code from Connect phone", modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(4.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    KfBtn(if (busy) "Pairing\u2026" else "Pair this phone", primary = true) {
+                        if (!busy) {
+                            busy = true
+                            status = ""
+                            scope.launch {
+                                try {
+                                    prefs.serverUrl = server
+                                    val api = Api(server, null)
+                                    val claim = api.claim(code, prefs.deviceName)
+                                    prefs.token = claim.token
+                                    status = "Paired."
+                                    onPaired()
+                                    loadDevices()
+                                } catch (e: Exception) {
+                                    status = e.message ?: "Could not pair."
+                                } finally {
+                                    busy = false
+                                }
+                            }
+                        }
+                    }
+                    if (!prefs.token.isNullOrBlank()) {
+                        KfBtn("Refresh devices", iconRes = R.drawable.kf_refresh) { scope.launch { loadDevices() } }
                     }
                 }
-            },
-            enabled = !busy && server.isNotBlank() && code.isNotBlank(),
-            shape = RoundedCornerShape(tokens.radius.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = tokens.accent, contentColor = tokens.accentFg,
-                disabledContainerColor = tokens.surface2, disabledContentColor = tokens.muted,
-            ),
-            modifier = Modifier.fillMaxWidth(),
-        ) { Text(if (busy) "Pairing…" else "Pair this phone") }
-        if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.bodySmall, color = tokens.muted)
+            }
+        }
+
+        if (status.isNotBlank()) Text(status, style = kfText(), color = tokens.muted, modifier = Modifier.padding(top = 8.dp))
+        if (fingerprint.isNotBlank()) Text("server fingerprint $fingerprint", style = kfMono11(), modifier = Modifier.padding(top = 8.dp))
+
+        if (devices.isNotEmpty()) {
+            Spacer(Modifier.height(28.dp))
+            KfSection("Paired devices", "Revoking one cuts its token immediately.")
+            KfCard {
+                devices.forEachIndexed { index, device ->
+                    KfRow(last = index == devices.lastIndex) {
+                        Column(Modifier.weight(1f)) {
+                            Text(device.name, style = kfText(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                device.platform + " \u00b7 paired " + relativeTime(device.lastSeenAt ?: 0L),
+                                style = kfMono11(), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (device.revokedAt != null) {
+                            KfBadge("revoked")
+                        } else {
+                            KfBtn("Revoke", danger = true, small = true) {
+                                scope.launch {
+                                    runCatching { Api(prefs.serverUrl, prefs.token).revokeDevice(device.id) }
+                                    loadDevices()
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1431,18 +1496,6 @@ fun WebhooksScreen(api: Api) {
     }
 }
 
-// The chip for the design or theme in use is the filled one. Before this the
-// current choice was the greyed, unclickable chip, which reads as the opposite.
-@Composable
-private fun ChoiceChip(label: String, active: Boolean, onClick: () -> Unit) {
-    val tokens = LocalTokens.current
-    if (active) {
-        Button(onClick = {}, shape = RoundedCornerShape(tokens.radius.dp)) { Text(label) }
-    } else {
-        OutlinedButton(onClick = onClick, shape = RoundedCornerShape(tokens.radius.dp)) { Text(label) }
-    }
-}
-
 @Composable
 fun SettingsScreen(
     prefs: Prefs,
@@ -1452,60 +1505,167 @@ fun SettingsScreen(
     onOpen: (String) -> Unit = {},
 ) {
     val tokens = LocalTokens.current
-    // bottom padding equals the navigation bar, so the last row is never clipped
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val ink = tokens.id == "ink"
+    var stats by remember { mutableStateOf<StatsDto?>(null) }
+    var notice by remember { mutableStateOf<String?>(null) }
+
+    fun api(): Api = Api(prefs.serverUrl, prefs.token)
+
+    suspend fun loadStats() {
+        runCatching { stats = api().stats() }
+    }
+    LaunchedEffect(Unit) { loadStats() }
+
     Column(
-        Modifier.fillMaxSize().padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 96.dp)
-            .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            .padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 96.dp),
     ) {
-        if (tokens.id != "ink") Eyebrow("System")
-        Text("Settings", style = MaterialTheme.typography.headlineMedium)
-        SectionTitle("Design")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("ink" to "Ink", "trove" to "Trove").forEach { (id, label) ->
-                ChoiceChip(label = label, active = prefs.design == id) { prefs.design = id; onChanged() }
-            }
-        }
-        SectionTitle("Theme")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("light" to "Light", "dark" to "Dark", "system" to "System").forEach { (id, label) ->
-                ChoiceChip(label = label, active = prefs.theme == id) { prefs.theme = id; onChanged() }
-            }
-        }
-        SectionTitle("More")
-        // Two destinations the bar does not carry. The site keeps Webhooks here
-        // and has no Backups screen at all, so both are rows with their state.
-        for ((label, detail, key) in listOf(
-            Triple("Webhooks", "Tokens for bot uploads, and the events they send", "webhooks"),
-            Triple("Backups", "Camera backup, and uploads that resume", "backups"),
+        if (!ink) KfLabel("System", modifier = Modifier.padding(bottom = 4.dp))
+        Text("Settings", style = kfDisplay(24))
+        Text(
+            "Appearance, storage, backups, and the danger zone".uppercase(),
+            style = kfMono11(), modifier = Modifier.padding(top = 4.dp, bottom = 24.dp),
+        )
+
+        notice?.let { Text(it, style = kfText(), color = tokens.muted, modifier = Modifier.padding(bottom = 8.dp)) }
+
+        // ---- design ----
+        Text("Design", style = kfDisplay(17), modifier = Modifier.padding(bottom = 12.dp))
+        for ((id, title, detail) in listOf(
+            Triple("ink", "Ink", "Strict monochrome, Space Grotesk, hairlines, compact rows."),
+            Triple("trove", "Trove", "Ink and paper, Alata and Instrument Sans, tonal surfaces, softer radii."),
         )) {
-            TextButton(onClick = { onOpen(key) }, modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.weight(1f)) {
-                    Text(label, style = MaterialTheme.typography.bodyMedium)
-                    Text(detail, style = MaterialTheme.typography.bodySmall, color = tokens.muted)
+            val active = prefs.design == id
+            KfCard(Modifier.padding(bottom = 8.dp)) {
+                Column(Modifier.clickable { prefs.design = id; onChanged() }.padding(16.dp)) {
+                    Text(title, style = kfDisplay(15))
+                    Text(detail, style = TextStyle(fontFamily = tokens.ui, fontSize = 12.sp), color = tokens.muted, modifier = Modifier.padding(top = 4.dp))
                 }
-                Text("Open", color = tokens.muted)
             }
         }
-        SectionTitle("Backups")
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Camera backup", Modifier.weight(1f))
-            Switch(checked = prefs.cameraBackup, onCheckedChange = { prefs.cameraBackup = it; onChanged() })
+        KfSettingRow("Theme", "Follows the system unless you pick one.") {
+            KfSegmented(
+                listOf("light" to "Light", "dark" to "Dark", "system" to "System"),
+                prefs.theme,
+            ) { prefs.theme = it; onChanged() }
         }
-        OutlinedButton(onClick = onBackupNow, shape = RoundedCornerShape(tokens.radius.dp), modifier = Modifier.fillMaxWidth()) {
-            Text("Back up now")
+
+        Spacer(Modifier.height(28.dp))
+
+        // ---- the two screens the bar does not carry ----
+        Text("More", style = kfDisplay(17), modifier = Modifier.padding(bottom = 12.dp))
+        KfCard {
+            KfRow {
+                Column(Modifier.weight(1f)) {
+                    Text("Webhooks", style = kfText())
+                    Text("Tokens for bot uploads, and the events they send", style = TextStyle(fontFamily = tokens.ui, fontSize = 12.sp), color = tokens.muted)
+                }
+                KfBtn("Open") { onOpen("webhooks") }
+            }
+            KfRow(last = true) {
+                Column(Modifier.weight(1f)) {
+                    Text("Backups", style = kfText())
+                    Text("Camera backup, and uploads that resume", style = TextStyle(fontFamily = tokens.ui, fontSize = 12.sp), color = tokens.muted)
+                }
+                KfBtn("Open") { onOpen("backups") }
+            }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Wi-Fi only", Modifier.weight(1f))
-            Switch(checked = prefs.wifiOnly, onCheckedChange = { prefs.wifiOnly = it; onChanged() })
+
+        Spacer(Modifier.height(28.dp))
+
+        // ---- storage ----
+        Text("Storage", style = kfDisplay(17), modifier = Modifier.padding(bottom = 12.dp))
+        KfCard {
+            Column(Modifier.padding(16.dp)) {
+                val storage = stats?.storage
+                for (chunk in listOf(
+                    listOf("Files" to (storage?.files?.toString() ?: "\u2014"), "Stored" to (storage?.logicalBytes?.let { humanSize(it) } ?: "\u2014")),
+                    listOf("On disk" to (storage?.storedBytes?.let { humanSize(it) } ?: "\u2014"), "Saved by dedup" to (storage?.savedBytes?.let { humanSize(it) } ?: "\u2014")),
+                )) {
+                    Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        for ((label, value) in chunk) {
+                            Column(Modifier.weight(1f)) {
+                                KfLabel(label, modifier = Modifier.padding(bottom = 4.dp))
+                                Text(value, style = TextStyle(fontFamily = tokens.mono, fontSize = 15.sp), color = tokens.fg)
+                            }
+                        }
+                    }
+                }
+            }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Charging only", Modifier.weight(1f))
-            Switch(checked = prefs.chargingOnly, onCheckedChange = { prefs.chargingOnly = it; onChanged() })
+        val byType = stats?.byType.orEmpty()
+        if (byType.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            KfCard {
+                Column(Modifier.padding(16.dp)) {
+                    KfLabel("By type", modifier = Modifier.padding(bottom = 8.dp))
+                    for (type in byType) {
+                        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                            Text(type.mime, style = TextStyle(fontFamily = tokens.mono, fontSize = 12.sp), color = tokens.fg, modifier = Modifier.weight(1f))
+                            Text(
+                                type.files.toString() + " \u00b7 " + humanSize(type.bytes),
+                                style = TextStyle(fontFamily = tokens.mono, fontSize = 12.sp), color = tokens.muted,
+                            )
+                        }
+                    }
+                }
+            }
         }
-        Spacer(Modifier.height(8.dp))
-        Text("Server ${prefs.serverUrl}", style = MaterialTheme.typography.labelSmall, color = tokens.muted)
-        TextButton(onClick = onSignOut) { Text("Unpair this phone", color = tokens.danger) }
+
+        Spacer(Modifier.height(28.dp))
+
+        // ---- export and backup ----
+        Text("Export and backup", style = kfDisplay(17), modifier = Modifier.padding(bottom = 4.dp))
+        KfSettingRow("Export all", "A zip of the metadata index: every file record as JSON and CSV, shares, webhook tokens, devices.") {
+            KfBtn("Export all", iconRes = R.drawable.kf_download) {
+                scope.launch {
+                    runCatching { api().exportAllBytes() }
+                        .onSuccess { bytes ->
+                            val where = runCatching { saveToDownloads(context, "kfiles-export.zip", bytes) }.getOrNull()
+                            notice = if (where != null) "Exported to Downloads" else "Could not save the export"
+                        }
+                        .onFailure { notice = it.message ?: "Could not export" }
+                }
+            }
+        }
+        KfSettingRow("Backup all files", "Every stored file in one zip. The server streams it; the app downloads it through the API.") {
+            KfBtn("Backup all files", iconRes = R.drawable.kf_download) {
+                scope.launch {
+                    val estimate = runCatching { api().backupEstimate() }.getOrNull()
+                    notice = "Backup started" + (estimate?.let { " (" + humanSize(it) + ")" } ?: "")
+                    runCatching { api().backupAllBytes() }
+                        .onSuccess { bytes ->
+                            val where = runCatching { saveToDownloads(context, "kfiles-backup.zip", bytes) }.getOrNull()
+                            notice = if (where != null) "Backup saved to Downloads" else "Could not save the backup"
+                        }
+                        .onFailure { notice = it.message ?: "Could not back up" }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(28.dp))
+
+        // ---- danger zone ----
+        Text("Danger zone", style = kfDisplay(17), modifier = Modifier.padding(bottom = 4.dp))
+        KfSettingRow("Empty trash", "Deletes everything in the trash for good.") {
+            KfBtn("Empty trash", danger = true) {
+                scope.launch {
+                    runCatching { api().emptyTrash() }
+                        .onSuccess { notice = "Trash emptied" }
+                        .onFailure { notice = it.message ?: "Could not empty the trash" }
+                }
+            }
+        }
+        KfSettingRow("Unpair this phone", "Ends this device's token. The server keeps its files.") {
+            KfBtn("Unpair", danger = true) { onSignOut() }
+        }
+        KfSettingRow("Camera backup", "Uploads new camera photos while charging.") {
+            KfBtn("Back up now") { onBackupNow() }
+        }
+        Spacer(Modifier.height(12.dp))
+        Text("Server " + prefs.serverUrl, style = kfMono11())
     }
 }
 

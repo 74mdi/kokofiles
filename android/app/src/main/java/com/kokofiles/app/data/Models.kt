@@ -197,6 +197,23 @@ data class SettingsDto(
 )
 
 @Serializable
+data class StorageDto(
+    val files: Int = 0,
+    @SerialName("logical_bytes") val logicalBytes: Long = 0,
+    @SerialName("stored_bytes") val storedBytes: Long = 0,
+    @SerialName("saved_bytes") val savedBytes: Long = 0,
+)
+
+@Serializable
+data class TypeStatDto(val mime: String = "", val bytes: Long = 0, val files: Int = 0)
+
+@Serializable
+data class StatsDto(
+    val storage: StorageDto = StorageDto(),
+    @SerialName("by_type") val byType: List<TypeStatDto> = emptyList(),
+)
+
+@Serializable
 data class SettingsResponse(val settings: SettingsDto = SettingsDto())
 
 @Serializable
@@ -217,3 +234,6 @@ data class CreateTokenRequest(val name: String)
 
 @Serializable
 data class CreateTokenResponse(val id: String, val token: String, val note: String = "")
+
+@Serializable
+data class BackupEstimateDto(val bytes: Long = 0, val files: Int = 0)
