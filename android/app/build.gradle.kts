@@ -25,6 +25,10 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // Signed with the debug key so the release APK installs. It is not
+            // Play-ready and it cannot upgrade a build signed with another key.
+            // Real signing waits for a keystore from the owner.
+            signingConfig = signingConfigs.getByName("debug")
         }
         debug {
             applicationIdSuffix = ".debug"

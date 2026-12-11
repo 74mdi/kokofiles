@@ -1,8 +1,9 @@
 name: android instrumented
 
 # The screens have to be composed somewhere. A real emulator is the only place
-# that proves they come up, so this runs the Compose smoke tests on an AVD.
-# Not on every push: an emulator boot costs about ten minutes.
+# that proves they come up, so this boots an AVD, installs the app, launches it,
+# measures the cold start, screenshots every tab and runs the Compose smoke
+# tests. Not on every push: an emulator boot costs about ten minutes.
 on:
   workflow_dispatch:
   push:
@@ -11,9 +12,9 @@ on:
 
 jobs:
   smoke:
-    name: Compose smoke tests on an emulator
+    name: emulator run and smoke tests
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
@@ -24,13 +25,19 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      - name: Build debug and release APKs
+        working-directory: android
+        run: |
+          gradle assembleDebug assembleRelease --no-daemon
+          ls -l app/build/outputs/apk/debug/ app/build/outputs/apk/release/
+
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      - name: Run the smoke tests
+      - name: Run on the emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
@@ -40,13 +47,72 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
           script: |
+            set -x
+            pkg=com.kokofiles.app.debug
+            mkdir -p "$RUNNER_TEMP/shots"
+
             cd android
             gradle connectedDebugAndroidTest --no-daemon --stacktrace
+            cd ..
 
-      - name: Collect the reports
+            adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+
+            # cold start: force-stop, then time the launch until the first frame
+            adb shell am force-stop $pkg
+            sleep 2
+            adb shell am start -W -n $pkg/com.kokofiles.app.MainActivity | tee "$RUNNER_TEMP/shots/cold-start.txt"
+            sleep 3
+
+            size=$(adb shell wm size | sed 's/.*: //')
+            w=${size%x*}; h=${size#*x}
+            y=$((h - 60))
+
+            shot() { adb exec-out screencap -p > "$RUNNER_TEMP/shots/$1.png"; }
+            shot 1-files
+            # four tabs across the bottom bar
+            for i in 1 2 3 4; do
+              name=$(echo "1-files 2-transfers 3-links 4-settings" | cut -d' ' -f$i)
+              x=$(( w * (2 * i - 1) / 8 ))
+              adb shell input tap $x $y
+              sleep 2
+              shot "$name"
+            done
+
+            # scroll the files list and read the jank counter
+            adb shell input tap $((w / 8)) $y; sleep 2
+            for i in 1 2 3 4 5; do adb shell input swipe $((w / 2)) $((h * 3 / 4)) $((w / 2)) $((h / 4)) 120; done
+            adb shell dumpsys gfxinfo $pkg > "$RUNNER_TEMP/shots/gfxinfo.txt" || true
+            grep -A3 "Total frames rendered" "$RUNNER_TEMP/shots/gfxinfo.txt" | head -8 || true
+
+            # memory with the app in the foreground
+            adb shell dumpsys meminfo $pkg > "$RUNNER_TEMP/shots/meminfo.txt" || true
+            grep -E "TOTAL PSS|TOTAL RSS|Native Heap|Dalvik Heap" "$RUNNER_TEMP/shots/meminfo.txt" | head -6 || true
+
+      - name: Collect screenshots and numbers
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: android-instrumented-reports
-          path: android/app/build/reports/androidTests/
+          name: android-emulator-evidence
+          path: |
+            ${{ runner.temp }}/shots/
+            android/app/build/reports/androidTests/
           if-no-files-found: warn
+
+      - name: Put the numbers in the run summary
+        if: always()
+        run: |
+          {
+            echo "### Android on the emulator"
+            echo
+            if [ -f "$RUNNER_TEMP/shots/cold-start.txt" ]; then
+              echo '```'; cat "$RUNNER_TEMP/shots/cold-start.txt"; echo '```'
+            else
+              echo "The app did not launch, so there is no cold start number."
+            fi
+            if [ -f "$RUNNER_TEMP/shots/meminfo.txt" ]; then
+              echo '```'; grep -E "TOTAL PSS|TOTAL RSS" "$RUNNER_TEMP/shots/meminfo.txt" | head -4; echo '```'
+            fi
+            if [ -f "$RUNNER_TEMP/shots/gfxinfo.txt" ]; then
+              echo '```'; grep -A3 "Total frames rendered" "$RUNNER_TEMP/shots/gfxinfo.txt" | head -8; echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
