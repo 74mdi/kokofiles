@@ -104,6 +104,23 @@ PY
 # wait_text and capture belong above their first use: they used to be defined
 # further down, which made every earlier call a command-not-found and let a
 # splash screen be written as if it were the Files list.
+# A row that sits below the fold cannot be tapped: uiautomator dumps only what is
+# composed on screen. Settings is taller than the screen, so Backups was never
+# found and the capture after it photographed Settings again. Swipe until it is
+# there, then tap.
+scroll_to_label() {
+  local label=$1 tries=${2:-4} i size w h
+  size=$(adb shell wm size | sed 's/.*: //')
+  w=${size%x*}
+  h=${size#*x}
+  for ((i = 0; i < tries; i++)); do
+    if tap_label "$label"; then return 0; fi
+    adb shell input swipe $((w / 2)) $((h * 4 / 5)) $((w / 2)) $((h * 2 / 5)) 300
+    sleep 1
+  done
+  return 1
+}
+
 wait_text() {
   local want=$1 tries=${2:-20} i
   for ((i = 0; i < tries; i++)); do
@@ -188,7 +205,7 @@ shoot_settings() {
   # stacking them, so Back from a tab leaves the app and every later tap fails.
   tap_label "Settings" || true
   sleep 2
-  tap_label "Backups" || echo "no Backups row in Settings"
+  scroll_to_label "Backups" || echo "no Backups row in Settings"
   sleep 2
   capture "${prefix}backups" "Camera backup"
   tap_label "Settings" || true
