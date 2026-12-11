@@ -1,8 +1,12 @@
 # CI only: publish the HTTP port and nothing else.
-# The shipped compose file also publishes 2121 and the passive range 50000-50100 for FTP, but a
-# GitHub runner has other services on those ports, and a container that cannot bind a published
-# port is a flaky test rather than a real failure. FTP itself is covered by server/test/ftp.test.ts.
+#
+# `!override` matters. Compose merges the ports lists of docker-compose.yml and this file by
+# appending, so a plain `ports:` here left 2121 and the whole passive range 50000-50100 published
+# as well, and a CI run failed when the runner already had one of those ports in use. With
+# `!override` this list replaces the shipped one, which is what the file always claimed to do.
+#
+# FTP is not exercised here: the server's FTP behaviour is covered by server/test/ftp.test.ts.
 services:
   kfiles:
-    ports:
+    ports: !override
       - "8787:8787"
