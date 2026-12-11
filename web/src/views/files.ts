@@ -212,7 +212,7 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
   }
 
   const table = h("div", { class: "kf-card overflow-hidden" },
-    h("div", { class: "kf-row hidden md:flex", style: "min-height:32px; background: var(--kf-surface-2)" },
+    h("div", { class: "kf-row kf-table-head hidden md:flex", style: "min-height:32px; background: var(--kf-surface-2)" },
       selectAll,
       h("div", { class: "w-6" }),
       h("div", { class: "col-name flex-1 kf-label" }, "Name"),

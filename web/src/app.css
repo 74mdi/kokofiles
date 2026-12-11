@@ -50,10 +50,20 @@
    settings become a label column and a control column, and the pairing code is
    the loudest thing on the Connect screen. */
 
+/* A table header only makes sense where its columns exist. The row also carries
+   Tailwind's hidden md:flex, but a plain .kf-row display rule outranks a layered
+   utility, so this is stated here where it wins. */
 .kf-table-head { display: none; }
+@media (min-width: 768px) {
+  .kf-table-head { display: flex; }
+}
+@media (max-width: 767px) {
+  .kf-table-head { display: none !important; }
+}
 
+/* The header names columns. On a phone those columns are hidden and each row
+   carries its size and date inline, so the header has nothing to name. */
 [data-design="trove"] .kf-table-head {
-  display: flex !important;
   align-items: center;
   min-height: 30px;
   padding: 0 12px;
