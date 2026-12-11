@@ -22,6 +22,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.ui.res.painterResource
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -59,6 +60,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kokofiles.app.R
 import com.kokofiles.app.ui.theme.KFilesTokens
 
 // The bar is the site's bar: five flat destinations, no indicator background.
@@ -69,59 +71,19 @@ private enum class Tab(val label: String) {
     Webhooks("Webhooks"), Backups("Backups"),
 }
 
-/** The glyphs the bar draws. Drawn rather than imported: the icon set this app
- *  depends on has no outlined style, and an outline is what the site uses. */
-enum class NavGlyph { Files, Shares, Connect, Trash, Settings }
+/** The bar's glyphs are the web client's own icon paths, ported as vector
+ *  drawables from web/src/ui.ts, so the two clients draw the same shape. */
+enum class NavGlyph(val res: Int) {
+    Files(R.drawable.kf_files),
+    Shares(R.drawable.kf_share),
+    Connect(R.drawable.kf_phone),
+    Trash(R.drawable.kf_trash),
+    Settings(R.drawable.kf_settings),
+}
 
 @Composable
 private fun NavGlyphIcon(glyph: NavGlyph, tint: Color, modifier: Modifier = Modifier) {
-    Canvas(modifier.size(22.dp)) {
-        val w = size.width
-        val h = size.height
-        val stroke = Stroke(width = w * 0.085f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        when (glyph) {
-            NavGlyph.Files -> {
-                val path = Path().apply {
-                    moveTo(w * 0.10f, h * 0.80f)
-                    lineTo(w * 0.10f, h * 0.24f)
-                    lineTo(w * 0.42f, h * 0.24f)
-                    lineTo(w * 0.52f, h * 0.38f)
-                    lineTo(w * 0.90f, h * 0.38f)
-                    lineTo(w * 0.90f, h * 0.80f)
-                    close()
-                }
-                drawPath(path, color = tint, style = stroke)
-            }
-            NavGlyph.Shares -> {
-                val r = w * 0.11f
-                drawCircle(color = tint, radius = r, center = Offset(w * 0.28f, h * 0.30f), style = stroke)
-                drawCircle(color = tint, radius = r, center = Offset(w * 0.72f, h * 0.22f), style = stroke)
-                drawCircle(color = tint, radius = r, center = Offset(w * 0.28f, h * 0.74f), style = stroke)
-                drawLine(tint, Offset(w * 0.38f, h * 0.28f), Offset(w * 0.62f, h * 0.24f), strokeWidth = stroke.width, cap = StrokeCap.Round)
-                drawLine(tint, Offset(w * 0.36f, h * 0.40f), Offset(w * 0.36f, h * 0.64f), strokeWidth = stroke.width, cap = StrokeCap.Round)
-            }
-            NavGlyph.Connect -> {
-                drawRoundRect(
-                    color = tint, topLeft = Offset(w * 0.30f, h * 0.10f),
-                    size = Size(w * 0.40f, h * 0.80f),
-                    cornerRadius = CornerRadius(w * 0.10f, w * 0.10f), style = stroke,
-                )
-                drawLine(tint, Offset(w * 0.44f, h * 0.80f), Offset(w * 0.56f, h * 0.80f), strokeWidth = stroke.width, cap = StrokeCap.Round)
-            }
-            NavGlyph.Trash -> {
-                drawLine(tint, Offset(w * 0.16f, h * 0.28f), Offset(w * 0.84f, h * 0.28f), strokeWidth = stroke.width, cap = StrokeCap.Round)
-                drawLine(tint, Offset(w * 0.40f, h * 0.28f), Offset(w * 0.42f, h * 0.16f), strokeWidth = stroke.width, cap = StrokeCap.Round)
-                drawLine(tint, Offset(w * 0.60f, h * 0.28f), Offset(w * 0.58f, h * 0.16f), strokeWidth = stroke.width, cap = StrokeCap.Round)
-                drawLine(tint, Offset(w * 0.24f, h * 0.28f), Offset(w * 0.30f, h * 0.86f), strokeWidth = stroke.width, cap = StrokeCap.Round)
-                drawLine(tint, Offset(w * 0.76f, h * 0.28f), Offset(w * 0.70f, h * 0.86f), strokeWidth = stroke.width, cap = StrokeCap.Round)
-                drawLine(tint, Offset(w * 0.30f, h * 0.86f), Offset(w * 0.70f, h * 0.86f), strokeWidth = stroke.width, cap = StrokeCap.Round)
-            }
-            NavGlyph.Settings -> {
-                drawCircle(color = tint, radius = w * 0.16f, center = Offset(w * 0.5f, h * 0.5f), style = stroke)
-                drawCircle(color = tint, radius = w * 0.34f, center = Offset(w * 0.5f, h * 0.5f), style = stroke)
-            }
-        }
-    }
+    Icon(painterResource(glyph.res), contentDescription = null, tint = tint, modifier = modifier.size(22.dp))
 }
 
 /** A flat bar: the site's hairline above it, five items, ink for the one you are on. */

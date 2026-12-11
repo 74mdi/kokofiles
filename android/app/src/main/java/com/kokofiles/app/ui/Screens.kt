@@ -61,6 +61,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kokofiles.app.data.Api
@@ -70,6 +71,7 @@ import com.kokofiles.app.data.FolderDto
 import com.kokofiles.app.data.Prefs
 import com.kokofiles.app.data.ShareDto
 import com.kokofiles.app.data.WebhookTokenDto
+import com.kokofiles.app.R
 import com.kokofiles.app.ui.theme.Eyebrow
 import com.kokofiles.app.ui.theme.LocalTokens
 import kotlinx.coroutines.launch
@@ -179,8 +181,10 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
             Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (!ink) Eyebrow("Workspace")
-            Text("Files", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
+            Column(Modifier.weight(1f)) {
+                if (!ink) Eyebrow("Workspace")
+                Text("Files", style = MaterialTheme.typography.headlineMedium)
+            }
             IconButton(onClick = { }) { Icon(Icons.Filled.Search, contentDescription = "Search", tint = tokens.muted) }
             IconButton(onClick = { }) { Icon(Icons.Filled.MoreVert, contentDescription = "More", tint = tokens.muted) }
         }
@@ -289,7 +293,7 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
                         .padding(start = 20.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    FolderGlyph(tokens.muted)
+                    Icon(painterResource(R.drawable.kf_folder), contentDescription = null, tint = tokens.muted, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.size(14.dp))
                     Column(Modifier.weight(1f)) {
                         Text(folder.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -548,8 +552,10 @@ fun SharesScreen(api: Api) {
     LaunchedEffect(Unit) { runCatching { shares = api.shares() } }
     Column(Modifier.fillMaxSize().padding(20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (!ink) Eyebrow("Sharing")
-            Text("Shared links", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
+            Column(Modifier.weight(1f)) {
+                if (!ink) Eyebrow("Sharing")
+                Text("Shared links", style = MaterialTheme.typography.headlineMedium)
+            }
             TextButton(onClick = { scope.launch { runCatching { shares = api.shares() } } }) {
                 Icon(Icons.Filled.Refresh, contentDescription = "Refresh")
             }
