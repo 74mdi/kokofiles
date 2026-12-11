@@ -1,106 +1,104 @@
 #!/usr/bin/env bash
-# Pairs the app with the server running on the runner, using the pairing code the
-# server issues, so the tab screenshots show real screens instead of the unpaired
-# Connect form. Prints the pairing code it used and the screen it ended on.
+# Pairs the app with the server running on the runner, so the tab screenshots
+# show the app's screens instead of the unpaired Connect form.
 #
-# Called from android-emulator-evidence.sh, which has already started the server.
+# Nothing here trusts a fixed attribute order or a fixed number of milliseconds:
+# every step waits for the thing it needs, taps by visible label, and the script
+# only reports success once the app shows its Files heading.
 set -euo pipefail
 
 PKG=com.kokofiles.app.debug
 BASE=http://127.0.0.1:8787
 OUT="${RUNNER_TEMP:-/tmp}/shots"
+UI="$OUT/ui.xml"
 mkdir -p "$OUT"
 
-# a session, then a pairing code, straight from the API
 COOKIE=$(curl -s -i -X POST -H 'content-type: application/json' -d '{"password":"benchpass"}' "$BASE/api/auth/login" \
   | awk 'tolower($1)=="set-cookie:"{print $2}' | cut -d';' -f1)
 CODE=$(curl -s -b "$COOKIE" -X POST "$BASE/api/pair/qr" | python3 -c "import json,sys;print(json.load(sys.stdin)['code'])")
 echo "pairing code $CODE"
 
 dump() {
+  adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
-  adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui.xml" || true
+  adb shell cat /sdcard/ui.xml 2>/dev/null > "$UI" || true
 }
 
-# tap the nth EditText, then type into it
-type_into() {
-  local index=$1 text=$2
-  dump
-  local xy
-  xy=$(python3 - "$OUT/ui.xml" "$index" <<'PY'
+wait_text() {
+  local want=$1 tries=${2:-20} i
+  for ((i = 0; i < tries; i++)); do
+    dump
+    if grep -qF "text=\"$want\"" "$UI"; then return 0; fi
+    sleep 1
+  done
+  return 1
+}
+
+centre_of_text() {
+  python3 - "$UI" "$1" <<'PY'
 import re, sys
 xml = open(sys.argv[1]).read()
-idx = int(sys.argv[2])
-fields = [m for m in re.finditer(r'<node[^>]*class="[^"]*EditText[^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)]
-if idx >= len(fields):
-    print("")
-else:
-    x1, y1, x2, y2 = map(int, fields[idx].groups())
-    print(f"{(x1 + x2) // 2} {(y1 + y2) // 2}")
+want = sys.argv[2]
+for tag in re.findall(r'<node[^>]*>', xml):
+    m = re.search(r'text="([^"]*)"', tag)
+    if not m or m.group(1).strip() != want:
+        continue
+    b = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', tag)
+    if not b:
+        continue
+    x1, y1, x2, y2 = map(int, b.groups())
+    print((x1 + x2) // 2, (y1 + y2) // 2)
+    break
 PY
-)
-  if [ -z "$xy" ]; then echo "no EditText #$index on screen"; return 1; fi
+}
+
+fill_field() {
+  local label=$1 text=$2 xy rest chunk
+  wait_text "$label" 20 || { echo "no field labelled $label"; return 1; }
+  xy=$(centre_of_text "$label")
+  [ -n "$xy" ] || { echo "no bounds for $label"; return 1; }
   adb shell input tap $xy
   sleep 1
-  # input text drops characters on a loaded emulator, and a truncated port
-  # ("...:8" instead of "...:8787") reads like a network failure. Type in small
-  # chunks and let the field settle between them.
-  local rest="$text" chunk
+  rest="$text"
   while [ -n "$rest" ]; do
     chunk=${rest:0:6}
     rest=${rest:6}
     adb shell input text "$chunk"
     sleep 0.4
   done
+  adb shell input keyevent 4 >/dev/null 2>&1 || true
   sleep 1
 }
 
-tap_text() {
-  dump
-  local xy
-  xy=$(python3 - "$OUT/ui.xml" "$1" <<'PY'
-import re, sys
-xml = open(sys.argv[1]).read()
-label = sys.argv[2]
-for m in re.finditer(r'<node[^>]*text="([^"]*)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml):
-    if label.lower() in m.group(1).lower():
-        x1, y1, x2, y2 = map(int, m.groups()[1:])
-        print(f"{(x1 + x2) // 2} {(y1 + y2) // 2}")
-        break
-PY
-)
-  if [ -z "$xy" ]; then echo "no node with text $1"; return 1; fi
-  adb shell input tap $xy
-}
+fill_field "Server URL" "http://10.0.2.2:8787"
+fill_field "Pairing code" "$CODE"
 
-type_into 0 "http://10.0.2.2:8787"
-type_into 1 "$CODE"
-
-# read the fields back: a truncated server URL fails later with a message that
-# looks like the server is down
 dump
-python3 - "$OUT/ui.xml" <<'PY'
+python3 - "$UI" <<'PY'
 import re, sys
 xml = open(sys.argv[1]).read()
-fields = [t for t in re.findall(r'<node[^>]*>', xml) if "EditText" in t]
-def attr(tag, name):
-    m = re.search(name + r'="([^"]*)"', tag)
-    return m.group(1) if m else ""
-got = attr(fields[0], "text") if fields else ""
-print("server url typed:", got)
-if got != "http://10.0.2.2:8787":
-    print("SERVER URL TRUNCATED")
+values = []
+for tag in re.findall(r'<node[^>]*>', xml):
+    if "EditText" not in tag:
+        continue
+    m = re.search(r'text="([^"]*)"', tag)
+    values.append(m.group(1) if m else "")
+print("fields:", values)
+if "http://10.0.2.2:8787" not in values:
+    print("SERVER URL NOT TYPED")
     sys.exit(1)
 PY
-adb shell input keyevent 4   # hide the keyboard
-sleep 1
-tap_text "Pair this phone"
-sleep 6
-adb exec-out screencap -p > "$OUT/0-paired.png"
 
-dump
-if grep -q "Connect server" "$OUT/ui.xml"; then
-  echo "PAIRING FAILED: still on the connect screen"
-  exit 1
+xy=$(centre_of_text "Pair this phone")
+[ -n "$xy" ] || { echo "no Pair this phone button"; exit 1; }
+adb shell input tap $xy
+
+if wait_text "Files" 25; then
+  echo "PAIRED, the app is showing Files"
+  adb exec-out screencap -p > "$OUT/0-paired.png"
+  exit 0
 fi
-echo "PAIRED"
+echo "PAIRING FAILED: the app never showed Files"
+adb exec-out screencap -p > "$OUT/0-pairing-failed.png"
+dump
+exit 1
