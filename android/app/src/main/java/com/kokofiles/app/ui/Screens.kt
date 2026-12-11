@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -126,6 +127,11 @@ fun ConnectScreen(prefs: Prefs, onPaired: () -> Unit) {
                 }
             },
             enabled = !busy && server.isNotBlank() && code.isNotBlank(),
+            shape = RoundedCornerShape(tokens.radius.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = tokens.accent, contentColor = tokens.accentFg,
+                disabledContainerColor = tokens.surface2, disabledContentColor = tokens.muted,
+            ),
             modifier = Modifier.fillMaxWidth(),
         ) { Text(if (busy) "Pairing…" else "Pair this phone") }
         if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.bodySmall, color = tokens.muted)
@@ -203,19 +209,10 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
         }
 
         if (ink) {
-            // column labels over a rule, then the two actions as quiet buttons
+            // The count and the two actions sit above the column labels, so the
+            // labels stay directly over the columns they name.
             Row(
-                Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("NAME", style = MaterialTheme.typography.labelSmall, color = tokens.muted, modifier = Modifier.weight(1f))
-                Text("TYPE", style = MaterialTheme.typography.labelSmall, color = tokens.muted, modifier = Modifier.width(52.dp))
-                Text("MODIFIED", style = MaterialTheme.typography.labelSmall, color = tokens.muted)
-                Spacer(Modifier.size(44.dp))
-            }
-            Divider(color = tokens.fg, thickness = 1.dp)
-            Row(
-                Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 10.dp, bottom = 4.dp),
+                Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 14.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -228,6 +225,16 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
                 Spacer(Modifier.size(8.dp))
                 Button(onClick = onPickUpload, shape = RoundedCornerShape(tokens.radius.dp)) { Text(uploadLabel) }
             }
+            Row(
+                Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("NAME", style = MaterialTheme.typography.labelSmall, color = tokens.muted, modifier = Modifier.weight(1f))
+                Text("TYPE", style = MaterialTheme.typography.labelSmall, color = tokens.muted, modifier = Modifier.width(52.dp))
+                Text("MODIFIED", style = MaterialTheme.typography.labelSmall, color = tokens.muted)
+                Spacer(Modifier.size(44.dp))
+            }
+            Divider(color = tokens.fg, thickness = 1.dp)
         } else {
 
         // section header: what this list is, and the two things you can do to it
@@ -447,9 +454,68 @@ private fun dayLabel(unix: Long): String {
     }
 }
 
+// Every list screen says what it is when it is empty and offers the one action
+// that fills it.
+@Composable
+private fun EmptyNote(title: String, body: String, actionLabel: String? = null, onAction: (() -> Unit)? = null) {
+    val tokens = LocalTokens.current
+    Column(Modifier.fillMaxWidth().padding(top = 20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(title, style = MaterialTheme.typography.bodyMedium)
+        Text(body, style = MaterialTheme.typography.bodySmall, color = tokens.muted)
+        if (actionLabel != null && onAction != null) {
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(onClick = onAction, shape = RoundedCornerShape(tokens.radius.dp)) { Text(actionLabel) }
+        }
+    }
+}
+
+// A name and a mono value on one line, hairline under it: the Ink row for the
+// screens that are settings rather than files.
+@Composable
+private fun InkLine(name: String, value: String) {
+    val tokens = LocalTokens.current
+    Row(Modifier.fillMaxWidth().height(tokens.rowHeight.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(name, modifier = Modifier.weight(1f))
+        Text(value, style = MaterialTheme.typography.labelSmall, color = tokens.muted)
+    }
+    Divider(color = tokens.line)
+}
+
 @Composable
 fun TransfersScreen(prefs: Prefs) {
     val tokens = LocalTokens.current
+    val lastRun = if (prefs.lastBackedUpMillis == 0L) "No run yet"
+    else "Last run " + android.text.format.DateUtils.getRelativeTimeSpanString(prefs.lastBackedUpMillis)
+    if (tokens.id == "ink") {
+        // Ink reads as a table of facts, not a card.
+        Column(Modifier.fillMaxSize().padding(20.dp)) {
+            Text("Backups", style = MaterialTheme.typography.headlineMedium)
+            Text(
+                "camera backup \u00b7 " + (if (prefs.cameraBackup) "on" else "off"),
+                style = MaterialTheme.typography.labelSmall, color = tokens.muted,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+            Row(
+                Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("SETTING", style = MaterialTheme.typography.labelSmall, color = tokens.muted, modifier = Modifier.weight(1f))
+                Text("STATE", style = MaterialTheme.typography.labelSmall, color = tokens.muted)
+            }
+            Divider(color = tokens.fg, thickness = 1.dp)
+            InkLine("Camera backup", if (prefs.cameraBackup) "On" else "Off")
+            InkLine("Folder", prefs.cameraFolder)
+            InkLine("Last run", lastRun)
+            InkLine("Wi-Fi only", if (prefs.wifiOnly) "On" else "Off")
+            InkLine("Charging only", if (prefs.chargingOnly) "On" else "Off")
+            Text(
+                "Uploads run one chunk at a time and resume from the server's state after a lost connection.",
+                style = MaterialTheme.typography.bodySmall, color = tokens.muted,
+                modifier = Modifier.padding(top = 16.dp),
+            )
+        }
+        return
+    }
     Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Backups", style = MaterialTheme.typography.headlineMedium)
         Card(colors = CardDefaults.cardColors(containerColor = tokens.surface2)) {
@@ -472,6 +538,7 @@ fun TransfersScreen(prefs: Prefs) {
 @Composable
 fun SharesScreen(api: Api) {
     val tokens = LocalTokens.current
+    val ink = tokens.id == "ink"
     val scope = rememberCoroutineScope()
     var shares by remember { mutableStateOf<List<ShareDto>>(emptyList()) }
     LaunchedEffect(Unit) { runCatching { shares = api.shares() } }
@@ -482,25 +549,49 @@ fun SharesScreen(api: Api) {
                 Icon(Icons.Filled.Refresh, contentDescription = "Refresh")
             }
         }
+        if (ink) {
+            Text("${shares.size} links", style = MaterialTheme.typography.labelSmall, color = tokens.muted)
+            if (shares.isNotEmpty()) {
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("NAME", style = MaterialTheme.typography.labelSmall, color = tokens.muted, modifier = Modifier.weight(1f))
+                    Text("LINK", style = MaterialTheme.typography.labelSmall, color = tokens.muted)
+                    Spacer(Modifier.width(80.dp))
+                }
+                Divider(color = tokens.fg, thickness = 1.dp)
+            }
+        }
         if (shares.isEmpty()) {
-            Text(
-                "No shared links yet. A file's menu makes one.",
-                style = MaterialTheme.typography.bodySmall, color = tokens.muted,
-                modifier = Modifier.padding(top = 16.dp),
+            EmptyNote(
+                "No shared links yet",
+                "A file's menu makes one. The link stops working the moment you revoke it.",
             )
         }
         LazyColumn {
             items(shares, key = { it.id }) { share ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(share.name.ifBlank { share.slug }, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (ink) {
+                    Row(Modifier.fillMaxWidth().height(tokens.rowHeight.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(share.name.ifBlank { share.slug }, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                         Text("/s/${share.slug}", style = MaterialTheme.typography.labelSmall, color = tokens.muted)
+                        TextButton(onClick = { scope.launch { runCatching { api.revokeShare(share.id); shares = api.shares() } } }) {
+                            Text("Revoke", color = tokens.muted)
+                        }
                     }
-                    TextButton(onClick = { scope.launch { runCatching { api.revokeShare(share.id); shares = api.shares() } } }) {
-                        Text("Revoke", color = tokens.muted)
+                    Divider(color = tokens.line)
+                } else {
+                    Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(share.name.ifBlank { share.slug }, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("/s/${share.slug}", style = MaterialTheme.typography.labelSmall, color = tokens.muted)
+                        }
+                        TextButton(onClick = { scope.launch { runCatching { api.revokeShare(share.id); shares = api.shares() } } }) {
+                            Text("Revoke", color = tokens.muted)
+                        }
                     }
+                    Divider(color = tokens.line)
                 }
-                Divider(color = tokens.line)
             }
         }
     }
@@ -509,11 +600,35 @@ fun SharesScreen(api: Api) {
 @Composable
 fun WebhooksScreen(api: Api) {
     val tokens = LocalTokens.current
+    val scope = rememberCoroutineScope()
     var tokensList by remember { mutableStateOf<List<WebhookTokenDto>>(emptyList()) }
+    var created by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { runCatching { tokensList = api.webhookTokens() } }
     Column(Modifier.fillMaxSize().padding(20.dp)) {
         Text("Webhooks", style = MaterialTheme.typography.headlineMedium)
         Text("Bots upload with a token scoped to one folder.", style = MaterialTheme.typography.bodySmall, color = tokens.muted)
+        if (tokensList.isEmpty()) {
+            EmptyNote(
+                "No tokens yet",
+                "Create one and hand the curl to your bot. The token is shown once, when it is made.",
+                if (busy) "Creating\u2026" else "New token",
+            ) {
+                if (!busy) {
+                    busy = true
+                    scope.launch {
+                        try {
+                            created = api.createWebhookToken("bot upload", "/bot-uploads")
+                            tokensList = api.webhookTokens()
+                        } catch (e: Exception) {
+                            created = null
+                        } finally {
+                            busy = false
+                        }
+                    }
+                }
+            }
+        }
         LazyColumn {
             items(tokensList, key = { it.id }) { token ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
@@ -525,6 +640,14 @@ fun WebhooksScreen(api: Api) {
                 Divider(color = tokens.line)
             }
         }
+        created?.let { secret ->
+            AlertDialog(
+                onDismissRequest = { created = null },
+                title = { Text("Token created") },
+                text = { Text("Copy it now, it is not shown again:\n\n" + secret) },
+                confirmButton = { TextButton(onClick = { created = null }) { Text("Done") } },
+            )
+        }
     }
 }
 
@@ -533,9 +656,24 @@ fun TrashScreen(api: Api) {
     val tokens = LocalTokens.current
     val scope = rememberCoroutineScope()
     var files by remember { mutableStateOf<List<FileDto>>(emptyList()) }
-    LaunchedEffect(Unit) { runCatching { files = api.trash().files } }
+    var retentionDays by remember { mutableStateOf(0) }
+    LaunchedEffect(Unit) {
+        runCatching {
+            val trash = api.trash()
+            files = trash.files
+            retentionDays = trash.retentionDays
+        }
+    }
     Column(Modifier.fillMaxSize().padding(20.dp)) {
         Text("Trash", style = MaterialTheme.typography.headlineMedium)
+        Text(
+            if (retentionDays > 0) "Deleted files stay " + retentionDays + " days, then the server clears them."
+            else "Deleted files stay here until the server clears them.",
+            style = MaterialTheme.typography.bodySmall, color = tokens.muted,
+        )
+        if (files.isEmpty()) {
+            EmptyNote("Trash is empty", "Deleted files land here first, and you can put one back from this screen.")
+        }
         LazyColumn {
             items(files, key = { it.id }) { file ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -606,6 +744,9 @@ fun SettingsScreen(
             Text("Camera backup", Modifier.weight(1f))
             Switch(checked = prefs.cameraBackup, onCheckedChange = { prefs.cameraBackup = it; onChanged() })
         }
+        OutlinedButton(onClick = onBackupNow, shape = RoundedCornerShape(tokens.radius.dp), modifier = Modifier.fillMaxWidth()) {
+            Text("Back up now")
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Wi-Fi only", Modifier.weight(1f))
             Switch(checked = prefs.wifiOnly, onCheckedChange = { prefs.wifiOnly = it; onChanged() })
@@ -614,7 +755,6 @@ fun SettingsScreen(
             Text("Charging only", Modifier.weight(1f))
             Switch(checked = prefs.chargingOnly, onCheckedChange = { prefs.chargingOnly = it; onChanged() })
         }
-        Button(onClick = onBackupNow, modifier = Modifier.fillMaxWidth()) { Text("Back up now") }
         Spacer(Modifier.height(8.dp))
         Text("Server ${prefs.serverUrl}", style = MaterialTheme.typography.labelSmall, color = tokens.muted)
         TextButton(onClick = onSignOut) { Text("Unpair this phone", color = tokens.danger) }

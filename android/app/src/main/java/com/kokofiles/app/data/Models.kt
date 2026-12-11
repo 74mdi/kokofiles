@@ -154,7 +154,14 @@ data class SettingsDto(
 data class SettingsResponse(val settings: SettingsDto = SettingsDto())
 
 @Serializable
-data class TrashResponse(val files: List<FileDto> = emptyList(), val folders: List<FolderDto> = emptyList())
+data class TrashResponse(
+    val files: List<FileDto> = emptyList(),
+    val folders: List<FolderDto> = emptyList(),
+    @SerialName("retention_days") val retentionDays: Int = 0,
+)
+
+@Serializable
+data class WebhookTokenCreated(val secret: String = "")
 
 @Serializable
 data class ErrorDto(val error: String = "", val message: String = "")

@@ -113,6 +113,15 @@ class Api(var baseUrl: String, var token: String?) {
     suspend fun webhookTokens(): List<WebhookTokenDto> =
         send(builder("/api/webhooks/tokens").get().build()) { json.decodeFromString(WebhookTokensResponse.serializer(), it).tokens }
 
+    // The secret comes back once and is never shown again, so the caller has to
+    // show it to the user in that same breath.
+    suspend fun createWebhookToken(name: String, path: String): String {
+        val payload = """{"name":${json.encodeToString<String>(name)},"path":${json.encodeToString<String>(path)}}"""
+        return send(builder("/api/webhooks/tokens").post(payload.toRequestBody("application/json".toMediaType())).build()) {
+            json.decodeFromString(WebhookTokenCreated.serializer(), it).secret
+        }
+    }
+
     suspend fun devices(): DevicesResponse =
         send(builder("/api/devices").get().build()) { json.decodeFromString(DevicesResponse.serializer(), it) }
 
