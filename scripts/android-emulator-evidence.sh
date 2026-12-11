@@ -23,9 +23,13 @@ seed_server() {
 # a little content, so the app's screens show files and folders
 COOKIE=$(curl -s -i -X POST -H 'content-type: application/json' -d '{"password":"benchpass"}' \
   http://127.0.0.1:8787/api/auth/login | awk 'tolower($1)=="set-cookie:"{print $2}' | cut -d';' -f1)
-printf 'month,amount\n2026-01,1200\n' > /tmp/seed.csv
-printf '# notes\n' > /tmp/seed.md
-for f in seed.csv seed.md; do
+# The same files, names and sizes the site's evidence harness seeds, so a beside
+# pair compares the two clients rather than two different folders.
+printf '# Design notes\n\nInk is the default. Trove is the second design.\n' > /tmp/design-notes.md
+printf 'month,amount\n2026-01,1200\n' > /tmp/budget-2026.csv
+head -c 90000 /dev/urandom > /tmp/receipt-0042.pdf
+head -c 240000 /dev/urandom > /tmp/photo-of-the-roof.jpg
+for f in design-notes.md budget-2026.csv receipt-0042.pdf photo-of-the-roof.jpg; do
   curl -s -b "$COOKIE" -X POST --data-binary "@/tmp/$f" "http://127.0.0.1:8787/api/files/raw?path=/&name=$f" >/dev/null
 done
 for d in Archive Receipts; do
@@ -33,15 +37,15 @@ for d in Archive Receipts; do
 done
 # one share, so the Shares screen has a row to show instead of only an empty state
 FILE_ID=$(curl -s -b "$COOKIE" "http://127.0.0.1:8787/api/files?path=/" \
-  | python3 -c "import json,sys; d=json.load(sys.stdin); print(next((f['id'] for f in d.get('files', []) if f['name']=='seed.csv'), ''))")
+  | python3 -c "import json,sys; d=json.load(sys.stdin); print(next((f['id'] for f in d.get('files', []) if f['name']=='budget-2026.csv'), ''))")
 if [ -n "$FILE_ID" ]; then
   curl -s -b "$COOKIE" -X POST -H 'content-type: application/json' \
     -d "{\"file_id\":\"$FILE_ID\",\"expires_hours\":24}" http://127.0.0.1:8787/api/shares >/dev/null
-  echo "seeded one share for seed.csv"
+  echo "seeded one share for budget-2026.csv"
 else
-  echo "no seed.csv id, Shares will only show its empty state"
+  echo "no budget-2026.csv id, Shares will only show its empty state"
 fi
-echo "seeded 2 files, 2 folders and 1 share"
+echo "seeded the site's four files, two folders and one share"
 }
 
 PKG=com.kokofiles.app.debug
