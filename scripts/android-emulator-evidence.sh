@@ -9,6 +9,17 @@
 # cannot cost the numbers.
 set -x
 
+export PATH="$HOME/.bun/bin:$PATH"
+
+# A real KFiles server for the app to talk to. Started here rather than in an
+# earlier step, because a background process does not survive the end of a step.
+DATA="${RUNNER_TEMP:-/tmp}/kfiles-data"
+KFILES_DATA="$DATA" KFILES_PASSWORD=benchpass KFILES_PORT=8787 \
+  nohup bun run server/src/index.ts > "${RUNNER_TEMP:-/tmp}/kfiles.log" 2>&1 &
+SERVER=$!
+for i in $(seq 1 40); do curl -sf -o /dev/null http://127.0.0.1:8787/api/health && break; sleep 1; done
+curl -sf http://127.0.0.1:8787/api/health && echo " <- the emulator reaches this at 10.0.2.2:8787"
+
 PKG=com.kokofiles.app.debug
 ACTIVITY=com.kokofiles.app.MainActivity
 OUT="${RUNNER_TEMP:-/tmp}/shots"
@@ -54,3 +65,6 @@ adb logcat -d -s KFiles:* AndroidRuntime:E > "$OUT/logcat.txt" || true
 
 # tests last
 gradle -p android connectedDebugAndroidTest --no-daemon --stacktrace
+STATUS=$?
+kill $SERVER 2>/dev/null || true
+exit $STATUS

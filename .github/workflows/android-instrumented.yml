@@ -33,14 +33,8 @@ jobs:
 
       - uses: oven-sh/setup-bun@v2
 
-      - name: Start a KFiles server for the app to talk to
-        run: |
-          bun install
-          KFILES_DATA="$RUNNER_TEMP/kfiles-data" KFILES_PASSWORD=benchpass KFILES_PORT=8787 \
-            nohup bun run server/src/index.ts > "$RUNNER_TEMP/kfiles.log" 2>&1 &
-          for i in $(seq 1 40); do curl -sf -o /dev/null http://127.0.0.1:8787/api/health && break; sleep 1; done
-          curl -sf http://127.0.0.1:8787/api/health
-          echo "the emulator reaches this at 10.0.2.2:8787"
+      - name: Install server dependencies for the emulator step
+        run: bun install
 
       - name: Enable KVM
         run: |
