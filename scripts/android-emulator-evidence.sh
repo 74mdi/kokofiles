@@ -84,7 +84,7 @@ PY
   adb shell input tap $xy
 }
 
-for pair in "Transfers:2-transfers" "Links:3-links" "Settings:4-settings"; do
+for pair in "Shares:2-shares" "Backups:3-backups" "Settings:4-settings"; do
   label=${pair%%:*}
   name=${pair##*:}
   tap_label "$label" || echo "could not tap $label"

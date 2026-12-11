@@ -1,6 +1,7 @@
 package com.kokofiles.app.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -141,7 +142,7 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
                 Text("Files", style = MaterialTheme.typography.headlineMedium)
                 Text(path, style = MaterialTheme.typography.labelSmall, color = tokens.muted)
             }
-            Button(onClick = onPickUpload) { Text(uploadLabel) }
+            Button(onClick = onPickUpload, shape = RoundedCornerShape(tokens.radius.dp)) { Text(uploadLabel) }
         }
         if (loading) {
             Row(Modifier.fillMaxWidth().padding(20.dp), horizontalArrangement = Arrangement.Center) { CircularProgressIndicator() }
@@ -153,7 +154,7 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
                     Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(Icons.Filled.Home, contentDescription = null, tint = tokens.muted, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Filled.List, contentDescription = null, tint = tokens.muted, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.size(12.dp))
                     Text(folder.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     TextButton(onClick = { path = folder.path }) { Text("Open") }
@@ -227,7 +228,7 @@ fun SharesScreen(api: Api) {
                         Text("/s/${share.slug}", style = MaterialTheme.typography.labelSmall, color = tokens.muted)
                     }
                     TextButton(onClick = { scope.launch { runCatching { api.revokeShare(share.id); shares = api.shares() } } }) {
-                        Text("Revoke", color = tokens.danger)
+                        Text("Revoke", color = tokens.muted)
                     }
                 }
                 Divider(color = tokens.line)
