@@ -399,3 +399,23 @@ fun KfCheck(checked: Boolean, description: String, onChange: (Boolean) -> Unit) 
         }
     }
 }
+
+/** .kf-badge: a 20dp pill, mono, hairline border, optional state dot. */
+@Composable
+fun KfBadge(text: String, dot: Color? = null, color: Color? = null) {
+    val t = LocalTokens.current
+    Row(
+        Modifier
+            .height(20.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .border(1.dp, t.line, RoundedCornerShape(999.dp))
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (dot != null) {
+            Box(Modifier.size(6.dp).clip(RoundedCornerShape(999.dp)).background(dot))
+        }
+        Text(text, style = TextStyle(fontFamily = t.mono, fontSize = 11.sp), color = color ?: t.muted, maxLines = 1)
+    }
+}

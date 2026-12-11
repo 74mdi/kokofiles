@@ -147,13 +147,73 @@ class Api(var baseUrl: String, var token: String?) {
         send(builder("/api/webhooks/tokens").get().build()) { json.decodeFromString(WebhookTokensResponse.serializer(), it).tokens }
 
     // The secret comes back once and is never shown again, so the caller has to
-    // show it to the user in that same breath.
-    suspend fun createWebhookToken(name: String, path: String): String {
-        val payload = """{"name":${json.encodeToString<String>(name)},"path":${json.encodeToString<String>(path)}}"""
+    // show it to the user in that same breath. The token that comes with it holds
+    // the server's own curl, so the app never builds one that drifts.
+    suspend fun createWebhookToken(
+        name: String,
+        path: String,
+        maxBytes: Long = 0,
+        expiresHours: Int = 0,
+    ): WebhookTokenCreated {
+        val payload = buildString {
+            append("{\"name\":").append(json.encodeToString<String>(name))
+            append(",\"path\":").append(json.encodeToString<String>(path))
+            if (maxBytes > 0) { append(",\"max_bytes\":").append(maxBytes) }
+            if (expiresHours > 0) { append(",\"expires_hours\":").append(expiresHours) }
+            append("}")
+        }
         return send(builder("/api/webhooks/tokens").post(payload.toRequestBody("application/json".toMediaType())).build()) {
-            json.decodeFromString(WebhookTokenCreated.serializer(), it).secret
+            json.decodeFromString(WebhookTokenCreated.serializer(), it)
         }
     }
+
+    suspend fun updateWebhookToken(id: String, enabled: Boolean) {
+        val payload = """{"enabled":$enabled}"""
+        send(builder("/api/webhooks/tokens/$id").patch(payload.toRequestBody("application/json".toMediaType())).build()) { it }
+    }
+
+    suspend fun deleteWebhookToken(id: String) {
+        send(builder("/api/webhooks/tokens/$id").delete().build()) { it }
+    }
+
+    suspend fun webhookTokenLog(id: String): List<WebhookHitDto> =
+        send(builder("/api/webhooks/tokens/$id/log").get().build()) {
+            json.decodeFromString(WebhookHitsResponse.serializer(), it).hits
+        }
+
+    suspend fun endpoints(): List<EndpointDto> =
+        send(builder("/api/webhooks/endpoints").get().build()) {
+            json.decodeFromString(EndpointsResponse.serializer(), it).endpoints
+        }
+
+    // Returns the signing secret, which the server shows once.
+    suspend fun createEndpoint(name: String, url: String, events: String): String {
+        val list = events.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        val payload = buildString {
+            append("{\"name\":").append(json.encodeToString<String>(name))
+            append(",\"url\":").append(json.encodeToString<String>(url))
+            append(",\"events\":[")
+            append(list.joinToString(",") { json.encodeToString<String>(it) })
+            append("]}")
+        }
+        return send(builder("/api/webhooks/endpoints").post(payload.toRequestBody("application/json".toMediaType())).build()) {
+            json.decodeFromString(EndpointCreated.serializer(), it).secret
+        }
+    }
+
+    suspend fun deleteEndpoint(id: String) {
+        send(builder("/api/webhooks/endpoints/$id").delete().build()) { it }
+    }
+
+    suspend fun testEndpoint(id: String): EndpointTestResult =
+        send(builder("/api/webhooks/endpoints/$id/test").post("".toRequestBody()).build()) {
+            json.decodeFromString(EndpointTestResult.serializer(), it)
+        }
+
+    suspend fun endpointLog(id: String): List<DeliveryDto> =
+        send(builder("/api/webhooks/endpoints/$id/log").get().build()) {
+            json.decodeFromString(DeliveriesResponse.serializer(), it).deliveries
+        }
 
     suspend fun devices(): DevicesResponse =
         send(builder("/api/devices").get().build()) { json.decodeFromString(DevicesResponse.serializer(), it) }

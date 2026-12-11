@@ -819,16 +819,18 @@ fun TransfersScreen(prefs: Prefs) {
 @Composable
 fun SharesScreen(api: Api) {
     val tokens = LocalTokens.current
-    val ink = tokens.id == "ink"
-    val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val ink = tokens.id == "ink"
     var shares by remember { mutableStateOf<List<ShareDto>>(emptyList()) }
     var loaded by remember { mutableStateOf(false) }
     var pickable by remember { mutableStateOf<List<FileDto>>(emptyList()) }
     var newOpen by remember { mutableStateOf(false) }
     var chosen by remember { mutableStateOf<String?>(null) }
     var expiry by remember { mutableStateOf("0") }
+    var expiryOpen by remember { mutableStateOf(false) }
+    var fileOpen by remember { mutableStateOf(false) }
     var password by remember { mutableStateOf("") }
     var revoke by remember { mutableStateOf<ShareDto?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
@@ -841,124 +843,122 @@ fun SharesScreen(api: Api) {
 
     fun shareUrl(share: ShareDto): String = api.baseUrl.trimEnd('/') + "/s/" + share.slug
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
-        if (!ink) Eyebrow("Sharing")
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    fun openNewLink() {
+        scope.launch {
+            runCatching { api.list("/").files }.onSuccess { list ->
+                pickable = list
+                chosen = list.firstOrNull()?.id
+                newOpen = list.isNotEmpty()
+                if (list.isEmpty()) notice = "Upload a file first"
+            }
+        }
+    }
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            .padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 96.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
-                Text("Shares", style = MaterialTheme.typography.headlineMedium)
+                if (!ink) KfLabel("Sharing", modifier = Modifier.padding(bottom = 4.dp))
+                Text("Shares", style = kfDisplay(24))
                 Text(
-                    "Links anyone can open, with optional expiry and password",
-                    style = MaterialTheme.typography.bodySmall, color = tokens.muted,
+                    "Links anyone can open, with optional expiry and password".uppercase(),
+                    style = kfMono11(), modifier = Modifier.padding(top = 4.dp),
                 )
             }
-            Button(
-                onClick = {
-                    scope.launch {
-                        runCatching { api.list("/").files }.onSuccess { list ->
-                            pickable = list
-                            chosen = list.firstOrNull()?.id
-                            newOpen = list.isNotEmpty()
-                            if (list.isEmpty()) notice = "Upload a file first"
-                        }
-                    }
-                },
-                shape = RoundedCornerShape(tokens.radius.dp),
-            ) {
-                Icon(painterResource(R.drawable.kf_plus), contentDescription = null, modifier = Modifier.size(14.dp), tint = tokens.accentFg)
-                Spacer(Modifier.size(6.dp))
-                Text("New link")
-            }
+            KfBtn("New link", primary = true, iconRes = R.drawable.kf_plus) { openNewLink() }
         }
 
-        notice?.let {
-            Text(it, style = MaterialTheme.typography.bodySmall, color = tokens.muted, modifier = Modifier.padding(top = 8.dp))
-        }
-
-        Spacer(Modifier.height(14.dp))
+        notice?.let { Text(it, style = kfText(), color = tokens.muted, modifier = Modifier.padding(bottom = 8.dp)) }
 
         if (loaded && shares.isEmpty()) {
-            Column(Modifier.fillMaxWidth().padding(vertical = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("No share links", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    "Pick a file and create a link that expires when you say.",
-                    style = MaterialTheme.typography.bodySmall, color = tokens.muted,
-                )
+            KfEmpty("No share links", "Pick a file and create a link that expires when you say.") {
+                KfBtn("Create a link") { openNewLink() }
             }
         }
 
-        for (share in shares) {
-            val url = shareUrl(share)
-            Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(share.name.ifBlank { share.slug }, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(url, style = MaterialTheme.typography.labelSmall, color = tokens.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                IconButton(onClick = {
-                    clipboard.setText(AnnotatedString(url))
-                    notice = "Link copied"
-                }) {
-                    Icon(painterResource(R.drawable.kf_copy), contentDescription = "Copy link", tint = tokens.muted, modifier = Modifier.size(16.dp))
-                }
-                IconButton(onClick = {
-                    runCatching {
-                        context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+        if (shares.isNotEmpty()) {
+            KfCard {
+                shares.forEachIndexed { index, share ->
+                    val url = shareUrl(share)
+                    KfRow(last = index == shares.lastIndex) {
+                        Column(Modifier.weight(1f)) {
+                            Text(share.name.ifBlank { share.slug }, style = kfText(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(url, style = kfMono11(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        KfIconBtn(R.drawable.kf_copy, "Copy link") {
+                            clipboard.setText(AnnotatedString(url))
+                            notice = "Link copied"
+                        }
+                        KfIconBtn(R.drawable.kf_chevron, "Open link") {
+                            runCatching {
+                                context.startActivity(
+                                    android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)),
+                                )
+                            }
+                        }
+                        KfIconBtn(R.drawable.kf_trash, "Revoke link") { revoke = share }
                     }
-                }) {
-                    Icon(painterResource(R.drawable.kf_chevron), contentDescription = "Open link", tint = tokens.muted, modifier = Modifier.size(16.dp))
-                }
-                IconButton(onClick = { revoke = share }) {
-                    Icon(painterResource(R.drawable.kf_trash), contentDescription = "Revoke link", tint = tokens.muted, modifier = Modifier.size(16.dp))
                 }
             }
-            Divider(color = tokens.line)
         }
     }
 
     if (newOpen) {
         AlertDialog(
             onDismissRequest = { newOpen = false },
-            title = { Text("New share link") },
+            title = { Text("New share link", style = kfDisplay(17)) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("File", style = MaterialTheme.typography.labelSmall, color = tokens.muted)
-                    for (file in pickable.take(6)) {
-                        Row(
-                            Modifier.fillMaxWidth().clickable { chosen = file.id }.padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RadioButton(selected = chosen == file.id, onClick = { chosen = file.id })
-                            Text(file.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    KfLabel("File")
+                    Box {
+                        KfSelect(
+                            pickable.firstOrNull { it.id == chosen }?.name ?: "Pick a file",
+                            width = 240,
+                        ) { fileOpen = true }
+                        DropdownMenu(expanded = fileOpen, onDismissRequest = { fileOpen = false }) {
+                            for (file in pickable.take(20)) {
+                                DropdownMenuItem(
+                                    text = { Text(file.name + " \u00b7 " + humanSize(file.size)) },
+                                    onClick = { fileOpen = false; chosen = file.id },
+                                )
+                            }
                         }
                     }
-                    OutlinedTextField(
-                        password, { password = it },
-                        label = { Text("Optional password") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(tokens.radius.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Text("Expires", style = MaterialTheme.typography.labelSmall, color = tokens.muted)
-                    for ((key, label) in listOf("0" to "No expiry", "24" to "1 day", "168" to "7 days", "720" to "30 days")) {
-                        Row(
-                            Modifier.fillMaxWidth().clickable { expiry = key }.padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RadioButton(selected = expiry == key, onClick = { expiry = key })
-                            Text(label)
+                    KfLabel("Expires")
+                    Box {
+                        KfSelect(expiryLabel(expiry), width = 180) { expiryOpen = true }
+                        DropdownMenu(expanded = expiryOpen, onDismissRequest = { expiryOpen = false }) {
+                            for ((value, label) in listOf(
+                                "0" to "No expiry", "24" to "1 day", "168" to "7 days", "720" to "30 days",
+                            )) {
+                                DropdownMenuItem(text = { Text(label) }, onClick = { expiryOpen = false; expiry = value })
+                            }
                         }
                     }
+                    KfLabel("Password")
+                    KfInput(password, { password = it }, "Optional password", modifier = Modifier.fillMaxWidth())
                 }
             },
             confirmButton = {
                 TextButton(onClick = {
-                    val id = chosen
+                    val fileId = chosen
+                    val hours = expiry.toIntOrNull()?.takeIf { it > 0 }
+                    val pass = password.ifBlank { null }
                     newOpen = false
                     password = ""
-                    if (id != null) {
+                    expiry = "0"
+                    if (fileId != null) {
                         scope.launch {
-                            runCatching { api.createShare(id, expiry.toIntOrNull()?.takeIf { it > 0 }, password.trim().ifEmpty { null }) }
-                                .onSuccess { reload(); notice = "Link created" }
-                                .onFailure { notice = "Could not create the link" }
+                            runCatching { api.createShare(fileId, hours, pass) }
+                                .onSuccess {
+                                    val url = api.baseUrl.trimEnd('/') + "/s/" + it.slug
+                                    clipboard.setText(AnnotatedString(url))
+                                    notice = "Link created and copied"
+                                    reload()
+                                }
+                                .onFailure { notice = it.message ?: "Could not create the link" }
                         }
                     }
                 }) { Text("Create") }
@@ -970,12 +970,16 @@ fun SharesScreen(api: Api) {
     revoke?.let { share ->
         AlertDialog(
             onDismissRequest = { revoke = null },
-            title = { Text("Revoke link") },
-            text = { Text("Anyone holding this link loses access immediately.") },
+            title = { Text("Revoke link", style = kfDisplay(17)) },
+            text = { Text("Anyone holding this link loses access immediately.", style = kfText()) },
             confirmButton = {
                 TextButton(onClick = {
                     revoke = null
-                    scope.launch { runCatching { api.revokeShare(share.id); reload() } }
+                    scope.launch {
+                        runCatching { api.revokeShare(share.id) }
+                        notice = "Link revoked"
+                        reload()
+                    }
                 }) { Text("Revoke", color = tokens.danger) }
             },
             dismissButton = { TextButton(onClick = { revoke = null }) { Text("Cancel") } },
@@ -984,99 +988,446 @@ fun SharesScreen(api: Api) {
 }
 
 @Composable
-fun WebhooksScreen(api: Api) {
+fun TrashScreen(api: Api) {
     val tokens = LocalTokens.current
     val scope = rememberCoroutineScope()
-    var tokensList by remember { mutableStateOf<List<WebhookTokenDto>>(emptyList()) }
-    var created by remember { mutableStateOf<String?>(null) }
-    var busy by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { runCatching { tokensList = api.webhookTokens() } }
-    Column(Modifier.fillMaxSize().padding(20.dp)) {
-        if (tokens.id != "ink") Eyebrow("Automation")
-        Text("Webhooks", style = MaterialTheme.typography.headlineMedium)
-        Text("Bots upload with a token scoped to one folder.", style = MaterialTheme.typography.bodySmall, color = tokens.muted)
-        if (tokensList.isEmpty()) {
-            EmptyNote(
-                "No tokens yet",
-                "Create one and hand the curl to your bot. The token is shown once, when it is made.",
-                if (busy) "Creating\u2026" else "New token",
-            ) {
-                if (!busy) {
-                    busy = true
+    val ink = tokens.id == "ink"
+    var files by remember { mutableStateOf<List<FileDto>>(emptyList()) }
+    var folders by remember { mutableStateOf<List<FolderDto>>(emptyList()) }
+    var retentionDays by remember { mutableStateOf(0) }
+    var loaded by remember { mutableStateOf(false) }
+
+    suspend fun reload() {
+        runCatching {
+            val trash = api.trash()
+            files = trash.files
+            folders = trash.folders
+            retentionDays = trash.retentionDays
+        }
+        loaded = true
+    }
+    LaunchedEffect(Unit) { reload() }
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            .padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 96.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f)) {
+                if (!ink) KfLabel("Recovery", modifier = Modifier.padding(bottom = 4.dp))
+                Text("Trash", style = kfDisplay(24))
+                Text(
+                    if (retentionDays > 0) "Deleted files stay $retentionDays days, then the server clears them".uppercase()
+                    else "Deleted files stay here until the server clears them",
+                    style = kfMono11(), modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+            if (files.isNotEmpty() || folders.isNotEmpty()) {
+                KfBtn("Empty trash", danger = true, iconRes = R.drawable.kf_trash) {
                     scope.launch {
-                        try {
-                            created = api.createWebhookToken("bot upload", "/bot-uploads")
-                            tokensList = api.webhookTokens()
-                        } catch (e: Exception) {
-                            created = null
-                        } finally {
-                            busy = false
+                        runCatching { api.emptyTrash() }
+                        reload()
+                    }
+                }
+            }
+        }
+
+        if (loaded && files.isEmpty() && folders.isEmpty()) {
+            KfEmpty("Trash is empty", "Deleted files land here first.")
+        } else if (files.isNotEmpty() || folders.isNotEmpty()) {
+            KfCard {
+                folders.forEachIndexed { index, folder ->
+                    KfRow(last = index == folders.lastIndex && files.isEmpty()) {
+                        Box(Modifier.width(24.dp), contentAlignment = Alignment.Center) {
+                            Icon(painterResource(R.drawable.kf_folder), contentDescription = null, tint = tokens.muted, modifier = Modifier.size(16.dp))
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(folder.path, style = kfText(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("folder", style = kfMono11())
+                        }
+                        KfBtn("Restore", small = true) {
+                            scope.launch { runCatching { api.restore(folder.id) }; reload() }
+                        }
+                    }
+                }
+                files.forEachIndexed { index, file ->
+                    KfRow(last = index == files.lastIndex) {
+                        Box(Modifier.width(24.dp), contentAlignment = Alignment.Center) {
+                            Icon(painterResource(R.drawable.kf_file), contentDescription = null, tint = tokens.muted, modifier = Modifier.size(16.dp))
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(file.name, style = kfText(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(humanSize(file.size), style = kfMono11())
+                        }
+                        KfBtn("Restore", small = true) {
+                            scope.launch { runCatching { api.restore(file.id) }; reload() }
+                        }
+                        KfBtn("Delete", danger = true, small = true) {
+                            scope.launch { runCatching { api.purge(file.id) }; reload() }
                         }
                     }
                 }
             }
         }
-        LazyColumn {
-            items(tokensList, key = { it.id }) { token ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
-                    Column {
-                        Text(token.name)
-                        Text("${token.prefix}… → ${token.path ?: "/"}", style = MaterialTheme.typography.labelSmall, color = tokens.muted)
-                    }
-                }
-                Divider(color = tokens.line)
-            }
-        }
-        created?.let { secret ->
-            AlertDialog(
-                onDismissRequest = { created = null },
-                title = { Text("Token created") },
-                text = { Text("Copy it now, it is not shown again:\n\n" + secret) },
-                confirmButton = { TextButton(onClick = { created = null }) { Text("Done") } },
-            )
-        }
+
+        Text(
+            if (files.isEmpty() && folders.isEmpty()) "Nothing to clear. Deleted items are kept $retentionDays days, then removed for good."
+            else "${files.size} file${if (files.size == 1) "" else "s"} and ${folders.size} folder${if (folders.size == 1) "" else "s"} in the trash \u00b7 cleared $retentionDays days after deletion",
+            style = kfMono11(), modifier = Modifier.padding(top = 16.dp),
+        )
     }
 }
 
 @Composable
-fun TrashScreen(api: Api) {
+fun WebhooksScreen(api: Api) {
     val tokens = LocalTokens.current
+    val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
-    var files by remember { mutableStateOf<List<FileDto>>(emptyList()) }
-    var retentionDays by remember { mutableStateOf(0) }
-    LaunchedEffect(Unit) {
-        runCatching {
-            val trash = api.trash()
-            files = trash.files
-            retentionDays = trash.retentionDays
-        }
+    val ink = tokens.id == "ink"
+    var tokenList by remember { mutableStateOf<List<WebhookTokenDto>>(emptyList()) }
+    var endpoints by remember { mutableStateOf<List<EndpointDto>>(emptyList()) }
+    var loaded by remember { mutableStateOf(false) }
+    var notice by remember { mutableStateOf<String?>(null) }
+    var newTokenOpen by remember { mutableStateOf(false) }
+    var newEndpointOpen by remember { mutableStateOf(false) }
+    var createdCurl by remember { mutableStateOf<String?>(null) }
+    var createdSecret by remember { mutableStateOf<String?>(null) }
+    var curlFor by remember { mutableStateOf<WebhookTokenDto?>(null) }
+    var logFor by remember { mutableStateOf<WebhookTokenDto?>(null) }
+    var hits by remember { mutableStateOf<List<WebhookHitDto>>(emptyList()) }
+    var deliveriesFor by remember { mutableStateOf<EndpointDto?>(null) }
+    var deliveries by remember { mutableStateOf<List<DeliveryDto>>(emptyList()) }
+    var confirmToken by remember { mutableStateOf<WebhookTokenDto?>(null) }
+    var confirmEndpoint by remember { mutableStateOf<EndpointDto?>(null) }
+
+    suspend fun reload() {
+        runCatching { tokenList = api.webhookTokens() }
+        runCatching { endpoints = api.endpoints() }
+        loaded = true
     }
-    Column(Modifier.fillMaxSize().padding(20.dp)) {
-        if (tokens.id != "ink") Eyebrow("Recovery")
-        Text("Trash", style = MaterialTheme.typography.headlineMedium)
+    LaunchedEffect(Unit) { reload() }
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            .padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 96.dp),
+    ) {
+        if (!ink) KfLabel("Automation", modifier = Modifier.padding(bottom = 4.dp))
+        Text("Webhooks", style = kfDisplay(24))
         Text(
-            if (retentionDays > 0) "Deleted files stay " + retentionDays + " days, then the server clears them."
-            else "Deleted files stay here until the server clears them.",
-            style = MaterialTheme.typography.bodySmall, color = tokens.muted,
+            "Bots upload with a token. Every event can notify a bot.".uppercase(),
+            style = kfMono11(), modifier = Modifier.padding(top = 4.dp, bottom = 20.dp),
         )
-        if (files.isEmpty()) {
-            EmptyNote("Trash is empty", "Deleted files land here first, and you can put one back from this screen.")
-        }
-        LazyColumn {
-            items(files, key = { it.id }) { file ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(file.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(humanSize(file.size), style = MaterialTheme.typography.labelSmall, color = tokens.muted)
-                    }
-                    TextButton(onClick = { scope.launch { runCatching { api.restore(file.id); files = api.trash().files } } }) { Text("Restore") }
-                    TextButton(onClick = { scope.launch { runCatching { api.purge(file.id); files = api.trash().files } } }) {
-                        Text("Delete", color = tokens.danger)
-                    }
-                }
-                Divider(color = tokens.line)
+
+        notice?.let { Text(it, style = kfText(), color = tokens.muted, modifier = Modifier.padding(bottom = 8.dp)) }
+
+        KfSection(
+            "Inbound tokens",
+            "Each token writes inside one folder and can carry a size cap and an expiry.",
+            action = { KfBtn("New token", primary = true, iconRes = R.drawable.kf_plus) { newTokenOpen = true } },
+        )
+        if (loaded && tokenList.isEmpty()) {
+            KfEmpty("No tokens yet", "Create one and hand the curl to your bot.") {
+                KfBtn("Create a token") { newTokenOpen = true }
             }
         }
+        if (tokenList.isNotEmpty()) {
+            KfCard {
+                tokenList.forEachIndexed { index, token ->
+                    KfRow(last = index == tokenList.lastIndex) {
+                        Column(Modifier.weight(1f)) {
+                            Text(token.name, style = kfText(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                token.prefix + "\u2026 \u2192 " + (token.path ?: "/") +
+                                    if (token.maxBytes > 0) " \u00b7 max " + humanSize(token.maxBytes) else "",
+                                style = kfMono11(), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        KfBadge(
+                            if (token.enabled) "on" else "off",
+                            dot = if (token.enabled) tokens.success else tokens.muted,
+                        )
+                        KfIconBtn(R.drawable.kf_code, "Show curl") { curlFor = token }
+                        KfIconBtn(R.drawable.kf_list, "Show log") {
+                            logFor = token
+                            scope.launch { runCatching { hits = api.webhookTokenLog(token.id) } }
+                        }
+                        KfIconBtn(R.drawable.kf_power, if (token.enabled) "Disable token" else "Enable token") {
+                            scope.launch {
+                                runCatching { api.updateWebhookToken(token.id, !token.enabled) }
+                                reload()
+                            }
+                        }
+                        KfIconBtn(R.drawable.kf_trash, "Delete") { confirmToken = token }
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(28.dp))
+
+        KfSection(
+            "Outbound endpoints",
+            "Signed with Standard Webhooks: webhook-id, webhook-timestamp, webhook-signature.",
+            action = { KfBtn("New endpoint", iconRes = R.drawable.kf_plus) { newEndpointOpen = true } },
+        )
+        if (loaded && endpoints.isEmpty()) {
+            KfEmpty(
+                "No endpoints",
+                "Point one at your bot and it will get file.uploaded, file.deleted, share.created and backup.completed.",
+            ) { KfBtn("Add an endpoint") { newEndpointOpen = true } }
+        }
+        if (endpoints.isNotEmpty()) {
+            KfCard {
+                endpoints.forEachIndexed { index, endpoint ->
+                    KfRow(last = index == endpoints.lastIndex) {
+                        Column(Modifier.weight(1f)) {
+                            Text(endpoint.name, style = kfText(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                endpoint.url + " \u00b7 " + endpoint.events.joinToString(", "),
+                                style = kfMono11(), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        KfBtn("Test", small = true) {
+                            scope.launch {
+                                runCatching { api.testEndpoint(endpoint.id) }.onSuccess { result ->
+                                    notice = if (result.ok) "Ping delivered (${result.status})"
+                                    else "Ping failed: " + (result.error ?: result.status.toString())
+                                }.onFailure { notice = it.message }
+                                reload()
+                            }
+                        }
+                        KfIconBtn(R.drawable.kf_list, "Show deliveries") {
+                            deliveriesFor = endpoint
+                            scope.launch { runCatching { deliveries = api.endpointLog(endpoint.id) } }
+                        }
+                        KfIconBtn(R.drawable.kf_trash, "Delete") { confirmEndpoint = endpoint }
+                    }
+                }
+            }
+        }
+    }
+
+    if (newTokenOpen) {
+        var name by remember { mutableStateOf("") }
+        var folder by remember { mutableStateOf("/bot-uploads") }
+        var maxMb by remember { mutableStateOf("") }
+        var hours by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { newTokenOpen = false },
+            title = { Text("New inbound token", style = kfDisplay(17)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    KfLabel("Name")
+                    KfInput(name, { name = it }, "Telegram bot", modifier = Modifier.fillMaxWidth())
+                    KfLabel("Folder")
+                    KfInput(folder, { folder = it }, "/bot-uploads", modifier = Modifier.fillMaxWidth())
+                    KfLabel("Max size (MB)")
+                    KfInput(maxMb, { maxMb = it }, "No cap", modifier = Modifier.fillMaxWidth())
+                    KfLabel("Expires (hours)")
+                    KfInput(hours, { hours = it }, "Never", modifier = Modifier.fillMaxWidth())
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val tokenName = name.trim().ifBlank { "bot" }
+                    val path = folder.trim().ifBlank { "/bot-uploads" }
+                    val cap = (maxMb.trim().toLongOrNull() ?: 0L) * 1024L * 1024L
+                    val expires = hours.trim().toIntOrNull() ?: 0
+                    newTokenOpen = false
+                    scope.launch {
+                        runCatching { api.createWebhookToken(tokenName, path, cap, expires) }
+                            .onSuccess { made ->
+                                val curl = made.token?.curl ?: ""
+                                createdCurl = curl
+                                    .replace("\$KFILES_URL", api.baseUrl.trimEnd('/'))
+                                    .replace("<token>", made.secret)
+                                reload()
+                            }
+                            .onFailure { notice = it.message ?: "Could not create the token" }
+                    }
+                }) { Text("Create") }
+            },
+            dismissButton = { TextButton(onClick = { newTokenOpen = false }) { Text("Cancel") } },
+        )
+    }
+
+    createdCurl?.let { curl ->
+        AlertDialog(
+            onDismissRequest = { createdCurl = null },
+            title = { Text("Token created", style = kfDisplay(17)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("This is the only time the token is shown. It is stored as a hash.", style = kfText())
+                    Text(curl, style = kfMono11())
+                    KfBtn("Copy curl", iconRes = R.drawable.kf_copy) {
+                        clipboard.setText(AnnotatedString(curl))
+                        notice = "Copied"
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { createdCurl = null }) { Text("Done") } },
+        )
+    }
+
+    curlFor?.let { token ->
+        val curl = token.curl
+            .replace("\$KFILES_URL", api.baseUrl.trimEnd('/'))
+            .replace("<token>", "\u2026the token you saved\u2026")
+        AlertDialog(
+            onDismissRequest = { curlFor = null },
+            title = { Text(token.name + " \u00b7 curl", style = kfDisplay(17)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("The token itself is only shown once, when you create it. Use the copy from then.", style = kfText())
+                    Text(curl, style = kfMono11())
+                    KfBtn("Copy", iconRes = R.drawable.kf_copy) {
+                        clipboard.setText(AnnotatedString(curl))
+                        notice = "Copied"
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { curlFor = null }) { Text("Close") } },
+        )
+    }
+
+    logFor?.let { token ->
+        AlertDialog(
+            onDismissRequest = { logFor = null },
+            title = { Text(token.name + " \u00b7 hits", style = kfDisplay(17)) },
+            text = {
+                if (hits.isEmpty()) {
+                    Text("No hits yet.", style = kfText())
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        for (hit in hits.take(20)) {
+                            Text(
+                                relativeTime(hit.ts) + " \u00b7 " + (hit.filename ?: "\u2014") +
+                                    " \u00b7 " + humanSize(hit.bytes) + " \u00b7 " + hit.status + " " + hit.result,
+                                style = kfMono11(), maxLines = 2,
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { logFor = null }) { Text("Close") } },
+        )
+    }
+
+    deliveriesFor?.let { endpoint ->
+        AlertDialog(
+            onDismissRequest = { deliveriesFor = null },
+            title = { Text(endpoint.name + " \u00b7 deliveries", style = kfDisplay(17)) },
+            text = {
+                if (deliveries.isEmpty()) {
+                    Text("Nothing delivered yet.", style = kfText())
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        for (delivery in deliveries.take(20)) {
+                            Text(
+                                relativeTime(delivery.createdAt) + " \u00b7 " + delivery.type +
+                                    " \u00b7 \u00d7" + delivery.attempts + " \u00b7 " + delivery.state +
+                                    (delivery.lastStatus?.let { " $it" } ?: ""),
+                                style = kfMono11(), maxLines = 2,
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { deliveriesFor = null }) { Text("Close") } },
+        )
+    }
+
+    if (newEndpointOpen) {
+        var name by remember { mutableStateOf("") }
+        var url by remember { mutableStateOf("") }
+        var events by remember { mutableStateOf("*") }
+        AlertDialog(
+            onDismissRequest = { newEndpointOpen = false },
+            title = { Text("New endpoint", style = kfDisplay(17)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    KfLabel("Name")
+                    KfInput(name, { name = it }, "My bot", modifier = Modifier.fillMaxWidth())
+                    KfLabel("URL")
+                    KfInput(url, { url = it }, "https://bot.example.com/kfiles", modifier = Modifier.fillMaxWidth())
+                    KfLabel("Events (* or comma separated)")
+                    KfInput(events, { events = it }, "*", modifier = Modifier.fillMaxWidth())
+                    Text(
+                        "file.uploaded, file.downloaded, file.deleted, share.created, upload.failed, backup.completed",
+                        style = kfMono11(),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val endpointName = name.trim().ifBlank { "endpoint" }
+                    val endpointUrl = url.trim()
+                    val eventList = events.trim()
+                    if (endpointUrl.isEmpty()) {
+                        notice = "A URL is required"
+                    } else {
+                        newEndpointOpen = false
+                        scope.launch {
+                            runCatching { api.createEndpoint(endpointName, endpointUrl, eventList) }
+                                .onSuccess { secret ->
+                                    createdSecret = secret
+                                    reload()
+                                }
+                                .onFailure { notice = it.message ?: "Could not add the endpoint" }
+                        }
+                    }
+                }) { Text("Add") }
+            },
+            dismissButton = { TextButton(onClick = { newEndpointOpen = false }) { Text("Cancel") } },
+        )
+    }
+
+    createdSecret?.let { secret ->
+        AlertDialog(
+            onDismissRequest = { createdSecret = null },
+            title = { Text("Endpoint added", style = kfDisplay(17)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Verify deliveries with this secret. It is shown once.", style = kfText())
+                    Text(secret, style = kfMono11())
+                    KfBtn("Copy secret", iconRes = R.drawable.kf_copy) {
+                        clipboard.setText(AnnotatedString(secret))
+                        notice = "Copied"
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { createdSecret = null }) { Text("Done") } },
+        )
+    }
+
+    confirmToken?.let { token ->
+        AlertDialog(
+            onDismissRequest = { confirmToken = null },
+            title = { Text("Delete token", style = kfDisplay(17)) },
+            text = { Text("Any bot still using ${token.prefix}\u2026 will get 404.", style = kfText()) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmToken = null
+                    scope.launch { runCatching { api.deleteWebhookToken(token.id) }; reload() }
+                }) { Text("Delete", color = tokens.danger) }
+            },
+            dismissButton = { TextButton(onClick = { confirmToken = null }) { Text("Cancel") } },
+        )
+    }
+
+    confirmEndpoint?.let { endpoint ->
+        AlertDialog(
+            onDismissRequest = { confirmEndpoint = null },
+            title = { Text("Delete endpoint", style = kfDisplay(17)) },
+            text = { Text("Deliveries to this URL stop now.", style = kfText()) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmEndpoint = null
+                    scope.launch { runCatching { api.deleteEndpoint(endpoint.id) }; reload() }
+                }) { Text("Delete", color = tokens.danger) }
+            },
+            dismissButton = { TextButton(onClick = { confirmEndpoint = null }) { Text("Cancel") } },
+        )
     }
 }
 

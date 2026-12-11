@@ -106,11 +106,57 @@ data class WebhookTokenDto(
     val prefix: String = "",
     val path: String? = null,
     @SerialName("max_bytes") val maxBytes: Long = 0,
+    @SerialName("expires_at") val expiresAt: Long? = null,
     val enabled: Boolean = true,
+    // the server hands back the exact curl for this token, so the app shows its
+    // own rather than building one that can drift from the server's
+    val curl: String = "",
 )
 
 @Serializable
 data class WebhookTokensResponse(val tokens: List<WebhookTokenDto> = emptyList())
+
+@Serializable
+data class WebhookHitDto(
+    val ts: Long = 0,
+    val filename: String? = null,
+    val bytes: Long = 0,
+    val status: Int = 0,
+    val result: String = "",
+)
+
+@Serializable
+data class WebhookHitsResponse(val hits: List<WebhookHitDto> = emptyList())
+
+@Serializable
+data class EndpointDto(
+    val id: String,
+    val name: String,
+    val url: String = "",
+    val events: List<String> = emptyList(),
+    val enabled: Boolean = true,
+)
+
+@Serializable
+data class EndpointsResponse(val endpoints: List<EndpointDto> = emptyList())
+
+@Serializable
+data class EndpointCreated(val endpoint: EndpointDto? = null, val secret: String = "")
+
+@Serializable
+data class EndpointTestResult(val ok: Boolean = false, val status: Int = 0, val error: String? = null)
+
+@Serializable
+data class DeliveryDto(
+    @SerialName("created_at") val createdAt: Long = 0,
+    val type: String = "",
+    val attempts: Int = 0,
+    val state: String = "",
+    @SerialName("last_status") val lastStatus: Int? = null,
+)
+
+@Serializable
+data class DeliveriesResponse(val deliveries: List<DeliveryDto> = emptyList())
 
 @Serializable
 data class DeviceDto(
@@ -161,7 +207,7 @@ data class TrashResponse(
 )
 
 @Serializable
-data class WebhookTokenCreated(val secret: String = "")
+data class WebhookTokenCreated(val secret: String = "", val token: WebhookTokenDto? = null)
 
 @Serializable
 data class ErrorDto(val error: String = "", val message: String = "")
