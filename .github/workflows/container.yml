@@ -1,0 +1,101 @@
+name: container
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: tests and build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - name: Install
+        run: bun install --frozen-lockfile
+      - name: Tests
+        run: bun test server/test
+      - name: Build the web client
+        run: bun run build
+
+  container:
+    name: build and run the image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the image
+        run: docker build --tag kokofiles:local .
+
+      - name: Start it with compose
+        run: |
+          mkdir -p data
+          KFILES_PASSWORD=ci-password-123 docker compose up -d --no-build
+          docker compose ps
+
+      - name: Wait for the healthcheck to go healthy
+        run: |
+          for i in $(seq 1 60); do
+            status=$(docker inspect --format '{{.State.Health.Status}}' kfiles || echo missing)
+            echo "health: $status"
+            if [ "$status" = "healthy" ]; then exit 0; fi
+            sleep 2
+          done
+          echo "container never became healthy"
+          docker compose logs --no-color
+          exit 1
+
+      - name: Health endpoint answers
+        run: |
+          curl -fsS http://127.0.0.1:8787/api/health | tee /tmp/health.json
+          grep -q '"ok":true' /tmp/health.json
+
+      - name: Upload a file through the API and download it back
+        run: |
+          set -euo pipefail
+          head -c 200000 /dev/urandom > /tmp/source.bin
+          before=$(sha256sum /tmp/source.bin | awk '{print $1}')
+
+          curl -fsS -c /tmp/jar -X POST http://127.0.0.1:8787/api/auth/login \
+            -H 'content-type: application/json' \
+            -d '{"username":"owner","password":"ci-password-123"}' > /dev/null
+
+          curl -fsS -b /tmp/jar -X POST "http://127.0.0.1:8787/api/files/raw?path=/&name=ci-check.bin" \
+            --data-binary @/tmp/source.bin > /tmp/upload.json
+          cat /tmp/upload.json
+          id=$(python3 -c "import json;print(json.load(open('/tmp/upload.json'))['file']['id'])")
+
+          curl -fsS -b /tmp/jar "http://127.0.0.1:8787/api/files/$id" -o /tmp/back.bin
+          after=$(sha256sum /tmp/back.bin | awk '{print $1}')
+          echo "before=$before"
+          echo "after =$after"
+          test "$before" = "$after"
+
+      - name: Restart the container and check nothing was lost
+        run: |
+          set -euo pipefail
+          docker compose restart
+          for i in $(seq 1 60); do
+            status=$(docker inspect --format '{{.State.Health.Status}}' kfiles || echo missing)
+            if [ "$status" = "healthy" ]; then break; fi
+            sleep 2
+          done
+          test "$(docker inspect --format '{{.State.Health.Status}}' kfiles)" = "healthy"
+
+          curl -fsS -c /tmp/jar2 -X POST http://127.0.0.1:8787/api/auth/login \
+            -H 'content-type: application/json' \
+            -d '{"username":"owner","password":"ci-password-123"}' > /dev/null
+          curl -fsS -b /tmp/jar2 "http://127.0.0.1:8787/api/files?path=/" > /tmp/list.json
+          cat /tmp/list.json
+          id=$(python3 -c "import json;print([f['id'] for f in json.load(open('/tmp/list.json'))['files'] if f['name']=='ci-check.bin'][0])")
+          curl -fsS -b /tmp/jar2 "http://127.0.0.1:8787/api/files/$id" -o /tmp/back2.bin
+          cmp /tmp/source.bin /tmp/back2.bin
+
+      - name: Stop
+        if: always()
+        run: |
+          docker compose logs --no-color || true
+          docker compose down -v || true
