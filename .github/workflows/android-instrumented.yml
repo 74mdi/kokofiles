@@ -51,9 +51,8 @@ jobs:
             pkg=com.kokofiles.app.debug
             mkdir -p "$RUNNER_TEMP/shots"
 
-            cd android
-            gradle connectedDebugAndroidTest --no-daemon --stacktrace
-            cd ..
+            # the action runs each line in its own shell, so -p instead of cd
+            gradle -p android connectedDebugAndroidTest --no-daemon --stacktrace
 
             adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 
