@@ -42,7 +42,16 @@ PY
   if [ -z "$xy" ]; then echo "no EditText #$index on screen"; return 1; fi
   adb shell input tap $xy
   sleep 1
-  adb shell input text "$text"
+  # input text drops characters on a loaded emulator, and a truncated port
+  # ("...:8" instead of "...:8787") reads like a network failure. Type in small
+  # chunks and let the field settle between them.
+  local rest="$text" chunk
+  while [ -n "$rest" ]; do
+    chunk=${rest:0:6}
+    rest=${rest:6}
+    adb shell input text "$chunk"
+    sleep 0.4
+  done
   sleep 1
 }
 
@@ -66,6 +75,20 @@ PY
 
 type_into 0 "http://10.0.2.2:8787"
 type_into 1 "$CODE"
+
+# read the fields back: a truncated server URL fails later with a message that
+# looks like the server is down
+dump
+python3 - "$OUT/ui.xml" <<'PY'
+import re, sys
+xml = open(sys.argv[1]).read()
+url = re.search(r'<node[^>]*class="[^"]*EditText[^"]*"[^>]*text="([^"]*)"', xml)
+got = url.group(1) if url else ""
+print("server url typed:", got)
+if got != "http://10.0.2.2:8787":
+    print("SERVER URL TRUNCATED")
+    sys.exit(1)
+PY
 adb shell input keyevent 4   # hide the keyboard
 sleep 1
 tap_text "Pair this phone"
