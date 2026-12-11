@@ -83,18 +83,21 @@ share_test() {
   printf 'shared from another app\n' > /tmp/shared-file.txt
   adb shell "run-as $PKG mkdir -p files/share" >/dev/null 2>&1 || true
   adb shell "run-as $PKG sh -c 'cat > files/share/$name'" < /tmp/shared-file.txt
-  adb shell am start -a android.intent.action.SEND -t text/plain \
+  echo "share file on device: $(adb shell "run-as $PKG ls -l files/share/$name" 2>&1 | tr -d '\r')"
+  echo "am start says: $(adb shell am start -a android.intent.action.SEND -t text/plain \
     --eu android.intent.extra.STREAM "content://$PKG.fileprovider/share/$name" \
-    --grant-read-uri-permission -n "$PKG/com.kokofiles.app.MainActivity" >/dev/null 2>&1 || true
+    --grant-read-uri-permission -n "$PKG/com.kokofiles.app.MainActivity" 2>&1 | tr -d '\r' | head -3)"
   for i in $(seq 1 15); do
     if curl -s -b "$cookie" "http://127.0.0.1:8787/api/files?path=/" | grep -q "$name"; then
       echo "SHARE UPLOADED: $name arrived through a share intent"
+      adb logcat -d -s KFiles:* > "$OUT/share-logcat.txt" 2>/dev/null || true
       return 0
     fi
     sleep 2
   done
   echo "SHARE FAILED: $name never reached the server"
   adb logcat -d -s AndroidRuntime:E KFiles:* > "$OUT/share-logcat.txt" 2>/dev/null || true
+  adb exec-out screencap -p > "$OUT/share-attempt.png" || true
   return 1
 }
 

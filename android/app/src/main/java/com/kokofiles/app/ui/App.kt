@@ -1,6 +1,7 @@
 package com.kokofiles.app.ui
 
 import android.net.Uri
+import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.togetherWith
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -170,10 +171,15 @@ fun KFilesRoot(prefs: Prefs) {
                 val name = sharedName(context, uri)
                 val cache = File(context.cacheDir, name)
                 context.contentResolver.openInputStream(uri)?.use { input -> cache.outputStream().use { input.copyTo(it) } }
+                Log.i("KFiles", "shared upload: $name (${cache.length()} bytes) to /")
                 api.uploadFile(cache, "/") { }
                 cache.delete()
+                Log.i("KFiles", "shared upload done: $name")
                 snackbar.showSnackbar("Uploaded $name to /")
             } catch (e: Exception) {
+                // The snackbar is the only trace a user sees; the log is what a test
+                // or a bug report can read when the snackbar has gone.
+                Log.e("KFiles", "shared upload failed for $uri: ${e.message}", e)
                 snackbar.showSnackbar(e.message ?: "Could not upload the shared file")
             }
         }

@@ -2,6 +2,7 @@ package com.kokofiles.app
 
 import android.content.Intent
 import android.net.Uri
+import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -27,6 +28,7 @@ object ShareIntake {
                 )
             else -> emptyList()
         }
+        Log.i("KFiles", "share intake: action=${intent?.action} uris=${uris.size}")
         if (uris.isNotEmpty()) _pending.value = _pending.value + uris
     }
 
