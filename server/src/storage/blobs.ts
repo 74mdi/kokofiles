@@ -1,0 +1,60 @@
+// Content-addressed blob store plus a hard-linked, human-browsable tree.
+import { mkdirSync, rmSync, existsSync, statSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { mimeFor } from "../util.ts";
+
+export class BlobStore {
+  constructor(readonly root: string, readonly treeRoot: string) {}
+
+  blobPath(sha: string): string {
+    return join(this.root, sha.slice(0, 2), sha.slice(2, 4), sha);
+  }
+
+  async has(sha: string): Promise<boolean> {
+    return Bun.file(this.blobPath(sha)).exists();
+  }
+
+  /** Move a verified temp file into the store. Returns whether the bytes were already stored. */
+  async commit(tmpPath: string, sha: string): Promise<{ deduped: boolean; size: number }> {
+    const dest = this.blobPath(sha);
+    const size = statSync(tmpPath).size;
+    if (existsSync(dest)) {
+      rmSync(tmpPath, { force: true });
+      return { deduped: true, size };
+    }
+    mkdirSync(dirname(dest), { recursive: true });
+    try {
+      Bun.spawnSync(["mv", tmpPath, dest]);
+    } catch {
+      await Bun.write(dest, Bun.file(tmpPath));
+      rmSync(tmpPath, { force: true });
+    }
+    return { deduped: false, size };
+  }
+
+  treePath(userId: string, folderPath: string, name: string): string {
+    const clean = folderPath.replace(/^\/+/, "");
+    return join(this.treeRoot, userId, clean, name);
+  }
+
+  /** Hard-link the blob into the folder tree so the data dir stays browsable outside KFiles. */
+  async link(userId: string, folderPath: string, name: string, sha: string): Promise<string> {
+    const target = this.treePath(userId, folderPath, name);
+    mkdirSync(dirname(target), { recursive: true });
+    if (existsSync(target)) rmSync(target, { force: true });
+    try {
+      Bun.spawnSync(["ln", this.blobPath(sha), target]);
+    } catch {
+      await Bun.write(target, Bun.file(this.blobPath(sha)));
+    }
+    return target;
+  }
+
+  async unlink(userId: string, folderPath: string, name: string): Promise<void> {
+    const target = this.treePath(userId, folderPath, name);
+    rmSync(target, { force: true });
+  }
+
+  /** Reference count of live files pointing at this blob. */
+  mimeOf(name: string): string { return mimeFor(name); }
+}
