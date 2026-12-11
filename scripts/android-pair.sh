@@ -108,10 +108,17 @@ type_text() {
 
 fill_field() {
   local idx=$1 want=$2 xy got attempt=0 i
-  while [ $attempt -lt 4 ]; do
+  while [ $attempt -lt 6 ]; do
     dump
     xy=$(field_centre "$idx")
-    [ -n "$xy" ] || { echo "field $idx is not on screen"; return 1; }
+    if [ -z "$xy" ]; then
+      # uiautomator returns an empty or stale tree on a loaded emulator; the
+      # screen was already confirmed, so retry the dump before giving up
+      echo "field $idx not in the dump yet, retrying"
+      sleep 2
+      attempt=$((attempt + 1))
+      continue
+    fi
     adb shell input tap $xy
     sleep 1
     adb shell input keyevent KEYCODE_MOVE_END >/dev/null 2>&1 || true
