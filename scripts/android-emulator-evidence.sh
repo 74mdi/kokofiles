@@ -37,6 +37,9 @@ w=${size%x*}
 h=${size#*x}
 y=$((h - 60))
 
+# pair first, so the tab screenshots show the app's screens and not the form
+bash scripts/android-pair.sh || echo "pairing failed, screenshots will show the connect screen"
+
 adb exec-out screencap -p > "$OUT/1-files.png"
 i=1
 for name in 2-transfers 3-links 4-settings; do
