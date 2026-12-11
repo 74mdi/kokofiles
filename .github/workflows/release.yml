@@ -51,7 +51,10 @@ jobs:
           tag="${{ github.event.inputs.tag || github.ref_name }}"
           apk=android/app/build/outputs/apk/debug/app-debug.apk
           sha=$(sha256sum "$apk" | cut -d' ' -f1)
-          cp android/RELEASE-NOTES-0.1.0-alpha.1.md /tmp/notes.md
+          # notes for this tag when they exist, the alpha.1 file otherwise
+          notes="android/RELEASE-NOTES-${tag}.md"
+          [ -f "$notes" ] || notes=android/RELEASE-NOTES-0.1.0-alpha.1.md
+          cp "$notes" /tmp/notes.md
           printf '\n\n---\n\nBuilt from `%s` by the release workflow. APK sha256: `%s`\n' "$tag" "$sha" >> /tmp/notes.md
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" "$apk" --clobber
