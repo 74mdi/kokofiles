@@ -22,6 +22,14 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
     return;
   }
 
+  // Every refresh (a sort, a search, the view toggle, a delete, a rename) re-enters
+  // this function with the same outlet. It used to append a second copy of the whole
+  // page under the first and add another set of drag listeners to the same element,
+  // so the view toggle showed the list and then the grid below it.
+  const reusable = outlet as HTMLElement & { kfCleanup?: () => void };
+  reusable.kfCleanup?.();
+  outlet.replaceChildren();
+
   const selection = new Set<string>();
   const content = h("div");
   const selectionBar = h("div", { class: "mb-3" });
@@ -292,6 +300,12 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
   outlet.addEventListener("dragover", onDragOver);
   outlet.addEventListener("dragleave", onDragLeave);
   outlet.addEventListener("drop", onDrop);
+  // the next render into this outlet drops these listeners before adding its own
+  reusable.kfCleanup = () => {
+    outlet.removeEventListener("dragover", onDragOver);
+    outlet.removeEventListener("dragleave", onDragLeave);
+    outlet.removeEventListener("drop", onDrop);
+  };
 
   outlet.append(header, toolbar, transfers, selectionBar, content, drop);
 
@@ -484,9 +498,7 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
         unsubscribe();
         onFinished();
         observer.disconnect();
-        outlet.removeEventListener("dragover", onDragOver);
-        outlet.removeEventListener("dragleave", onDragLeave);
-        outlet.removeEventListener("drop", onDrop);
+        reusable.kfCleanup?.();
       }
     });
     observer.observe(document.body, { childList: true, subtree: true });
