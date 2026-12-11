@@ -34,6 +34,9 @@ class Api(var baseUrl: String, var token: String?) {
     private fun builder(path: String): Request.Builder {
         val b = Request.Builder().url(url(path))
         token?.let { b.header("Authorization", "Bearer $it") }
+        // A session cookie is only used until the app has a device token; without
+        // it login() would hand back a cookie that nothing sends.
+        sessionCookie?.let { b.header("Cookie", it) }
         return b
     }
 
