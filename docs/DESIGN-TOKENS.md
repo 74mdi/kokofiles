@@ -1,0 +1,91 @@
+# Design tokens
+
+Both clients read one token layer. Two complete designs sit behind it, and a design is data: nothing in the components knows which design is active.
+
+- **Ink** (default): strict monochrome, Space Grotesk for UI, IBM Plex Mono for labels and numerals, tight radii, hairline rules.
+- **Trove** (Design B): ink-and-paper monochrome from his reference screens, Alata for headings, Instrument Sans for UI, Source Code Pro for paths and sizes, softer radii, tonal surfaces.
+
+## Token names
+
+Every design defines the same keys. On web they become CSS custom properties on `<html>`; in Compose they become `KFilesTheme` fields with the same names.
+
+| Token | Meaning |
+| --- | --- |
+| `bg` | Page background |
+| `fg` | Primary text |
+| `muted` | Secondary text, metadata |
+| `line` | Hairline borders and dividers |
+| `surface`, `surface2`, `surface3` | Tonal steps for cards, rows and wells |
+| `accent`, `accent_fg` | Selection, focus and active indicators only |
+| `focus` | Focus ring |
+| `danger`, `success`, `warning` | Status only, never decoration |
+| `typography.display`, `.ui`, `.mono` | Font stacks |
+| `typography.scale` | `display`, `headline`, `title`, `body`, `small`, `label` |
+| `radius.sm`, `.base`, `.lg`, `.full` | Corner radii |
+| `motion.fast`, `.base`, `.slow`, `.ease` | Durations and the one easing curve |
+| `density.row` | Row height |
+
+Two independent choices sit on top: **theme** (light, dark, follow system) and **neutral scale** (zinc, stone, neutral, slate). The scale overrides only the neutral tokens, so either design can wear any scale.
+
+## On the web
+
+`scripts/gen-tokens.ts` reads `server/src/design.ts` and writes `web/src/tokens.css`, so the server and the client cannot drift:
+
+```css
+[data-design="trove"][data-theme="light"] {
+  --kf-bg: #FAFAFA;
+  --kf-fg: #111113;
+  --kf-line: #E4E4E7;
+  --kf-accent: #18181B;
+  --kf-font-ui: "Instrument Sans", "Helvetica Neue", Arial, sans-serif;
+  --kf-radius: 6px;
+  --kf-dur: 180ms;
+  --kf-ease: cubic-bezier(0.2, 0, 0, 1);
+}
+```
+
+The active design is `data-design` on `<html>`; theme is `data-theme` (`light`/`dark`, with `system` resolved in JS); scale is `data-scale`. Components style themselves only with `var(--kf-*)`, plus a few `[data-design="trove"]` rules where the two designs genuinely differ in structure (Trove's status card, eyebrow labels, pinned cards, column order).
+
+## `design.json`
+
+A design ships as a token file in this shape:
+
+```json
+{
+  "version": 1,
+  "id": "trove",
+  "name": "Trove",
+  "colors": {
+    "light": { "bg": "#FAFAFA", "fg": "#111113", "muted": "#52525B", "line": "#E4E4E7",
+               "surface": "#FFFFFF", "surface2": "#F4F4F5", "surface3": "#E4E4E7",
+               "accent": "#18181B", "accent_fg": "#FFFFFF", "focus": "#18181B",
+               "danger": "#BA1A1A", "success": "#146C2E", "warning": "#8A5300" },
+    "dark": { "bg": "#0F0F10", "fg": "#F4F4F5", "muted": "#A1A1AA", "line": "#27272A",
+              "surface": "#18181B", "surface2": "#222225", "surface3": "#27272A",
+              "accent": "#F4F4F5", "accent_fg": "#111113", "focus": "#F4F4F5",
+              "danger": "#FFB4AB", "success": "#7DD99A", "warning": "#E8B45C" }
+  },
+  "typography": {
+    "display": "\"Alata\", \"Helvetica Neue\", Arial, sans-serif",
+    "ui": "\"Instrument Sans\", \"Helvetica Neue\", Arial, sans-serif",
+    "mono": "\"Source Code Pro\", ui-monospace, Menlo, monospace",
+    "scale": { "display": "2.25rem", "headline": "1.75rem", "title": "1rem",
+               "body": "0.875rem", "small": "0.75rem", "label": "0.6875rem" }
+  },
+  "radius": { "sm": "4px", "base": "6px", "lg": "10px", "full": "9999px" },
+  "motion": { "fast": "100ms", "base": "180ms", "slow": "180ms", "ease": "cubic-bezier(0.2, 0, 0, 1)" },
+  "density": { "row": "48px" }
+}
+```
+
+`GET /api/design.json` returns both designs in exactly this shape.
+
+To add a third design: drop a `design.json` in `server/src/design.ts`'s registry, run `bun run build`, and it appears in Settings. No component changes.
+
+## Rules the token layer enforces
+
+- One monochrome scale is the whole palette. The accent is for selection, focus and active indicators, never decoration. Never two accents.
+- No gradients, no drop shadows, no blur. Depth is tonal surfaces plus 1px hairlines.
+- Type: display face for headings, UI face for copy, mono with tabular numerals for sizes, dates, paths and hashes.
+- Motion: 100-250 ms, one easing family, transform and opacity only, and everything collapses under `prefers-reduced-motion` or the app's own Reduce setting.
+- Sizes are right-aligned and tabular; dates are relative with the absolute value on hover.
