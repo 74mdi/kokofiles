@@ -419,6 +419,12 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
             }
         }
 
+        if (files.size >= Api.LIST_LIMIT || folders.size >= Api.LIST_LIMIT) {
+            Text(
+                "Showing the first " + Api.LIST_LIMIT + " items. Move some into folders to see the rest.",
+                style = kfMono11(), modifier = Modifier.padding(top = 8.dp),
+            )
+        }
         error?.let { Text(it, color = tokens.danger, style = kfText(), modifier = Modifier.padding(top = 8.dp)) }
         notice?.let { Text(it, style = kfText(), color = tokens.muted, modifier = Modifier.padding(top = 8.dp)) }
 

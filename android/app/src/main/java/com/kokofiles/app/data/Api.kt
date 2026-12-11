@@ -29,6 +29,11 @@ class Api(var baseUrl: String, var token: String?) {
 
     class ApiException(val status: Int, val code: String, message: String) : Exception(message)
 
+    companion object {
+        /** The server's own maximum for one listing. */
+        const val LIST_LIMIT = 2000
+    }
+
     private fun url(path: String): String = baseUrl.trimEnd('/') + path
 
     private fun builder(path: String): Request.Builder {
@@ -80,9 +85,14 @@ class Api(var baseUrl: String, var token: String?) {
         query: String = "",
         sort: String = "name",
         dir: String = "asc",
+        // The server pages at 500 by default. A folder of a thousand files showed
+        // the first five hundred and said nothing, which is the kind of quiet
+        // truncation that looks like missing files. This asks for the server's
+        // maximum and the screen says so when it hits it.
+        limit: Int = LIST_LIMIT,
     ): ListingDto {
         val enc: (String) -> String = { java.net.URLEncoder.encode(it, "UTF-8") }
-        val url = "/api/files?path=${enc(path)}&sort=$sort&dir=$dir" +
+        val url = "/api/files?path=${enc(path)}&sort=$sort&dir=$dir&limit=$limit" +
             if (query.isNotBlank()) "&q=${enc(query)}" else ""
         return send(builder(url).get().build()) { json.decodeFromString(ListingDto.serializer(), it) }
     }

@@ -218,13 +218,34 @@ sleep 2
 size=$(adb shell wm size | sed 's/.*: //')
 w=${size%x*}
 h=${size#*x}
+# The spec's scroll budget is 60 fps over a 1,000-item list, so the list has to
+# have a thousand items in it. The files are one byte each and identical, which
+# means dedup stores a single blob: the rows are what is being measured, not bytes.
+COOKIE=$(curl -s -i -X POST -H 'content-type: application/json' -d '{"password":"benchpass"}' \
+  http://127.0.0.1:8787/api/auth/login | awk 'tolower($1)=="set-cookie:"{print $2}' | cut -d';' -f1)
+printf 'x' > /tmp/tiny.txt
+for i in $(seq 1 1000); do
+  curl -s -b "$COOKIE" -X POST --data-binary "@/tmp/tiny.txt" \
+    "http://127.0.0.1:8787/api/files/raw?path=/&name=perf-$i.txt" >/dev/null
+done
+adb shell am start -n "$PKG/$ACTIVITY" >/dev/null 2>&1 || true
+sleep 2
+tap_label "Files" || true
+sleep 3
+capture "perf-1000-files" "perf-1.txt"
+
+# Jank is read from the app's own frame statistics rather than a stopwatch: reset,
+# scroll a fixed number of swipes, then read what the pipeline recorded.
+adb shell dumpsys gfxinfo "$PKG" reset >/dev/null 2>&1 || true
 n=0
-while [ $n -lt 5 ]; do
+while [ $n -lt 10 ]; do
   adb shell input swipe $((w / 2)) $((h * 3 / 4)) $((w / 2)) $((h / 4)) 120
   n=$((n + 1))
 done
+adb shell dumpsys gfxinfo "$PKG" > "$OUT/gfxinfo-1000.txt" || true
+echo "--- 1,000-item scroll, frames as the app recorded them ---"
+grep -E "Total frames rendered|Janky frames|50th percentile|90th percentile|95th percentile|99th percentile|Number Missed Vsync|Number Slow UI thread" "$OUT/gfxinfo-1000.txt" | head -10 || true
 adb shell dumpsys gfxinfo "$PKG" > "$OUT/gfxinfo.txt" || true
-grep -A3 "Total frames rendered" "$OUT/gfxinfo.txt" | head -8 || true
 
 adb shell dumpsys meminfo "$PKG" > "$OUT/meminfo.txt" || true
 grep -E "TOTAL PSS|TOTAL RSS|Native Heap|Dalvik Heap" "$OUT/meminfo.txt" | head -6 || true
