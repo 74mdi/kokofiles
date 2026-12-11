@@ -1622,14 +1622,16 @@ fun SettingsScreen(
         // ---- the two screens the bar does not carry ----
         Text("More", style = kfDisplay(17), modifier = Modifier.padding(bottom = 12.dp))
         KfCard {
-            KfRow {
+            // The row opens as well as the button: on a phone the whole row is the
+            // target people aim at, and the button alone is a small hit area.
+            KfRow(onClick = { onOpen("webhooks") }) {
                 Column(Modifier.weight(1f)) {
                     Text("Webhooks", style = kfText())
                     Text("Tokens for bot uploads, and the events they send", style = TextStyle(fontFamily = tokens.ui, fontSize = 12.sp), color = tokens.muted)
                 }
                 KfBtn("Open") { onOpen("webhooks") }
             }
-            KfRow(last = true) {
+            KfRow(last = true, onClick = { onOpen("backups") }) {
                 Column(Modifier.weight(1f)) {
                     Text("Backups", style = kfText())
                     Text("Camera backup, and uploads that resume", style = TextStyle(fontFamily = tokens.ui, fontSize = 12.sp), color = tokens.muted)

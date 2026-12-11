@@ -154,16 +154,45 @@ tap_label "Files" || true
 sleep 2
 capture "1-files" "Name"
 
-# The bar is Files, Shares, Connect, Trash, Settings. Backups and Webhooks are
-# reached from Settings, so they are captured through it below.
-for pair in "Shares:2-shares:LINKS ANYONE CAN OPEN" "Connect:7-connect:Connect server" "Trash:6-trash:Trash" "Settings:4-settings:Design"; do
-  label=$(echo "$pair" | cut -d: -f1)
-  name=$(echo "$pair" | cut -d: -f2)
-  want=$(echo "$pair" | cut -d: -f3)
-  tap_label "$label" || echo "could not tap $label"
+# The bar is Files, Shares, Connect, Trash, Settings. Webhooks and Backups are
+# reached from Settings, so the same two functions capture them in both designs.
+# Every screen the bar carries, in both designs. The set is symmetric on purpose:
+# a beside pair needs the same screen from both designs, and a screen captured in
+# one design only is a hole nobody notices until the comparison.
+shoot_tabs() {
+  local prefix=$1
+  for pair in "Files:files:Name" "Shares:shares:LINKS ANYONE CAN OPEN" "Connect:connect:Connect server" "Trash:trash:Trash"; do
+    label=$(echo "$pair" | cut -d: -f1)
+    name=$(echo "$pair" | cut -d: -f2)
+    want=$(echo "$pair" | cut -d: -f3)
+    tap_label "$label" || echo "could not tap $label"
+    sleep 2
+    capture "$prefix$name" "$want"
+  done
+}
+
+# Settings, then the two screens that live behind it.
+shoot_settings() {
+  local prefix=$1
+  tap_label "Settings" || { echo "could not open Settings"; return 1; }
   sleep 2
-  capture "$name" "$want"
-done
+  capture "${prefix}settings" "Design"
+  tap_label "Webhooks" || echo "no Webhooks row in Settings"
+  sleep 2
+  capture "${prefix}webhooks" "No tokens yet"
+  # Back through the bar, not the Back key: the app switches tabs rather than
+  # stacking them, so Back from a tab leaves the app and every later tap fails.
+  tap_label "Settings" || true
+  sleep 2
+  tap_label "Backups" || echo "no Backups row in Settings"
+  sleep 2
+  capture "${prefix}backups" "Camera backup"
+  tap_label "Settings" || true
+  sleep 2
+}
+
+shoot_tabs ""
+shoot_settings ""
 tap_label "Files" || true
 sleep 2
 
@@ -174,45 +203,11 @@ shoot_trove() {
   sleep 2
   tap_label "Trove" || { echo "no Trove button in Settings"; return 1; }
   sleep 2
-  for pair in "Files:files:Name" "Shares:shares:LINKS ANYONE CAN OPEN"; do
-    label=$(echo "$pair" | cut -d: -f1)
-    name=$(echo "$pair" | cut -d: -f2)
-    want=$(echo "$pair" | cut -d: -f3)
-    tap_label "$label" || echo "could not tap $label"
-    sleep 2
-    capture "trove-$name" "$want"
-  done
-  tap_label "Settings" || true
-  sleep 2
-  capture "trove-settings" "Design"
-  tap_label "Backups" || echo "no Backups row in Settings"
-  sleep 2
-  capture "trove-backups" "Camera backup"
+  shoot_tabs "trove-"
+  shoot_settings "trove-"
 }
 shoot_trove || echo "trove capture incomplete"
 
-# The screens that live behind Settings -> More, captured last so a wrong tap
-# here cannot cost the screens above.
-switch_design "Ink" || echo "could not switch back to Ink for the More screens"
-extra_screen() {
-  local label=$1 name=$2 want=$3
-  # if a previous screen closed the app, bring it back before looking for the bar
-  adb shell am start -n "$PKG/$ACTIVITY" >/dev/null 2>&1 || true
-  sleep 1
-  tap_label "Settings" || return 1
-  sleep 2
-  tap_label "$label" || return 1
-  sleep 2
-  capture "$name" "$want"
-  adb shell input keyevent KEYCODE_BACK
-  sleep 2
-}
-for pair in "Webhooks:5-webhooks:No tokens yet" "Backups:3-backups:Camera backup"; do
-  label=$(echo "$pair" | cut -d: -f1)
-  name=$(echo "$pair" | cut -d: -f2)
-  want=$(echo "$pair" | cut -d: -f3)
-  extra_screen "$label" "$name" "$want" || echo "could not capture $label"
-done
 tap_label "Files" || true
 sleep 2
 
