@@ -550,7 +550,10 @@ fun SharesScreen(api: Api) {
             }
         }
         if (ink) {
-            Text("${shares.size} links", style = MaterialTheme.typography.labelSmall, color = tokens.muted)
+            Text(
+                if (shares.size == 1) "1 link" else "${shares.size} links",
+                style = MaterialTheme.typography.labelSmall, color = tokens.muted,
+            )
             if (shares.isNotEmpty()) {
                 Row(
                     Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 6.dp),
