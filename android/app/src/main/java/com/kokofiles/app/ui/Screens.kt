@@ -728,7 +728,8 @@ fun SharesScreen(api: Api) {
             Button(
                 onClick = {
                     scope.launch {
-                        runCatching { pickable = api.list("/").files }.onSuccess { list ->
+                        runCatching { api.list("/").files }.onSuccess { list ->
+                            pickable = list
                             chosen = list.firstOrNull()?.id
                             newOpen = list.isNotEmpty()
                             if (list.isEmpty()) notice = "Upload a file first"
