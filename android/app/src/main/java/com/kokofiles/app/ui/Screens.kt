@@ -337,7 +337,7 @@ private fun dayLabel(unix: Long): String {
 fun TransfersScreen(prefs: Prefs) {
     val tokens = LocalTokens.current
     Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Transfers", style = MaterialTheme.typography.headlineMedium)
+        Text("Backups", style = MaterialTheme.typography.headlineMedium)
         Card(colors = CardDefaults.cardColors(containerColor = tokens.surface2)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Camera backup", style = MaterialTheme.typography.titleMedium)
@@ -367,6 +367,13 @@ fun SharesScreen(api: Api) {
             TextButton(onClick = { scope.launch { runCatching { shares = api.shares() } } }) {
                 Icon(Icons.Filled.Refresh, contentDescription = "Refresh")
             }
+        }
+        if (shares.isEmpty()) {
+            Text(
+                "No shared links yet. A file's menu makes one.",
+                style = MaterialTheme.typography.bodySmall, color = tokens.muted,
+                modifier = Modifier.padding(top = 16.dp),
+            )
         }
         LazyColumn {
             items(shares, key = { it.id }) { share ->
@@ -433,6 +440,18 @@ fun TrashScreen(api: Api) {
     }
 }
 
+// The chip for the design or theme in use is the filled one. Before this the
+// current choice was the greyed, unclickable chip, which reads as the opposite.
+@Composable
+private fun ChoiceChip(label: String, active: Boolean, onClick: () -> Unit) {
+    val tokens = LocalTokens.current
+    if (active) {
+        Button(onClick = {}, shape = RoundedCornerShape(tokens.radius.dp)) { Text(label) }
+    } else {
+        OutlinedButton(onClick = onClick, shape = RoundedCornerShape(tokens.radius.dp)) { Text(label) }
+    }
+}
+
 @Composable
 fun SettingsScreen(
     prefs: Prefs,
@@ -452,13 +471,13 @@ fun SettingsScreen(
         SectionTitle("Design")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("ink" to "Ink", "trove" to "Trove").forEach { (id, label) ->
-                Button(onClick = { prefs.design = id; onChanged() }, enabled = prefs.design != id) { Text(label) }
+                ChoiceChip(label = label, active = prefs.design == id) { prefs.design = id; onChanged() }
             }
         }
         SectionTitle("Theme")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("light" to "Light", "dark" to "Dark", "system" to "System").forEach { (id, label) ->
-                Button(onClick = { prefs.theme = id; onChanged() }, enabled = prefs.theme != id) { Text(label) }
+                ChoiceChip(label = label, active = prefs.theme == id) { prefs.theme = id; onChanged() }
             }
         }
         SectionTitle("More")
