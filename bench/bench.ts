@@ -7,6 +7,8 @@ import { join } from "node:path";
 // Budgets come from the build spec (section 8) and can be overridden for a different machine.
 const IDLE_BUDGET_MB = Number(process.env.KFILES_BUDGET_IDLE_MB ?? 40);
 const GROWTH_BUDGET_MB = Number(process.env.KFILES_BUDGET_GROWTH_MB ?? 80);
+const SERVER_ARGS = ["--smol", "run", "server/src/index.ts"];
+
 const CHUNK = 8 * 1024 * 1024;
 const GB = 1024 * 1024 * 1024;
 
@@ -15,7 +17,10 @@ const port = 19000 + Math.floor(Math.random() * 1000);
 const password = "bench-password";
 const base = `http://127.0.0.1:${port}`;
 
-const server = Bun.spawn([process.execPath, "run", "server/src/index.ts"], {
+// The bench spawns the server the way `bun run start` starts it, flags included:
+// a budget measured against a command nobody runs would be a number about a
+// different server.
+const server = Bun.spawn([process.execPath, ...SERVER_ARGS], {
   env: {
     ...process.env,
     KFILES_DATA_DIR: dir,

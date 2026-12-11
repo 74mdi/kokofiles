@@ -67,6 +67,29 @@ await step("jobs", async () => {
   await import("../server/src/jobs.ts");
 });
 
+// The listener on its own, with KFiles out of the picture: the same Bun.serve
+// options the server passes, answering one fixed response.
+await step("Bun.serve alone", async () => {
+  const s = Bun.serve({
+    port: 0,
+    hostname: "127.0.0.1",
+    development: false,
+    idleTimeout: 60,
+    fetch: () => new Response("ok"),
+  });
+  const res = await fetch(`http://127.0.0.1:${s.port}/`);
+  await res.text();
+  s.stop(true);
+});
+
+// Signing in is the one thing the server does that allocates tens of megabytes:
+// argon2id with a 19 MiB arena. This is what it costs and what it leaves behind,
+// because a budget sampled after a login is measuring this as well as the server.
+await step("argon2id login hash", async () => {
+  const hash = await Bun.password.hash("bench-password", { algorithm: "argon2id", memoryCost: 19456, timeCost: 2 });
+  await Bun.password.verify("bench-password", hash);
+});
+
 await step("start the server", async () => {
   const { startServer } = await import("../server/src/index.ts");
   const dir = `${process.env.TMPDIR ?? "/tmp"}/kfiles-rss-full-${Date.now()}`;
@@ -77,4 +100,11 @@ await step("start the server", async () => {
 
 Bun.gc(true);
 console.log(`${"idle, listening".padEnd(30)} rss ${mb(process.memoryUsage().rss)} MB`);
+// Resident memory moves for a while after the listener comes up, so the number a
+// budget is compared against is a settled one, not the first reading.
+for (const wait of [1, 3, 5]) {
+  await Bun.sleep(wait * 1000);
+  Bun.gc(true);
+  console.log(`${`idle, +${wait}s`.padEnd(30)} rss ${mb(process.memoryUsage().rss)} MB`);
+}
 process.exit(0);
