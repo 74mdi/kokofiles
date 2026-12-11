@@ -1,0 +1,8 @@
+# CI only: publish the HTTP port and nothing else.
+# The shipped compose file also publishes 2121 and the passive range 50000-50100 for FTP, but a
+# GitHub runner has other services on those ports, and a container that cannot bind a published
+# port is a flaky test rather than a real failure. FTP itself is covered by server/test/ftp.test.ts.
+services:
+  kfiles:
+    ports:
+      - "8787:8787"
