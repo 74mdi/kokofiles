@@ -181,7 +181,13 @@ fun KfBtn(
     }
 }
 
-/** .kf-icon-btn: a 34dp square, no border, one 14dp glyph. */
+/** .kf-icon-btn: a 34dp square, no border, one 14dp glyph.
+ *
+ * bordered draws the .kf-btn frame around it, which is what the toolbar's controls
+ * use: the site's view toggle is kf-btn kf-icon-btn, so it has the same border and
+ * surface as the Zip button beside it, and a bare glyph next to a framed button
+ * looked like a stray icon rather than a control.
+ */
 @Composable
 fun KfIconBtn(
     iconRes: Int,
@@ -189,13 +195,16 @@ fun KfIconBtn(
     modifier: Modifier = Modifier,
     tint: Color? = null,
     size: Int = 14,
+    bordered: Boolean = false,
     onClick: (() -> Unit)? = null,
 ) {
     val t = LocalTokens.current
+    val shape = RoundedCornerShape(t.radius.dp)
     Box(
         modifier
             .size(34.dp)
-            .clip(RoundedCornerShape(t.radius.dp))
+            .clip(shape)
+            .let { if (bordered) it.background(t.surface).border(1.dp, t.line, shape) else it }
             .let { if (onClick != null) it.clickable { onClick() } else it },
         contentAlignment = Alignment.Center,
     ) {

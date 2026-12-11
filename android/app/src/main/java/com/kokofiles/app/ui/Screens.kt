@@ -397,6 +397,7 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
                 if (gridView) R.drawable.kf_list else R.drawable.kf_grid,
                 if (gridView) "Switch to list" else "Switch to grid",
                 size = 16,
+                bordered = true,
             ) { gridView = !gridView }
         }
 
