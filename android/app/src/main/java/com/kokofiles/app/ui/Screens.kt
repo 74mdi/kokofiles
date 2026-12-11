@@ -75,6 +75,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil.request.ImageRequest
+import coil.compose.AsyncImage
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.draw.clip
 import com.kokofiles.app.data.WebhookHitDto
 import com.kokofiles.app.data.StatsDto
 import com.kokofiles.app.data.EndpointDto
@@ -437,7 +441,23 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
                             selected = if (on) selected + file.id else selected - file.id
                         }
                         Box(Modifier.width(24.dp), contentAlignment = Alignment.Center) {
-                            Icon(painterResource(R.drawable.kf_file), contentDescription = null, tint = tokens.muted, modifier = Modifier.size(16.dp))
+                            // The site draws the server's thumbnail here when the file has
+                            // one. The thumb route needs the same bearer token as every
+                            // other call, so the request carries it.
+                            if (file.thumb) {
+                                AsyncImage(
+                                    model = ImageRequest.Builder(context)
+                                        .data(api.thumbUrl(file.id))
+                                        .addHeader("Authorization", "Bearer " + (prefs.token ?: ""))
+                                        .crossfade(true)
+                                        .build(),
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.size(24.dp).clip(RoundedCornerShape(2.dp)),
+                                )
+                            } else {
+                                Icon(painterResource(R.drawable.kf_file), contentDescription = null, tint = tokens.muted, modifier = Modifier.size(16.dp))
+                            }
                         }
                         Column(Modifier.weight(1f).clickable { details = file }) {
                             Text(file.name, style = kfText(), maxLines = 1, overflow = TextOverflow.Ellipsis)
