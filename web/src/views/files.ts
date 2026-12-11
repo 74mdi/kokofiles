@@ -244,7 +244,19 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
       )
     : null;
 
-  content.append(...[pinned, viewState.mode === "list" ? table : grid].filter(Boolean) as Node[]);
+  // A folder bigger than one page of the listing says so. Silence here is how a
+  // file gets lost: the page shows five hundred rows and looks complete.
+  const shownItems = listing.files.length + listing.folders.length;
+  const allItems = (listing.total_files ?? shownItems) + (listing.total_folders ?? 0);
+  const capNotice = allItems > shownItems
+    ? h("p", { class: "kf-mono text-[11px] mb-2", style: "color: var(--kf-muted)" },
+        // The same words the app shows, so the two clients read the same sentence.
+        `Showing the first ${shownItems} of ${allItems} items. Move some into folders to see the rest.`)
+    : null;
+
+  // Above the list, not below it: two thousand rows of table put a line at the end
+  // two thousand rows away from the reader, which is the same as not saying it.
+  content.append(...[capNotice, pinned, viewState.mode === "list" ? table : grid].filter(Boolean) as Node[]);
   if (listing.files.length === 0 && listing.folders.length === 0) {
     content.replaceChildren(emptyState(
       query ? "No matches here" : "This folder is empty",

@@ -26,6 +26,9 @@ export type Listing = {
   breadcrumbs: { name: string; path: string }[];
   folders: FolderRow[];
   files: FileRow[];
+  // What the folder actually holds, which is not always what fits in the page.
+  total_files: number;
+  total_folders: number;
 };
 
 export type Settings = {
@@ -73,7 +76,7 @@ export const api = {
   logout: () => post<{ ok: boolean }>("/api/auth/logout"),
 
   list: (path: string, params: Record<string, string> = {}) => {
-    const q = new URLSearchParams({ path, ...params });
+    const q = new URLSearchParams({ path, limit: "2000", ...params });
     return get<Listing>(`/api/files?${q}`);
   },
   downloadUrl: (id: string, inline = false) => `/api/files/${id}${inline ? "?inline=1" : ""}`,
