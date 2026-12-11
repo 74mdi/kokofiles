@@ -55,6 +55,14 @@ export function createApp(cfg: Config, db: DB, dirs: Dirs): App {
         } catch (err) {
           if (process.env.KFILES_DEBUG) console.error("[kfiles] handler threw", err);
           if (err instanceof HttpError) return errorResponse(err.status, err.code, err.message, err.extra);
+          const code = (err as { code?: string } | null)?.code ?? "";
+          const message = err instanceof Error ? err.message : "";
+          if (code === "ENOSPC" || message.includes("ENOSPC") || message.includes("No space left")) {
+            return errorResponse(507, "no_space", "The disk is full. Nothing was saved for this request.");
+          }
+          if (code === "EACCES" || code === "EROFS") {
+            return errorResponse(500, "read_only", "KFiles could not write to its data directory. Check permissions on the data volume.");
+          }
           console.error("[kfiles] handler error", pathname, err);
           return errorResponse(500, "internal", "The server hit an error handling that request.");
         }

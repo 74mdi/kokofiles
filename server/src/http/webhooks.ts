@@ -226,13 +226,18 @@ export function registerWebhookRoutes(app: App): void {
       } else {
         if (!ctx.req.body) { log("bad_request", 400); return errorResponse(400, "bad_request", "Empty body."); }
         const writer = Bun.file(tmp).writer();
-        for await (const chunk of ctx.req.body as unknown as AsyncIterable<Uint8Array>) {
-          bytes += chunk.length;
-          if (bytes > cap) { await writer.end(); rmSync(tmp, { force: true }); log("too_large", 413, { bytes, filename: name, path: wanted }); return errorResponse(413, "too_large", "Over the size limit."); }
-          hasher.update(chunk);
-          await writer.write(chunk);
+        try {
+          for await (const chunk of ctx.req.body as unknown as AsyncIterable<Uint8Array>) {
+            bytes += chunk.length;
+            if (bytes > cap) { await writer.end(); rmSync(tmp, { force: true }); log("too_large", 413, { bytes, filename: name, path: wanted }); return errorResponse(413, "too_large", "Over the size limit."); }
+            hasher.update(chunk);
+            await writer.write(chunk);
+          }
+          await writer.end();
+        } catch (err) {
+          rmSync(tmp, { force: true });
+          throw err;
         }
-        await writer.end();
       }
 
       const result = await ingestFile(app, { userId: token.user_id, folder, name, tmpPath: tmp, sha256: hasher.digestHex(), size: bytes, source: "webhook" });

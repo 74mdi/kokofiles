@@ -32,7 +32,7 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
   };
 
   // header
-  const crumbs = h("nav", { class: "flex items-center gap-1 flex-wrap text-[13px]", "aria-label": "Breadcrumb" },
+  const crumbs = h("nav", { class: `flex items-center gap-1 flex-wrap text-[13px]${listing.breadcrumbs.length < 2 ? " hidden" : ""}`, "aria-label": "Breadcrumb" },
     ...listing.breadcrumbs.map((crumb, i) =>
       h("span", { class: "flex items-center gap-1" },
         i > 0 ? icon("chevron", 12) : null,
@@ -65,7 +65,7 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
   }) as HTMLInputElement;
 
   const sortSelect = h("select", {
-    class: "kf-select", "aria-label": "Sort by",
+    class: "kf-select", "aria-label": "Sort by", style: "width:132px;flex:0 0 132px",
     onChange: (e: Event) => { viewState.sort = (e.target as HTMLSelectElement).value; void refresh(); },
   },
     ...["name", "size", "date", "type"].map((v) => h("option", { value: v, selected: viewState.sort === v }, v === "date" ? "Modified" : v[0].toUpperCase() + v.slice(1))),
@@ -161,7 +161,7 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
       h("div", { class: "flex items-center gap-1" },
         h("button", { class: "kf-btn kf-icon-btn kf-btn-quiet", "aria-label": `Preview ${file.name}`, onClick: (e: Event) => { e.stopPropagation(); openPreview(file); } }, icon("play", 14)),
         h("a", { class: "kf-btn kf-icon-btn kf-btn-quiet", href: api.downloadUrl(file.id), download: file.name, "aria-label": `Download ${file.name}` }, icon("download", 14)),
-        h("button", { class: "kf-btn kf-icon-btn kf-btn-quiet", "aria-label": `More actions for ${file.name}`, onClick: (e: Event) => { e.stopPropagation(); openActions(file); } }, icon("settings", 14)),
+        h("button", { class: "kf-btn kf-icon-btn kf-btn-quiet", "aria-label": `More actions for ${file.name}`, onClick: (e: Event) => { e.stopPropagation(); openActions(file); } }, icon("more", 14)),
       ),
     );
     row.addEventListener("dblclick", () => openPreview(file));

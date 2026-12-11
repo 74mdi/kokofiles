@@ -249,7 +249,7 @@ export function registerFileRoutes(app: App): void {
        WHERE f.user_id = ? AND f.deleted_at IS NULL AND (d.path = ? OR d.path LIKE ?) ORDER BY d.path, f.name`,
     ).all(user.id, folder.path, folder.path === "/" ? "%" : `${folder.path}/%`);
     const base = folder.path === "/" ? "" : folder.path.slice(1) + "/";
-    const entries = rows.map((r) => ({
+    const entries = rows.filter((r) => existsSync(app.blobs.blobPath(r.sha256))).map((r) => ({
       name: (r.folder_path === "/" ? "" : r.folder_path.slice(1) + "/") + r.name,
       size: r.size,
       mtime: r.created_at,

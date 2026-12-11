@@ -1,0 +1,33 @@
+services:
+  kfiles:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: kokofiles:local
+    container_name: kfiles
+    restart: unless-stopped
+    stop_grace_period: 30s
+    ports:
+      - "8787:8787"
+      - "2121:2121"
+      # FTP passive range. Keep this in step with [ftp] pasv_min / pasv_max in kfiles.config.toml.
+      - "50000-50100:50000-50100"
+    environment:
+      # Leave KFILES_PASSWORD empty on the first run: the server writes a generated password to
+      # data/INITIAL_PASSWORD. Set it to choose your own.
+      KFILES_AUTH_PASSWORD: ${KFILES_PASSWORD:-}
+      KFILES_SERVER_PUBLIC_URL: ${KFILES_PUBLIC_URL:-}
+      # Passive FTP has to advertise an address the client can reach: the host's LAN address.
+      KFILES_FTP_PASV_HOST: ${KFILES_PASV_HOST:-127.0.0.1}
+      TZ: ${TZ:-UTC}
+    volumes:
+      # Everything KFiles stores lives here: blobs, the tree, thumbnails and the SQLite index.
+      - ./data:/data
+      # Config is mounted read-only; edit it on the host and restart.
+      - ./kfiles.config.toml:/config/kfiles.config.toml:ro
+    healthcheck:
+      test: ["CMD", "bun", "-e", "fetch('http://127.0.0.1:8787/api/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3

@@ -176,12 +176,17 @@ export function registerUploadRoutes(app: App): void {
 
       if (!ctx.req.body) throw new HttpError(400, "bad_request", "Empty body.");
       const writer = Bun.file(tmp).writer();
-      for await (const chunk of ctx.req.body as unknown as AsyncIterable<Uint8Array>) {
-        hasher.update(chunk); bytes += chunk.length;
-        if (cap > 0 && bytes > cap) { await writer.end(); rmSync(tmp, { force: true }); throw new HttpError(413, "too_large", `That upload is over the ${cap} byte limit.`); }
-        await writer.write(chunk);
+      try {
+        for await (const chunk of ctx.req.body as unknown as AsyncIterable<Uint8Array>) {
+          hasher.update(chunk); bytes += chunk.length;
+          if (cap > 0 && bytes > cap) { await writer.end(); rmSync(tmp, { force: true }); throw new HttpError(413, "too_large", `That upload is over the ${cap} byte limit.`); }
+          await writer.write(chunk);
+        }
+        await writer.end();
+      } catch (err) {
+        rmSync(tmp, { force: true });
+        throw err;
       }
-      await writer.end();
       const name = safeName(ctx.url.searchParams.get("name") ?? ctx.req.headers.get("x-filename") ?? "upload.bin");
       const result = await ingestFile(app, { userId: user.id, folder, name, tmpPath: tmp, sha256: hasher.digestHex(), size: bytes, source: "raw" });
       return jsonResponse({ ok: true, file: fileJson(result.file, folder.path), deduped: result.deduped, saved_bytes: result.savedBytes, name: result.name }, { status: 201 });

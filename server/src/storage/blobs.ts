@@ -1,5 +1,5 @@
 // Content-addressed blob store plus a hard-linked, human-browsable tree.
-import { mkdirSync, rmSync, existsSync, statSync } from "node:fs";
+import { mkdirSync, rmSync, existsSync, statSync, renameSync, linkSync, copyFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { mimeFor } from "../util.ts";
 
@@ -22,12 +22,19 @@ export class BlobStore {
       rmSync(tmpPath, { force: true });
       return { deduped: true, size };
     }
-    mkdirSync(dirname(dest), { recursive: true });
     try {
-      Bun.spawnSync(["mv", tmpPath, dest]);
-    } catch {
-      await Bun.write(dest, Bun.file(tmpPath));
+      mkdirSync(dirname(dest), { recursive: true });
+      try {
+        renameSync(tmpPath, dest);
+      } catch {
+        // a different filesystem, or a store that cannot be written: copy instead
+        copyFileSync(tmpPath, dest);
+        rmSync(tmpPath, { force: true });
+      }
+    } catch (err) {
+      // never leave a half-committed temp file behind when the store refuses the write
       rmSync(tmpPath, { force: true });
+      throw err;
     }
     return { deduped: false, size };
   }
@@ -43,18 +50,18 @@ export class BlobStore {
     mkdirSync(dirname(target), { recursive: true });
     if (existsSync(target)) rmSync(target, { force: true });
     try {
-      Bun.spawnSync(["ln", this.blobPath(sha), target]);
+      linkSync(this.blobPath(sha), target);
     } catch {
-      await Bun.write(target, Bun.file(this.blobPath(sha)));
+      copyFileSync(this.blobPath(sha), target);
     }
     return target;
   }
 
   async unlink(userId: string, folderPath: string, name: string): Promise<void> {
-    const target = this.treePath(userId, folderPath, name);
-    rmSync(target, { force: true });
+    rmSync(this.treePath(userId, folderPath, name), { force: true });
   }
 
-  /** Reference count of live files pointing at this blob. */
-  mimeOf(name: string): string { return mimeFor(name); }
+  mimeOf(name: string): string {
+    return mimeFor(name);
+  }
 }

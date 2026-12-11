@@ -1,5 +1,6 @@
 // KFiles entry point: one process, one port, the web client served from the same server.
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
+import { join } from "node:path";
 import { loadConfig, type Config } from "./config.ts";
 import { openDb } from "./db.ts";
 import { createApp, makeDirs } from "./app.ts";
@@ -28,6 +29,7 @@ export async function startServer(overrides: StartOverrides = {}) {
   applyOverrides(cfg, overrides);
   const dirs = makeDirs(cfg.server.data_dir);
   for (const d of [dirs.root, dirs.files, dirs.tree, dirs.tmp, dirs.thumbs]) mkdirSync(d, { recursive: true });
+  cleanStaleTemp(dirs.tmp);
   const db = openDb(dirs.db);
   const owner = await ensureOwner(db, cfg, dirs.root);
   const root = db.query<{ id: string }, [string]>("SELECT id FROM folders WHERE user_id = ? AND path = '/'").get(owner.id);
@@ -57,10 +59,42 @@ export async function startServer(overrides: StartOverrides = {}) {
   const ftp = startFtp(app);
   const jobs = startJobs(app);
 
+  let stopping = false;
+  const shutdown = async (signal: string): Promise<void> => {
+    if (stopping) return;
+    stopping = true;
+    console.log(`[kfiles] ${signal}: shutting down`);
+    jobs.stop();
+    ftp?.stop();
+    try { await server.stop(false); } catch (err) { console.error("[kfiles] stop failed", err); }
+    try { db.close(); } catch {}
+    console.log("[kfiles] stopped");
+    process.exit(0);
+  };
+  process.on("SIGTERM", () => void shutdown("SIGTERM"));
+  process.on("SIGINT", () => void shutdown("SIGINT"));
+
   const url = `${cfg.server.tls ? "https" : "http"}://${cfg.server.host === "0.0.0.0" ? "127.0.0.1" : cfg.server.host}:${server.port}`;
   console.log(`[kfiles] listening on ${url} (pid ${process.pid})`);
   if (ftp) console.log(`[kfiles] ftp on ${cfg.ftp.host}:${cfg.ftp.port}`);
-  return { server, app, cfg, dirs, db, ftp, jobs, url };
+  return { server, app, cfg, dirs, db, ftp, jobs, url, shutdown };
+}
+
+/** Temp files from a killed upload or a crashed run are useless after a day; clear them on boot. */
+function cleanStaleTemp(dir: string): void {
+  const cutoff = Date.now() - 24 * 3600 * 1000;
+  let removed = 0;
+  for (const name of readdirSync(dir)) {
+    const path = join(dir, name);
+    try {
+      const st = statSync(path);
+      if (st.mtimeMs < cutoff) {
+        rmSync(path, { recursive: true, force: true });
+        removed++;
+      }
+    } catch {}
+  }
+  if (removed) console.log(`[kfiles] cleared ${removed} stale temp item(s)`);
 }
 
 if (import.meta.main) {

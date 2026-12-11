@@ -7,6 +7,7 @@ import { zipStream, type ZipEntry } from "../zip.ts";
 import { INK_TOKENS, TROVE_TOKENS } from "../design.ts";
 import { storageSummary } from "./authroutes.ts";
 import type { FileRow } from "./common.ts";
+import { existsSync } from "node:fs";
 
 export type Settings = {
   design: "ink" | "trove";
@@ -116,7 +117,10 @@ export function registerSettingsRoutes(app: App): void {
       `SELECT f.*, d.path AS folder_path FROM files f JOIN folders d ON d.id = f.folder_id
        WHERE f.user_id = ? AND f.deleted_at IS NULL ORDER BY d.path, f.name`,
     ).all(user.id);
-    const entries: ZipEntry[] = rows.map((r) => ({
+    const present = rows.filter((r) => existsSync(app.blobs.blobPath(r.sha256)));
+    const missing = rows.length - present.length;
+    if (missing > 0) console.warn(`[kfiles] backup-all skipped ${missing} file(s) whose stored bytes are missing`);
+    const entries: ZipEntry[] = present.map((r) => ({
       name: (r.folder_path === "/" ? "" : r.folder_path.slice(1) + "/") + r.name,
       size: r.size, mtime: r.created_at, compress: false,
       read: () => Bun.file(app.blobs.blobPath(r.sha256)).stream() as AsyncIterable<Uint8Array>,
@@ -126,7 +130,8 @@ export function registerSettingsRoutes(app: App): void {
         "content-type": "application/zip",
         "content-disposition": `attachment; filename="kfiles-backup-${new Date().toISOString().slice(0, 10)}.zip"`,
         "cache-control": "no-store",
-        "x-kfiles-files": String(rows.length),
+        "x-kfiles-files": String(present.length),
+        "x-kfiles-missing": String(missing),
       },
     });
   });

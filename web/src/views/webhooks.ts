@@ -50,13 +50,13 @@ export async function webhooksView(outlet: HTMLElement): Promise<void> {
       ),
       h("span", { class: "kf-badge" }, h("span", { class: "kf-dot", style: `background: ${token.enabled ? "var(--kf-success)" : "var(--kf-muted)"}` }), token.enabled ? "on" : "off"),
       h("div", { class: "flex items-center gap-1" },
-        h("button", { class: "kf-btn kf-icon-btn kf-btn-quiet", "aria-label": "Show curl", onClick: () => showCurl(token) }, icon("webhook", 14)),
+        h("button", { class: "kf-btn kf-icon-btn kf-btn-quiet", "aria-label": "Show curl", onClick: () => showCurl(token) }, icon("code", 14)),
         h("button", { class: "kf-btn kf-icon-btn kf-btn-quiet", "aria-label": "Show log", onClick: () => showTokenLog(token) }, icon("list", 14)),
-        h("button", { class: "kf-btn kf-icon-btn kf-btn-quiet", "aria-label": "Toggle", onClick: async () => {
+        h("button", { class: "kf-btn kf-icon-btn kf-btn-quiet", "aria-label": token.enabled ? "Disable token" : "Enable token", onClick: async () => {
           await api.updateWebhookToken(token.id, { enabled: !token.enabled });
           token.enabled = !token.enabled;
           render();
-        } }, icon("refresh", 14)),
+        } }, icon("power", 14)),
         h("button", { class: "kf-btn kf-icon-btn kf-btn-quiet", "aria-label": "Delete", onClick: async () => {
           if (!(await confirmDialog("Delete token", `Any bot still using ${token.prefix}… will get 404.`, "Delete"))) return;
           await api.deleteWebhookToken(token.id);
