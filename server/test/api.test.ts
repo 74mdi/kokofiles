@@ -1,0 +1,209 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { startTestServer, bytesOf, type Client } from "./helpers.ts";
+
+let s: Awaited<ReturnType<typeof startTestServer>>;
+let c: Client;
+
+beforeAll(async () => {
+  s = await startTestServer();
+  c = s.client;
+  await c.login();
+});
+afterAll(async () => { await s.stop(); });
+
+describe("health and auth", () => {
+  test("health is public", async () => {
+    const r = await fetch(s.client.base + "/api/health");
+    expect(r.status).toBe(200);
+    const j = await r.json();
+    expect(j.ok).toBe(true);
+    expect(j.product).toBe("KFiles");
+  });
+
+  test("api needs a session", async () => {
+    const r = await fetch(s.client.base + "/api/files");
+    expect(r.status).toBe(401);
+  });
+
+  test("wrong password is rejected", async () => {
+    const r = await c.call("POST", "/api/auth/login", { username: "owner", password: "nope" });
+    expect(r.status).toBe(401);
+  });
+});
+
+describe("files and folders", () => {
+  test("creates a folder and uploads a file", async () => {
+    const mk = await c.call("POST", "/api/folders", { path: "/", name: "photos" });
+    expect(mk.status).toBe(201);
+    expect(mk.json.folder.path).toBe("/photos");
+
+    const up = await c.call("POST", "/api/files/raw?path=/photos&name=hello.txt", bytesOf("hello kfiles\n"));
+    expect(up.status).toBe(201);
+    expect(up.json.file.name).toBe("hello.txt");
+    expect(up.json.file.size).toBe(13);
+    expect(up.json.file.mime).toStartWith("text/plain");
+  });
+
+  test("dedupes identical bytes and reports the saving", async () => {
+    const up = await c.call("POST", "/api/files/raw?path=/&name=copy.txt", bytesOf("hello kfiles\n"));
+    expect(up.status).toBe(201);
+    expect(up.json.deduped).toBe(true);
+    expect(up.json.saved_bytes).toBe(13);
+  });
+
+  test("lists a folder with breadcrumbs", async () => {
+    const r = await c.call("GET", "/api/files?path=/photos");
+    expect(r.status).toBe(200);
+    expect(r.json.breadcrumbs.map((b: any) => b.path)).toEqual(["/", "/photos"]);
+    expect(r.json.files.length).toBe(1);
+  });
+
+  test("searches by name across folders", async () => {
+    const r = await c.call("GET", "/api/files?q=hello");
+    expect(r.status).toBe(200);
+    expect(r.json.files.map((f: any) => f.name)).toContain("hello.txt");
+  });
+
+  test("downloads with Range and ETag", async () => {
+    const list = await c.call("GET", "/api/files?path=/photos");
+    const id = list.json.files[0].id;
+    const part = await c.raw(`/api/files/${id}`, { headers: { range: "bytes=0-4" } });
+    expect(part.status).toBe(206);
+    expect(await part.text()).toBe("hello");
+    expect(part.headers.get("content-range")).toBe("bytes 0-4/13");
+
+    const full = await c.raw(`/api/files/${id}`);
+    expect(await full.text()).toBe("hello kfiles\n");
+    const etag = full.headers.get("etag")!;
+    const cached = await c.raw(`/api/files/${id}`, { headers: { "if-none-match": etag } });
+    expect(cached.status).toBe(304);
+  });
+
+  test("renames and moves a file", async () => {
+    const list = await c.call("GET", "/api/files?path=/photos");
+    const id = list.json.files[0].id;
+    const r = await c.call("PATCH", `/api/files/${id}`, { name: "renamed.txt", path: "/" });
+    expect(r.status).toBe(200);
+    expect(r.json.file.name).toBe("renamed.txt");
+    expect(r.json.file.path).toBe("/renamed.txt");
+    const back = await c.call("PATCH", `/api/files/${id}`, { name: "hello.txt", path: "/photos" });
+    expect(back.status).toBe(200);
+  });
+
+  test("trash, restore and purge", async () => {
+    const up = await c.call("POST", "/api/files/raw?path=/&name=throwaway.txt", bytesOf("bye"));
+    const id = up.json.file.id;
+    expect((await c.call("DELETE", `/api/files/${id}`)).status).toBe(200);
+    const trash = await c.call("GET", "/api/trash");
+    expect(trash.json.files.map((f: any) => f.id)).toContain(id);
+    expect((await c.call("POST", `/api/trash/${id}/restore`)).status).toBe(200);
+    const list = await c.call("GET", "/api/files?path=/");
+    expect(list.json.files.map((f: any) => f.id)).toContain(id);
+    expect((await c.call("DELETE", `/api/files/${id}`)).status).toBe(200);
+    expect((await c.call("DELETE", `/api/trash/${id}`)).status).toBe(200);
+  });
+
+  test("zips a folder", async () => {
+    const list = await c.call("GET", "/api/files?path=/photos");
+    const folderId = list.json.folder.id;
+    const res = await c.raw(`/api/folders/${folderId}/zip`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("application/zip");
+    const buf = new Uint8Array(await res.arrayBuffer());
+    expect(buf[0]).toBe(0x50);
+    expect(buf[1]).toBe(0x4b);
+  });
+});
+
+describe("shares", () => {
+  test("creates a public link and downloads through it", async () => {
+    const list = await c.call("GET", "/api/files?path=/photos");
+    const id = list.json.files[0].id;
+    const made = await c.call("POST", "/api/shares", { file_id: id, expires_hours: 1 });
+    expect(made.status).toBe(201);
+    const slug = made.json.share.slug;
+    const meta = await fetch(`${c.base}/api/share/${slug}`);
+    expect(meta.status).toBe(200);
+    const dl = await fetch(`${c.base}/api/share/${slug}/download`);
+    expect(dl.status).toBe(200);
+    expect(await dl.text()).toBe("hello kfiles\n");
+  });
+
+  test("password protected links need the password", async () => {
+    const list = await c.call("GET", "/api/files?path=/photos");
+    const id = list.json.files[0].id;
+    const made = await c.call("POST", "/api/shares", { file_id: id, password: "sesame" });
+    const slug = made.json.share.slug;
+    expect((await fetch(`${c.base}/api/share/${slug}`)).status).toBe(401);
+    expect((await fetch(`${c.base}/api/share/${slug}?password=wrong`)).status).toBe(403);
+    expect((await fetch(`${c.base}/api/share/${slug}?password=sesame`)).status).toBe(200);
+  });
+
+  test("revoked links stop working", async () => {
+    const list = await c.call("GET", "/api/files?path=/photos");
+    const made = await c.call("POST", "/api/shares", { file_id: list.json.files[0].id });
+    await c.call("DELETE", `/api/shares/${made.json.share.id}`);
+    expect((await fetch(`${c.base}/api/share/${made.json.share.slug}`)).status).toBe(404);
+  });
+});
+
+describe("pairing", () => {
+  test("a QR code pairs a device and the device token works", async () => {
+    const qr = await c.call("POST", "/api/pair/qr");
+    expect(qr.status).toBe(200);
+    expect(qr.json.svg).toStartWith("<svg");
+    expect(qr.json.fingerprint).toMatch(/^[0-9a-f]{4}:/);
+
+    const claim = await fetch(`${c.base}/api/pair/claim`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ code: qr.json.code, name: "Pixel test", platform: "android" }),
+    });
+    expect(claim.status).toBe(201);
+    const claimed = await claim.json();
+    const me = await fetch(`${c.base}/api/auth/me`, { headers: { authorization: `Bearer ${claimed.token}` } });
+    expect(me.status).toBe(200);
+
+    const again = await fetch(`${c.base}/api/pair/claim`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ code: qr.json.code }),
+    });
+    expect(again.status).toBe(409);
+
+    const devices = await c.call("GET", "/api/devices");
+    expect(devices.json.devices.map((d: any) => d.name)).toContain("Pixel test");
+    const deviceId = devices.json.devices[0].id;
+    expect((await c.call("DELETE", `/api/devices/${deviceId}`)).status).toBe(200);
+    const revoked = await fetch(`${c.base}/api/auth/me`, { headers: { authorization: `Bearer ${claimed.token}` } });
+    expect(revoked.status).toBe(401);
+  });
+});
+
+describe("settings and backup", () => {
+  test("design switch persists", async () => {
+    const r = await c.call("PATCH", "/api/settings", { design: "trove", theme: "dark", scale: "stone" });
+    expect(r.status).toBe(200);
+    const me = await c.call("GET", "/api/auth/me");
+    expect(me.json.settings.design).toBe("trove");
+    expect(me.json.settings.theme).toBe("dark");
+    await c.call("PATCH", "/api/settings", { design: "ink", theme: "system" });
+  });
+
+  test("export-all is a zip with the index", async () => {
+    const res = await c.raw("/api/settings/export-all");
+    expect(res.status).toBe(200);
+    const buf = new Uint8Array(await res.arrayBuffer());
+    expect(buf[0]).toBe(0x50);
+    expect(buf[1]).toBe(0x4b);
+  });
+
+  test("backup-all estimates and streams", async () => {
+    const est = await c.call("GET", "/api/backup/all/estimate");
+    expect(est.json.files).toBeGreaterThan(0);
+    const res = await c.raw("/api/backup/all");
+    expect(res.status).toBe(200);
+    const buf = new Uint8Array(await res.arrayBuffer());
+    expect(buf[0]).toBe(0x50);
+  });
+});

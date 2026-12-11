@@ -84,22 +84,18 @@ function merge<T>(base: T, over: any): T {
 export function loadConfig(path = process.env.KFILES_CONFIG ?? "kfiles.config.toml"): Config {
   let cfg: Config = structuredClone(DEFAULTS);
   if (existsSync(path)) cfg = merge(cfg, parseToml(readFileSync(path, "utf8")));
-  for (const [k, v] of Object.entries(process.env)) {
-    if (!k.startsWith("KFILES_") || k === "KFILES_CONFIG" || v === undefined) continue;
-    const parts = k.slice("KFILES_".length).toLowerCase().split("_");
-    let node: any = cfg;
-    let ok = true;
-    for (let i = 0; i < parts.length - 1; i++) {
-      node = node?.[parts[i]];
-      if (node === undefined) { ok = false; break; }
+  // KFILES_<SECTION>_<KEY>, matched against the known keys so snake_case keys work.
+  for (const [section, values] of Object.entries(cfg as Record<string, Record<string, unknown>>)) {
+    for (const key of Object.keys(values)) {
+      const envKey = `KFILES_${section}_${key}`.toUpperCase();
+      const v = process.env[envKey];
+      if (v === undefined) continue;
+      const cur = values[key];
+      if (typeof cur === "number") values[key] = Number(v);
+      else if (typeof cur === "boolean") values[key] = v === "1" || v.toLowerCase() === "true";
+      else if (Array.isArray(cur)) values[key] = v.split(",").map((s) => s.trim()).filter(Boolean);
+      else values[key] = v;
     }
-    if (!ok) continue;
-    const leaf = parts[parts.length - 1];
-    const cur = node[leaf];
-    if (typeof cur === "number") node[leaf] = Number(v);
-    else if (typeof cur === "boolean") node[leaf] = v === "1" || v.toLowerCase() === "true";
-    else if (Array.isArray(cur)) node[leaf] = v.split(",").map((s) => s.trim()).filter(Boolean);
-    else node[leaf] = v;
   }
   if (process.env.KFILES_DATA_DIR) cfg.server.data_dir = process.env.KFILES_DATA_DIR;
   return cfg;

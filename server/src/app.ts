@@ -54,7 +54,7 @@ export function createApp(cfg: Config, db: DB, dirs: Dirs): App {
           return await match.handler(ctx);
         } catch (err) {
           if (process.env.KFILES_DEBUG) console.error("[kfiles] handler threw", err);
-          if (err instanceof HttpError) return errorResponse(err.status, err.code, err.message);
+          if (err instanceof HttpError) return errorResponse(err.status, err.code, err.message, err.extra);
           console.error("[kfiles] handler error", pathname, err);
           return errorResponse(500, "internal", "The server hit an error handling that request.");
         }

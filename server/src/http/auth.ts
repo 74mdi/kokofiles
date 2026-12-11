@@ -110,7 +110,9 @@ export function requireUser(user: User | undefined): User {
 }
 
 export class HttpError extends Error {
-  constructor(public status: number, public code: string, message: string) { super(message); }
+  constructor(public status: number, public code: string, message: string, public extra: Record<string, unknown> = {}) {
+    super(message);
+  }
 }
 
 /** Tiny in-memory login throttle: 8 failures per IP per 10 minutes. */

@@ -1,0 +1,209 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { startTestServer, bytesOf } from "./helpers.ts";
+
+let s: Awaited<ReturnType<typeof startTestServer>>;
+
+/** A small FTP client over raw TCP: enough to exercise the server the way a real client would. */
+class FtpClient {
+  private buf = "";
+  private lines: string[] = [];
+  private wake: (() => void) | null = null;
+  private closed = false;
+
+  private constructor(private sock: any) {}
+
+  static async connect(port: number, host = "127.0.0.1"): Promise<FtpClient> {
+    let client: FtpClient;
+    const sock = await Bun.connect({
+      hostname: host,
+      port,
+      socket: {
+        data(_s, chunk) {
+          client.buf += chunk.toString("latin1");
+          client.pump();
+        },
+        close() { client.closed = true; client.pump(); },
+        error() { client.closed = true; client.pump(); },
+      },
+    });
+    client = new FtpClient(sock);
+    return client;
+  }
+
+  private pump() {
+    let idx: number;
+    while ((idx = this.buf.indexOf("\r\n")) >= 0) {
+      this.lines.push(this.buf.slice(0, idx));
+      this.buf = this.buf.slice(idx + 2);
+    }
+    if (this.wake) { const w = this.wake; this.wake = null; w(); }
+  }
+
+  private async readLine(timeoutMs = 5000): Promise<string> {
+    const started = Date.now();
+    while (this.lines.length === 0) {
+      if (this.closed) throw new Error("ftp connection closed");
+      if (Date.now() - started > timeoutMs) throw new Error("ftp read timeout");
+      await new Promise<void>((r) => { this.wake = r; setTimeout(r, 25); });
+    }
+    return this.lines.shift()!;
+  }
+
+  async reply(): Promise<string> {
+    const first = await this.readLine();
+    if (/^\d{3}-/.test(first)) {
+      const out = [first];
+      while (true) {
+        const line = await this.readLine();
+        out.push(line);
+        if (/^\d{3} /.test(line)) return out.join("\n");
+      }
+    }
+    return first;
+  }
+
+  async cmd(line: string): Promise<string> {
+    this.sock.write(line + "\r\n");
+    return this.reply();
+  }
+
+  async pasv(): Promise<number> {
+    const r = await this.cmd("PASV");
+    const m = /\((\d+),(\d+),(\d+),(\d+),(\d+),(\d+)\)/.exec(r);
+    if (!m) throw new Error(`bad PASV reply: ${r}`);
+    return Number(m[5]) * 256 + Number(m[6]);
+  }
+
+  async stor(name: string, data: Uint8Array): Promise<void> {
+    const port = await this.pasv();
+    this.sock.write(`STOR ${name}\r\n`);
+    const prelim = await this.reply();
+    expect(prelim.startsWith("150")).toBe(true);
+    const dataSock = await Bun.connect({
+      hostname: "127.0.0.1",
+      port,
+      socket: { data() {}, open() {}, close() {}, error() {} },
+    });
+    dataSock.write(data);
+    await dataSock.flush();
+    dataSock.end();
+    const done = await this.reply();
+    expect(done.startsWith("226")).toBe(true);
+  }
+
+  async retr(name: string): Promise<Uint8Array> {
+    const port = await this.pasv();
+    this.sock.write(`RETR ${name}\r\n`);
+    const prelim = await this.reply();
+    expect(prelim.startsWith("150")).toBe(true);
+    const chunks: Uint8Array[] = [];
+    let done = false;
+    const dataSock = await Bun.connect({
+      hostname: "127.0.0.1",
+      port,
+      socket: {
+        data(_s, chunk) { chunks.push(new Uint8Array(chunk)); },
+        close() { done = true; },
+        error() { done = true; },
+      },
+    });
+    const started = Date.now();
+    while (!done && Date.now() - started < 5000) await new Promise((r) => setTimeout(r, 10));
+    dataSock.end();
+    const fin = await this.reply();
+    expect(fin.startsWith("226")).toBe(true);
+    const total = chunks.reduce((n, c) => n + c.length, 0);
+    const out = new Uint8Array(total);
+    let off = 0;
+    for (const c of chunks) { out.set(c, off); off += c.length; }
+    return out;
+  }
+
+  async list(): Promise<string[]> {
+    const port = await this.pasv();
+    this.sock.write("LIST\r\n");
+    const prelim = await this.reply();
+    expect(prelim.startsWith("150")).toBe(true);
+    let text = "";
+    let done = false;
+    const dataSock = await Bun.connect({
+      hostname: "127.0.0.1",
+      port,
+      socket: { data(_s, chunk) { text += chunk.toString(); }, close() { done = true; }, error() { done = true; } },
+    });
+    const started = Date.now();
+    while (!done && Date.now() - started < 5000) await new Promise((r) => setTimeout(r, 10));
+    dataSock.end();
+    await this.reply();
+    return text.split("\r\n").filter(Boolean);
+  }
+
+  quit() { try { this.sock.write("QUIT\r\n"); this.sock.end(); } catch {} }
+}
+
+beforeAll(async () => {
+  s = await startTestServer();
+  await s.client.login();
+});
+afterAll(async () => { await s.stop(); });
+
+describe("FTP over Bun.listen", () => {
+  test("logs in with the owner password", async () => {
+    const ftp = await FtpClient.connect(s.ftp!.server.port);
+    const welcome = await ftp.reply();
+    expect(welcome.startsWith("220")).toBe(true);
+    expect((await ftp.cmd("USER kfiles")).startsWith("331")).toBe(true);
+    expect((await ftp.cmd("PASS testpass123")).startsWith("230")).toBe(true);
+    expect(await ftp.cmd("PWD")).toContain('"/"');
+    ftp.quit();
+  });
+
+  test("rejects a wrong password", async () => {
+    const ftp = await FtpClient.connect(s.ftp!.server.port);
+    await ftp.reply();
+    await ftp.cmd("USER kfiles");
+    expect((await ftp.cmd("PASS nope")).startsWith("530")).toBe(true);
+    ftp.quit();
+  });
+
+  test("MKD, STOR, SIZE, RETR, LIST and DELE round-trip a real file", async () => {
+    const ftp = await FtpClient.connect(s.ftp!.server.port);
+    await ftp.reply();
+    await ftp.cmd("USER kfiles");
+    await ftp.cmd("PASS testpass123");
+
+    expect((await ftp.cmd("MKD uploads")).startsWith("257")).toBe(true);
+    expect((await ftp.cmd("CWD uploads")).startsWith("250")).toBe(true);
+
+    const payload = new Uint8Array(2 * 1024 * 1024 + 7);
+    for (let i = 0; i < payload.length; i++) payload[i] = (i * 31 + 7) % 251;
+    await ftp.stor("ftp-roundtrip.bin", payload);
+
+    expect((await ftp.cmd("SIZE ftp-roundtrip.bin")).trim()).toBe(`213 ${payload.length}`);
+    expect((await ftp.cmd("MDTM ftp-roundtrip.bin")).startsWith("213")).toBe(true);
+
+    const back = await ftp.retr("ftp-roundtrip.bin");
+    expect(back.length).toBe(payload.length);
+    expect(Bun.CryptoHasher.hash("sha256", back, "hex")).toBe(Bun.CryptoHasher.hash("sha256", payload, "hex"));
+
+    const listing = await ftp.list();
+    expect(listing.join("\n")).toContain("ftp-roundtrip.bin");
+
+    // the same file is visible through the API, with the bytes intact
+    const list = await s.client.call("GET", "/api/files?path=/uploads");
+    expect(list.json.files.map((f: any) => f.name)).toContain("ftp-roundtrip.bin");
+    const viaApi = await s.client.raw(`/api/files/${list.json.files[0].id}`);
+    expect((await viaApi.arrayBuffer()).byteLength).toBe(payload.length);
+
+    // an API upload is visible over FTP too
+    const up = await s.client.call("POST", "/api/files/raw?path=/uploads&name=from-api.txt", bytesOf("api side"));
+    expect(up.status).toBe(201);
+    const names = await ftp.list();
+    expect(names.join("\n")).toContain("from-api.txt");
+
+    expect((await ftp.cmd("DELE from-api.txt")).startsWith("250")).toBe(true);
+    const after = await s.client.call("GET", "/api/files?path=/uploads");
+    expect(after.json.files.map((f: any) => f.name)).not.toContain("from-api.txt");
+    ftp.quit();
+  });
+});

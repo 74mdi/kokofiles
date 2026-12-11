@@ -1,6 +1,6 @@
 // KFiles entry point: one process, one port, the web client served from the same server.
 import { mkdirSync } from "node:fs";
-import { loadConfig } from "./config.ts";
+import { loadConfig, type Config } from "./config.ts";
 import { openDb } from "./db.ts";
 import { createApp, makeDirs } from "./app.ts";
 import { ensureOwner } from "./http/auth.ts";
@@ -9,10 +9,23 @@ import { startFtp } from "./ftp/server.ts";
 import { startJobs } from "./jobs.ts";
 import { uid, now } from "./util.ts";
 
-export async function startServer(overrides: { port?: number; dataDir?: string } = {}) {
+export type StartOverrides = {
+  port?: number;
+  dataDir?: string;
+  config?: { [K in keyof Config]?: Partial<Config[K]> };
+};
+
+function applyOverrides(cfg: Config, overrides: StartOverrides): void {
+  for (const [section, values] of Object.entries(overrides.config ?? {})) {
+    Object.assign((cfg as any)[section], values);
+  }
+}
+
+export async function startServer(overrides: StartOverrides = {}) {
   const cfg = loadConfig();
-  if (overrides.port) cfg.server.port = overrides.port;
+  if (overrides.port !== undefined) cfg.server.port = overrides.port;
   if (overrides.dataDir) cfg.server.data_dir = overrides.dataDir;
+  applyOverrides(cfg, overrides);
   const dirs = makeDirs(cfg.server.data_dir);
   for (const d of [dirs.root, dirs.files, dirs.tree, dirs.tmp, dirs.thumbs]) mkdirSync(d, { recursive: true });
   const db = openDb(dirs.db);

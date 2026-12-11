@@ -1,0 +1,112 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { startTestServer, sha256, type Client } from "./helpers.ts";
+
+let s: Awaited<ReturnType<typeof startTestServer>>;
+let c: Client;
+
+beforeAll(async () => {
+  s = await startTestServer();
+  c = s.client;
+  await c.login();
+});
+afterAll(async () => { await s.stop(); });
+
+const CHUNK = 4 * 1024 * 1024;
+
+function blob(size: number, seed = 1): Uint8Array {
+  const out = new Uint8Array(size);
+  for (let i = 0; i < size; i++) out[i] = (i * seed + 13) % 251;
+  return out;
+}
+
+async function initUpload(name: string, data: Uint8Array, path = "/") {
+  const r = await c.call("POST", "/api/upload/init", {
+    path, name, size: data.length, sha256: sha256(data), chunk_size: CHUNK,
+  });
+  expect(r.status).toBe(201);
+  return r.json as { id: string; chunk_size: number; chunk_count: number };
+}
+
+async function putChunk(id: string, n: number, data: Uint8Array, chunkSize: number, corruptHash = false) {
+  const slice = data.slice(n * chunkSize, Math.min((n + 1) * chunkSize, data.length));
+  return c.call("PUT", `/api/upload/${id}/${n}`, slice, { "x-chunk-sha256": corruptHash ? "0".repeat(64) : sha256(slice) });
+}
+
+describe("resumable uploads", () => {
+  test("uploads a 10 MB file in chunks and commits it", async () => {
+    const data = blob(10 * 1024 * 1024 + 1234);
+    const up = await initUpload("big.bin", data);
+    expect(up.chunk_count).toBe(3);
+    for (let n = 0; n < up.chunk_count; n++) {
+      const r = await putChunk(up.id, n, data, up.chunk_size);
+      expect(r.status).toBe(200);
+    }
+    const done = await c.call("POST", `/api/upload/${up.id}/finish`);
+    expect(done.status).toBe(201);
+    expect(done.json.file.size).toBe(data.length);
+    expect(done.json.file.sha256).toBe(sha256(data));
+    const dl = await c.raw(`/api/files/${done.json.file.id}`);
+    const got = new Uint8Array(await dl.arrayBuffer());
+    expect(got.length).toBe(data.length);
+    expect(sha256(got)).toBe(sha256(data));
+  });
+
+  test("resumes after an interrupted upload without resending chunks", async () => {
+    const data = blob(9 * 1024 * 1024, 7);
+    const up = await initUpload("resume.bin", data);
+    await putChunk(up.id, 0, data, up.chunk_size);
+    await putChunk(up.id, 2, data, up.chunk_size);
+
+    const state = await c.call("GET", `/api/upload/${up.id}/state`);
+    expect(state.json.received).toEqual([0, 2]);
+    expect(state.json.missing).toEqual([1]);
+
+    const early = await c.call("POST", `/api/upload/${up.id}/finish`);
+    expect(early.status).toBe(409);
+    expect(early.json.missing).toEqual([1]);
+
+    await putChunk(up.id, 1, data, up.chunk_size);
+    const done = await c.call("POST", `/api/upload/${up.id}/finish`);
+    expect(done.status).toBe(201);
+    expect(done.json.file.sha256).toBe(sha256(data));
+  });
+
+  test("rejects a chunk whose hash does not match", async () => {
+    const data = blob(5 * 1024 * 1024, 3);
+    const up = await initUpload("bad-chunk.bin", data);
+    const r = await putChunk(up.id, 0, data, up.chunk_size, true);
+    expect(r.status).toBe(400);
+    expect(r.json.error).toBe("chunk_hash");
+    const state = await c.call("GET", `/api/upload/${up.id}/state`);
+    expect(state.json.received).toEqual([]);
+  });
+
+  test("clears chunks when the assembled file fails its sha256", async () => {
+    const data = blob(5 * 1024 * 1024, 5);
+    const up = await initUpload("liar.bin", data);
+    // declare the right size and hash but send different bytes
+    const wrong = blob(5 * 1024 * 1024, 11);
+    for (let n = 0; n < up.chunk_count; n++) await putChunk(up.id, n, wrong, up.chunk_size);
+    const done = await c.call("POST", `/api/upload/${up.id}/finish`);
+    expect(done.status).toBe(400);
+    expect(done.json.error).toBe("hash_mismatch");
+    const state = await c.call("GET", `/api/upload/${up.id}/state`);
+    expect(state.json.received).toEqual([]);
+  });
+
+  test("reports dedup saved bytes on a second identical upload", async () => {
+    const data = blob(1024 * 1024 * 3, 9);
+    const first = await initUpload("dup-a.bin", data);
+    for (let n = 0; n < first.chunk_count; n++) await putChunk(first.id, n, data, first.chunk_size);
+    const a = await c.call("POST", `/api/upload/${first.id}/finish`);
+    expect(a.status).toBe(201);
+    expect(a.json.deduped).toBe(false);
+
+    const second = await initUpload("dup-b.bin", data);
+    for (let n = 0; n < second.chunk_count; n++) await putChunk(second.id, n, data, second.chunk_size);
+    const b = await c.call("POST", `/api/upload/${second.id}/finish`);
+    expect(b.status).toBe(201);
+    expect(b.json.deduped).toBe(true);
+    expect(b.json.saved_bytes).toBe(data.length);
+  });
+});

@@ -40,9 +40,20 @@ export function startFtp(app: App) {
       hostname: "0.0.0.0",
       port,
       socket: {
-        open(sock) { (sock.data as any) = { kind: "data", ctrl: st, size: 0 } as DataState; resolveConn(sock); },
-        data() {},
-        close() {},
+        open(sock) {
+          (sock.data as any) = { kind: "data", ctrl: st, size: 0 } as DataState;
+          resolveConn(sock);
+        },
+        async data(sock, chunk) {
+          const ds = (sock.data as any) as DataState;
+          ds.size += chunk.length;
+          const pending = ds.ctrl.pending;
+          if (pending?.mode === "stor" && pending.writer) await pending.writer.write(chunk);
+        },
+        close(sock) {
+          const ds = (sock.data as any) as DataState | undefined;
+          ds?.ctrl.pending?.onDone?.();
+        },
         error() {},
       },
     });
