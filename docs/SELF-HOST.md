@@ -114,6 +114,75 @@ Set the public URL so QR pairing codes carry the right address:
 public_url = "https://files.example.com"
 ```
 
+## Every setting
+
+`kfiles.config.toml` holds these. Any of them can also be set in the environment as
+`KFILES_<SECTION>_<KEY>`, which wins over the file: `KFILES_SERVER_PORT=9000`,
+`KFILES_WEBHOOKS_ALLOW_PRIVATE_TARGETS=true`. Empty means "unset" and the default
+applies.
+
+### `[server]`
+
+| Key | Default | What it does |
+| --- | --- | --- |
+| `port` | `8787` | The port the server listens on. |
+| `host` | `127.0.0.1` | Bind address. `127.0.0.1` means only a proxy on the same machine can reach it, which is what the nginx example above assumes. |
+| `data_dir` | `./data` | Where the database, blobs, thumbnails and upload parts live. This is the directory you back up and the one to put on a real volume. |
+| `public_url` | `""` | The address clients should use, e.g. `https://files.example.com`. QR pairing codes carry it; leave it empty and pairing codes carry whatever address the phone reached you on. |
+| `tls` | `false` | Terminate TLS in KFiles instead of at a proxy. Only for setups with no proxy in front. |
+| `tls_cert` / `tls_key` | `""` | Certificate and key paths, used only when `tls = true`. |
+
+### `[auth]`
+
+| Key | Default | What it does |
+| --- | --- | --- |
+| `password` | `""` | The owner password. Empty means one is generated on first run and written to `data/INITIAL_PASSWORD`, mode 0600. Change it from Settings after the first sign-in. |
+| `session_days` | `30` | How long a browser session or a paired device stays signed in before it has to sign in again. |
+
+### `[storage]`
+
+| Key | Default | What it does |
+| --- | --- | --- |
+| `chunk_size` | `4194304` (4 MiB) | Resumable upload chunk size. A client may ask for its own between 256 KiB and 64 MiB; this is what it gets if it does not ask. |
+| `trash_retention_days` | `30` | How long a deleted file stays in the trash before it is purged. `0` turns automatic purging off: the trash then keeps everything until you empty it by hand. |
+| `thumbnails` | `true` | Generate image and video thumbnails. |
+| `ffmpeg` | `ffmpeg` | The ffmpeg binary to use for video thumbnails. A path if it is not on `PATH`. |
+
+### `[ftp]`
+
+| Key | Default | What it does |
+| --- | --- | --- |
+| `enabled` | `true` | Serve FTP. Set `false` if you do not want the port open. |
+| `host` / `port` | `0.0.0.0` / `2121` | Where the FTP listener binds. |
+| `pasv_min` / `pasv_max` | `30000` / `30100` | The passive data port range. These are the ports to open in a firewall. |
+| `pasv_host` | `127.0.0.1` | The address handed to the client for passive transfers. Must be an address the client can reach, or FTP connects and then hangs on every transfer. |
+| `user` | `kfiles` | FTP username. |
+| `password` | `""` | FTP password. Empty means FTP sign-in uses the owner account's password, the same one you sign in with in the browser. |
+
+### `[webhooks]`
+
+| Key | Default | What it does |
+| --- | --- | --- |
+| `max_body_bytes` | `5368709120` (5 GiB) | The largest body the inbound `/hook/<token>` intake accepts, whatever a token's own cap says. |
+| `retry_attempts` | `5` | Delivery attempts for an outbound event before it is dead-lettered. Transient failures only: connection errors, timeouts, 5xx and 429. |
+| `timeout_ms` | `15000` | Per-attempt delivery timeout. Answer 2xx fast and do the work after. |
+| `allow_private_targets` | `false` | Allow outbound webhook URLs that resolve to private or link-local addresses. Off by default because it lets a token-holder make the server reach inside your network. Turn it on for a local bot, and nothing else. |
+
+### `[backup]`
+
+| Key | Default | What it does |
+| --- | --- | --- |
+| `enabled` | `false` | Run scheduled backups. |
+| `schedule` | `daily` | `daily` or `weekly`. |
+| `folders` | `[]` | Which folders to include. Empty means every folder. |
+| `destination` | `""` | Where the archives are written. Put it on a different volume from `data_dir`. |
+
+### `[limits]`
+
+| Key | Default | What it does |
+| --- | --- | --- |
+| `max_upload_bytes` | `0` | The largest single upload the server accepts, across every route. `0` means no limit of its own; the proxy's limit and the disk's space are then the real ones. |
+
 ## Backups
 
 Two different things, both in Settings:
