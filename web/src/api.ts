@@ -127,7 +127,7 @@ export const api = {
   finishUpload: (id: string) => post<{ file: FileRow; deduped: boolean; saved_bytes: number }>(`/api/upload/${id}/finish`),
 };
 
-export type Storage = { files: number; logical_bytes: number; stored_bytes: number; saved_bytes: number; blobs: number };
+export type Storage = { files: number; logical_bytes: number; stored_bytes: number; saved_bytes: number; blobs: number; trash_files?: number; trash_bytes?: number };
 export type Share = { id: string; slug: string; name: string; file_id: string; expires_at: number | null; password: boolean; downloads: number; created_at: number; revoked: boolean; url: string };
 export type WebhookToken = { id: string; name: string; prefix: string; path: string; max_bytes: number; expires_at: number | null; enabled: boolean; created_at: number; last_used_at: number | null; curl: string };
 export type WebhookHit = { id: string; ts: number; ip: string; bytes: number; filename: string | null; result: string; status: number; dedup: number };

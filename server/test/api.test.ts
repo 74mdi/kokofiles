@@ -207,3 +207,24 @@ describe("settings and backup", () => {
     expect(buf[0]).toBe(0x50);
   });
 });
+
+describe("storage numbers", () => {
+  // The Storage card's "On disk" figure has to be the space the disk really
+  // carries. A trashed blob still occupies it until the purge, so a summary that
+  // leaves trash out prints a number nobody can reconcile with df.
+  test("counts the bytes held by the trash in on-disk storage", async () => {
+    const body = bytesOf("trash me: 27 bytes exactly\n");
+    const up = await c.call("POST", "/api/files/raw?path=/&name=trash-me.txt", body);
+    expect(up.status).toBe(201);
+    const before = (await c.call("GET", "/api/settings")).json.storage;
+    const del = await c.call("DELETE", "/api/files/" + up.json.file.id);
+    expect(del.status).toBe(200);
+    const after = (await c.call("GET", "/api/settings")).json.storage;
+    expect(after.trash_files).toBe(before.trash_files + 1);
+    expect(after.trash_bytes).toBe(before.trash_bytes + body.length);
+    expect(after.stored_bytes).toBe(before.stored_bytes - body.length);
+    // live logical bytes lose the file; the disk keeps its blob until the purge
+    expect(after.logical_bytes).toBe(before.logical_bytes - body.length);
+    expect(after.stored_bytes + after.trash_bytes).toBe(before.stored_bytes + before.trash_bytes);
+  });
+});

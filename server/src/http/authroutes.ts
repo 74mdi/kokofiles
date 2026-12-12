@@ -72,12 +72,20 @@ export function registerAuthRoutes(app: App): void {
 }
 
 export function storageSummary(app: App) {
-  const row = app.db.query<{ files: number; bytes: number; dedup: number }, []>(
-    "SELECT COUNT(*) AS files, COALESCE(SUM(size),0) AS bytes, COALESCE(SUM(size) - SUM(size),0) AS dedup FROM files WHERE deleted_at IS NULL",
+  const row = app.db.query<{ files: number; bytes: number }, []>(
+    "SELECT COUNT(*) AS files, COALESCE(SUM(size),0) AS bytes FROM files WHERE deleted_at IS NULL",
   ).get()!;
   const blobs = app.db.query<{ blobs: number }, []>("SELECT COUNT(DISTINCT sha256) AS blobs FROM files WHERE deleted_at IS NULL").get()!;
   const stored = app.db.query<{ bytes: number }, []>(
     "SELECT COALESCE(SUM(size),0) AS bytes FROM (SELECT MAX(size) AS size FROM files WHERE deleted_at IS NULL GROUP BY sha256)",
+  ).get()!;
+  // Bytes the disk holds only because something sits in the trash. A trashed
+  // blob still occupies space until the purge, so a figure labelled "on disk"
+  // that leaves it out is a number the user cannot reconcile with df.
+  const trash = app.db.query<{ files: number; bytes: number }, []>(
+    "SELECT COALESCE(SUM(n),0) AS files, COALESCE(SUM(size),0) AS bytes FROM ("
+      + "SELECT COUNT(*) AS n, MAX(size) AS size FROM files GROUP BY sha256 "
+      + "HAVING SUM(CASE WHEN deleted_at IS NULL THEN 1 ELSE 0 END) = 0)",
   ).get()!;
   return {
     files: row.files,
@@ -85,5 +93,7 @@ export function storageSummary(app: App) {
     stored_bytes: stored.bytes,
     saved_bytes: Math.max(0, row.bytes - stored.bytes),
     blobs: blobs.blobs,
+    trash_files: trash.files,
+    trash_bytes: trash.bytes,
   };
 }

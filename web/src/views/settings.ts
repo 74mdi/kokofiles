@@ -104,12 +104,18 @@ export async function settingsView(outlet: HTMLElement): Promise<void> {
         ...[
           ["Files", String(store.storage.files)],
           ["Stored", formatBytes(store.storage.logical_bytes)],
-          ["On disk", formatBytes(store.storage.stored_bytes)],
+          ["On disk", formatBytes(store.storage.stored_bytes + (store.storage.trash_bytes ?? 0))],
           ["Saved by dedup", formatBytes(store.storage.saved_bytes)],
         ].map(([label, value]) =>
           h("div", {}, h("p", { class: "kf-label mb-1" }, label), h("p", { class: "kf-mono text-[15px]" }, value)),
         ),
       ),
+      // The trash holds bytes the disk cannot free yet. Saying so here keeps the
+      // On disk figure reconcilable with what the filesystem actually carries.
+      (store.storage.trash_bytes ?? 0) > 0
+        ? h("p", { class: "kf-label mt-2" },
+            `On disk includes ${formatBytes(store.storage.trash_bytes ?? 0)} held by ${store.storage.trash_files ?? 0} item(s) in the trash, freed when the retention runs out or you empty it.`)
+        : null,
       stats
         ? h("div", { class: "kf-card mt-3 p-4" },
             h("p", { class: "kf-label mb-2" }, "By type"),
