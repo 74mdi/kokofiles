@@ -71,6 +71,17 @@ export function registerSettingsRoutes(app: App): void {
     return jsonResponse(stats(app));
   });
 
+  // Export All and Backup All are two different things and must stay that way.
+  //
+  // Export All is the metadata index: every record as JSON and CSV, plus shares,
+  // webhook tokens, endpoints and devices. It is small and it holds no file bytes.
+  // Backup All, further down, is the streaming zip of every stored file.
+  //
+  // They look like they should be one endpoint and they are not: an export is what
+  // you read, a backup is what you restore from, and the spec draws the line at
+  // lines 185-186 and 261-262. A check that expects file contents in this response
+  // is a wrong check, not a bug in this handler. Someone will eventually "fix" the
+  // export into a duplicate of the backup; this note is why they should not.
   app.router.get("/api/settings/export-all", (ctx) => {
     const user = requireUser(ctx.user);
     const rows = (sql: string, params: any[] = []) => db.query(sql).all(...params) as Record<string, unknown>[];
@@ -113,6 +124,8 @@ export function registerSettingsRoutes(app: App): void {
     return jsonResponse({ bytes: row.bytes, files: row.files });
   });
 
+  // The other half of the pair above: this one is the bytes, streamed, with the
+  // estimate endpoint in front of it so a client can show a size before it starts.
   app.router.get("/api/backup/all", (ctx) => {
     const user = requireUser(ctx.user);
     const rows = db.query<FileRow & { folder_path: string }, [string]>(
