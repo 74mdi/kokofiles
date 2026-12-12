@@ -24,14 +24,14 @@ jobs:
 
       - name: Compile and package
         working-directory: android
-        run: gradle assembleDebug --no-daemon --stacktrace
+        run: ./gradlew assembleDebug --no-daemon --stacktrace
 
       # The JVM tests run here, not only in the emulator job: they are the cheap
       # half of the promise that a control does what it says, and a build that
       # compiles but fails them is not green.
       - name: Unit tests
         working-directory: android
-        run: gradle testDebugUnitTest --no-daemon --stacktrace
+        run: ./gradlew testDebugUnitTest --no-daemon --stacktrace
 
       # The instrumented tests only compile in the emulator job, which takes twenty
       # minutes to tell you a file has a type error in it. Compiling them here costs
@@ -39,7 +39,7 @@ jobs:
       # the emulator.
       - name: Compile the instrumented tests
         working-directory: android
-        run: gradle assembleDebugAndroidTest --no-daemon --stacktrace
+        run: ./gradlew assembleDebugAndroidTest --no-daemon --stacktrace
 
       - name: Report the unit tests
         if: always()
