@@ -19,7 +19,7 @@ cleanup() { [ -n "$SRV" ] && kill "$SRV" 2>/dev/null || true; rm -rf "$DATA"; }
 trap cleanup EXIT
 
 bun run build
-KFILES_DATA="$DATA" KFILES_PASSWORD=lighthouse KFILES_PORT="$PORT" bun run server/src/index.ts >/tmp/kfiles-lighthouse.log 2>&1 &
+KFILES_SERVER_DATA_DIR="$DATA" KFILES_PASSWORD=lighthouse KFILES_SERVER_PORT="$PORT" bun run server/src/index.ts >/tmp/kfiles-lighthouse.log 2>&1 &
 SRV=$!
 
 for _ in $(seq 1 30); do
