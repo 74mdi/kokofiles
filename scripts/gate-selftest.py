@@ -7,11 +7,13 @@ scale test. That is the thing standing between a green-looking run and a release
 until now the only way to see it work was to spend twenty minutes on an emulator.
 
 This extracts the gate from the script as written (so the two cannot drift) and runs it
-against three synthetic result files:
+against five synthetic runs:
 
-  16 tests including the scale test  -> must pass
-  15 tests without the scale test    -> must fail on the count and on the missing test
-  the scale test skipped             -> must fail on the skip
+  16 tests, scale test run, numbers present  -> must pass
+  15 tests without the scale test            -> must fail on the count and the missing test
+  the scale test skipped                     -> must fail on the skip
+  the numbers file missing                   -> must fail on the numbers
+  the numbers file present but empty         -> must fail on the numbers
 
     python3 scripts/gate-selftest.py
 """
@@ -28,7 +30,7 @@ REQUIRED = "aFolderPastThePageSizeStillBacksUpOnlyWhatIsNew"
 
 def extract_gate() -> str:
     text = EVIDENCE.read_text()
-    m = re.search(r"python3 - \"\$PWD/android/app/build/outputs/androidTest-results\" <<'PY'\n(.*?)\nPY\n", text, re.S)
+    m = re.search(r"python3 - \"\$PWD/android/app/build/outputs/androidTest-results\" \"\$OUT/scale-result\.txt\" <<'PY'\n(.*?)\nPY\n", text, re.S)
     if not m:
         sys.exit("could not find the gate block in android-emulator-evidence.sh")
     return m.group(1)
@@ -49,8 +51,29 @@ def fixture(path: pathlib.Path, cases: list[str], skipped: tuple[str, ...] = ())
     (path / "results.xml").write_text(xml)
 
 
-def run(gate: pathlib.Path, root: pathlib.Path) -> tuple[int, list[str]]:
-    r = subprocess.run(["python3", str(gate), str(root)], capture_output=True, text=True)
+NUMBERS = (
+    "folder=/storage/emulated/0/Pictures/KFilesScale\n"
+    "seeded=2041\n"
+    "after_first_pass=2042\n"
+    "first_pass_uploaded=1\n"
+    "after_second_pass=2042\n"
+    "second_pass_uploaded=0\n"
+    "new_photo=kfiles-scale-1797080000.jpg\n"
+    "new_photo_in_folder=true\n"
+)
+
+
+def numbers_file(where: pathlib.Path, body: str | None = NUMBERS) -> pathlib.Path:
+    path = where / "scale-result.txt"
+    path.write_text("" if body is None else body)
+    return path
+
+
+def run(gate: pathlib.Path, root: pathlib.Path, numbers: pathlib.Path | None) -> tuple[int, list[str]]:
+    args = ["python3", str(gate), str(root)]
+    if numbers is not None:
+        args.append(str(numbers))
+    r = subprocess.run(args, capture_output=True, text=True)
     return r.returncode, (r.stdout + r.stderr).strip().splitlines()
 
 
@@ -64,22 +87,36 @@ def main() -> int:
     failures = 0
 
     fixture(work / "full", others + [REQUIRED])
-    code, out = run(gate, work / "full")
-    print("16 tests with the scale test  ->", "passed" if code == 0 else "FAILED (should pass)")
+    code, out = run(gate, work / "full", numbers_file(work / "full"))
+    print("16 tests, scale test, numbers ->", "passed" if code == 0 else "FAILED (should pass)")
     print("   ", out[-1])
     if code != 0:
         failures += 1
 
     fixture(work / "short", others)
-    code, out = run(gate, work / "short")
+    code, out = run(gate, work / "short", numbers_file(work / "short"))
     print("15 tests without the scale test ->", "refused" if code != 0 else "PASSED (should refuse)")
     print("   ", out[-1])
     if code == 0:
         failures += 1
 
     fixture(work / "skipped", others + [REQUIRED], skipped=(REQUIRED,))
-    code, out = run(gate, work / "skipped")
+    code, out = run(gate, work / "skipped", numbers_file(work / "skipped"))
     print("scale test skipped             ->", "refused" if code != 0 else "PASSED (should refuse)")
+    print("   ", out[-1])
+    if code == 0:
+        failures += 1
+
+    fixture(work / "no-numbers", others + [REQUIRED])
+    code, out = run(gate, work / "no-numbers", None)
+    print("numbers file missing           ->", "refused" if code != 0 else "PASSED (should refuse)")
+    print("   ", out[-1])
+    if code == 0:
+        failures += 1
+
+    fixture(work / "empty-numbers", others + [REQUIRED])
+    code, out = run(gate, work / "empty-numbers", numbers_file(work / "empty-numbers", body=None))
+    print("numbers file empty             ->", "refused" if code != 0 else "PASSED (should refuse)")
     print("   ", out[-1])
     if code == 0:
         failures += 1
@@ -88,7 +125,7 @@ def main() -> int:
     if failures:
         print(f"GATE SELFTEST FAILED: {failures} case(s) behaved wrongly")
         return 1
-    print("the gate passes a full run, refuses a short one, and refuses a skip")
+    print("the gate passes a full run, and refuses a short one, a skip, and a run with no numbers")
     return 0
 
 
