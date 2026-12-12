@@ -33,7 +33,12 @@ export async function sharesView(outlet: HTMLElement): Promise<void> {
     const url = `${location.origin}/s/${share.slug}`;
     return h("div", { class: "kf-row" },
       h("div", { class: "flex-1 min-w-0" },
-        h("p", { class: "truncate text-[13px]" }, share.name),
+        // A link with a password is a different thing from one without, and the row used
+        // to look identical either way: the API knew, the screen did not say. The badge
+        // sits outside the truncating name, or the ellipsis eats it.
+        h("div", { class: "flex items-center gap-2 min-w-0" },
+          h("p", { class: "truncate text-[13px]" }, share.name),
+          share.password ? h("span", { class: "kf-badge shrink-0" }, "password") : null),
         h("p", { class: "kf-mono text-[11px] truncate", style: "color: var(--kf-muted)" }, url),
         // The two columns below are hidden under md, and a phone has no room for
         // columns, so on a phone these facts ride on one mono line instead of
