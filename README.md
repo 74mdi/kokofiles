@@ -60,6 +60,7 @@ them. Real signing waits for a keystore.
 - [docs/WEBHOOKS.md](docs/WEBHOOKS.md) - bot uploads and signed event delivery
 - [docs/DESIGN-TOKENS.md](docs/DESIGN-TOKENS.md) - the token layer and `design.json`
 - [docs/RUNBOOK.md](docs/RUNBOOK.md) - upgrades, cutting an Android release, what to check
+- [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md) - each clause of the spec's Done-means list, and what proves it
 
 ## Licence
 
