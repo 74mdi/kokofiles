@@ -39,4 +39,6 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
   CMD bun -e "fetch('http://127.0.0.1:8787/api/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
 
 STOPSIGNAL SIGTERM
-CMD ["bun", "run", "server/src/index.ts"]
+# --smol matches `bun run start` and the memory the bench measures: without it the
+# container runs a different mode than the budget in docs/RUNBOOK.md describes.
+CMD ["bun", "--smol", "run", "server/src/index.ts"]

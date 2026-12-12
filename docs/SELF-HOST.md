@@ -67,8 +67,12 @@ KFILES_PASV_HOST=192.168.1.20 docker compose up -d
 ```sh
 bun install
 bun run build
-KFILES_SERVER_HOST=0.0.0.0 KFILES_SERVER_DATA_DIR=/srv/kfiles bun run server/src/index.ts
+KFILES_SERVER_HOST=0.0.0.0 KFILES_SERVER_DATA_DIR=/srv/kfiles bun run start
 ```
+
+`bun run start` runs the server with Bun's `--smol` flag, which keeps idle memory down; the
+container uses the same flag. Starting `server/src/index.ts` directly works too, it just
+holds more memory.
 
 Keep the checkout read-only if you like; only the data directory needs to be writable.
 
