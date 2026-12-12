@@ -806,11 +806,16 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
             onDismissRequest = { details = null },
             title = { Text(file.name, style = kfDisplay(17)) },
             text = {
+                // The site's sheet lists these six, with both times absolute. The app
+                // had four rows, one of them relative, so the same file read
+                // differently on the two clients.
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("Size " + humanSize(file.size), style = kfText())
                     Text("Type " + file.mime, style = kfText())
                     Text("Path " + file.path, style = kfText())
-                    Text("Modified " + relativeTime(file.updatedAt), style = kfText())
+                    Text("Created " + absoluteTime(file.createdAt), style = kfText())
+                    Text("Modified " + absoluteTime(file.updatedAt), style = kfText())
+                    if (file.sha256.isNotBlank()) Text("sha256 " + file.sha256, style = kfMono11())
                 }
             },
             confirmButton = {
@@ -866,6 +871,23 @@ private fun sortLabel(key: String): String = when (key) {
     "date" -> "Modified"
     "type" -> "Type"
     else -> "Name"
+}
+
+/** "Dec 12, 2026, 1:20 AM", the shape the site's absoluteTime prints. */
+private fun absoluteTime(unix: Long): String =
+    java.text.SimpleDateFormat("MMM d, yyyy, h:mm a", java.util.Locale.getDefault())
+        .format(java.util.Date(unix * 1000))
+
+/** "in 3 h", the site's timeUntil. relativeTime answers the past; an expiry is ahead. */
+private fun timeUntil(unix: Long): String {
+    val diff = unix - System.currentTimeMillis() / 1000
+    return when {
+        diff <= 0 -> "expired"
+        diff < 60 -> "in $diff s"
+        diff < 3600 -> "in ${diff / 60} min"
+        diff < 86400 -> "in ${diff / 3600} h"
+        else -> "in ${diff / 86400} d"
+    }
 }
 
 private fun relativeTime(unix: Long): String {
@@ -1146,6 +1168,15 @@ fun SharesScreen(api: Api) {
                         Column(Modifier.weight(1f)) {
                             Text(share.name.ifBlank { share.slug }, style = kfText(), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(url, style = kfMono11(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            // The site gives these two their own columns; a phone has no
+                            // room for columns, so they share one mono line.
+                            Text(
+                                (if (share.revoked) "revoked"
+                                else if (share.expiresAt != null) timeUntil(share.expiresAt) + " left"
+                                else "no expiry") +
+                                    " \u00b7 " + share.downloads + " download" + (if (share.downloads == 1) "" else "s"),
+                                style = kfMono11(), maxLines = 1,
+                            )
                         }
                         KfIconBtn(R.drawable.kf_copy, "Copy link") {
                             clipboard.setText(AnnotatedString(url))

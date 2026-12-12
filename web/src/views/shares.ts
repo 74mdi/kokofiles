@@ -1,6 +1,6 @@
 // Share links: what exists, when it expires, how many downloads, and revoke.
 import { api, type FileRow, type Share } from "../api.ts";
-import { confirmDialog, copyText, emptyState, formatBytes, h, icon, relativeTime, sheet, toast } from "../ui.ts";
+import { confirmDialog, copyText, emptyState, formatBytes, h, icon, relativeTime, sheet, timeUntil, toast } from "../ui.ts";
 
 export async function sharesView(outlet: HTMLElement): Promise<void> {
   const { shares } = await api.shares();
@@ -37,7 +37,9 @@ export async function sharesView(outlet: HTMLElement): Promise<void> {
         h("p", { class: "kf-mono text-[11px] truncate", style: "color: var(--kf-muted)" }, url),
       ),
       h("div", { class: "kf-mono text-[12px] w-40 hidden md:block", style: "color: var(--kf-muted)" },
-        share.revoked ? "revoked" : share.expires_at ? relativeTime(share.expires_at).replace(" ago", "") + " left" : "no expiry"),
+        // relativeTime answers the past, so a link expiring in three hours printed
+        // "just now left". timeUntil is the one that looks forward.
+        share.revoked ? "revoked" : share.expires_at ? timeUntil(share.expires_at) + " left" : "no expiry"),
       h("div", { class: "kf-mono text-[12px] w-24 text-right hidden md:block" }, String(share.downloads)),
       h("div", { class: "flex items-center gap-1" },
         h("button", { class: "kf-btn kf-icon-btn kf-btn-quiet", "aria-label": "Copy link", onClick: async () => { await copyText(url); toast("Link copied"); } }, icon("copy", 14)),
