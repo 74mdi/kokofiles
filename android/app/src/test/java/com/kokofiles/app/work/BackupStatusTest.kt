@@ -17,6 +17,7 @@ class BackupStatusTest {
     fun aRunInProgressSaysSoInsteadOfShowingTheLastRun() {
         val line = BackupStatus.line(
             running = true,
+            queued = false,
             lastRunMillis = 1_000L,
             lastAttemptMillis = 1_000L,
             uploaded = 0,
@@ -28,9 +29,25 @@ class BackupStatusTest {
     }
 
     @Test
+    fun aQueuedRunSaysItIsWaitingRatherThanPretendingToWork() {
+        val line = BackupStatus.line(
+            running = false,
+            queued = true,
+            lastRunMillis = 1_000L,
+            lastAttemptMillis = 1_000L,
+            uploaded = 0,
+            failed = 0,
+            skipped = 0,
+            rel = rel,
+        )
+        assertEquals("Queued, waiting to start", line)
+    }
+
+    @Test
     fun aFinishedRunReportsWhatItDid() {
         val line = BackupStatus.line(
             running = false,
+            queued = false,
             lastRunMillis = 1_000L,
             lastAttemptMillis = 1_000L,
             uploaded = 4,
@@ -45,6 +62,7 @@ class BackupStatusTest {
     fun aFailedAttemptShowsItsOwnTimeAndCounts() {
         val line = BackupStatus.line(
             running = false,
+            queued = false,
             lastRunMillis = 1_000L,
             lastAttemptMillis = 5_000L,
             uploaded = 0,
@@ -60,6 +78,7 @@ class BackupStatusTest {
     fun aPhoneThatNeverRanSaysSoRatherThanNothing() {
         val line = BackupStatus.line(
             running = false,
+            queued = false,
             lastRunMillis = 0L,
             lastAttemptMillis = 0L,
             uploaded = 0,

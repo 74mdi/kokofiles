@@ -1134,10 +1134,14 @@ fun TransfersScreen(prefs: Prefs, onMessage: (String) -> Unit) {
         .collectAsState(initial = emptyList())
     val periodic by workManager.getWorkInfosForUniqueWorkFlow(CameraBackupWorker.PERIODIC_WORK)
         .collectAsState(initial = emptyList())
-    val backupRunning = (oneShot + periodic).any {
-        it.state == WorkInfo.State.RUNNING || it.state == WorkInfo.State.ENQUEUED ||
-            it.state == WorkInfo.State.BLOCKED
-    }
+    // Only RUNNING counts as running. A periodic job sits ENQUEUED between its six
+    // hour runs, so counting ENQUEUED made the screen say "Backing up now" forever and
+    // never show the counts: the first attempt at this fix proved that on an emulator.
+    val backupRunning = (oneShot + periodic).any { it.state == WorkInfo.State.RUNNING }
+    // For the one-shot the button queues, ENQUEUED or BLOCKED means it is waiting on
+    // its constraints (Wi-Fi only, charging only) rather than doing anything.
+    val oneShotState = oneShot.lastOrNull()?.state
+    val backupQueued = oneShotState == WorkInfo.State.ENQUEUED || oneShotState == WorkInfo.State.BLOCKED
     DisposableEffect(Unit) {
         val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
             // The worker writes from its own thread; state belongs on the main one.
@@ -1209,6 +1213,7 @@ fun TransfersScreen(prefs: Prefs, onMessage: (String) -> Unit) {
 
     val statusLine = BackupStatus.line(
         running = backupRunning,
+        queued = backupQueued,
         lastRunMillis = lastRun,
         lastAttemptMillis = lastAttempt,
         uploaded = uploaded,

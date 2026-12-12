@@ -13,6 +13,7 @@ object BackupStatus {
 
     fun line(
         running: Boolean,
+        queued: Boolean,
         lastRunMillis: Long,
         lastAttemptMillis: Long,
         uploaded: Int,
@@ -22,6 +23,13 @@ object BackupStatus {
     ): String = buildString {
         if (running) {
             append("Backing up now")
+            return@buildString
+        }
+        // A queued one-shot is the button the user just tapped waiting on its
+        // constraints, usually Wi-Fi. Saying "backing up now" then would be a lie, and
+        // saying nothing is the defect this screen is being fixed for.
+        if (queued) {
+            append("Queued, waiting to start")
             return@buildString
         }
         append(if (lastRunMillis == 0L) "No clean run yet" else "Last clean run " + rel(lastRunMillis))
