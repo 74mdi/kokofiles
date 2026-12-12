@@ -47,6 +47,20 @@ debug key: sideload only, not for the Play Store. Update
 `android/RELEASE-NOTES-0.1.0-alpha.1.md` or add a new notes file and point the
 workflow at it, so the release body describes that build.
 
+The full keyboard sweep is opt-in because it presses every control on every screen:
+
+```sh
+KF_DEEP=1 bash scripts/verify-local.sh
+```
+
+`scripts/keyboard-sweep.mjs` focuses every element that carries a tabindex or an ARIA
+interactive role, plus every native button and link, presses Enter and then Space, and
+reports any that produced no mutation, no dialog, no navigation and no click. It skips
+what it must not press: anything whose name says delete, trash, empty, wipe, revoke,
+sign out, and anything that opens a file picker. It also skips controls that are already
+in the state they would set, because those correctly do nothing. Proven by disabling the
+row key handler and watching it report the row.
+
 Everything that can be proven without CI, in one command:
 
 ```sh

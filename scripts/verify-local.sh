@@ -167,6 +167,18 @@ check_sheet_focus() {
   rowrc=$?
   echo "$rowlog" | grep -E "^row:|^after Enter|^a keyboard can open"
   [ $rowrc -ne 0 ] && rc=1
+  # The full sweep presses Enter and Space on every custom-interactive element on every
+  # screen. It takes about ninety seconds, so it is opt-in rather than part of the quick
+  # pass: KF_DEEP=1 bash scripts/verify-local.sh
+  if [ "${KF_DEEP:-0}" = "1" ]; then
+    local swlog swrc
+    swlog=$(node scripts/keyboard-sweep.mjs "http://127.0.0.1:8902" sheetpass 2>&1)
+    swrc=$?
+    echo "$swlog" | grep -E "^pressed|NO RESPONSE|NO KEY RESPONSE|every custom"
+    [ $swrc -ne 0 ] && rc=1
+  else
+    echo "(keyboard sweep skipped: KF_DEEP=1 runs it)"
+  fi
   kill $chrome 2>/dev/null || true
   kill $srv 2>/dev/null || true
   return $rc
