@@ -431,8 +431,15 @@ STATUS=$?
 # run of the numbers test was reported green by a workflow that had only compiled
 # it, and nothing in the exit code would have caught that. The results XML says how
 # many tests actually executed, so the gate is a count, not an exit status.
-python3 - "$PWD/android/app/build/outputs/androidTest-results" <<'PY'
-import glob, sys
+# What the scale test measured, as numbers rather than as a green tick. Pulled before
+# the gate rather than after it: the gate requires these numbers, because a run that
+# passes its tests but cannot say what it measured is a green tick and nothing more.
+adb shell "run-as com.kokofiles.app cat files/scale-result.txt" 2>/dev/null | tr -d '\r' > "$OUT/scale-result.txt" || true
+echo "--- scale test numbers"
+cat "$OUT/scale-result.txt" 2>/dev/null || echo "(the scale test left no numbers behind)"
+
+python3 - "$PWD/android/app/build/outputs/androidTest-results" "$OUT/scale-result.txt" <<'PY'
+import glob, os, sys
 import xml.etree.ElementTree as ET
 
 EXPECTED_AT_LEAST = 16  # bump when a test is added: the gate has to fail on a skip
@@ -473,6 +480,24 @@ if not found_required:
     bad.append(f"{REQUIRED} did not run, and it is the test this run exists to prove")
 if required_skipped:
     bad.append(f"{REQUIRED} skipped itself")
+
+# The numbers the parent asks for by name. The test writes them to files/scale-result.txt
+# and the evidence run pulls that file; a missing file, an empty one, or a value that is
+# not a number means nobody can say what the scale test measured, so the gate refuses.
+NUMBERS_REQUIRED = ("seeded", "first_pass_uploaded", "second_pass_uploaded")
+numbers_path = sys.argv[2] if len(sys.argv) > 2 else ""
+numbers = {}
+try:
+    with open(numbers_path, encoding="utf-8", errors="replace") as fh:
+        for line in fh:
+            if "=" in line:
+                k, v = line.split("=", 1)
+                numbers[k.strip()] = v.strip()
+except OSError:
+    pass
+missing_numbers = [k for k in NUMBERS_REQUIRED if not numbers.get(k, "").isdigit()]
+if missing_numbers:
+    bad.append("the scale test left no numbers behind (missing or not a number: " + ", ".join(missing_numbers) + ")")
 if bad:
     print("TEST GATE FAILED: " + "; ".join(bad))
     sys.exit(1)
@@ -481,9 +506,5 @@ PY
 GATE=$?
 [ $GATE -ne 0 ] && STATUS=1
 
-# What the scale test measured, as numbers rather than as a green tick.
-adb shell "run-as com.kokofiles.app cat files/scale-result.txt" 2>/dev/null | tr -d '\r' > "$OUT/scale-result.txt" || true
-echo "--- scale test numbers"
-cat "$OUT/scale-result.txt" 2>/dev/null || echo "(the scale test left no numbers behind)"
 kill $SERVER 2>/dev/null || true
 exit $STATUS

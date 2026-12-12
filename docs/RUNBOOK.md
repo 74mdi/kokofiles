@@ -68,9 +68,10 @@ python3 scripts/gate-selftest.py
 ```
 
 It pulls the gate out of `scripts/android-emulator-evidence.sh` as written, so the two
-cannot drift, and runs it against three synthetic result files: a full run of sixteen
-with the scale test, a short run of fifteen without it, and a run where the scale test
-skipped itself. The first must pass, the other two must be refused. That is the check
+cannot drift, and runs it against five synthetic runs: a full run of sixteen with the scale
+test and its numbers, a short run of fifteen without it, a run where the scale test
+skipped itself, and two runs whose numbers file is missing and empty. The first must
+pass and the other four must be refused. That is the check
 standing between a green-looking emulator run and a release, and it no longer needs
 twenty minutes of emulator to see it work.
 
