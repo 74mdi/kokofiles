@@ -249,7 +249,9 @@ shoot_tabs() {
     if [ "$name" = "files" ]; then
       # A long file name is ellipsised in the row, so the only way to know the app can
       # tell you the whole name is to open the row and read the dialog.
-      if tap_desc "shared-from-another-app.txt"; then
+      # by text, not by description: the name is a Text node whose string is the whole
+      # name even when the row draws it with an ellipsis
+      if tap_label "shared-from-another-app.txt"; then
         sleep 2
         capture "${prefix}file-details" "shared-from-another-app.txt"
         adb shell input keyevent 4 >/dev/null 2>&1 || true

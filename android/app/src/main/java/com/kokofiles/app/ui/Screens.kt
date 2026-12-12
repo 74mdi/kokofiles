@@ -592,7 +592,10 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
                 val rowCount = (cells.size + 1) / 2
                 for (r in 0 until rowCount) {
                     item(key = "grid:" + r) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        // 12dp between the cards, which is the site's gap-3: at 8dp the
+                        // cards came out a shade wider than the site's and the pair
+                        // showed it side by side.
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             for (c in 0 until 2) {
                                 val index = r * 2 + c
                                 if (index < cells.size) {
