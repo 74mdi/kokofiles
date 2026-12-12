@@ -89,8 +89,19 @@ class CameraBackupWorker(context: Context, params: WorkerParameters) : Coroutine
             }
         }
         // What the server holds, by content. This, and only this, decides whether a
-        // photo is already backed up.
+        // photo is already backed up, so it has to be the whole folder: one request
+        // returns a page, and a folder past the page size used to hide its older
+        // rows here. Every photo beyond that page looked new on every pass, was
+        // attempted again, and could spend the pass's upload allowance before the
+        // genuinely new photos were reached.
         val serverSha = existing.files.map { it.sha256 }.filter { it.isNotBlank() }.toHashSet()
+        if (existing.files.size >= Api.LIST_LIMIT) {
+            runCatching {
+                api.eachFile(folder) { page ->
+                    for (f in page) if (f.sha256.isNotBlank()) serverSha.add(f.sha256)
+                }
+            }
+        }
 
         // Every image, not just the ones newer than a mark: an install that ran an
         // older build has photos below that mark that were never sent, and the only

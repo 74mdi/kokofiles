@@ -90,11 +90,32 @@ class Api(var baseUrl: String, var token: String?) {
         // truncation that looks like missing files. This asks for the server's
         // maximum and the screen says so when it hits it.
         limit: Int = LIST_LIMIT,
+        // Where the page starts. A caller that needs every row walks the pages;
+        // asking for a bigger limit only moves the cliff.
+        offset: Int = 0,
     ): ListingDto {
         val enc: (String) -> String = { java.net.URLEncoder.encode(it, "UTF-8") }
-        val url = "/api/files?path=${enc(path)}&sort=$sort&dir=$dir&limit=$limit" +
+        val url = "/api/files?path=${enc(path)}&sort=$sort&dir=$dir&limit=$limit&offset=$offset" +
             if (query.isNotBlank()) "&q=${enc(query)}" else ""
         return send(builder(url).get().build()) { json.decodeFromString(ListingDto.serializer(), it) }
+    }
+
+    /**
+     * Every file in a folder, walked page by page.
+     *
+     * One request is not the folder: the server caps a page at 2,000 rows, so a
+     * folder bigger than that used to hide its older rows from anything that only
+     * asked once. Only the rows the caller keeps stay in memory, so a folder of any
+     * size costs a page at a time rather than a listing at a time.
+     */
+    suspend fun eachFile(path: String, limit: Int = LIST_LIMIT, onPage: (List<FileDto>) -> Unit) {
+        var offset = 0
+        while (true) {
+            val page = list(path = path, limit = limit, offset = offset)
+            onPage(page.files)
+            if (page.files.size < limit) return
+            offset += page.files.size
+        }
     }
 
     /** The server's thumbnail for a file, for a row or a card. Needs the same auth as any other call. */
