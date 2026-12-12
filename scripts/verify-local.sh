@@ -89,6 +89,50 @@ sys.exit(1 if missing else 0)
 PY
 }
 
+check_design_keys_match() {
+  # "Same keys in both, so switching is pure data" is the whole design-token contract.
+  # If one design grows a token the other lacks, a screen that reads it renders nothing
+  # in that design and nobody notices until someone switches.
+  rm -rf /tmp/keys-data; mkdir -p /tmp/keys-data
+  KFILES_DATA_DIR=/tmp/keys-data KFILES_PASSWORD=keyspass KFILES_SERVER_PORT=8901 \
+    bun run server/src/index.ts > /tmp/keys-server.log 2>&1 &
+  local srv=$!
+  for i in $(seq 1 40); do
+    [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8901/api/health)" = "200" ] && break
+    sleep 0.5
+  done
+  bun -e '
+const B = "http://127.0.0.1:8901";
+const login = await fetch(B + "/api/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ password: "keyspass" }) });
+const cookie = (login.headers.get("set-cookie") || "").split(";")[0];
+const res = await fetch(B + "/api/design.json", { headers: { cookie } });
+const json = await res.json();
+const designs = json.designs || json;
+const list = Object.values(designs);
+const flat = (o, p = "") => Object.entries(o).flatMap(([k, v]) => (v && typeof v === "object" && !Array.isArray(v)) ? flat(v, p ? p + "." + k : k) : [p ? p + "." + k : k]);
+// name, id and blurb describe the design; sheet is optional by the type definition
+// (a design that needs structure the tokens cannot express names a stylesheet). The
+// contract is about the token leaves, so those four are excluded. No apostrophes in
+// here: this block is inside single quotes.
+const meta = new Set(["name", "id", "blurb", "sheet"]);
+const sets = list.map((d) => new Set(flat(d).filter((k) => !meta.has(k.split(".").pop()))));
+const first = sets[0];
+let bad = 0;
+for (let i = 1; i < sets.length; i++) {
+  const missing = [...first].filter((k) => !sets[i].has(k));
+  const extra = [...sets[i]].filter((k) => !first.has(k));
+  console.log(`${list[0].name} vs ${list[i].name}: ${first.size} vs ${sets[i].size} token leaves, missing ${missing.length}, extra ${extra.length}`);
+  for (const m of missing) console.log("  only in " + list[0].name + ": " + m);
+  for (const e of extra) console.log("  only in " + list[i].name + ": " + e);
+  if (missing.length || extra.length) bad++;
+}
+process.exit(bad ? 1 : 0);
+'
+  local rc=$?
+  kill $srv 2>/dev/null || true
+  return $rc
+}
+
 run "typecheck" check_typecheck
 run "server tests" check_tests
 run "web build and bundle budget" check_build
@@ -101,6 +145,7 @@ run "a11y: Webhooks, Ink" check_a11y /webhooks ink
 run "a11y: Settings, Ink" check_a11y /settings ink
 run "a11y: Files, Trove" check_a11y / trove
 run "a11y: Settings, Trove" check_a11y /settings trove
+run "both designs carry the same token keys" check_design_keys_match
 run "every route documented" check_routes_documented
 run "every setting documented" check_config_documented
 
