@@ -156,14 +156,34 @@ class CameraBackupScaleTest {
         assertEquals("the new photo did not land", seeded.size + 1, afterFirst.size)
         assertTrue("the new photo is not in the folder", afterFirst.any { it.name == name })
         assertTrue("the pass uploaded nothing", prefs.lastUploadedCount >= 1)
+        val firstPassUploaded = prefs.lastUploadedCount
 
         // The next pass has nothing new to do: every hash in the folder is visible to
         // it, including the rows past the first page.
         runWorker()
-        assertEquals("a second pass uploaded again, so the folder is not fully visible to it", 0, prefs.lastUploadedCount)
+        val secondPassUploaded = prefs.lastUploadedCount
+        assertEquals("a second pass uploaded again, so the folder is not fully visible to it", 0, secondPassUploaded)
 
         // And the folder did not grow: no duplicate rows from repeated attempts.
         val afterSecond = folderFiles(api, folder)
         assertEquals("the row count moved on a pass that had nothing to upload", afterFirst.size, afterSecond.size)
+
+        // The numbers, where the run can read them. A passing test in the Gradle log
+        // says only that it passed; Gradle shows a test's stdout when it fails, so a
+        // green run had no way to report what it measured. This file is pulled into
+        // the evidence artifact, and the parent asks for these three numbers by name.
+        val result = buildString {
+            appendLine("folder=$folder")
+            appendLine("seeded=${seeded.size}")
+            appendLine("after_first_pass=${afterFirst.size}")
+            appendLine("first_pass_uploaded=$firstPassUploaded")
+            appendLine("after_second_pass=${afterSecond.size}")
+            appendLine("second_pass_uploaded=$secondPassUploaded")
+            appendLine("new_photo=$name")
+            appendLine("new_photo_in_folder=${afterFirst.any { it.name == name }}")
+        }
+        context.filesDir.mkdirs()
+        File(context.filesDir, "scale-result.txt").writeText(result)
+        println("SCALE RESULT\n$result")
     }
 }

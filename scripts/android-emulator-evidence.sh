@@ -435,10 +435,15 @@ python3 - "$PWD/android/app/build/outputs/androidTest-results" <<'PY'
 import glob, sys
 import xml.etree.ElementTree as ET
 
-EXPECTED_AT_LEAST = 15  # bump when a test is added: the gate has to fail on a skip
+EXPECTED_AT_LEAST = 16  # bump when a test is added: the gate has to fail on a skip
+# The scale test is the one that must not quietly disappear: the count above would
+# still pass at fifteen with it gone, so it is named here as well.
+REQUIRED = "aFolderPastThePageSizeStillBacksUpOnlyWhatIsNew"
 root = sys.argv[1]
 files = glob.glob(root + "/**/*.xml", recursive=True)
 tests = failures = errors = skipped = 0
+found_required = False
+required_skipped = False
 for f in files:
     try:
         top = ET.parse(f).getroot()
@@ -448,6 +453,11 @@ for f in files:
         continue
     for suite in ([top] if top.tag == "testsuite" else top.findall("testsuite")):
         tests += int(suite.get("tests") or 0)
+        for case in suite.findall("testcase"):
+            if REQUIRED in (case.get("name") or ""):
+                found_required = True
+                if case.find("skipped") is not None:
+                    required_skipped = True
         failures += int(suite.get("failures") or 0)
         errors += int(suite.get("errors") or 0)
         skipped += int(suite.get("skipped") or 0)
@@ -459,6 +469,10 @@ if skipped:
     bad.append(f"{skipped} test(s) skipped, which proves nothing")
 if failures or errors:
     bad.append(f"{failures} failure(s), {errors} error(s)")
+if not found_required:
+    bad.append(f"{REQUIRED} did not run, and it is the test this run exists to prove")
+if required_skipped:
+    bad.append(f"{REQUIRED} skipped itself")
 if bad:
     print("TEST GATE FAILED: " + "; ".join(bad))
     sys.exit(1)
@@ -466,5 +480,10 @@ print("TEST GATE PASSED")
 PY
 GATE=$?
 [ $GATE -ne 0 ] && STATUS=1
+
+# What the scale test measured, as numbers rather than as a green tick.
+adb shell "run-as com.kokofiles.app cat files/scale-result.txt" 2>/dev/null | tr -d '\r' > "$OUT/scale-result.txt" || true
+echo "--- scale test numbers"
+cat "$OUT/scale-result.txt" 2>/dev/null || echo "(the scale test left no numbers behind)"
 kill $SERVER 2>/dev/null || true
 exit $STATUS
