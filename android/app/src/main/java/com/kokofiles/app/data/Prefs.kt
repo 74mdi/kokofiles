@@ -101,4 +101,17 @@ class Prefs(context: Context) {
         set(value) = sp.edit { if (value == null) remove("last_backup_error") else putString("last_backup_error", value) }
 
     fun clear() = sp.edit { clear() }
+
+    /**
+     * Lets a screen follow writes the worker makes while it is open. The worker saves
+     * its counts at the end of a pass from its own thread, and a screen that read them
+     * once at composition would show a run that never happened.
+     */
+    fun listen(listener: android.content.SharedPreferences.OnSharedPreferenceChangeListener) {
+        sp.registerOnSharedPreferenceChangeListener(listener)
+    }
+
+    fun unlisten(listener: android.content.SharedPreferences.OnSharedPreferenceChangeListener) {
+        sp.unregisterOnSharedPreferenceChangeListener(listener)
+    }
 }

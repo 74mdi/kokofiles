@@ -167,8 +167,13 @@ class CameraBackupWorker(context: Context, params: WorkerParameters) : Coroutine
     }
 
     companion object {
-        private const val PERIODIC = "kfiles-camera-backup"
-        private const val ONE_SHOT = "kfiles-camera-backup-now"
+        // Public: the Backups screen watches these two unique-work names so a run in
+        // progress shows on screen instead of being invisible until the screen is
+        // closed and reopened.
+        const val PERIODIC_WORK = "kfiles-camera-backup"
+        const val ONE_SHOT_WORK = "kfiles-camera-backup-now"
+        private const val PERIODIC = PERIODIC_WORK
+        private const val ONE_SHOT = ONE_SHOT_WORK
 
         /** How many photos one run will upload before it hands back to the next run. */
         const val PER_RUN_LIMIT = 40

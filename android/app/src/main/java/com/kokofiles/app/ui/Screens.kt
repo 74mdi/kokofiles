@@ -103,6 +103,11 @@ import com.kokofiles.app.ui.theme.LocalTokens
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import java.util.Locale
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import com.kokofiles.app.work.BackupStatus
 
 /**
  * Runs a change against the server and puts the reason on the screen when it fails.
@@ -1118,6 +1123,30 @@ fun TransfersScreen(prefs: Prefs, onMessage: (String) -> Unit) {
     var folderDraft by remember { mutableStateOf(prefs.cameraFolder) }
     val scope = rememberCoroutineScope()
 
+    // The screen used to read the stored numbers once, at composition, so a run that
+    // started while it was open never appeared: tapping "Back up now" and staying put
+    // showed nothing at all, which is the same defect as a switch that changes nothing.
+    // Two live sources fix it. WorkManager's own flow says when a run is queued or
+    // running, and a prefs listener fires when the worker writes its counts at the end,
+    // so the line updates in place without leaving and coming back.
+    val workManager = remember { WorkManager.getInstance(context) }
+    val oneShot by workManager.getWorkInfosForUniqueWorkFlow(CameraBackupWorker.ONE_SHOT_WORK)
+        .collectAsState(initial = emptyList())
+    val periodic by workManager.getWorkInfosForUniqueWorkFlow(CameraBackupWorker.PERIODIC_WORK)
+        .collectAsState(initial = emptyList())
+    val backupRunning = (oneShot + periodic).any {
+        it.state == WorkInfo.State.RUNNING || it.state == WorkInfo.State.ENQUEUED ||
+            it.state == WorkInfo.State.BLOCKED
+    }
+    DisposableEffect(Unit) {
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+            // The worker writes from its own thread; state belongs on the main one.
+            android.os.Handler(android.os.Looper.getMainLooper()).post { tick++ }
+        }
+        prefs.listen(listener)
+        onDispose { prefs.unlisten(listener) }
+    }
+
     fun reschedule() {
         CameraBackupWorker.schedule(context, prefs)
         tick++
@@ -1178,13 +1207,15 @@ fun TransfersScreen(prefs: Prefs, onMessage: (String) -> Unit) {
         if (millis == 0L) "Never"
         else android.text.format.DateUtils.getRelativeTimeSpanString(millis).toString()
 
-    val statusLine = buildString {
-        append(if (lastRun == 0L) "No clean run yet" else "Last clean run " + relative(lastRun))
-        if (lastAttempt != 0L && lastAttempt != lastRun) append(" \u00b7 last attempt " + relative(lastAttempt))
-        if (uploaded > 0 || failed > 0 || skipped > 0) {
-            append(" \u00b7 " + uploaded + " uploaded, " + failed + " failed, " + skipped + " already there")
-        }
-    }
+    val statusLine = BackupStatus.line(
+        running = backupRunning,
+        lastRunMillis = lastRun,
+        lastAttemptMillis = lastAttempt,
+        uploaded = uploaded,
+        failed = failed,
+        skipped = skipped,
+        rel = { relative(it) },
+    )
 
     val subtitle = "camera backup \u00b7 " + (if (on) "on" else "off") +
         (if (wifiOnly) ", Wi-Fi only" else "") +
