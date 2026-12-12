@@ -1447,7 +1447,11 @@ fun SharesScreen(api: Api) {
                                 (if (share.revoked) "revoked"
                                 else if (share.expiresAt != null) timeUntil(share.expiresAt)
                                 else "no expiry") +
-                                    " \u00b7 " + share.downloads + " download" + (if (share.downloads == 1) "" else "s"),
+                                    " \u00b7 " + share.downloads + " download" + (if (share.downloads == 1) "" else "s") +
+                                    // The site shows a password badge on the row; the phone
+                                    // showed nothing, so a protected link and an open one
+                                    // looked the same on the device that made it.
+                                    (if (share.password) " \u00b7 password" else ""),
                                 style = kfMono11(), maxLines = 1,
                             )
                         }
