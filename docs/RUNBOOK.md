@@ -47,6 +47,15 @@ debug key: sideload only, not for the Play Store. Update
 `android/RELEASE-NOTES-0.1.0-alpha.1.md` or add a new notes file and point the
 workflow at it, so the release body describes that build.
 
+Write the notes from the record, not from memory:
+
+```sh
+bash scripts/unreleased.sh      # rewrites docs/UNRELEASED.md from git
+```
+
+`docs/UNRELEASED.md` lists every commit since the newest `v*` tag. If a change is in
+that list it is in the release; if it is not, it is not, whatever anyone remembers.
+
 A release can also run by hand: Actions -> release -> Run workflow, and type the
 tag name.
 
