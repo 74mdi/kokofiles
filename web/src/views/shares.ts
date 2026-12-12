@@ -39,7 +39,7 @@ export async function sharesView(outlet: HTMLElement): Promise<void> {
       h("div", { class: "kf-mono text-[12px] w-40 hidden md:block", style: "color: var(--kf-muted)" },
         // relativeTime answers the past, so a link expiring in three hours printed
         // "just now left". timeUntil is the one that looks forward.
-        share.revoked ? "revoked" : share.expires_at ? timeUntil(share.expires_at) + " left" : "no expiry"),
+        share.revoked ? "revoked" : share.expires_at ? timeUntil(share.expires_at) : "no expiry"),
       h("div", { class: "kf-mono text-[12px] w-24 text-right hidden md:block" }, String(share.downloads)),
       h("div", { class: "flex items-center gap-1" },
         h("button", { class: "kf-btn kf-icon-btn kf-btn-quiet", "aria-label": "Copy link", onClick: async () => { await copyText(url); toast("Link copied"); } }, icon("copy", 14)),

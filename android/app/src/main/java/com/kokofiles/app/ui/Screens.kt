@@ -1164,6 +1164,9 @@ fun SharesScreen(api: Api) {
         }
 
         if (shares.isNotEmpty()) {
+            // The subtitle wraps to two lines at 360 wide and the card used to start
+            // flush against it, so the second line's descenders ran under its border.
+            Spacer(Modifier.height(12.dp))
             KfCard {
                 shares.forEachIndexed { index, share ->
                     val url = shareUrl(share)
@@ -1175,7 +1178,7 @@ fun SharesScreen(api: Api) {
                             // room for columns, so they share one mono line.
                             Text(
                                 (if (share.revoked) "revoked"
-                                else if (share.expiresAt != null) timeUntil(share.expiresAt) + " left"
+                                else if (share.expiresAt != null) timeUntil(share.expiresAt)
                                 else "no expiry") +
                                     " \u00b7 " + share.downloads + " download" + (if (share.downloads == 1) "" else "s"),
                                 style = kfMono11(), maxLines = 1,
