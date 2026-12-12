@@ -43,6 +43,14 @@ carries the rule that a release cannot be built from Kotlin nothing compiled.
 - The Export All handler carries a note that Export All is the metadata index and Backup
   All is the bytes, so a later tidy-up does not merge two endpoints that are different on
   purpose.
+- **Trash rows and webhook log rows show the absolute time on hover**, the same as a file
+  row. They said "just now" and nothing else.
+- **The sign-in page has a main landmark**, and it no longer asks for the design tokens
+  with a session it does not have: that request was answered 401 and logged a console
+  error on every visit. `/api/design.json` now answers anonymously, which is what lets the
+  sign-in screen paint in the server's design.
+- **Lighthouse on the sign-in page, measured after those two fixes**: performance 100,
+  accessibility 100, best practices 100, SEO 100, FCP 1.3 s, LCP 1.3 s, TBT 60 ms, CLS 0.
 
 ## Server
 
@@ -65,13 +73,21 @@ carries the rule that a release cannot be built from Kotlin nothing compiled.
 - **No Kotlin reaches main that a green build has not compiled.** The guard is a
   lookup in `ci/android-green-trees.txt`, which the android workflow appends to after
   a successful build on main, and the release waits for the same check.
+- **The gate refuses a run with no numbers.** It requires the scale test by name and now
+  also requires `files/scale-result.txt` to carry seeded, first_pass_uploaded and
+  second_pass_uploaded as numbers. A run that passes its tests but cannot say what the
+  scale test measured is refused, and the gate self-test covers the missing and the empty
+  case.
+- **The emulator evidence run uses the data directory it says it does.** It passed
+  `KFILES_DATA` and `KFILES_PORT`, which the server does not read, so it had been running
+  against the default directory on the default port.
 - **Everything checkable without CI is one command**: `bash scripts/verify-local.sh`,
   eighteen checks in about 76 seconds. It covers typecheck, the server's 46 integration
   tests, the bundle budget, a resuming upload, the accessibility audit on every screen in
   both designs, the design-token contract, keyboard behaviour, table formatting, the
   sign-in limit, and route and setting documentation. `KF_DEEP=1` adds a sweep that
   presses Enter and Space on every control on every screen.
-- **The server's integration suite is 46 tests**, run by CI and by that command.
+- **The server's integration suite is 46 tests**, run by that command.
 
 ## Documentation
 
@@ -83,9 +99,33 @@ carries the rule that a release cannot be built from Kotlin nothing compiled.
 - **API.md covers all 60 routes**, including the public auth-state probe a client asks
   before it paints.
 - **The webhook page was run end to end** with its own curl and its own verification
-  snippets in Node, Python and shell, which is how the multipart filename bug surfaced.
+  snippets in Node, Python and shell, which is how the multipart filename bug surfaced. The
+  three snippets were then run against a real captured delivery and each rejects a tampered
+  body.
+- **`bun run dev` builds the client before it starts**, so a fresh clone serves the app on
+  the first command instead of a page reading "not built yet".
+- **`scripts/lighthouse.sh` sets the variables the server reads.** It used to set
+  `KFILES_DATA` and `KFILES_PORT`, so `PORT=9000` left the server on 8787 and the audit ran
+  against the default data directory.
+- **The container and the documented no-Docker command run the same `--smol` mode the
+  bench measures**, and the Dockerfile exposes the passive FTP range the config uses
+  (30000-30100) rather than one nothing listens on.
+- **README says 46 server tests**, which is what `bun test` prints.
 
-## Known
+## Known and outstanding
 
-- The idle RSS budget is still the number it was. The measurement and the three
-  options are with you; nothing here changes it.
+- **The CI capture run is owed and unproven.** GitHub Actions has started no job since
+  13:30 UTC on 2026-12-12: the guard run 49040800392, the android run 49040800481 and the
+  container run 49040800431 on `59b979e` all failed with zero steps, with the annotation
+  "The job was not started because recent account payments have failed or your spending
+  limit needs to be increased." So the emulator evidence for this release has not been
+  produced. It is required, it is not satisfied, and this release is cut on local
+  verification instead: `bash scripts/verify-local.sh` and `bun run bench` on the commit
+  this tag points at.
+- **The Docker image has not been built or run** anywhere, because there is no Docker on
+  the machine that prepared this release. The command inside it was run by hand.
+- **The Android app has not been run on a physical phone**, and since the billing block it
+  has not run on an emulator either.
+- The idle RSS budget is still the number it was: 42.9 MB against a 40 MB budget, with a
+  runtime floor of 28.4 MB. The measurement and the options are with you; nothing here
+  changes it.
