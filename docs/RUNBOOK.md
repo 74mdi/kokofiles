@@ -132,6 +132,31 @@ bun run build             # prints gzipped JS and CSS against the 120 KB budget
 ./scripts/lighthouse.sh   # performance, accessibility, best practices, SEO
 ```
 
+### What the idle RSS number is made of
+
+`bun run bench` fails its idle-RSS budget on a 1 vCPU machine, and has done since
+alpha.13. It is not a regression and it is not one piece of code to trim. Measured on
+this sandbox, booting the server and reading `/proc/<pid>/status` after each step:
+
+```
+bare bun process                    25.0 MB
+config, db and app modules          +5.4
+SQLite open and schema              +5.0
+route handlers                      +3.7
+Bun.serve                           +0.7
+background jobs                     +0.4
+                                    = 40.5 MB at boot
+```
+
+The bench reports the median of five boots, which lands a little higher (42.9 MB). The
+same bench run against the alpha.13 tag gives 43.2 MB, so the number has moved by noise,
+not by change. The floor the bench measures for an empty `Bun.serve` plus a SQLite index
+is 28.4 MB, so two thirds of the budget is the runtime before KFiles runs a line of code.
+Bun's own RSS also steps in chunks, which is why the budget is checked as a median.
+
+Nothing here is worth trading correctness for. If the number matters, the honest lever is
+the budget, not the code: 40 MB is below what this stack costs on one vCPU.
+
 Last measured on the login page, Lighthouse 12, mobile emulation: performance 95,
 accessibility 100, best practices 100, SEO 100, FCP 2.0 s, LCP 2.5 s, TBT 0 ms,
 CLS 0. Re-measure after touching the client.
