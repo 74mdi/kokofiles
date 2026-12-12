@@ -16,6 +16,10 @@ jobs:
           bun-version: 1.4.5
       - name: Install
         run: bun install --frozen-lockfile
+      # The bundler does not typecheck, so a type error could sit in main for days
+      # and only show up as a runtime surprise. This is the step that stops that.
+      - name: Typecheck
+        run: bun run typecheck
       - name: Tests
         run: bun test server/test
       - name: Build the web client
