@@ -382,6 +382,10 @@ grep -E "TOTAL PSS|TOTAL RSS|Native Heap|Dalvik Heap" "$OUT/meminfo.txt" | head 
 
 adb logcat -d -s KFiles:* AndroidRuntime:E > "$OUT/logcat.txt" || true
 
+# Dead controls, before the tests: the audit resets and relaunches the app a lot,
+# which would pollute the frame numbers read above if it ran earlier.
+bash scripts/android-audit.sh 2>&1 | grep -E '^AUDIT' || true
+
 # tests last
 gradle -p android connectedDebugAndroidTest --no-daemon --stacktrace
 STATUS=$?
