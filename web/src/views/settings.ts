@@ -46,11 +46,30 @@ export async function settingsView(outlet: HTMLElement): Promise<void> {
     return wrap;
   };
 
-  const accentInput = h("input", {
-    type: "color", value: store.settings.accent || "#18181b", "aria-label": "Accent colour",
+  // A colour input alone is a black square with nothing to read: no label, no
+  // value, and no way to tell it apart from a swatch that failed to load. It now
+  // carries its own label, prints the colour in use, and offers Reset whenever a
+  // custom colour is set, so "design default" is a state you can see and return to.
+  const accentHex = h("span", { class: "kf-mono text-[11px]", style: "color: var(--kf-muted)" },
+    store.settings.accent ? store.settings.accent.toUpperCase() : "design default") as HTMLElement;
+  const accentSwatch = h("input", {
+    id: "kf-accent", type: "color", value: store.settings.accent || "#18181b", "aria-label": "Accent colour",
     style: "width:38px;height:34px;border:1px solid var(--kf-line);border-radius:var(--kf-radius);background:var(--kf-surface)",
-    onChange: (e: Event) => void saveSettings({ accent: (e.target as HTMLInputElement).value }),
+    onChange: (e: Event) => {
+      const value = (e.target as HTMLInputElement).value;
+      accentHex.textContent = value.toUpperCase();
+      void saveSettings({ accent: value });
+    },
   }) as HTMLInputElement;
+  const accentInput = h("div", { class: "flex items-center gap-2" },
+    h("label", { class: "kf-mono text-[11px]", for: "kf-accent", style: "color: var(--kf-muted)" }, "Custom"),
+    accentSwatch,
+    accentHex,
+    store.settings.accent ? h("button", {
+      class: "kf-btn kf-btn-quiet text-[11px]",
+      onClick: () => { void saveSettings({ accent: "" }).then(() => { accentHex.textContent = "design default"; accentSwatch.value = "#18181b"; }); },
+    }, "Reset") : null,
+  ) as HTMLElement;
 
   const backupButton = h("button", { class: "kf-btn", onClick: async () => {
     const est = await api.backupEstimate();

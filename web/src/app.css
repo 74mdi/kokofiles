@@ -303,6 +303,19 @@ body {
   background: var(--kf-accent);
   filter: brightness(1.08);
 }
+/* A segmented control says which value is in use by filling it, the way the
+   primary button fills. The markup has carried aria-pressed since the page was
+   written and no rule drew it, so Light, Dark and System were three identical
+   buttons and a person could not tell which one was set. */
+.kf-btn[aria-pressed="true"] {
+  background: var(--kf-accent);
+  color: var(--kf-accent-fg);
+  border-color: var(--kf-accent);
+}
+.kf-btn[aria-pressed="true"]:hover:not(:disabled) {
+  background: var(--kf-accent);
+  filter: brightness(1.08);
+}
 .kf-btn-quiet {
   border-color: transparent;
   background: transparent;
