@@ -103,6 +103,26 @@ import com.kokofiles.app.ui.theme.LocalTokens
 import kotlinx.coroutines.launch
 import java.util.Locale
 
+/**
+ * Runs a change against the server and puts the reason on the screen when it fails.
+ *
+ * Every mutation in this app used to be `runCatching { api.x() }`, which is a promise
+ * to the user that nothing went wrong: a delete that the server refused, a rename that
+ * 404'd, a restore with no network, all left the screen exactly as it was with no
+ * sentence anywhere. The screen's own notice line is where the answer goes.
+ */
+private fun CoroutineScope.attempt(onError: (String) -> Unit, block: suspend () -> Unit) {
+    launch {
+        try {
+            block()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            onError(e.message ?: "That did not work")
+        }
+    }
+}
+
 private fun humanSize(bytes: Long): String {
     if (bytes < 1024) return "$bytes B"
     val units = listOf("KB", "MB", "GB", "TB")
@@ -222,8 +242,12 @@ fun ConnectScreen(prefs: Prefs, onPaired: () -> Unit) {
                             KfBadge("revoked")
                         } else {
                             KfBtn("Revoke", danger = true, small = true) {
-                                scope.launch {
-                                    runCatching { Api(prefs.serverUrl, prefs.token).revokeDevice(device.id) }
+                                // A revoked device keeps working until the server says
+                                // otherwise, so a silent failure here would be a phone
+                                // that looks cut off and is not.
+                                scope.attempt({ status = "Could not revoke ${device.name}: $it" }) {
+                                    Api(prefs.serverUrl, prefs.token).revokeDevice(device.id)
+                                    status = "${device.name} revoked"
                                     loadDevices()
                                 }
                             }
@@ -438,9 +462,10 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
                     KfBtn("Move to\u2026") { moveOpen = true }
                     KfBtn("Trash", danger = true, iconRes = R.drawable.kf_trash) {
                         val ids = selected.filter { !it.startsWith("folder:") }
-                        scope.launch {
-                            runCatching { api.batch(ids, "delete") }
+                        scope.attempt({ notice = "Could not move the selection to the trash: $it" }) {
+                            api.batch(ids, "delete")
                             selected = emptySet()
+                            notice = "${ids.size} item(s) moved to the trash"
                             refresh()
                         }
                     }
@@ -664,7 +689,13 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
                     val name = newFolderName.trim()
                     newFolderOpen = false
                     newFolderName = ""
-                    if (name.isNotEmpty()) scope.launch { runCatching { api.newFolder(path, name); refresh() } }
+                    if (name.isNotEmpty()) {
+                        scope.attempt({ notice = "Could not create $name: $it" }) {
+                            api.newFolder(path, name)
+                            notice = "Created $name"
+                            refresh()
+                        }
+                    }
                 }) { Text("Create") }
             },
             dismissButton = { TextButton(onClick = { newFolderOpen = false }) { Text("Cancel") } },
@@ -682,7 +713,11 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = null
-                    scope.launch { runCatching { api.deleteFile(id); refresh() } }
+                    scope.attempt({ notice = "Could not move it to the trash: $it" }) {
+                        api.deleteFile(id)
+                        notice = "Moved to the trash"
+                        refresh()
+                    }
                 }) { Text("Move to trash", color = tokens.danger) }
             },
             dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Cancel") } },
@@ -720,7 +755,11 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
                     val renamed = name.trim()
                     actions = null
                     if (renamed.isNotEmpty() && renamed != file.name) {
-                        scope.launch { runCatching { api.rename(file.id, renamed) }; refresh() }
+                        scope.attempt({ notice = "Could not rename it: $it" }) {
+                            api.rename(file.id, renamed)
+                            notice = "Renamed to $renamed"
+                            refresh()
+                        }
                     }
                 }) { Text("Save name") }
             },
@@ -1437,8 +1476,8 @@ fun SharesScreen(api: Api) {
             confirmButton = {
                 TextButton(onClick = {
                     revoke = null
-                    scope.launch {
-                        runCatching { api.revokeShare(share.id) }
+                    scope.attempt({ notice = "Could not revoke the link: $it" }) {
+                        api.revokeShare(share.id)
                         notice = "Link revoked"
                         reload()
                     }
@@ -1486,8 +1525,9 @@ fun TrashScreen(api: Api) {
             }
             if (files.isNotEmpty() || folders.isNotEmpty()) {
                 KfBtn("Empty trash", danger = true, iconRes = R.drawable.kf_trash) {
-                    scope.launch {
-                        runCatching { api.emptyTrash() }
+                    scope.attempt({ notice = "Could not empty the trash: $it" }) {
+                        api.emptyTrash()
+                        notice = "Trash emptied"
                         reload()
                     }
                 }
@@ -1508,7 +1548,11 @@ fun TrashScreen(api: Api) {
                             Text("folder", style = kfMono11())
                         }
                         KfBtn("Restore", small = true) {
-                            scope.launch { runCatching { api.restore(folder.id) }; reload() }
+                            scope.attempt({ notice = "Could not restore the folder: $it" }) {
+                                api.restore(folder.id)
+                                notice = "Restored ${folder.path}"
+                                reload()
+                            }
                         }
                     }
                 }
@@ -1522,10 +1566,18 @@ fun TrashScreen(api: Api) {
                             Text(humanSize(file.size), style = kfMono11())
                         }
                         KfBtn("Restore", small = true) {
-                            scope.launch { runCatching { api.restore(file.id) }; reload() }
+                            scope.attempt({ notice = "Could not restore the file: $it" }) {
+                                api.restore(file.id)
+                                notice = "Restored ${file.name}"
+                                reload()
+                            }
                         }
                         KfBtn("Delete", danger = true, small = true) {
-                            scope.launch { runCatching { api.purge(file.id) }; reload() }
+                            scope.attempt({ notice = "Could not delete the file: $it" }) {
+                                api.purge(file.id)
+                                notice = "Deleted ${file.name} for good"
+                                reload()
+                            }
                         }
                     }
                 }
@@ -1611,11 +1663,12 @@ fun WebhooksScreen(api: Api) {
                         KfIconBtn(R.drawable.kf_code, "Show curl") { curlFor = token }
                         KfIconBtn(R.drawable.kf_list, "Show log") {
                             logFor = token
-                            scope.launch { runCatching { hits = api.webhookTokenLog(token.id) } }
+                            scope.attempt({ notice = "Could not load the log: $it" }) { hits = api.webhookTokenLog(token.id) }
                         }
                         KfIconBtn(R.drawable.kf_power, if (token.enabled) "Disable token" else "Enable token") {
-                            scope.launch {
-                                runCatching { api.updateWebhookToken(token.id, !token.enabled) }
+                            scope.attempt({ notice = "Could not change the token: $it" }) {
+                                api.updateWebhookToken(token.id, !token.enabled)
+                                notice = if (token.enabled) "Token off" else "Token on"
                                 reload()
                             }
                         }
@@ -1660,7 +1713,7 @@ fun WebhooksScreen(api: Api) {
                         }
                         KfIconBtn(R.drawable.kf_list, "Show deliveries") {
                             deliveriesFor = endpoint
-                            scope.launch { runCatching { deliveries = api.endpointLog(endpoint.id) } }
+                            scope.attempt({ notice = "Could not load the deliveries: $it" }) { deliveries = api.endpointLog(endpoint.id) }
                         }
                         KfIconBtn(R.drawable.kf_trash, "Delete") { confirmEndpoint = endpoint }
                     }
@@ -1870,7 +1923,11 @@ fun WebhooksScreen(api: Api) {
             confirmButton = {
                 TextButton(onClick = {
                     confirmToken = null
-                    scope.launch { runCatching { api.deleteWebhookToken(token.id) }; reload() }
+                    scope.attempt({ notice = "Could not delete the token: $it" }) {
+                        api.deleteWebhookToken(token.id)
+                        notice = "Token deleted"
+                        reload()
+                    }
                 }) { Text("Delete", color = tokens.danger) }
             },
             dismissButton = { TextButton(onClick = { confirmToken = null }) { Text("Cancel") } },
@@ -1885,7 +1942,11 @@ fun WebhooksScreen(api: Api) {
             confirmButton = {
                 TextButton(onClick = {
                     confirmEndpoint = null
-                    scope.launch { runCatching { api.deleteEndpoint(endpoint.id) }; reload() }
+                    scope.attempt({ notice = "Could not delete the endpoint: $it" }) {
+                        api.deleteEndpoint(endpoint.id)
+                        notice = "Endpoint deleted"
+                        reload()
+                    }
                 }) { Text("Delete", color = tokens.danger) }
             },
             dismissButton = { TextButton(onClick = { confirmEndpoint = null }) { Text("Cancel") } },
