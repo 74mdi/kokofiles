@@ -1259,12 +1259,12 @@ fun TransfersScreen(prefs: Prefs, onMessage: (String) -> Unit) {
         Spacer(Modifier.height(16.dp))
         // What "already backed up" means is the one thing a user needs in order to
         // trust this screen: it is the server holding those exact bytes, checked by
-        // content, not the file's name and not a date. That is also why a phone that
-        // ran an older build picks up the photos that build passed over.
+        // content, not the file's name and not a date. Two sentences: how a photo is
+        // skipped, and why a shared name does not merge two photos. Everything else
+        // about older builds belongs in the release notes, not on a daily screen.
         Text(
-            "Every photo is compared by content: a photo is skipped only when the server already holds those exact bytes. " +
-                "That is why photos an older version of this app passed over are picked up now, and why two photos that share " +
-                "a name are both backed up. Uploads run one chunk at a time and resume from the server's state after a lost connection.",
+            "Photos are compared by content, so a photo is skipped only when the server already holds those exact bytes. " +
+                "Two photos with the same name are both backed up.",
             style = if (ink) kfMono11() else kfText(), color = tokens.muted,
         )
     }
