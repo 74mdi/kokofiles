@@ -174,7 +174,18 @@ fill_field() {
   return 1
 }
 
-wait_text "Connect server" 20 || { echo "the app is not on the connect screen"; exit 1; }
+# A loaded emulator can take a while to compose the first screen, and when it does
+# not, a bare "not on the connect screen" tells nobody anything: it could be the
+# launcher, a system dialog, or the app's own Files screen. Say which, with a
+# screenshot and the visible text, so the next failure is diagnosable.
+if ! wait_text "Connect server" 40; then
+  echo "the app is not on the connect screen"
+  echo "focused window: $(focused_package)"
+  dump
+  echo "visible text: $(grep -o 'text="[^"]*"' "$UI" 2>/dev/null | head -20 | tr '\n' ' ')"
+  adb exec-out screencap -p > "$OUT/pair-not-on-connect.png" || true
+  exit 1
+fi
 fill_field 0 "http://10.0.2.2:8787" "Server URL field"
 fill_field 1 "$CODE" "Pairing code field"
 
