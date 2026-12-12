@@ -293,9 +293,10 @@ shoot_settings() {
   sleep 1
   adb exec-out screencap -p > "$OUT/${prefix}settings-storage.png"
   echo "captured ${prefix}settings-storage.png"
-  scroll_to_label "Settings" >/dev/null 2>&1 || true
-  sleep 1
-  tap_label "Webhooks" || echo "no Webhooks row in Settings"
+  # Scroll until the row is actually on screen. tap_label alone only sees what is
+  # already composed, and the two swipes above leave the page part way down, so the
+  # tap missed and the capture photographed Settings under the Webhooks name.
+  scroll_to_label "Webhooks" || echo "no Webhooks row in Settings"
   sleep 2
   capture "${prefix}webhooks" "No tokens yet"
   # Back through the bar, not the Back key: the app switches tabs rather than
