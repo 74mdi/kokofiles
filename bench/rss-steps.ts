@@ -59,6 +59,10 @@ await step("zip", async () => {
   await import("../server/src/zip.ts");
 });
 
+// Loading the module only. It is not started here, and the ladder below starts the
+// real server with FTP off: a ladder run next to a dev server, or a second ladder,
+// finds port 2121 already held and dies with EADDRINUSE, which reads like a crash
+// in the code being measured when it is a port belonging to something else.
 await step("ftp", async () => {
   await import("../server/src/ftp/server.ts");
 });
@@ -93,7 +97,7 @@ await step("argon2id login hash", async () => {
 await step("start the server", async () => {
   const { startServer } = await import("../server/src/index.ts");
   const dir = `${process.env.TMPDIR ?? "/tmp"}/kfiles-rss-full-${Date.now()}`;
-  const running = await startServer({ port: 0, dataDir: dir });
+  const running = await startServer({ port: 0, dataDir: dir, config: { ftp: { enabled: false } } });
   await Bun.sleep(500);
   return running;
 });
