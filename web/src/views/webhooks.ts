@@ -1,6 +1,6 @@
 // Webhooks: tokens that let a bot upload with one curl, and endpoints that receive signed events.
 import { api, type Delivery, type Endpoint, type WebhookHit, type WebhookToken } from "../api.ts";
-import { confirmDialog, copyText, emptyState, formatBytes, h, icon, relativeTime, sheet, toast } from "../ui.ts";
+import { absoluteTime, confirmDialog, copyText, emptyState, formatBytes, h, icon, relativeTime, sheet, toast } from "../ui.ts";
 
 export async function webhooksView(outlet: HTMLElement): Promise<void> {
   const [tokenRes, endpointRes] = await Promise.all([api.webhookTokens(), api.endpoints()]);
@@ -119,7 +119,7 @@ export async function webhooksView(outlet: HTMLElement): Promise<void> {
         : h("div", { class: "kf-card overflow-hidden", style: "max-height:60vh;overflow:auto" },
             ...hits.map((hit: WebhookHit) =>
               h("div", { class: "kf-row", style: "min-height:36px" },
-                h("span", { class: "kf-mono text-[11px] w-24", style: "color: var(--kf-muted)" }, relativeTime(hit.ts)),
+                h("span", { class: "kf-mono text-[11px] w-24", style: "color: var(--kf-muted)", title: absoluteTime(hit.ts) }, relativeTime(hit.ts)),
                 h("span", { class: "kf-mono text-[11px] flex-1 truncate" }, hit.filename ?? "—"),
                 h("span", { class: "kf-mono text-[11px] w-20 text-right" }, formatBytes(hit.bytes)),
                 h("span", { class: "kf-badge", style: hit.status >= 400 ? "color: var(--kf-danger)" : "" }, `${hit.status} ${hit.result}`),
@@ -139,7 +139,7 @@ export async function webhooksView(outlet: HTMLElement): Promise<void> {
         : h("div", { class: "kf-card overflow-hidden", style: "max-height:60vh;overflow:auto" },
             ...deliveries.map((d: Delivery) =>
               h("div", { class: "kf-row", style: "min-height:36px" },
-                h("span", { class: "kf-mono text-[11px] w-24", style: "color: var(--kf-muted)" }, relativeTime(d.created_at)),
+                h("span", { class: "kf-mono text-[11px] w-24", style: "color: var(--kf-muted)", title: absoluteTime(d.created_at) }, relativeTime(d.created_at)),
                 h("span", { class: "kf-mono text-[11px] flex-1 truncate" }, d.type),
                 h("span", { class: "kf-mono text-[11px] w-16 text-right" }, `×${d.attempts}`),
                 h("span", { class: "kf-badge", style: d.state === "delivered" ? "" : "color: var(--kf-danger)" }, `${d.state}${d.last_status ? ` ${d.last_status}` : ""}`),

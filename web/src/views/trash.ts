@@ -1,6 +1,6 @@
 // Trash: restore, delete forever, and the retention the server enforces.
 import { api } from "../api.ts";
-import { confirmDialog, emptyState, formatBytes, h, icon, relativeTime, toast } from "../ui.ts";
+import { absoluteTime, confirmDialog, emptyState, formatBytes, h, icon, relativeTime, toast } from "../ui.ts";
 
 export async function trashView(outlet: HTMLElement): Promise<void> {
   const data = await api.trash();
@@ -38,7 +38,7 @@ export async function trashView(outlet: HTMLElement): Promise<void> {
                   h("p", { class: "text-[13px] truncate" }, folder.path),
                   h("p", { class: "kf-mono text-[11px]", style: "color: var(--kf-muted)" }, "folder"),
                 ),
-                h("div", { class: "kf-mono text-[12px] w-[150px] text-right hidden md:block", style: "color: var(--kf-muted)" }, relativeTime(folder.deleted_at)),
+                h("div", { class: "kf-mono text-[12px] w-[150px] text-right hidden md:block", style: "color: var(--kf-muted)", title: absoluteTime(folder.deleted_at) }, relativeTime(folder.deleted_at)),
                 h("div", { class: "w-[150px] flex justify-end" },
                   h("button", { class: "kf-btn text-[12px]", onClick: async () => { await api.restore(folder.id); toast("Folder restored"); await refresh(); } }, "Restore"),
                 ),
@@ -51,7 +51,7 @@ export async function trashView(outlet: HTMLElement): Promise<void> {
                   h("p", { class: "text-[13px] truncate" }, file.name),
                   h("p", { class: "kf-mono text-[11px]", style: "color: var(--kf-muted)" }, formatBytes(file.size)),
                 ),
-                h("div", { class: "kf-mono text-[12px] w-[150px] text-right hidden md:block", style: "color: var(--kf-muted)" }, relativeTime(file.deleted_at)),
+                h("div", { class: "kf-mono text-[12px] w-[150px] text-right hidden md:block", style: "color: var(--kf-muted)", title: absoluteTime(file.deleted_at) }, relativeTime(file.deleted_at)),
                 h("div", { class: "w-[150px] flex justify-end gap-1" },
                   h("button", { class: "kf-btn text-[12px]", onClick: async () => { await api.restore(file.id); toast("Restored"); await refresh(); } }, "Restore"),
                   h("button", { class: "kf-btn kf-btn-danger-quiet text-[12px]", onClick: async () => {
