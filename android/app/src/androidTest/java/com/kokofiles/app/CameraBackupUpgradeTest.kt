@@ -80,7 +80,7 @@ class CameraBackupUpgradeTest {
         MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
     /** Runs the worker until it has nothing left to send, so the per-run limit is exercised. */
-    private fun drain(folder: String): Int {
+    private suspend fun drain(folder: String): Int {
         var runs = 0
         repeat(8) {
             val worker = TestListenableWorkerBuilder<CameraBackupWorker>(context).build()
