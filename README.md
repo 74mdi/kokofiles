@@ -12,13 +12,13 @@ Self-hosted personal cloud: one Bun process that stores files, serves a monochro
 
 ```sh
 bun install
-bun run build        # builds the web client into web/dist
-bun run dev          # builds the client, then starts the server on http://127.0.0.1:8787
+bun run dev          # builds the web client, then starts the server on http://127.0.0.1:8787
 ```
 
 The first start creates the owner account and writes the initial password to `data/INITIAL_PASSWORD` (or set `KFILES_PASSWORD`). Sign in at `/login`.
 
 ```sh
+bun run build        # production build: the web client lands in web/dist
 bun test             # API integration tests
 bun run bench        # performance budgets: idle RSS, 1 GB transfer, resume, dedup
 ```
@@ -29,7 +29,7 @@ bun run bench        # performance budgets: idle RSS, 1 GB transfer, resume, ded
 server/    Bun + TypeScript server (src/index.ts entry point)
 web/       web client sources; built output is embedded by the server
 android/   Gradle project, Kotlin + Compose
-docs/      API.md, WEBHOOKS.md, DESIGN-TOKENS.md, SELF-HOST.md
+docs/      API.md, WEBHOOKS.md, DESIGN-TOKENS.md, SELF-HOST.md, RUNBOOK.md, ACCEPTANCE.md
 bench/     bun run bench: RSS under load, resume, dedup
 ```
 
@@ -39,7 +39,7 @@ Working today: uploads that resume and are integrity-checked, dedup, sharing,
 trash, webhook tokens and signed outbound events, FTP, QR pairing, export-all and
 backup-all, the Docker image, and the Android app building in CI.
 
-Measured, not estimated: 41 server tests green, `bun run bench` for the runtime
+Measured, not estimated: 46 server tests green, `bun run bench` for the runtime
 budgets, Lighthouse 12 on the login page (performance 95, accessibility 100, best
 practices 100, SEO 100).
 
