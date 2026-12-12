@@ -33,7 +33,22 @@ import java.util.concurrent.TimeUnit
  */
 class CameraBackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
-    override suspend fun doWork(): Result {
+    /**
+     * One pass at a time, inside this process.
+     *
+     * Turning the switch on enqueues the periodic job and WorkManager runs it
+     * immediately, so a tap on "Back up now" can start a second pass while the first
+     * is still walking the photos. Each pass reads what the server holds once, at its
+     * start, so both saw "not there yet" and both uploaded: on an emulator with 24
+     * photos that produced twelve duplicate records, roof-13 (2).jpg and its
+     * neighbours. The bytes were deduplicated on the server, so nothing was lost and
+     * nothing extra was stored, but the user's folder showed the same photo twice.
+     * The lock is what stops that; the listing is re-read inside it, so the second
+     * pass starts from what the first one actually wrote.
+     */
+    override suspend fun doWork(): Result = passLock.withLock { runPass() }
+
+    private suspend fun runPass(): Result {
         val prefs = Prefs(applicationContext)
         prefs.lastAttemptMillis = System.currentTimeMillis()
 
@@ -167,6 +182,8 @@ class CameraBackupWorker(context: Context, params: WorkerParameters) : Coroutine
     }
 
     companion object {
+        private val passLock = kotlinx.coroutines.sync.Mutex()
+
         // Public: the Backups screen watches these two unique-work names so a run in
         // progress shows on screen instead of being invisible until the screen is
         // closed and reopened.
