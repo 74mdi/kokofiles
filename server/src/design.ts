@@ -49,6 +49,7 @@ export const TROVE_TOKENS: DesignTokens = {
   id: "trove",
   sheet: "trove",
   name: "Trove",
+  blurb: "Ink and paper, Alata and Instrument Sans, tonal surfaces, softer radii.",
   colors: {
     light: {
       bg: "#FAFAFA", fg: "#111113", muted: "#52525B", line: "#E4E4E7",
