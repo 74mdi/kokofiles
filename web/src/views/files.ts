@@ -160,7 +160,7 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
       } }) as HTMLInputElement;
     const row = h("div", { class: "kf-row", role: "row", tabindex: "0", "data-file": file.id },
       checkbox,
-      h("div", { class: "w-6 flex justify-center", style: "color: var(--kf-muted)" }, file.thumb ? h("img", { src: api.thumbUrl(file.id), alt: "", class: "w-6 h-6 object-cover rounded-sm", loading: "lazy" }) : icon("file", 16)),
+      h("div", { class: "w-6 flex justify-center", style: "color: var(--kf-muted)" }, thumbOrGlyph(file, 16, "w-6 h-6 object-cover rounded-sm")),
       h("div", { class: "col-name flex-1 min-w-0" },
         h("p", { class: "truncate text-[13px]" }, file.name),
         h("p", { class: "kf-mono text-[11px] md:hidden", style: "color: var(--kf-muted)" }, `${formatBytes(file.size)} · ${relativeTime(file.created_at)}`),
@@ -205,16 +205,21 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
     );
   }
 
+  // A thumb that fails to load leaves the browser's broken-image mark, and the app
+  // falls back to the file glyph. One helper, so the row and the card cannot drift.
+  function thumbOrGlyph(file: FileRow, size: number, className: string): HTMLElement {
+    if (!file.thumb) return icon("file", size);
+    return h("img", {
+      src: api.thumbUrl(file.id), alt: "", class: className, loading: "lazy",
+      onError: (e: Event) => { (e.target as HTMLImageElement).replaceWith(icon("file", size)); },
+    });
+  }
+
   function gridCard(file: FileRow): HTMLElement {
     const card = h("div", { class: "kf-grid-card", tabindex: "0", "data-file": file.id },
       // A thumb that fails to load leaves the browser's broken-image mark in the
       // tile. The app falls back to the file glyph, so the site does too.
-      h("div", { class: "kf-thumb" }, file.thumb
-        ? h("img", {
-            src: api.thumbUrl(file.id), alt: "", class: "w-full h-full object-cover", loading: "lazy",
-            onError: (e: Event) => { (e.target as HTMLImageElement).replaceWith(icon("file", 22)); },
-          })
-        : icon("file", 22)),
+      h("div", { class: "kf-thumb" }, thumbOrGlyph(file, 22, "w-full h-full object-cover")),
       h("div", { class: "p-2" },
         h("p", { class: "truncate text-[12px]" }, file.name),
         h("p", { class: "kf-mono text-[11px]", style: "color: var(--kf-muted)" }, formatBytes(file.size)),
