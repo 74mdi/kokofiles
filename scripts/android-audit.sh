@@ -17,10 +17,20 @@ OUT="${RUNNER_TEMP:-/tmp}/shots"
 DIR="$OUT/audit"; mkdir -p "$DIR"
 SCREENS=${SCREENS:-"Files Shares Connect Settings"}
 
+# uiautomator refuses to dump while the screen is animating, and a failed dump
+# leaves an empty file. Two failed dumps used to compare equal and be reported as
+# "the control did nothing", which is how a working control gets called dead on a
+# loaded emulator. Retry, and let the caller tell a failed dump from a no-op.
 dump() {
-  adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
-  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
-  adb shell cat /sdcard/ui.xml 2>/dev/null > "$DIR/ui.xml" || true
+  local attempt
+  for attempt in 1 2 3; do
+    adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+    adb shell cat /sdcard/ui.xml 2>/dev/null > "$DIR/ui.xml" || true
+    if grep -q "<node" "$DIR/ui.xml" 2>/dev/null; then return 0; fi
+    sleep 1
+  done
+  return 1
 }
 
 # Signature of what is on screen: every text and content description, sorted, plus
@@ -32,8 +42,11 @@ try:
     xml = open(sys.argv[1]).read()
 except OSError:
     print("no-dump"); raise SystemExit
+tags = re.findall(r'<node[^>]*>', xml)
+if not tags:
+    print("no-dump"); raise SystemExit
 parts = []
-for tag in re.findall(r'<node[^>]*>', xml):
+for tag in tags:
     for attr in ("text", "content-desc"):
         m = re.search(attr + r'="([^"]*)"', tag)
         if m and m.group(1).strip():
@@ -234,6 +247,12 @@ for screen in $SCREENS; do
     fi
     sleep 1.5
     dump; after=$(signature)
+    if [ "$before" = "no-dump" ] || [ "$after" = "no-dump" ]; then
+      # Not evidence either way: say so instead of reporting a no-op.
+      echo "AUDIT screen=$screen control='$label' result=unknown-dump"
+      adb exec-out screencap -p > "$DIR/unknown-$(echo "$screen-$label" | tr -c 'a-zA-Z0-9-' '_').png" || true
+      continue
+    fi
     if [ "$before" = "$after" ]; then
       dead=$((dead + 1))
       echo "AUDIT screen=$screen control='$label' result=dead"
