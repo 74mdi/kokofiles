@@ -11,6 +11,7 @@ Auth: a session cookie from `POST /api/auth/login` (web), or `Authorization: Bea
 | POST | `/api/auth/login` | `{ username, password }`. Sets the `kf_session` cookie. 8 failures per IP per 10 minutes, then 429. |
 | POST | `/api/auth/logout` | Clears the session. |
 | GET | `/api/auth/me` | Current user, settings and storage totals. |
+| GET | `/api/auth/state` | `{ signed_in }`. Public, and cheap: a client asks this before it paints to decide between the login screen and the app. |
 | GET | `/api/tokens` | API tokens (never the values). |
 | POST | `/api/tokens` | `{ name }` → `{ id, token }`. The token is shown once. |
 | DELETE | `/api/tokens/:id` | Revoke. |
@@ -64,7 +65,7 @@ Resumable, integrity-checked, chunked. The client hashes the file, splits it int
 | POST | `/api/webhooks/tokens` | `{ name, path, max_bytes?, expires_hours? }` → `{ token, secret }`, shown once. |
 | PATCH | `/api/webhooks/tokens/:id` | `{ enabled?, max_bytes?, expires_hours?, name? }`. |
 | DELETE | `/api/webhooks/tokens/:id` | Delete. |
-| GET | `/api/webhooks/tokens/:id/log` | Every hit: time, IP, bytes, filename, result, dedup. |
+| GET | `/api/webhooks/tokens/:id/log` | Every hit: time, IP, bytes, filename, result, dedup. Also served as `GET /api/webhooks/:id/log`. |
 | POST | `/hook/:token` | The bot endpoint. See [WEBHOOKS.md](WEBHOOKS.md). |
 | GET | `/api/webhooks/endpoints` | Outbound endpoints. |
 | POST | `/api/webhooks/endpoints` | `{ name, url, events }` → `{ endpoint, secret }`. Private addresses are refused unless the config allows them. |
