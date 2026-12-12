@@ -177,6 +177,10 @@ class Api(var baseUrl: String, var token: String?) {
         return send(builder("/api/tokens").post(body).build()) { json.decodeFromString(CreateTokenResponse.serializer(), it).token }
     }
 
+    /** Every design the server knows: tokens, and the optional sheet a design names. */
+    suspend fun designJson(): DesignsDto =
+        send(builder("/api/design.json").get().build()) { json.decodeFromString(DesignsDto.serializer(), it) }
+
     suspend fun me(): SettingsResponse =
         send(builder("/api/settings").get().build()) { json.decodeFromString(SettingsResponse.serializer(), it) }
 

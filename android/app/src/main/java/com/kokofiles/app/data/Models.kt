@@ -246,3 +246,40 @@ data class CreateTokenResponse(val id: String, val token: String, val note: Stri
 
 @Serializable
 data class BackupEstimateDto(val bytes: Long = 0, val files: Int = 0)
+
+/**
+ * One design from /api/design.json. The shape is the server's, not the app's:
+ * colours for both themes, three font stacks, radii, motion and density. Nothing
+ * here names a design, so a design the app has never heard of parses fine.
+ */
+@Serializable
+data class DesignTokensDto(
+    val id: String,
+    val name: String = "",
+    val blurb: String? = null,
+    val sheet: String? = null,
+    val colors: DesignColorsDto = DesignColorsDto(),
+    val typography: DesignTypographyDto = DesignTypographyDto(),
+    val radius: Map<String, String> = emptyMap(),
+    val motion: Map<String, String> = emptyMap(),
+    val density: Map<String, String> = emptyMap(),
+)
+
+@Serializable
+data class DesignColorsDto(
+    val light: Map<String, String> = emptyMap(),
+    val dark: Map<String, String> = emptyMap(),
+)
+
+@Serializable
+data class DesignTypographyDto(
+    val display: String = "",
+    val ui: String = "",
+    val mono: String = "",
+)
+
+@Serializable
+data class DesignsDto(
+    val version: Int = 1,
+    val designs: Map<String, DesignTokensDto> = emptyMap(),
+)

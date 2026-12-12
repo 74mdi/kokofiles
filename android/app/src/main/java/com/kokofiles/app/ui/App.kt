@@ -67,6 +67,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kokofiles.app.R
 import com.kokofiles.app.ui.theme.KFilesTokens
+import com.kokofiles.app.data.DesignsDto
+import com.kokofiles.app.ui.theme.designsFromJson
+import kotlinx.serialization.json.Json
+
+/** The payload is cached as the server sent it, so the phone can parse it offline. */
+private val appJson = Json { ignoreUnknownKeys = true }
 
 // The bar is the site's bar: five flat destinations, no indicator background.
 // Webhooks and Backups are not in it: the site keeps Webhooks behind Settings
@@ -193,7 +199,19 @@ fun KFilesRoot(prefs: Prefs) {
         }
     }
 
-    KFilesTheme(design = design, theme = theme, density = density, scale = scale, accent = accent) {
+    // The designs are the server's, fetched once and kept: the phone wears the same
+    // tokens as the site, and a phone that is offline keeps the last payload it saw.
+    val designs = remember(prefs.designsCache) { designsFromJson(prefs.designsCache) }
+    LaunchedEffect(prefs.serverUrl, prefs.token) {
+        if (prefs.token != null) {
+            runCatching {
+                val payload = Api(prefs.serverUrl, prefs.token).designJson()
+                prefs.designsCache = appJson.encodeToString(DesignsDto.serializer(), payload)
+            }
+        }
+    }
+
+    KFilesTheme(design = design, theme = theme, density = density, scale = scale, accent = accent, designs = designs) {
         val tokens = LocalTokens.current
         // The screens behind Settings > More are destinations, not the bottom of
         // the app: system back returns to Settings instead of closing the app.

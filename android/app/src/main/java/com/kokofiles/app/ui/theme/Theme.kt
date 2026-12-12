@@ -26,6 +26,13 @@ import com.kokofiles.app.data.DesignTokensDto
  */
 data class KFilesTokens(
     val id: String,
+    // The structural sheet this design names for itself, if any. Empty means the
+    // design is tokens only and gets the base structure: no component matches on a
+    // design id any more, only on whether a sheet was named.
+    val sheet: String = "",
+    val name: String = "",
+    val blurb: String = "",
+    val radiusSm: Int = 2,
     val bg: Color,
     val fg: Color,
     val muted: Color,
@@ -50,22 +57,27 @@ data class KFilesTokens(
 // The same families the web client ships, subset to latin and bundled here so the
 // two clients are one type stack rather than the app falling back to the
 // platform's serif and sans.
-private val SpaceGrotesk = FontFamily(
+internal object Fonts {
+val SpaceGrotesk = FontFamily(
     Font(R.font.space_grotesk_400, FontWeight.Normal),
     Font(R.font.space_grotesk_600, FontWeight.SemiBold),
 )
-private val InstrumentSans = FontFamily(
+val InstrumentSans = FontFamily(
     Font(R.font.instrument_sans_400, FontWeight.Normal),
     Font(R.font.instrument_sans_600, FontWeight.SemiBold),
 )
-private val Alata = FontFamily(Font(R.font.alata_400, FontWeight.Normal))
-private val PlexMono = FontFamily(
+val Alata = FontFamily(Font(R.font.alata_400, FontWeight.Normal))
+val PlexMono = FontFamily(
     Font(R.font.ibm_plex_mono_400, FontWeight.Normal),
     Font(R.font.ibm_plex_mono_500, FontWeight.Medium),
 )
+}
 
 private val InkLight = KFilesTokens(
-    id = "ink", bg = Color(0xFFFAFAF9), fg = Color(0xFF1C1917), muted = Color(0xFF78716C), line = Color(0xFFE7E5E4),
+    id = "ink",
+    sheet = "",
+    name = "Ink",
+    blurb = "Strict monochrome, Space Grotesk, hairlines, compact rows.", bg = Color(0xFFFAFAF9), fg = Color(0xFF1C1917), muted = Color(0xFF78716C), line = Color(0xFFE7E5E4),
     surface = Color(0xFFFFFFFF), surface2 = Color(0xFFF5F5F4), accent = Color(0xFF1C1917), accentFg = Color(0xFFFAFAF9),
     danger = Color(0xFFB42318), success = Color(0xFF1B6B33), radius = 4, radiusLg = 6, rowHeight = 44, rowPad = 12,
     display = Fonts.SpaceGrotesk, ui = Fonts.SpaceGrotesk, mono = Fonts.PlexMono,
@@ -78,7 +90,10 @@ private val InkDark = InkLight.copy(
 )
 
 private val TroveLight = KFilesTokens(
-    id = "trove", bg = Color(0xFFFAFAFA), fg = Color(0xFF111113), muted = Color(0xFF52525B), line = Color(0xFFE4E4E7),
+    id = "trove",
+    sheet = "trove",
+    name = "Trove",
+    blurb = "Ink and paper, Alata and Instrument Sans, tonal surfaces, softer radii.", bg = Color(0xFFFAFAFA), fg = Color(0xFF111113), muted = Color(0xFF52525B), line = Color(0xFFE4E4E7),
     surface = Color(0xFFFFFFFF), surface2 = Color(0xFFF4F4F5), accent = Color(0xFF18181B), accentFg = Color(0xFFFFFFFF),
     danger = Color(0xFFBA1A1A), success = Color(0xFF146C2E), radius = 6, radiusLg = 10, rowHeight = 48, rowPad = 12,
     display = Fonts.Alata, ui = Fonts.InstrumentSans, mono = Fonts.PlexMono,
@@ -96,11 +111,16 @@ fun tokensFor(
     density: String = "comfortable",
     scale: String = "stone",
     accent: String = "",
+    designs: Map<String, DesignTokensDto> = emptyMap(),
 ): KFilesTokens {
-    val base = when (design) {
+    // The server's payload wins; the bundled tables are the fallback for a phone
+    // that has never reached a server, and for anything the payload leaves out.
+    val bundled = when (design) {
         "trove" -> if (dark) TroveDark else TroveLight
         else -> if (dark) InkDark else InkLight
     }
+    val dto = designs[design]
+    val base = if (dto != null) tokensFromDto(dto, bundled, dark, density, accent) else bundled
     // Compact is the same palette with tighter rows, which is what the site's
     // density setting was always meant to do and, until now, did not.
     val densed = if (density == "compact") base.copy(rowHeight = 36, rowPad = 8) else base
@@ -149,6 +169,7 @@ fun KFilesTheme(
     density: String = "comfortable",
     scale: String = "stone",
     accent: String = "",
+    designs: Map<String, DesignTokensDto> = emptyMap(),
     content: @Composable () -> Unit,
 ) {
     val dark = when (theme) {
@@ -156,7 +177,7 @@ fun KFilesTheme(
         "light" -> false
         else -> isSystemInDarkTheme()
     }
-    val tokens = tokensFor(design, dark, density, scale, accent)
+    val tokens = tokensFor(design, dark, density, scale, accent, designs)
     // Every Material role that would otherwise fall back to a purple default is
     // pinned to a token, including the ones NavigationBar and friends read.
     val scheme = if (dark) {

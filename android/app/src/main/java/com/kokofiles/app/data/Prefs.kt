@@ -16,6 +16,15 @@ class Prefs(context: Context) {
         get() = sp.getString("token", null)
         set(value) = sp.edit { putString("token", value) }
 
+    /**
+     * The last design.json the server sent, kept as the payload itself. The phone
+     * wears the server's designs, and a phone that is offline keeps the one it last
+     * saw rather than falling back to a table baked into the app.
+     */
+    var designsCache: String
+        get() = sp.getString("designs_cache", "") ?: ""
+        set(value) = sp.edit { putString("designs_cache", value) }
+
     var deviceName: String
         get() = sp.getString("device_name", android.os.Build.MODEL ?: "Android device") ?: "Android device"
         set(value) = sp.edit { putString("device_name", value) }
