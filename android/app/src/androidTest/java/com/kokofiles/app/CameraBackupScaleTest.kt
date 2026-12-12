@@ -1,0 +1,123 @@
+package com.kokofiles.app
+
+import android.content.ContentValues
+import android.provider.MediaStore
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.work.ListenableWorker
+import androidx.work.testing.TestListenableWorkerBuilder
+import com.kokofiles.app.data.Api
+import com.kokofiles.app.data.Prefs
+import com.kokofiles.app.work.CameraBackupWorker
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
+
+/**
+ * Camera backup in a folder bigger than one page.
+ *
+ * The worker decided what was already backed up from a single listing, and the
+ * server returns at most 2,000 rows per request, so in a folder past that size the
+ * older rows were invisible: those photos looked new on every pass, were attempted
+ * again, and could spend the pass's forty uploads before a genuinely new photo was
+ * reached. This test is the scale proof, not a unit test of the walk: it needs a
+ * real folder of more than 2,040 files, so the evidence run seeds one and this
+ * fails, rather than skips, when the folder is not there.
+ */
+@RunWith(AndroidJUnit4::class)
+class CameraBackupScaleTest {
+
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+    private val prefs = Prefs(context)
+    private val base = "http://10.0.2.2:8787"
+    private val password = "benchpass"
+
+    @Before
+    fun requireServer() {
+        val ok = runCatching {
+            val conn = URL("$base/api/health").openConnection() as HttpURLConnection
+            conn.connectTimeout = 3000
+            conn.readTimeout = 3000
+            val code = conn.responseCode
+            conn.disconnect()
+            code == 200
+        }.getOrDefault(false)
+        assertTrue("no KFiles server on $base: this test measures a folder of 2,040 files and proves nothing without one", ok)
+    }
+
+    private fun authedApi(): Api = runBlocking {
+        val api = Api(base, null)
+        api.login("owner", password)
+        api.createApiToken("scale test")
+        api
+    }
+
+    /** Every file in the camera folder, walked page by page. */
+    private fun folderFiles(api: Api, folder: String): List<com.kokofiles.app.data.FileDto> = runBlocking {
+        val out = mutableListOf<com.kokofiles.app.data.FileDto>()
+        api.eachFile(folder) { page -> out.addAll(page) }
+        out
+    }
+
+    private fun sha256(bytes: ByteArray): String =
+        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
+    private fun insertPhoto(name: String, bytes: ByteArray) {
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, name)
+            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+            put(MediaStore.Images.Media.DATE_ADDED, System.currentTimeMillis() / 1000)
+            put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/KFilesScale")
+        }
+        val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+        checkNotNull(uri) { "MediaStore refused the insert" }
+        context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+    }
+
+    private fun runWorker(): ListenableWorker.Result {
+        val worker = TestListenableWorkerBuilder<CameraBackupWorker>(context).build()
+        return runBlocking { worker.doWork() }
+    }
+
+    @Test
+    fun aFolderPastThePageSizeStillBacksUpOnlyWhatIsNew() {
+        val api = authedApi()
+        val folder = prefs.cameraFolder
+        // The folder is seeded by the evidence run; a plain run has nothing to prove
+        // here and says so instead of passing on an empty folder.
+        val seeded = folderFiles(api, folder)
+        assertTrue(
+            "the camera folder holds ${seeded.size} files, this test needs more than 2,040: the evidence run seeds them",
+            seeded.size > 2040,
+        )
+
+        // A photo the server does not have yet still lands, even though the folder's
+        // older rows are past the first page.
+        val bytes = ("scale-" + System.currentTimeMillis()).toByteArray()
+        val name = "kfiles-scale-${System.currentTimeMillis()}.jpg"
+        insertPhoto(name, bytes)
+
+        runWorker()
+        val afterFirst = folderFiles(api, folder)
+        assertEquals("the new photo did not land", seeded.size + 1, afterFirst.size)
+        assertTrue("the new photo is not in the folder", afterFirst.any { it.name == name })
+        assertTrue("the pass uploaded nothing", prefs.lastUploadedCount >= 1)
+
+        // The next pass has nothing new to do: every hash in the folder is visible to
+        // it, including the rows past the first page.
+        runWorker()
+        assertEquals("a second pass uploaded again, so the folder is not fully visible to it", 0, prefs.lastUploadedCount)
+
+        // And the folder did not grow: no duplicate rows from repeated attempts.
+        val afterSecond = folderFiles(api, folder)
+        assertEquals("the row count moved on a pass that had nothing to upload", afterFirst.size, afterSecond.size)
+    }
+}
