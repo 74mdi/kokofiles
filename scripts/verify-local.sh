@@ -133,6 +133,40 @@ process.exit(bad ? 1 : 0);
   return $rc
 }
 
+check_sheet_focus() {
+  # aria-modal="true" is a promise that the page behind is inert. This opens a sheet,
+  # tabs ten times and presses Escape: focus must stay inside, and the sheet must close.
+  local log rc
+  rm -rf /tmp/sheet-data /tmp/sheet-chrome; mkdir -p /tmp/sheet-data
+  KFILES_DATA_DIR=/tmp/sheet-data KFILES_PASSWORD=sheetpass KFILES_SERVER_PORT=8902 \
+    bun run server/src/index.ts > /tmp/sheet-server.log 2>&1 &
+  local srv=$!
+  for i in $(seq 1 40); do
+    [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8902/api/health)" = "200" ] && break
+    sleep 0.5
+  done
+  local c
+  c=$(curl -s -i -X POST -H 'content-type: application/json' -d '{"password":"sheetpass"}' http://127.0.0.1:8902/api/auth/login \
+    | awk 'tolower($1)=="set-cookie:"{print $2}' | cut -d';' -f1)
+  for n in invoice-2026.pdf notes.txt; do
+    head -c 20000 /dev/urandom > "/tmp/sheet-$n"
+    curl -s -o /dev/null -b "$c" -X POST "http://127.0.0.1:8902/api/files/raw?path=/&name=$n" --data-binary "@/tmp/sheet-$n"
+  done
+  google-chrome --headless=new --remote-debugging-port=9222 --no-sandbox --disable-gpu \
+    --user-data-dir=/tmp/sheet-chrome about:blank > /tmp/sheet-chrome.log 2>&1 &
+  local chrome=$!
+  for i in $(seq 1 40); do
+    curl -s http://127.0.0.1:9222/json/version > /dev/null && break
+    sleep 0.5
+  done
+  log=$(node scripts/sheet-keys.mjs "http://127.0.0.1:8902/" sheetpass 2>&1)
+  rc=$?
+  echo "$log" | grep -E "^sheet:|^focus left|^escape closes"
+  kill $chrome 2>/dev/null || true
+  kill $srv 2>/dev/null || true
+  return $rc
+}
+
 run "typecheck" check_typecheck
 run "server tests" check_tests
 run "web build and bundle budget" check_build
@@ -160,6 +194,7 @@ run "a11y: Settings, Ink" check_a11y /settings ink
 run "a11y: Files, Trove" check_a11y / trove
 run "a11y: Settings, Trove" check_a11y /settings trove
 run "both designs carry the same token keys" check_design_keys_match
+run "a sheet keeps focus inside and closes on Escape" check_sheet_focus
 run "table formatting at desktop width" check_table_format
 run "every route documented" check_routes_documented
 run "every setting documented" check_config_documented

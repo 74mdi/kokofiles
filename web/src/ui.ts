@@ -150,12 +150,33 @@ export type SheetOptions = { title: string; body: Node; actions?: { label: strin
 export function sheet(opts: SheetOptions): () => void {
   const scrim = h("div", { class: "kf-scrim" });
   const panel = h("div", { class: "kf-sheet", role: "dialog", "aria-modal": "true", "aria-label": opts.title });
+  // Where focus was before the sheet opened, so closing puts it back. A dialog that
+  // drops focus on the body makes a keyboard user start again from the top of the page.
+  const returnTo = document.activeElement as HTMLElement | null;
   const close = () => {
     gsap.to([scrim, panel], { opacity: 0, duration: 0.14, ease: "power2.in", onComplete: () => { scrim.remove(); panel.remove(); } });
     document.removeEventListener("keydown", onKey);
     opts.onClose?.();
+    if (returnTo && document.contains(returnTo)) returnTo.focus();
   };
-  const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
+  // aria-modal="true" tells a screen reader the page behind is inert. It is only true
+  // if Tab cannot walk out of the sheet, and it could: seven stops took focus to the
+  // body and then the nav behind. This keeps it inside.
+  const focusable = (): HTMLElement[] =>
+    [...panel.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')]
+      .filter((el) => el.getClientRects().length > 0);
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === "Escape") { close(); return; }
+    if (e.key !== "Tab") return;
+    const items = focusable();
+    if (items.length === 0) return;
+    const first = items[0];
+    const last = items[items.length - 1];
+    const active = document.activeElement as HTMLElement | null;
+    if (!active || !panel.contains(active)) { e.preventDefault(); first.focus(); return; }
+    if (e.shiftKey && active === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && active === last) { e.preventDefault(); first.focus(); }
+  };
   document.addEventListener("keydown", onKey);
   scrim.addEventListener("click", close);
 
