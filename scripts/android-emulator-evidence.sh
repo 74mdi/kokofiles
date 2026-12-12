@@ -223,6 +223,16 @@ capture "trove-0-files-empty" "Name"
 switch_design "Ink" || echo "could not switch back to Ink"
 
 seed_server
+
+# The screens are photographed next, so the numbers have to be captured now: the
+# 1,200-file cap test later in this run changes what the server holds, and a figure
+# compared against the wrong moment is a figure checked against nothing.
+curl -s -b "$COOKIE" http://127.0.0.1:8787/api/settings > "$OUT/server-settings-early.json" || true
+curl -s -b "$COOKIE" http://127.0.0.1:8787/api/files?path=/ > "$OUT/server-files-early.json" || true
+curl -s -b "$COOKIE" http://127.0.0.1:8787/api/trash > "$OUT/server-trash-early.json" || true
+curl -s -b "$COOKIE" http://127.0.0.1:8787/api/shares > "$OUT/server-shares-early.json" || true
+curl -s -b "$COOKIE" http://127.0.0.1:8787/api/devices > "$OUT/server-devices-early.json" || true
+echo "server numbers captured before the screens"
 # No restart: a restart is what put the splash screen in front of the camera.
 # Leaving and returning to Files recreates the screen, which reloads the list.
 tap_label "Shares" || true
