@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Every push goes through the checks in scripts/safe-push.sh: clean tree, typecheck,
+# build, and no Kotlin that CI has never compiled. Install with
+#   git config core.hooksPath .githooks
+set -u
+refspec=$(awk "{print \$1\":\"\$2}" | head -1)
+exec bash scripts/safe-push.sh "$refspec"
