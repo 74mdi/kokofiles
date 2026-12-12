@@ -66,3 +66,34 @@ jobs:
           name: kfiles-debug-apk
           path: android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
+  # After a green build on main, write down which android tree compiled. The guard
+  # job reads this file; the push that carries the new line has the same android
+  # tree, so it passes its own check. Nothing here needs a token beyond the default,
+  # because it only ever appends to a file and pushes it back to main.
+  record-android-tree:
+    name: record the android tree that compiled
+    needs: build
+    if: github.ref == 'refs/heads/main' && success()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Append this android tree to the record
+        run: |
+          set -euo pipefail
+          tree=$(git rev-parse HEAD:android)
+          echo "compiled android tree: $tree"
+          if grep -qx "$tree" ci/android-green-trees.txt; then
+            echo "already recorded"
+            exit 0
+          fi
+          echo "$tree" >> ci/android-green-trees.txt
+          git config user.name "74mdi"
+          git config user.email "97978397+74mdi@users.noreply.github.com"
+          git add ci/android-green-trees.txt
+          git commit -m "ci: record android tree $tree, which this build compiled"
+          git push origin main

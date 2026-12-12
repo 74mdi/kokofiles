@@ -21,7 +21,7 @@ cd "$(dirname "$0")/.." || exit 1
 export PATH="$HOME/.bun/bin:$PATH"
 
 REFSPEC=${1:-master:main}
-GREEN_FILE=.git/kfiles-ci-green
+GREEN_FILE=ci/android-green-trees.txt
 KOTLIN_OVERRIDE=${KFILES_ALLOW_UNVERIFIED_KOTLIN:-0}
 
 fail() { echo "safe-push: $*" >&2; exit 1; }

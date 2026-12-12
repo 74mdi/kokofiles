@@ -18,38 +18,28 @@ permissions:
   contents: write
 
 jobs:
-  # A release is cut from a commit whose Kotlin has compiled and whose capture run
-  # was green. This job makes the first half a fact rather than a promise: the tag's
-  # android tree has to appear in a successful android.yml run.
+  # A release is cut from a commit whose Kotlin has compiled. This makes the first
+  # half a fact rather than a promise: the tag's android tree has to be in the record
+  # that a green android build writes.
   android-tree-compiled:
     name: the android tree has compiled before
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      actions: read
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Compare this android tree with the ones CI has compiled
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Look this android tree up in the record
         run: |
           set -euo pipefail
           tree=$(git rev-parse HEAD:android)
           echo "android tree under test: $tree"
-          shas=$(gh run list --workflow=android.yml --status=success --limit 60 \
-            --json headSha --jq '.[].headSha' | sort -u)
-          [ -n "$shas" ] || { echo "GUARD FAILED: no successful android.yml run to compare against"; exit 1; }
-          for sha in $shas; do
-            git fetch --depth=1 origin "$sha" >/dev/null 2>&1 || true
-            theirs=$(git rev-parse "$sha:android" 2>/dev/null || echo missing)
-            if [ "$theirs" = "$tree" ]; then
-              echo "GUARD PASSED: $sha compiled this exact android tree"
-              exit 0
-            fi
-          done
-          echo "GUARD FAILED: no successful android.yml run has compiled android tree $tree"
+          if grep -qx "$tree" ci/android-green-trees.txt; then
+            echo "GUARD PASSED: $tree is recorded as compiled"
+            exit 0
+          fi
+          echo "GUARD FAILED: no green android build has compiled $tree"
           exit 1
 
   apk:

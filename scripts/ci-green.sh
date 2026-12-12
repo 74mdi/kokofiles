@@ -4,13 +4,13 @@
 #   scripts/ci-green.sh record <sha>   # after android.yml came back green for <sha>
 #   scripts/ci-green.sh list
 #
-# safe-push.sh refuses to push an android tree that is not in this record, which is
-# what stops a partial cherry-pick from putting Kotlin on main that has never
-# compiled. The record is per clone (it lives in .git), because it is evidence about
-# what this machine's pushes have been allowed to assume.
+# safe-push.sh and the guard job on GitHub both refuse an android tree that is not in
+# this record, which is what stops a partial cherry-pick from putting Kotlin on main
+# that has never compiled. The record is a file in the repo so that it is visible and
+# reviewable, and so that the server-side check reads the same list the local one does.
 set -u
 cd "$(dirname "$0")/.." || exit 1
-FILE=.git/kfiles-ci-green
+FILE=ci/android-green-trees.txt
 
 case "${1:-list}" in
   record)

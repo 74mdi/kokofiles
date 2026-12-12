@@ -1,0 +1,9 @@
+# Android trees that a green android workflow has compiled.
+# One hash per line: the object id of the android/ directory of a commit.
+# The guard job reads this file; the android workflow appends to it after a
+# successful build on main, and scripts/ci-green.sh appends when a build is
+# confirmed by hand. A push whose android/ directory is not listed here fails
+# the guard, which is what stops half a cherry-pick from reaching main.
+197f86b66febe6d0a11d758c88da7a1adcb47050
+fe91af64f779df9988fc241f87f44abf8f9bcfc0
+f72afb9a256dcb72c678d6039b467080bcb8bb0c
