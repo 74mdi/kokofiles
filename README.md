@@ -13,7 +13,7 @@ Self-hosted personal cloud: one Bun process that stores files, serves a monochro
 ```sh
 bun install
 bun run build        # builds the web client into web/dist
-bun run dev          # starts the server on http://127.0.0.1:8787
+bun run dev          # builds the client, then starts the server on http://127.0.0.1:8787
 ```
 
 The first start creates the owner account and writes the initial password to `data/INITIAL_PASSWORD` (or set `KFILES_PASSWORD`). Sign in at `/login`.

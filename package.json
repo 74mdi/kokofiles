@@ -5,7 +5,7 @@
   "type": "module",
   "description": "KFiles (KokoFiles) - self-hosted file hosting: Bun server, monochrome web client, native Android app",
   "scripts": {
-    "dev": "bun run --watch server/src/index.ts",
+    "dev": "bun run build && bun run --watch server/src/index.ts",
     "start": "bun --smol run server/src/index.ts",
     "build": "bun run scripts/build.ts",
     "test": "bun test server/test",
