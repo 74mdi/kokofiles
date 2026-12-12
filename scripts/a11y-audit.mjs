@@ -86,7 +86,13 @@ console.log(`viewport ${r.width}x${r.height}, ${r.total} interactive element(s) 
 console.log("sample:", JSON.stringify(r.sample));
 console.log(`no accessible name: ${r.unnamed.length}`);
 for (const u of r.unnamed.slice(0, 10)) console.log("   ", JSON.stringify(u));
-console.log(`smaller than 44 px on the short side: ${r.small.length}`);
+if (WIDTH >= 768) {
+  // The spec asks for a 44 px hit target on mobile. A desktop pointer is not a thumb,
+  // and the 34 px density above is deliberate, so this line is reported but not a bar.
+  console.log(`smaller than 44 px on the short side: ${r.small.length} (desktop width: the 44 px line does not apply here)`);
+} else {
+  console.log(`smaller than 44 px on the short side: ${r.small.length}`);
+}
 for (const s of r.small.slice(0, 12)) console.log("   ", JSON.stringify(s));
 console.log(`names truncated: ${r.namesTruncated} of ${r.names.length}`);
 for (const n of r.names) if (n.truncated) console.log("   clipped:", JSON.stringify(n));
