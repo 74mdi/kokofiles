@@ -47,6 +47,18 @@ debug key: sideload only, not for the Play Store. Update
 `android/RELEASE-NOTES-0.1.0-alpha.1.md` or add a new notes file and point the
 workflow at it, so the release body describes that build.
 
+Everything that can be proven without CI, in one command:
+
+```sh
+bash scripts/verify-local.sh
+```
+
+Fourteen checks, about a minute: typecheck, the server's integration suite, the web
+build and its bundle budget, an interrupted upload resuming, the accessibility audit on
+every screen in both designs, and the route and setting documentation checks. It exits
+non-zero and names what failed. CI is still the authority; this is what to run when CI
+is not available and what the next person can trust on a fresh clone.
+
 Measure the web client at a phone width before calling a screen done:
 
 ```sh
