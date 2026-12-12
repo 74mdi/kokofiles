@@ -33,7 +33,7 @@ VOLUME ["/data"]
 
 EXPOSE 8787
 EXPOSE 2121
-EXPOSE 50000-50100
+EXPOSE 30000-30100
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
   CMD bun -e "fetch('http://127.0.0.1:8787/api/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
