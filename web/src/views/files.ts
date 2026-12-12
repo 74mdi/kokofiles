@@ -4,7 +4,7 @@ import { refreshChrome, nav } from "../main.ts";
 import { store } from "../state.ts";
 import { uploads, type UploadItem } from "../upload.ts";
 import {
-  absoluteTime, confirmDialog, copyText, emptyState, formatBytes, h, icon, prefersReducedMotion, relativeTime, sheet, staggerIn, toast,
+  absoluteTime, confirmDialog, copyText, emptyState, formatBytes, h, icon, prefersReducedMotion, relativeTime, relativeTimeCompact, sheet, staggerIn, toast,
 } from "../ui.ts";
 import { gsap } from "gsap";
 
@@ -163,7 +163,8 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
       h("div", { class: "w-6 flex justify-center", style: "color: var(--kf-muted)" }, thumbOrGlyph(file, 16, "w-6 h-6 object-cover rounded-sm")),
       h("div", { class: "col-name flex-1 min-w-0" },
         h("p", { class: "truncate text-[13px]" }, file.name),
-        h("p", { class: "kf-mono text-[11px] md:hidden", style: "color: var(--kf-muted)" }, `${formatBytes(file.size)} · ${relativeTime(file.created_at)}`),
+        h("p", { class: "kf-mono text-[11px] md:hidden whitespace-nowrap overflow-hidden", style: "color: var(--kf-muted)", title: absoluteTime(file.created_at) },
+          `${formatBytes(file.size)} · ${relativeTimeCompact(file.created_at)}`),
       ),
       h("div", { class: "col-size kf-mono text-[12px] w-24 text-right hidden md:block", style: "color: var(--kf-muted)" }, formatBytes(file.size)),
       h("div", { class: "col-mod kf-mono text-[12px] w-28 text-right hidden md:block", style: "color: var(--kf-muted)", title: absoluteTime(file.created_at) }, relativeTime(file.created_at)),

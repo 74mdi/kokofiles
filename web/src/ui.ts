@@ -88,6 +88,23 @@ export function relativeTime(unix: number): string {
 }
 
 /** "in 5 minutes". relativeTime() answers the past; an expiry needs the future. */
+/**
+ * The same age, short enough for a 360-wide row.
+ *
+ * "57 MB · 16 min ago" wrapped on the phone, leaving "ago" alone on a second
+ * line in every row of the screen he uses most. The long form stays in the
+ * desktop column and in the tooltip; the phone gets "57 MB · 16m", which fits
+ * with room to spare and cannot wrap.
+ */
+export function relativeTimeCompact(unix: number): string {
+  const diff = Math.floor(Date.now() / 1000) - unix;
+  if (diff < 60) return "now";
+  if (diff < 3600) return `${Math.floor(diff / 60)}m`;
+  if (diff < 86400) return `${Math.floor(diff / 3600)}h`;
+  if (diff < 86400 * 30) return `${Math.floor(diff / 86400)}d`;
+  return `${Math.floor(diff / (86400 * 30))}mo`;
+}
+
 export function timeUntil(unix: number): string {
   const diff = Math.round(unix - Date.now() / 1000);
   if (diff <= 0) return "expired";
