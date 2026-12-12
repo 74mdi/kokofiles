@@ -380,6 +380,16 @@ capture "perf-cap-notice" "Showing the first"
 adb shell dumpsys meminfo "$PKG" > "$OUT/meminfo.txt" || true
 grep -E "TOTAL PSS|TOTAL RSS|Native Heap|Dalvik Heap" "$OUT/meminfo.txt" | head -6 || true
 
+# The server's own view of the same numbers the screens print, saved next to the
+# screenshots. Without it, checking a figure on a screen means guessing what was
+# seeded; with it, every number on the app can be compared to the source of truth.
+curl -s -b "$COOKIE" http://127.0.0.1:8787/api/settings > "$OUT/server-settings.json" || true
+curl -s -b "$COOKIE" http://127.0.0.1:8787/api/files?path=/ > "$OUT/server-files.json" || true
+curl -s -b "$COOKIE" http://127.0.0.1:8787/api/trash > "$OUT/server-trash.json" || true
+curl -s -b "$COOKIE" http://127.0.0.1:8787/api/shares > "$OUT/server-shares.json" || true
+curl -s -b "$COOKIE" http://127.0.0.1:8787/api/devices > "$OUT/server-devices.json" || true
+curl -s -b "$COOKIE" http://127.0.0.1:8787/api/webhooks/tokens > "$OUT/server-webhooks.json" || true
+
 adb logcat -d -s KFiles:* AndroidRuntime:E > "$OUT/logcat.txt" || true
 
 # Dead controls, before the tests: the audit resets and relaunches the app a lot,
