@@ -96,3 +96,25 @@ in which case `/` answers with a plain-text note saying so.
 Startup (ports, uid, data dir), FTP binds, webhook delivery failures with the
 endpoint id, and job loop errors. File contents, tokens and passwords are never
 logged.
+
+## Pushing
+
+Every push goes through `bash scripts/safe-push.sh master:main`. It refuses a dirty
+tree, a failed typecheck or build, and any android tree on main that CI has never
+compiled; `bash scripts/ci-green.sh record <sha>` stores the android tree of a
+commit whose android workflow came back green.
+
+There is a `.githooks/pre-push` hook that runs the same script, installed with
+`bash scripts/install-hooks.sh`. Do not rely on it alone: hooks are not cloned, and
+some build environments disable them outright (this one sets
+`core.hookspath=/dev/null` in `GIT_CONFIG_PARAMETERS`, which beats the repository
+config). That is why the same check also runs on GitHub: `.github/workflows/guard.yml`
+fails a push to main whose android tree no successful android build has compiled, and
+the release workflow will not build an APK until that job passes.
+
+Two rules that came from real mistakes, and the reason the guard exists:
+
+- Cherry-pick a range, not one commit out of a multi-commit branch. Picking the
+  second commit of a two-commit branch put Kotlin on main that could not compile.
+- Check the tree before the push, not after it.
+

@@ -1,0 +1,57 @@
+name: guard
+
+# Server-side push guard.
+#
+# The local pre-push hook cannot be relied on: hooks are not cloned, and the build
+# sandbox this project is developed in disables them outright with
+# core.hookspath=/dev/null. This runs where that cannot be argued with: on main, and
+# as a required step of a release.
+#
+# What it checks is the one thing a person cannot see in a diff: whether the Kotlin
+# in this commit has ever compiled. It compares the hash of the android/ directory
+# with the same hash in every recent successful android.yml run, and fails when
+# nothing has compiled this tree.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  android-tree-compiled:
+    name: the android tree has compiled before
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Compare this android tree with the ones CI has compiled
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tree=$(git rev-parse HEAD:android)
+          echo "android tree under test: $tree"
+          # Recent green android builds. Each one's commit is fetched so its android
+          # tree can be hashed the same way; a match means this exact Kotlin has
+          # compiled before.
+          shas=$(gh run list --workflow=android.yml --status=success --limit 60 \
+            --json headSha --jq '.[].headSha' | sort -u)
+          [ -n "$shas" ] || { echo "GUARD FAILED: no successful android.yml run to compare against"; exit 1; }
+          for sha in $shas; do
+            git fetch --depth=1 origin "$sha" >/dev/null 2>&1 || true
+            theirs=$(git rev-parse "$sha:android" 2>/dev/null || echo missing)
+            echo "  $sha -> $theirs"
+            if [ "$theirs" = "$tree" ]; then
+              echo "GUARD PASSED: $sha compiled this exact android tree"
+              exit 0
+            fi
+          done
+          echo "GUARD FAILED: no successful android.yml run has compiled android tree $tree"
+          echo "Push the branch first, wait for the compile, then land it."
+          exit 1
