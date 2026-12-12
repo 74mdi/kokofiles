@@ -151,8 +151,8 @@ tap_control() {
   for i in 0 1 2 3 4; do
     dump
     xy=$(coords_for_label "$label")
-    if [ -n "$xy" ]; then adb shell input tap $xy; return 0; fi
-    adb shell input swipe 540 1600 540 700 300 >/dev/null 2>&1 || true
+    if [ -n "$xy" ]; then adb shell input tap $xy </dev/null; return 0; fi
+    adb shell input swipe 540 1600 540 700 300 </dev/null >/dev/null 2>&1 || true
     sleep 1
   done
   return 1
@@ -204,7 +204,22 @@ for screen in $SCREENS; do
   n=$(wc -l < "$DIR/$screen.controls" | tr -d ' ')
   echo "AUDIT screen=$screen controls=$n"
   warn_if_empty "$screen" "$n"
-  while IFS=$'\t' read -r label x y; do
+  # A list screen offers one control per row and every row is a control, so a full
+  # pass is hundreds of relaunches. Cap it, and say how many were skipped: a cap
+  # that reads like a complete pass is how a clean result gets invented.
+  MAX=${AUDIT_MAX:-25}
+  if [ "$n" -gt "$MAX" ]; then
+    echo "AUDIT NOTE screen=$screen capped at $MAX of $n controls; the rest were not tapped"
+    head -"$MAX" "$DIR/$screen.controls" > "$DIR/$screen.tapped"
+  else
+    cp "$DIR/$screen.controls" "$DIR/$screen.tapped"
+  fi
+  # <&3 and </dev/null matter: adb reads stdin, so a plain `while read < file` loop
+  # gives every command inside it the rest of the control list and the loop ends
+  # after the first control. That is exactly what happened on the first real run:
+  # 257 controls listed on Files and one of them tapped.
+  exec 3< "$DIR/$screen.tapped"
+  while IFS=$'\t' read -r label x y <&3; do
     [ -z "${label:-}" ] && continue
     total=$((total + 1))
     relaunch
@@ -224,7 +239,8 @@ for screen in $SCREENS; do
     else
       echo "AUDIT screen=$screen control='$label' result=acted"
     fi
-  done < "$DIR/$screen.controls"
+  done
+  exec 3<&-
 done
 echo "AUDIT SUMMARY screens=$(echo $SCREENS | wc -w | tr -d ' ') controls=$total dead=$dead"
 exit 0
