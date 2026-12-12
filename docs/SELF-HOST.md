@@ -114,6 +114,34 @@ Set the public URL so QR pairing codes carry the right address:
 public_url = "https://files.example.com"
 ```
 
+## If a correct password stops working
+
+Sign-in allows **8 failed attempts per IP address per 10 minutes**. The ninth is refused
+with `429 Too many attempts. Wait ten minutes.`, and that refusal applies to the right
+password as well until the window passes. Nothing is wrong with the account and no data
+is lost; the door is simply shut for a few minutes.
+
+This matters most behind a reverse proxy, and on a shared address:
+
+- **KFiles reads the client address from `X-Forwarded-For` (first value) or `X-Real-IP`,
+  and falls back to `127.0.0.1` when neither is present.** The nginx example earlier in
+  this file sets `X-Forwarded-For`, and that line is not optional: without it every
+  request looks like it came from the proxy, so one person mistyping their password
+  eight times locks out everybody for ten minutes.
+- **On a shared address** (an office, a household, a VPN), eight wrong guesses between
+  you all trip the same limit.
+- **There is no setting for this.** The count and the window are fixed in the server
+  (`server/src/http/auth.ts`), so raising the limit or exempting an address is a code
+  change, not a configuration one. Say so rather than leaving someone hunting for a key
+  that does not exist.
+- **The counter lives in memory.** Restarting the server clears it, so a restart is the
+  practical way out if you are locked out and cannot wait.
+
+Measured, not assumed: eight wrong passwords from `1.1.1.1` give eight `401`s, the ninth
+attempt from `1.1.1.1` gives `429` even with the correct password, and the same correct
+password from `2.2.2.2` gives `200` in the same second. That is the whole reason the
+proxy has to pass the header through.
+
 ## Every setting
 
 `kfiles.config.toml` holds these. Any of them can also be set in the environment as

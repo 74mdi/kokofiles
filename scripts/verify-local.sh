@@ -198,15 +198,24 @@ check_login_rate_limit() {
   done
   codes=""
   for i in $(seq 1 10); do
-    codes="$codes$(curl -s -o /dev/null -w '%{http_code} ' -X POST -H 'content-type: application/json' \
-      -d '{"password":"wrong"}' http://127.0.0.1:8904/api/auth/login)"
+    codes="$codes$(curl -s -o /dev/null -w '%{http_code} ' -H 'x-forwarded-for: 1.1.1.1' -X POST \
+      -H 'content-type: application/json' -d '{"password":"wrong"}' http://127.0.0.1:8904/api/auth/login)"
   done
-  echo "wrong-password attempts: $codes"
+  echo "wrong-password attempts from 1.1.1.1: $codes"
+  # The address in X-Forwarded-For is what the limit counts, which is why a proxy has to
+  # set it: without the header every request is 127.0.0.1 and one person locks out all.
+  local blocked other
+  blocked=$(curl -s -o /dev/null -w '%{http_code}' -H 'x-forwarded-for: 1.1.1.1' -X POST \
+    -H 'content-type: application/json' -d '{"password":"ratepass"}' http://127.0.0.1:8904/api/auth/login)
+  other=$(curl -s -o /dev/null -w '%{http_code}' -H 'x-forwarded-for: 2.2.2.2' -X POST \
+    -H 'content-type: application/json' -d '{"password":"ratepass"}' http://127.0.0.1:8904/api/auth/login)
+  echo "right password from the blocked address: $blocked; from another address: $other"
   kill $srv 2>/dev/null || true
   case "$codes" in
-    "401 401 401 401 401 401 401 401 429 429 ") return 0 ;;
+    "401 401 401 401 401 401 401 401 429 429 ") ;;
     *) return 1 ;;
   esac
+  [ "$blocked" = "429" ] && [ "$other" = "200" ]
 }
 
 run "typecheck" check_typecheck
