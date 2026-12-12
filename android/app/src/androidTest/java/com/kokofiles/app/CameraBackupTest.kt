@@ -67,6 +67,32 @@ class CameraBackupTest {
         context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
     }
 
+    /**
+     * The switches have to reach the queued job, not just the prefs file. This asks
+     * WorkManager what it is actually holding for the camera backup work.
+     */
+    @Test
+    fun theSwitchesBecomeTheConstraintsOfWorkAlreadyQueued() {
+        prefs.cameraBackup = true
+        prefs.wifiOnly = true
+        prefs.chargingOnly = true
+        CameraBackupWorker.schedule(context, prefs)
+
+        val infos = androidx.work.WorkManager.getInstance(context)
+            .getWorkInfosForUniqueWork("kfiles-camera-backup").get()
+        assertTrue("the job should be queued", infos.isNotEmpty())
+        val constraints = infos.first().constraints
+        assertEquals(androidx.work.NetworkType.UNMETERED, constraints.requiredNetworkType)
+        assertTrue("charging only should require charging", constraints.requiresCharging())
+
+        // and turning it off takes the job away rather than leaving it queued
+        prefs.cameraBackup = false
+        CameraBackupWorker.schedule(context, prefs)
+        val after = androidx.work.WorkManager.getInstance(context)
+            .getWorkInfosForUniqueWork("kfiles-camera-backup").get()
+        assertTrue("cancelled work should not be queued", after.isEmpty() || after.all { it.state.isFinished })
+    }
+
     @Test
     fun theWorkerUploadsANewPhotoAndRecordsIt() = runBlocking {
         val token = mintToken()
