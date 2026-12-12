@@ -13,7 +13,9 @@ set -x
 export PATH="$HOME/.bun/bin:$PATH"
 
 DATA="${RUNNER_TEMP:-/tmp}/kfiles-data"
-KFILES_DATA="$DATA" KFILES_PASSWORD=benchpass KFILES_PORT=8787 \
+# The names the server reads: KFILES_DATA and KFILES_PORT are not among them, so before
+# this the run quietly used the default data directory and the default port.
+KFILES_SERVER_DATA_DIR="$DATA" KFILES_PASSWORD=benchpass KFILES_SERVER_PORT=8787 \
   nohup bun run server/src/index.ts > "${RUNNER_TEMP:-/tmp}/kfiles.log" 2>&1 &
 SERVER=$!
 for i in $(seq 1 40); do curl -sf -o /dev/null http://127.0.0.1:8787/api/health && break; sleep 1; done
