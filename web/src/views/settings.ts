@@ -1,11 +1,24 @@
 // Settings: design switch, theme, palette, storage, export and backup, danger zone.
 import { api } from "../api.ts";
 import { refreshChrome, signOut } from "../main.ts";
-import { saveSettings, store } from "../state.ts";
+import { applyAppearance, saveSettings, store } from "../state.ts";
 import { confirmDialog, emptyState, formatBytes, h, icon, toast } from "../ui.ts";
 
 export async function settingsView(outlet: HTMLElement): Promise<void> {
-  const stats = await api.stats().catch(() => null);
+  // The design card's selected state has to come from the same read the page is
+  // drawn from. It used to come from the cached store, so a page loaded just after
+  // a design change made somewhere else rendered the new design and put the ring on
+  // the old card: a person reads that ring as "my setting did not change" and stops
+  // looking. One read, then both the ring and the applied design agree.
+  const [stats, fresh] = await Promise.all([
+    api.stats().catch(() => null),
+    api.settings().catch(() => null),
+  ]);
+  if (fresh) {
+    store.settings = fresh.settings;
+    store.storage = fresh.storage;
+    applyAppearance();
+  }
 
   const row = (label: string, hint: string, control: Node) =>
     h("div", { class: "flex items-start justify-between gap-6 py-3 kf-rule kf-setting-row" },
