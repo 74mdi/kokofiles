@@ -63,9 +63,30 @@ class Prefs(context: Context) {
         get() = sp.getString("camera_folder", "/Camera Roll") ?: "/Camera Roll"
         set(value) = sp.edit { putString("camera_folder", value) }
 
+    // lastBackedUpMillis is the mark the worker uses to decide what is new, and it
+    // only moves when a pass finished cleanly. The three below are what the screen
+    // reports: when the last attempt was, what it managed, and why it stopped short
+    // if it did. A screen that says "last run" without them cannot tell a backup
+    // from a failure.
     var lastBackedUpMillis: Long
         get() = sp.getLong("last_backup", 0L)
         set(value) = sp.edit { putLong("last_backup", value) }
+
+    var lastAttemptMillis: Long
+        get() = sp.getLong("last_attempt", 0L)
+        set(value) = sp.edit { putLong("last_attempt", value) }
+
+    var lastUploadedCount: Int
+        get() = sp.getInt("last_uploaded", 0)
+        set(value) = sp.edit { putInt("last_uploaded", value) }
+
+    var lastFailedCount: Int
+        get() = sp.getInt("last_failed", 0)
+        set(value) = sp.edit { putInt("last_failed", value) }
+
+    var lastBackupError: String?
+        get() = sp.getString("last_backup_error", null)
+        set(value) = sp.edit { if (value == null) remove("last_backup_error") else putString("last_backup_error", value) }
 
     fun clear() = sp.edit { clear() }
 }

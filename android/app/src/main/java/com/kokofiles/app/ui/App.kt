@@ -243,7 +243,7 @@ fun KFilesRoot(prefs: Prefs) {
                     label = "screen",
                 ) { current -> when (current) {
                     Tab.Files -> FilesScreen(api, prefs, onPickUpload = { picker.launch(arrayOf("*/*")) }, uploadLabel = "Upload")
-                    Tab.Backups -> TransfersScreen(prefs)
+                    Tab.Backups -> TransfersScreen(prefs) { message -> scope.launch { snackbar.showSnackbar(message) } }
                     Tab.Shares -> SharesScreen(api)
                     Tab.Webhooks -> WebhooksScreen(api)
                     Tab.Trash -> TrashScreen(api)
@@ -260,7 +260,7 @@ fun KFilesRoot(prefs: Prefs) {
                         onChanged = { design = prefs.design; theme = prefs.theme; density = prefs.density; scale = prefs.scale; accent = prefs.accent },
                         onSignOut = { prefs.clear(); paired = false },
                         onBackupNow = {
-                            CameraBackupWorker.enqueueNow(context)
+                            CameraBackupWorker.enqueueNow(context, prefs)
                             scope.launch { snackbar.showSnackbar("Camera backup queued") }
                         },
                     )

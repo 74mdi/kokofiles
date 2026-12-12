@@ -54,8 +54,14 @@ class ScreenSmokeTest {
 
     @Test
     fun transfersScreenRenders() {
-        composeScreen { TransfersScreen(prefs) }
+        composeScreen { TransfersScreen(prefs) {} }
         compose.onNodeWithText("Backups").assertIsDisplayed()
+        // The four rules are controls now, not facts printed beside a worker that
+        // ignored them: the screen has to offer each one.
+        compose.onNodeWithText("Camera backup").assertIsDisplayed()
+        compose.onNodeWithText("Wi-Fi only").assertIsDisplayed()
+        compose.onNodeWithText("Charging only").assertIsDisplayed()
+        compose.onNodeWithText("Back up now").assertIsDisplayed()
     }
 
     @Test

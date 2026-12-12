@@ -95,6 +95,8 @@ import com.kokofiles.app.data.FolderDto
 import com.kokofiles.app.data.Prefs
 import com.kokofiles.app.data.ShareDto
 import com.kokofiles.app.data.WebhookTokenDto
+import androidx.activity.compose.rememberLauncherForActivityResult
+import com.kokofiles.app.work.CameraBackupWorker
 import com.kokofiles.app.R
 import com.kokofiles.app.ui.theme.Eyebrow
 import com.kokofiles.app.ui.theme.LocalTokens
@@ -1047,58 +1049,221 @@ private fun InkLine(name: String, value: String) {
 }
 
 @Composable
-fun TransfersScreen(prefs: Prefs) {
+fun TransfersScreen(prefs: Prefs, onMessage: (String) -> Unit) {
     val tokens = LocalTokens.current
-    val lastRun = if (prefs.lastBackedUpMillis == 0L) "No run yet"
-    else "Last run " + android.text.format.DateUtils.getRelativeTimeSpanString(prefs.lastBackedUpMillis)
-    if (tokens.id == "ink") {
-        // Ink reads as a table of facts, not a card.
-        Column(Modifier.fillMaxSize().padding(20.dp)) {
-            Eyebrow("Backups")
-        Text("Backups", style = MaterialTheme.typography.headlineMedium)
-            Text(
-                "camera backup \u00b7 " + (if (prefs.cameraBackup) "on" else "off"),
-                style = MaterialTheme.typography.labelSmall, color = tokens.muted,
-                modifier = Modifier.padding(top = 2.dp),
-            )
-            Row(
-                Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("SETTING", style = MaterialTheme.typography.labelSmall, color = tokens.muted, modifier = Modifier.weight(1f))
-                Text("STATE", style = MaterialTheme.typography.labelSmall, color = tokens.muted)
+    val context = LocalContext.current
+    val ink = tokens.id == "ink"
+    // Every control writes a pref and then bumps this, so the screen shows the value
+    // that is now stored rather than the one it captured on the way in.
+    var tick by remember { mutableStateOf(0) }
+    var folderOpen by remember { mutableStateOf(false) }
+    var folderDraft by remember { mutableStateOf(prefs.cameraFolder) }
+    val scope = rememberCoroutineScope()
+
+    fun reschedule() {
+        CameraBackupWorker.schedule(context, prefs)
+        tick++
+    }
+
+    val photoPermission = rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            prefs.cameraBackup = true
+            reschedule()
+            onMessage("Camera backup on")
+        } else {
+            // Refused access is a real answer: the switch stays off and the screen says
+            // why, rather than showing a backup that would find no photos.
+            prefs.cameraBackup = false
+            tick++
+            onMessage("Photo access was refused, so camera backup stays off")
+        }
+    }
+
+    fun setCameraBackup(on: Boolean) {
+        if (!on) {
+            prefs.cameraBackup = false
+            reschedule()
+            onMessage("Camera backup off")
+            return
+        }
+        val permission = if (android.os.Build.VERSION.SDK_INT >= 33) {
+            android.Manifest.permission.READ_MEDIA_IMAGES
+        } else {
+            android.Manifest.permission.READ_EXTERNAL_STORAGE
+        }
+        val granted = androidx.core.content.ContextCompat.checkSelfPermission(context, permission) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            prefs.cameraBackup = true
+            reschedule()
+            onMessage("Camera backup on")
+        } else {
+            photoPermission.launch(permission)
+        }
+    }
+
+    // Read once per tick so a change is reflected immediately.
+    val on = tick.let { prefs.cameraBackup }
+    val folder = tick.let { prefs.cameraFolder }
+    val wifiOnly = tick.let { prefs.wifiOnly }
+    val chargingOnly = tick.let { prefs.chargingOnly }
+    val lastRun = tick.let { prefs.lastBackedUpMillis }
+    val lastAttempt = tick.let { prefs.lastAttemptMillis }
+    val uploaded = tick.let { prefs.lastUploadedCount }
+    val failed = tick.let { prefs.lastFailedCount }
+    val lastError = tick.let { prefs.lastBackupError }
+
+    fun relative(millis: Long): String =
+        if (millis == 0L) "Never"
+        else android.text.format.DateUtils.getRelativeTimeSpanString(millis).toString()
+
+    val statusLine = buildString {
+        append(if (lastRun == 0L) "No clean run yet" else "Last clean run " + relative(lastRun))
+        if (lastAttempt != 0L && lastAttempt != lastRun) append(" \u00b7 last attempt " + relative(lastAttempt))
+        if (uploaded > 0 || failed > 0) append(" \u00b7 " + uploaded + " uploaded, " + failed + " failed")
+    }
+
+    val subtitle = "camera backup \u00b7 " + (if (on) "on" else "off") +
+        (if (wifiOnly) ", Wi-Fi only" else "") +
+        (if (chargingOnly) ", charging only" else "")
+
+    fun backUpNow() {
+        if (!on) {
+            onMessage("Turn camera backup on first")
+            return
+        }
+        CameraBackupWorker.enqueueNow(context, prefs)
+        onMessage(
+            when {
+                chargingOnly -> "Queued. It runs when the phone is charging."
+                wifiOnly -> "Queued. It runs on Wi-Fi."
+                else -> "Queued."
+            },
+        )
+    }
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            .padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 96.dp),
+    ) {
+        if (!ink) KfLabel("Backups", modifier = Modifier.padding(bottom = 4.dp))
+        Text("Backups", style = kfDisplay(24))
+        Text(subtitle, style = kfMono11(), modifier = Modifier.padding(top = 2.dp))
+
+        Spacer(Modifier.height(16.dp))
+
+        if (ink) {
+            Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("SETTING", style = kfMono11(), color = tokens.muted, modifier = Modifier.weight(1f))
+                Text("STATE", style = kfMono11(), color = tokens.muted)
             }
             Divider(color = tokens.fg, thickness = 1.dp)
-            InkLine("Camera backup", if (prefs.cameraBackup) "On" else "Off")
-            InkLine("Folder", prefs.cameraFolder)
-            InkLine("Last run", lastRun)
-            InkLine("Wi-Fi only", if (prefs.wifiOnly) "On" else "Off")
-            InkLine("Charging only", if (prefs.chargingOnly) "On" else "Off")
-            Text(
-                "Uploads run one chunk at a time and resume from the server's state after a lost connection.",
-                style = MaterialTheme.typography.bodySmall, color = tokens.muted,
-                modifier = Modifier.padding(top = 16.dp),
-            )
-        }
-        return
-    }
-    Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Backups", style = MaterialTheme.typography.headlineMedium)
-        Card(colors = CardDefaults.cardColors(containerColor = tokens.surface2)) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Camera backup", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    if (prefs.cameraBackup) "On, to ${prefs.cameraFolder}" else "Off",
-                    style = MaterialTheme.typography.bodySmall, color = tokens.muted,
-                )
-                Text(
-                    if (prefs.lastBackedUpMillis == 0L) "No run yet" else "Last run " + android.text.format.DateUtils.getRelativeTimeSpanString(prefs.lastBackedUpMillis),
-                    style = MaterialTheme.typography.labelSmall, color = tokens.muted,
-                )
+            BackupSwitchRow("Camera backup", "Uploads new photos from this phone", on) { setCameraBackup(it) }
+            BackupFolderRow(folder) { folderDraft = folder; folderOpen = true }
+            BackupSwitchRow("Wi-Fi only", "Never upload over mobile data", wifiOnly) {
+                prefs.wifiOnly = it; reschedule(); onMessage(if (it) "Wi-Fi only on" else "Wi-Fi only off, mobile data allowed")
+            }
+            BackupSwitchRow("Charging only", "Only run while the phone is charging", chargingOnly) {
+                prefs.chargingOnly = it; reschedule(); onMessage(if (it) "Charging only on" else "Charging only off")
+            }
+        } else {
+            KfCard {
+                Column(Modifier.padding(16.dp)) {
+                    BackupSwitchRow("Camera backup", "Uploads new photos from this phone", on) { setCameraBackup(it) }
+                    BackupFolderRow(folder) { folderDraft = folder; folderOpen = true }
+                    BackupSwitchRow("Wi-Fi only", "Never upload over mobile data", wifiOnly) {
+                        prefs.wifiOnly = it; reschedule(); onMessage(if (it) "Wi-Fi only on" else "Wi-Fi only off, mobile data allowed")
+                    }
+                    BackupSwitchRow("Charging only", "Only run while the phone is charging", chargingOnly) {
+                        prefs.chargingOnly = it; reschedule(); onMessage(if (it) "Charging only on" else "Charging only off")
+                    }
+                }
             }
         }
-        Text("Uploads run one chunk at a time and resume from the server's state after a lost connection.", style = MaterialTheme.typography.bodySmall, color = tokens.muted)
+
+        Spacer(Modifier.height(16.dp))
+        Text(statusLine, style = if (ink) kfMono11() else kfText(), color = tokens.muted)
+        lastError?.let {
+            Spacer(Modifier.height(6.dp))
+            Text("Stopped short: $it", style = kfText(), color = tokens.danger)
+        }
+
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            KfBtn("Back up now", primary = true, iconRes = R.drawable.kf_upload) { backUpNow() }
+        }
+
+        Spacer(Modifier.height(16.dp))
+        Text(
+            "Uploads run one chunk at a time and resume from the server's state after a lost connection. " +
+                "A run that finishes cleanly moves the mark; a run that fails or stops early leaves it, so nothing is skipped.",
+            style = if (ink) kfMono11() else kfText(), color = tokens.muted,
+        )
     }
+
+    if (folderOpen) {
+        AlertDialog(
+            onDismissRequest = { folderOpen = false },
+            title = { Text("Backup folder", style = kfDisplay(17)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    KfLabel("Server folder")
+                    KfInput(folderDraft, { folderDraft = it }, "/Camera Roll", modifier = Modifier.fillMaxWidth())
+                    Text("Photos upload here. The app creates it if the server does not have it.", style = kfText(), color = tokens.muted)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val next = folderDraft.trim().ifBlank { "/Camera Roll" }
+                    prefs.cameraFolder = if (next.startsWith("/")) next else "/$next"
+                    folderOpen = false
+                    tick++
+                    onMessage("Backup folder is now ${prefs.cameraFolder}")
+                }) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { folderOpen = false }) { Text("Cancel") } },
+        )
+    }
+}
+
+/** One row of the Backups table: a name, a hint, and a switch that really changes the rule. */
+@Composable
+private fun BackupSwitchRow(name: String, hint: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    val tokens = LocalTokens.current
+    val ink = tokens.id == "ink"
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(name, style = if (ink) kfText() else kfText())
+            Text(hint, style = kfMono11(), color = tokens.muted, modifier = Modifier.padding(top = 2.dp))
+        }
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+    if (ink) Divider(color = tokens.line)
+}
+
+@Composable
+private fun BackupFolderRow(folder: String, onEdit: () -> Unit) {
+    val tokens = LocalTokens.current
+    val ink = tokens.id == "ink"
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 10.dp).clickable { onEdit() },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Folder", style = kfText())
+            Text("Where the photos land on the server", style = kfMono11(), color = tokens.muted, modifier = Modifier.padding(top = 2.dp))
+        }
+        Text(folder, style = kfMono11())
+        Spacer(Modifier.width(6.dp))
+        Icon(painterResource(R.drawable.kf_chevron), contentDescription = "Change the backup folder", tint = tokens.muted, modifier = Modifier.size(12.dp))
+    }
+    if (ink) Divider(color = tokens.line)
 }
 
 @Composable

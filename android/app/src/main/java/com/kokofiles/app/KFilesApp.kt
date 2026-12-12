@@ -11,6 +11,6 @@ class KFilesApp : Application() {
     override fun onCreate() {
         super.onCreate()
         prefs = Prefs(this)
-        CameraBackupWorker.schedule(this)
+        CameraBackupWorker.schedule(this, prefs)
     }
 }
