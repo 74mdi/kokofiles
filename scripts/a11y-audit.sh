@@ -35,6 +35,14 @@ done
 head -c 2000 /dev/urandom > /tmp/a11y-inside.bin
 curl -s -o /dev/null -b "$C" -X POST "$B/api/files/raw?path=%2Fproj&name=inside.txt" --data-binary "@/tmp/a11y-inside.bin"
 
+# KF_DESIGN=trove audits the other design. The tokens are the same keys, so the same
+# numbers should come out; that is the point of checking rather than assuming.
+if [ -n "${KF_DESIGN:-}" ]; then
+  curl -s -o /dev/null -b "$C" -X PATCH -H 'content-type: application/json' \
+    -d "{\"design\":\"$KF_DESIGN\"}" "$B/api/settings"
+  echo "design set to $KF_DESIGN"
+fi
+
 google-chrome --headless=new --remote-debugging-port=9222 --no-sandbox --disable-gpu \
   --user-data-dir=/tmp/a11y-chrome about:blank > /tmp/a11y-chrome.log 2>&1 &
 CHROME=$!
