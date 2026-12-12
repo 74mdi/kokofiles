@@ -102,7 +102,7 @@ What proves the container actually serves, and when it last did:
 starts it with compose, waits for the healthcheck to report healthy, uploads a 200 KB
 file through the API and downloads it back comparing sha256, then restarts the
 container and checks the file is still there. So "the Dockerfile builds and serves" is
-a fact from a run, not a reading of the file. Last green: run 48979654162 on `c478439`
+a fact from a run, not a reading of the file. Last green: run 48979654162 on `c9f9a84`
 (2026-12-12 13:26Z). A web-client change after that commit changes what is inside the
 image, so re-read that run rather than assume it still holds.
 

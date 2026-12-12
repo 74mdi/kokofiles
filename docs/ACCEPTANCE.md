@@ -6,7 +6,7 @@ names something a person can run, or a CI run they can open.
 
 | Clause | Proven by | Last observed |
 | --- | --- | --- |
-| All screens exist on both clients | Android: `ScreenSmokeTest` renders Connect, Files, Transfers, Shares, Webhooks, Trash and Settings (7 tests). Web: `scripts/verify-local.sh` renders Files, Shares, Trash, Connect, Webhooks and Settings in Ink and Files and Settings in Trove, and fails on a missing accessible name or a contrast failure | instrumented run [48976275874](https://github.com/74mdi/kokofiles/actions/runs/48976275874) on `0aae4f7`: 16 executed, 0 skipped, 0 unverified. `verify-local.sh`: 18 of 18 on `4fb2e39`, 2026-12-12 19:02Z |
+| All screens exist on both clients | Android: `ScreenSmokeTest` renders Connect, Files, Transfers, Shares, Webhooks, Trash and Settings (7 tests). Web: `scripts/verify-local.sh` renders Files, Shares, Trash, Connect, Webhooks and Settings in Ink and Files and Settings in Trove, and fails on a missing accessible name or a contrast failure | instrumented run [48976275874](https://github.com/74mdi/kokofiles/actions/runs/48976275874) on `9020302`: 16 executed, 0 skipped, 0 unverified. `verify-local.sh`: 18 of 18 on `09df7d3`, 2026-12-12 19:02Z |
 | Both designs switch live | `design switch persists` in `server/test/api.test.ts`; both designs rendered from one running server in the a11y checks; `scripts/keyboard-sweep.mjs` walks every control in the active design | `verify-local.sh` 18 of 18, 2026-12-12 19:02Z |
 | A bot uploads with one curl command | `one curl uploads a file inside the token's folder`; and the curl block from `docs/WEBHOOKS.md` run by hand, character for character apart from the host | 2026-12-12 19:07Z, against a server on a scratch data directory: the documented request returned `201` with `name: report.pdf` and a sha256; the documented `-F` multipart variant returned `201` with `deduped: true, saved_bytes: 45`; `?path=/etc` returned `403 out_of_scope`. `bun test server/test`: 46 tests, 0 fail, 19:02Z |
 | ...and receives webhook events with verifiable signatures | `a file upload delivers a signed event that verifies` (HMAC checked in the test), `a 500 is retried, then delivered`, `a 400 is not retried` | same run |
@@ -15,7 +15,7 @@ names something a person can run, or a CI run they can open.
 | An interrupted upload resumes | `an upload interrupted after two chunks resumes from those two and keeps the bytes intact`, `an upload interrupted by a server restart resumes and finishes`, and `python3 scripts/proof-resume.py` for a run outside the test harness | `verify-local.sh` 18 of 18 (the check runs `proof-resume.py`) |
 | Export All and Backup All download correctly | `export-all is a zip with the index`, `backup-all estimates and streams`, `200 files: listing, zip, trash, restore and backup all keep working` | `bun test server/test`, 2026-12-12 19:02Z |
 | FTP round-trips a file | `MKD, STOR, SIZE, RETR, LIST and DELE round-trip a real file`, `a transfer still works when every port in the configured passive window is taken` | same run |
-| Every performance budget passes in `bun run bench` | **Not met.** 4 of 5 budgets pass. Idle RSS is 42.9 MB against a 40 MB budget on a 1 vCPU machine, where the runtime floor alone is 28.4 MB. The same run against the alpha.13 tag gives 43.2 MB, so this is not a regression | `bun run bench` on `4fb2e39`, 2026-12-12 19:04Z. See "What the idle RSS number is made of" in `RUNBOOK.md` |
+| Every performance budget passes in `bun run bench` | **Not met.** 4 of 5 budgets pass. Idle RSS is 42.9 MB against a 40 MB budget on a 1 vCPU machine, where the runtime floor alone is 28.4 MB. The same run against the alpha.13 tag gives 43.2 MB, so this is not a regression | `bun run bench` on `09df7d3`, 2026-12-12 19:04Z. See "What the idle RSS number is made of" in `RUNBOOK.md` |
 
 The spec also asks for tests of upload (resumable and raw), download with Range, dedup,
 webhooks (inbound scope enforcement and outbound signature and retry), pairing, backup and
@@ -33,8 +33,8 @@ FTP. Those are the 46 tests in `server/test`, and the ranges they cover are:
 
 The evidence run pulls what the scale test measured out of the device
 (`files/scale-result.txt`) so the numbers are a record rather than a green tick. That line,
-and the gate line that names the scale test, arrived in `045917c`, which is *after* the last
-green emulator run (`48976275874` on `0aae4f7`). That run's log ends at the gate and its
+and the gate line that names the scale test, arrived in `92d49be`, which is *after* the last
+green emulator run (`48976275874` on `9020302`). That run's log ends at the gate and its
 artifact has no `scale-result.txt`, because the code to write one did not exist yet.
 
 So the numbers have never been produced by CI. The next capture run is the first that will,
