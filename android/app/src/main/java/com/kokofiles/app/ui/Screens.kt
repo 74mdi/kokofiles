@@ -160,13 +160,31 @@ fun ConnectScreen(prefs: Prefs, onPaired: () -> Unit) {
     var fingerprint by remember { mutableStateOf("") }
     var scanning by remember { mutableStateOf(false) }
 
-    suspend fun loadDevices() {
+    // announce: the first load on entry stays quiet, but a tap on Refresh devices
+    // has to say something. It used to fail silently, which is the same defect as
+    // the switches that saved a value and applied nothing: the user taps, nothing
+    // happens, and nothing tells them why.
+    suspend fun loadDevices(announce: Boolean = false) {
         val token = prefs.token
-        if (token.isNullOrBlank()) return
-        runCatching { Api(prefs.serverUrl, token).devices() }.onSuccess {
-            devices = it.devices
-            fingerprint = it.fingerprint
+        if (token.isNullOrBlank()) {
+            if (announce) status = "This phone is not paired yet"
+            return
         }
+        runCatching { Api(prefs.serverUrl, token).devices() }
+            .onSuccess {
+                devices = it.devices
+                fingerprint = it.fingerprint
+                if (announce) {
+                    status = if (it.devices.isEmpty()) {
+                        "Checked just now: no paired devices"
+                    } else {
+                        "Checked just now: " + it.devices.size + " paired device" + (if (it.devices.size == 1) "" else "s")
+                    }
+                }
+            }
+            .onFailure { err ->
+                if (announce) status = "Could not refresh: " + (err.message ?: err::class.simpleName)
+            }
     }
     LaunchedEffect(prefs.token) { loadDevices() }
 
@@ -218,7 +236,7 @@ fun ConnectScreen(prefs: Prefs, onPaired: () -> Unit) {
                     KfBtn("Scan QR", iconRes = R.drawable.kf_qr) { scanning = true }
                 }
                 if (!prefs.token.isNullOrBlank()) {
-                    KfBtn("Refresh devices", iconRes = R.drawable.kf_refresh) { scope.launch { loadDevices() } }
+                    KfBtn("Refresh devices", iconRes = R.drawable.kf_refresh) { scope.launch { loadDevices(announce = true) } }
                 }
             }
         }
