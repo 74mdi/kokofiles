@@ -90,7 +90,7 @@ Resumable, integrity-checked, chunked. The client hashes the file, splits it int
 | --- | --- | --- |
 | GET | `/api/settings` | Settings plus storage totals. |
 | PATCH | `/api/settings` | `{ design, theme, scale, accent, density, reduced_motion, auto_clean_days }`. |
-| GET | `/api/design.json` | Both design token sets. |
+| GET | `/api/design.json` | Both design token sets. No session needed: the sign-in screen uses it. |
 | GET | `/api/settings/stats` | Storage by folder and by type. |
 | GET | `/api/settings/export-all` | Zip of the metadata index: `index.json` plus CSV per table. |
 | GET | `/api/backup/all/estimate` | `{ bytes, files }` before a backup. |

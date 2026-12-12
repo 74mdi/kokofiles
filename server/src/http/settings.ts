@@ -61,10 +61,10 @@ export function registerSettingsRoutes(app: App): void {
     })();
   });
 
-  app.router.get("/api/design.json", (ctx) => {
-    requireUser(ctx.user);
-    return jsonResponse({ version: 1, designs: DESIGNS });
-  });
+  // Public on purpose: the sign-in screen asks for the token sets before anyone is signed
+  // in, so it can paint in the server's design. It carries no user data, and answering 401
+  // here made every visit to the login page log a failed request in the console.
+  app.router.get("/api/design.json", () => jsonResponse({ version: 1, designs: DESIGNS }), { public: true });
 
   app.router.get("/api/settings/stats", (ctx) => {
     requireUser(ctx.user);

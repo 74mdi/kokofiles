@@ -157,9 +157,14 @@ Bun's own RSS also steps in chunks, which is why the budget is checked as a medi
 Nothing here is worth trading correctness for. If the number matters, the honest lever is
 the budget, not the code: 40 MB is below what this stack costs on one vCPU.
 
-Last measured on the login page, Lighthouse 12, mobile emulation: performance 95,
-accessibility 100, best practices 100, SEO 100, FCP 2.0 s, LCP 2.5 s, TBT 0 ms,
+Last measured on the login page, Lighthouse 12, mobile emulation, 2026-12-12: performance
+100, accessibility 100, best practices 100, SEO 100, FCP 1.3 s, LCP 1.3 s, TBT 60 ms,
 CLS 0. Re-measure after touching the client.
+
+Two defects that measurement found, both now fixed: the sign-in page had no `main`
+landmark, and it asked for `/api/design.json` before anyone was signed in, so every visit
+logged a 401 in the console. That endpoint now answers anonymously, since the token sets it
+returns are what the sign-in screen paints with and carry no user data.
 
 ## When a screen is blank
 

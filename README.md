@@ -40,7 +40,7 @@ trash, webhook tokens and signed outbound events, FTP, QR pairing, export-all an
 backup-all, the Docker image, and the Android app building in CI.
 
 Measured, not estimated: 46 server tests green, `bun run bench` for the runtime
-budgets, Lighthouse 12 on the login page (performance 95, accessibility 100, best
+budgets, Lighthouse 12 on the login page (performance 100, accessibility 100, best
 practices 100, SEO 100).
 
 Not yet proven: the Android app has not been run on a physical phone. It runs in

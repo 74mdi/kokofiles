@@ -33,7 +33,7 @@ export function renderLogin(root: HTMLElement, onSuccess: () => void | Promise<v
   );
 
   root.append(
-    h("div", { class: "min-h-dvh grid place-items-center px-5" },
+    h("main", { class: "min-h-dvh grid place-items-center px-5" },
       h("div", { class: "w-full max-w-[360px]" },
         h("div", { class: "mb-8" },
           h("h1", { class: "kf-display text-[28px] mb-1" }, "KFiles"),
