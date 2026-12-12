@@ -35,6 +35,11 @@ export async function sharesView(outlet: HTMLElement): Promise<void> {
       h("div", { class: "flex-1 min-w-0" },
         h("p", { class: "truncate text-[13px]" }, share.name),
         h("p", { class: "kf-mono text-[11px] truncate", style: "color: var(--kf-muted)" }, url),
+        // The two columns below are hidden under md, and a phone has no room for
+        // columns, so on a phone these facts ride on one mono line instead of
+        // disappearing. The app has done this since alpha.8; the site had not.
+        h("p", { class: "kf-mono text-[11px] truncate md:hidden", style: "color: var(--kf-muted)" },
+          `${share.revoked ? "revoked" : share.expires_at ? timeUntil(share.expires_at) : "no expiry"} · ${share.downloads} download${share.downloads === 1 ? "" : "s"}`),
       ),
       h("div", { class: "kf-mono text-[12px] w-40 hidden md:block", style: "color: var(--kf-muted)" },
         // relativeTime answers the past, so a link expiring in three hours printed
