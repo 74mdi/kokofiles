@@ -42,36 +42,120 @@ print(str(len(re.findall(r'<node', xml))) + "|" + "|".join(sorted(set(parts))))
 PY
 }
 
-# Controls on screen, one per line: label<TAB>x<TAB>y. Bottom-nav labels are
-# skipped, because tapping the tab you are already on is a no-op by design.
+# Controls on screen, one per line: label<TAB>x<TAB>y.
+#
+# Compose does not put the label on the clickable node: a clickable Row holds
+# Text children, so the clickable node itself has empty text and the labels live
+# one level down. A control's label is therefore its own text plus every text in
+# its subtree, joined. Bottom-nav labels are skipped, because tapping the tab you
+# are already on is a no-op by design.
 controls() {
   local skip="$1"
   python3 - "$DIR/ui.xml" "$skip" <<'PY'
-import re, sys
-xml = open(sys.argv[1]).read()
-skip = set(sys.argv[2].split(","))
-seen = set()
-for tag in re.findall(r'<node[^>]*>', xml):
-    if 'clickable="true"' not in tag:
-        continue
-    label = ""
+import sys, xml.etree.ElementTree as ET
+path, skip = sys.argv[1], set(sys.argv[2].split(","))
+try:
+    root = ET.parse(path).getroot()
+except Exception:
+    raise SystemExit
+def own(node):
+    out = []
     for attr in ("text", "content-desc"):
-        m = re.search(attr + r'="([^"]*)"', tag)
-        if m and m.group(1).strip():
-            label = m.group(1).strip(); break
+        v = (node.get(attr) or "").strip()
+        if v:
+            out.append(v)
+    return out
+def centre(node):
+    b = node.get("bounds") or ""
+    try:
+        left, rest = b.split("][")
+        x1, y1 = map(int, left.strip("[").split(","))
+        x2, y2 = map(int, rest.strip("]").split(","))
+    except Exception:
+        return None
+    if x2 - x1 < 8 or y2 - y1 < 8:
+        return None
+    return (x1 + x2) // 2, (y1 + y2) // 2
+seen = set()
+for node in root.iter("node"):
+    if node.get("clickable") != "true":
+        continue
+    parts = []
+    for child in node.iter():
+        parts.extend(own(child))
+    label = " ".join(dict.fromkeys(parts))[:60]
     if not label or label in skip:
         continue
-    b = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', tag)
-    if not b:
+    xy = centre(node)
+    if not xy or (label, xy) in seen:
         continue
-    x1, y1, x2, y2 = map(int, b.groups())
-    if x2 - x1 < 8 or y2 - y1 < 8:
-        continue
-    if label in seen:
-        continue
-    seen.add(label)
-    print(f"{label}\t{(x1 + x2) // 2}\t{(y1 + y2) // 2}")
+    seen.add((label, xy))
+    print("%s\t%d\t%d" % (label, xy[0], xy[1]))
 PY
+}
+
+# A screen that lists no controls at all is a broken dump far more often than it
+# is a screen with nothing to tap, so say so loudly instead of reporting a clean
+# zero.
+warn_if_empty() {
+  local screen="$1" n="$2"
+  if [ "$n" = "0" ]; then
+    echo "AUDIT WARNING screen=$screen zero controls found: check the dump before believing this screen is clean"
+    adb exec-out screencap -p > "$DIR/zero-$screen.png" || true
+  fi
+}
+
+# Coordinates of a control by label in the current dump, or nothing. The label is
+# the joined subtree text, the same way controls() builds it.
+coords_for_label() {
+  python3 - "$DIR/ui.xml" "$1" <<'PY'
+import sys, xml.etree.ElementTree as ET
+path, want = sys.argv[1], sys.argv[2]
+try:
+    root = ET.parse(path).getroot()
+except Exception:
+    raise SystemExit
+def own(node):
+    out = []
+    for attr in ("text", "content-desc"):
+        v = (node.get(attr) or "").strip()
+        if v:
+            out.append(v)
+    return out
+for node in root.iter("node"):
+    if node.get("clickable") != "true":
+        continue
+    parts = []
+    for child in node.iter():
+        parts.extend(own(child))
+    label = " ".join(dict.fromkeys(parts))[:60]
+    if label != want:
+        continue
+    b = node.get("bounds") or ""
+    try:
+        left, rest = b.split("][")
+        x1, y1 = map(int, left.strip("[").split(","))
+        x2, y2 = map(int, rest.strip("]").split(","))
+    except Exception:
+        raise SystemExit
+    print((x1 + x2) // 2, (y1 + y2) // 2)
+    break
+PY
+}
+
+# Tap a control by label, scrolling the screen until it is composed. Controls
+# found on a scrolled screen have coordinates that do not exist at the top, so the
+# tap always comes from a fresh dump rather than from the listing.
+tap_control() {
+  local label="$1" i xy
+  for i in 0 1 2 3 4; do
+    dump
+    xy=$(coords_for_label "$label")
+    if [ -n "$xy" ]; then adb shell input tap $xy; return 0; fi
+    adb shell input swipe 540 1600 540 700 300 >/dev/null 2>&1 || true
+    sleep 1
+  done
+  return 1
 }
 
 relaunch() {
@@ -108,7 +192,18 @@ for screen in $SCREENS; do
   dump
   if [ ! -s "$DIR/ui.xml" ]; then echo "AUDIT screen=$screen result=no-dump"; continue; fi
   controls "$SKIP" > "$DIR/$screen.controls"
-  echo "AUDIT screen=$screen controls=$(wc -l < "$DIR/$screen.controls" | tr -d ' ')"
+  # Settings and the file list are taller than the screen; a dump only holds what
+  # is composed, so scroll down and add what appears.
+  for i in 1 2 3; do
+    adb shell input swipe 540 1600 540 700 300 >/dev/null 2>&1 || true
+    sleep 1
+    dump
+    controls "$SKIP" >> "$DIR/$screen.controls"
+  done
+  sort -u "$DIR/$screen.controls" -o "$DIR/$screen.controls"
+  n=$(wc -l < "$DIR/$screen.controls" | tr -d ' ')
+  echo "AUDIT screen=$screen controls=$n"
+  warn_if_empty "$screen" "$n"
   while IFS=$'\t' read -r label x y; do
     [ -z "${label:-}" ] && continue
     total=$((total + 1))
@@ -116,7 +211,10 @@ for screen in $SCREENS; do
     tap_label "$screen" >/dev/null 2>&1 || true
     sleep 2
     dump; before=$(signature)
-    adb shell input tap "$x" "$y" >/dev/null 2>&1 || true
+    if ! tap_control "$label"; then
+      echo "AUDIT screen=$screen control='$label' result=not-found-after-scroll"
+      continue
+    fi
     sleep 1.5
     dump; after=$(signature)
     if [ "$before" = "$after" ]; then
