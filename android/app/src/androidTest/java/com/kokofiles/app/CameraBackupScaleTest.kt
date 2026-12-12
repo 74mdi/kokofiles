@@ -109,7 +109,13 @@ class CameraBackupScaleTest {
     @Test
     fun aFolderPastThePageSizeStillBacksUpOnlyWhatIsNew() {
         val api = authedApi()
-        val folder = prefs.cameraFolder
+        // Its own folder, named by this test. It used to read prefs.cameraFolder, and
+        // that pref belongs to whichever camera test ran last: CameraBackupRaceTest
+        // leaves it pointing at a folder of exactly 24 photos, which is the 24 this
+        // test reported. A test that reads another test's leftovers is not measuring
+        // what it says it measures.
+        val folder = "/scale-${System.currentTimeMillis()}"
+        prefs.cameraFolder = folder
         // The test makes its own folder big enough. It used to lean on the evidence
         // script seeding /Camera Roll before the tests ran, and that failed in a way
         // the test could not explain: the script proved 2,000 rows in the folder and
