@@ -14,6 +14,8 @@ import androidx.work.WorkerParameters
 import com.kokofiles.app.data.Api
 import com.kokofiles.app.data.Prefs
 import java.io.File
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.TimeUnit
 
 /**
@@ -182,7 +184,7 @@ class CameraBackupWorker(context: Context, params: WorkerParameters) : Coroutine
     }
 
     companion object {
-        private val passLock = kotlinx.coroutines.sync.Mutex()
+        private val passLock = Mutex()
 
         // Public: the Backups screen watches these two unique-work names so a run in
         // progress shows on screen instead of being invisible until the screen is
