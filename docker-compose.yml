@@ -11,7 +11,7 @@ services:
       - "8787:8787"
       - "2121:2121"
       # FTP passive range. Keep this in step with [ftp] pasv_min / pasv_max in kfiles.config.toml.
-      - "50000-50100:50000-50100"
+      - "30000-30100:30000-30100"
     environment:
       # Leave KFILES_PASSWORD empty on the first run: the server writes a generated password to
       # data/INITIAL_PASSWORD. Set it to choose your own.

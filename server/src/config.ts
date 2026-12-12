@@ -15,7 +15,7 @@ const DEFAULTS: Config = {
   server: { port: 8787, host: "127.0.0.1", data_dir: "./data", public_url: "", tls: false, tls_cert: "", tls_key: "" },
   auth: { password: "", session_days: 30 },
   storage: { chunk_size: 4 * 1024 * 1024, trash_retention_days: 30, thumbnails: true, ffmpeg: "ffmpeg" },
-  ftp: { enabled: true, host: "0.0.0.0", port: 2121, pasv_min: 50000, pasv_max: 50100, pasv_host: "127.0.0.1", user: "kfiles", password: "" },
+  ftp: { enabled: true, host: "0.0.0.0", port: 2121, pasv_min: 30000, pasv_max: 30100, pasv_host: "127.0.0.1", user: "kfiles", password: "" },
   webhooks: { max_body_bytes: 5 * 1024 * 1024 * 1024, retry_attempts: 5, timeout_ms: 15000, allow_private_targets: false },
   backup: { enabled: false, schedule: "daily", folders: [], destination: "" },
   limits: { max_upload_bytes: 0 },

@@ -44,14 +44,15 @@ or set `[auth] password` in `kfiles.config.toml` before the first run. Once the 
 | --- | --- |
 | 8787 | HTTP (web client and API) |
 | 2121 | FTP control |
-| 50000-50100 | FTP passive data |
+| 30000-30100 | FTP passive data |
 
 If you change `pasv_min` / `pasv_max` in the config, change the compose port range to match.
 
-The window is a preference rather than a hard limit. If every port in it is already
+The default range sits below the ephemeral port range on Linux and Windows, so a
+busy machine rarely collides with it. The window is a preference rather than a hard limit. If every port in it is already
 taken, by another FTP server or a second KFiles on the same machine, a transfer moves
 to the next window of the same size instead of failing, and the log says so:
-`passive FTP window 50000-50100 was busy; using port 50101`. Only if eight consecutive
+`passive FTP window 30000-30100 was busy; using port 30101`. Only if eight consecutive
 windows are full does the transfer refuse, and the error names `pasv_min` and
 `pasv_max` as the thing to change.
 
