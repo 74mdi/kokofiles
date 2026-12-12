@@ -34,9 +34,18 @@ dump() {
 }
 
 # Signature of what is on screen: every text and content description, sorted, plus
-# the node count. Two screens with the same signature look the same to a user.
+# the node count, plus a hash of the app's stored settings.
+#
+# The settings hash is there because text and node count cannot see a control whose
+# whole effect is visual. Density "Comfortable"/"Compact" and theme "Dark" change
+# spacing and colour and write a pref; on the text-only signature they looked exactly
+# like a control that does nothing, and five of them were reported dead in one run.
+# A control that writes a setting is doing something, and this is the cheapest way to
+# see it that cannot be fooled by a clock in the status bar or an animation.
 signature() {
-  python3 - "$DIR/ui.xml" <<'PY'
+  local stored
+  stored=$(adb shell run-as "$PKG" cat "/data/data/$PKG/shared_prefs/kfiles.xml" 2>/dev/null | md5sum | cut -d' ' -f1)
+  python3 - "$DIR/ui.xml" "$stored" <<'PY'
 import re, sys
 try:
     xml = open(sys.argv[1]).read()
@@ -51,7 +60,8 @@ for tag in tags:
         m = re.search(attr + r'="([^"]*)"', tag)
         if m and m.group(1).strip():
             parts.append(m.group(1).strip())
-print(str(len(re.findall(r'<node', xml))) + "|" + "|".join(sorted(set(parts))))
+stored = sys.argv[2] if len(sys.argv) > 2 else ""
+print(str(len(re.findall(r'<node', xml))) + "|" + "|".join(sorted(set(parts))) + "|stored:" + stored)
 PY
 }
 
