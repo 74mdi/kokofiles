@@ -61,6 +61,19 @@ sign out, and anything that opens a file picker. It also skips controls that are
 in the state they would set, because those correctly do nothing. Proven by disabling the
 row key handler and watching it report the row.
 
+The Android test gate can be exercised without a device:
+
+```sh
+python3 scripts/gate-selftest.py
+```
+
+It pulls the gate out of `scripts/android-emulator-evidence.sh` as written, so the two
+cannot drift, and runs it against three synthetic result files: a full run of sixteen
+with the scale test, a short run of fifteen without it, and a run where the scale test
+skipped itself. The first must pass, the other two must be refused. That is the check
+standing between a green-looking emulator run and a release, and it no longer needs
+twenty minutes of emulator to see it work.
+
 Everything that can be proven without CI, in one command:
 
 ```sh
