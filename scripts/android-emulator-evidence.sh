@@ -419,5 +419,45 @@ bash scripts/android-audit.sh 2>&1 | grep -E '^AUDIT' || true
 # tests last
 gradle -p android connectedDebugAndroidTest --no-daemon --stacktrace
 STATUS=$?
+# A green exit code is not proof the tests ran. Several of them skip themselves
+# when no server answers, and a run made entirely of skips exits zero: the first
+# run of the numbers test was reported green by a workflow that had only compiled
+# it, and nothing in the exit code would have caught that. The results XML says how
+# many tests actually executed, so the gate is a count, not an exit status.
+python3 - "$PWD/android/app/build/outputs/androidTest-results" <<'PY'
+import glob, sys
+import xml.etree.ElementTree as ET
+
+EXPECTED_AT_LEAST = 15  # bump when a test is added: the gate has to fail on a skip
+root = sys.argv[1]
+files = glob.glob(root + "/**/*.xml", recursive=True)
+tests = failures = errors = skipped = 0
+for f in files:
+    try:
+        top = ET.parse(f).getroot()
+    except Exception:
+        continue
+    if top.tag != "testsuites" and top.tag != "testsuite":
+        continue
+    for suite in ([top] if top.tag == "testsuite" else top.findall("testsuite")):
+        tests += int(suite.get("tests") or 0)
+        failures += int(suite.get("failures") or 0)
+        errors += int(suite.get("errors") or 0)
+        skipped += int(suite.get("skipped") or 0)
+print(f"TESTS executed={tests} failures={failures} errors={errors} skipped={skipped} from {len(files)} result file(s)")
+bad = []
+if tests < EXPECTED_AT_LEAST:
+    bad.append(f"only {tests} tests executed, expected at least {EXPECTED_AT_LEAST}")
+if skipped:
+    bad.append(f"{skipped} test(s) skipped, which proves nothing")
+if failures or errors:
+    bad.append(f"{failures} failure(s), {errors} error(s)")
+if bad:
+    print("TEST GATE FAILED: " + "; ".join(bad))
+    sys.exit(1)
+print("TEST GATE PASSED")
+PY
+GATE=$?
+[ $GATE -ne 0 ] && STATUS=1
 kill $SERVER 2>/dev/null || true
 exit $STATUS

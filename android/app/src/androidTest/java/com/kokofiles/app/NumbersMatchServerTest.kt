@@ -13,7 +13,6 @@ import com.kokofiles.app.ui.TrashScreen
 import com.kokofiles.app.ui.theme.KFilesTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -46,9 +45,15 @@ class NumbersMatchServerTest {
     private val base = "http://10.0.2.2:8787"
     private val password = "benchpass"
 
+    /**
+     * No server is a failure here, not a skip. The camera backup tests may skip,
+     * because they test the worker against whatever the phone has; this one exists
+     * only to compare a screen to a live server, so without one it proves nothing
+     * and a green result would be a lie.
+     */
     @Before
     fun requireServer() {
-        assumeTrue("no KFiles server on $base, skipping", serverAnswers())
+        assertTrue("no KFiles server on $base: this test compares the screens to a live server and proves nothing without one", serverAnswers())
     }
 
     private fun serverAnswers(): Boolean = runCatching {

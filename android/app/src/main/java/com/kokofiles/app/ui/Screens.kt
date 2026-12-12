@@ -622,8 +622,8 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
                         Column(Modifier.weight(1f).clickable { details = file }) {
                             Text(file.name, style = kfText(), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(
-                                humanSize(file.size) + " \u00b7 " + relativeTime(file.createdAt),
-                                style = kfMono11(), maxLines = 1,
+                                humanSize(file.size) + " \u00b7 " + relativeTimeCompact(file.createdAt),
+                                style = kfMono11(), maxLines = 1, overflow = TextOverflow.Ellipsis,
                             )
                         }
                         KfIconBtn(R.drawable.kf_play, "Preview ${file.name}") { details = file }
@@ -955,6 +955,27 @@ private fun timeUntil(unix: Long): String {
         diff < 3600 -> "in ${diff / 60} min"
         diff < 86400 -> "in ${diff / 3600} h"
         else -> "in ${diff / 86400} d"
+    }
+}
+
+/**
+ * The same age, short enough for a 360-wide row.
+ *
+ * "57 MB · 24 min ago" is what the site printed before it wrapped with "ago"
+ * alone on a second line; the phone clipped it instead. The site now prints
+ * "57 MB · 24m" and the app has to say the same thing, or two clients disagree
+ * about the same file. The long form stays in the file details sheet, which has
+ * room for words.
+ */
+private fun relativeTimeCompact(unix: Long): String {
+    if (unix <= 0) return ""
+    val diff = System.currentTimeMillis() / 1000 - unix
+    return when {
+        diff < 60 -> "now"
+        diff < 3600 -> "${diff / 60}m"
+        diff < 86400 -> "${diff / 3600}h"
+        diff < 86400 * 30 -> "${diff / 86400}d"
+        else -> "${diff / (86400 * 30)}mo"
     }
 }
 
