@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
-# Every push goes through the checks in scripts/safe-push.sh: clean tree, typecheck,
-# build, and no Kotlin that CI has never compiled. Install with
-#   git config core.hooksPath .githooks
+# Every push goes through scripts/safe-push.sh: clean tree, typecheck, build, and no
+# Kotlin on main that CI has never compiled. Installed by scripts/install-hooks.sh,
+# because hooks are not cloned and a guard that can quietly not be installed is not a
+# guard.
 set -u
-refspec=$(awk "{print \$1\":\"\$2}" | head -1)
+KFILES_PRE_PUSH_HOOK=1
+export KFILES_PRE_PUSH_HOOK
+refspec=$(awk '{print $1":"$2}' | head -1)
 exec bash scripts/safe-push.sh "$refspec"

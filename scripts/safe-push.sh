@@ -26,6 +26,25 @@ KOTLIN_OVERRIDE=${KFILES_ALLOW_UNVERIFIED_KOTLIN:-0}
 
 fail() { echo "safe-push: $*" >&2; exit 1; }
 
+# Whether this is the installed guard or a one-off run matters: the hook is what
+# catches the mistake when nobody is thinking about it.
+HOOKS_PATH=$(git config --get core.hooksPath || true)
+# This sandbox sets GIT_CONFIG_PARAMETERS with core.hookspath=/dev/null, which beats
+# the repository's own config: no hook can run here at all. Say that plainly rather
+# than implying a guard that cannot fire.
+if printf '%s' "${GIT_CONFIG_PARAMETERS:-}" | grep -q 'core.hookspath.*dev/null'; then
+  echo "safe-push: this environment disables git hooks (core.hookspath=/dev/null), so the pre-push hook cannot fire" >&2
+  echo "safe-push: the checks below still run because you invoked this script; make that the only way you push" >&2
+fi
+if [ "${KFILES_PRE_PUSH_HOOK:-0}" = "1" ]; then
+  echo "safe-push: running from the pre-push hook" >&2
+elif [ "$HOOKS_PATH" != ".githooks" ]; then
+  echo "safe-push: WARNING this is a by-hand run and the pre-push hook is NOT installed" >&2
+  echo "safe-push: WARNING run scripts/install-hooks.sh, or pushes will not be guarded" >&2
+else
+  echo "safe-push: running by hand, hook installed at $HOOKS_PATH" >&2
+fi
+
 # 1. a clean tree, because work left uncommitted does not travel
 if [ -n "$(git status --porcelain)" ]; then
   git status --short >&2
