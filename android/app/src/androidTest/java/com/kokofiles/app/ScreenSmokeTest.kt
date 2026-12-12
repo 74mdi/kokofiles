@@ -27,6 +27,11 @@ import org.junit.runner.RunWith
  */
 @RunWith(AndroidJUnit4::class)
 class ScreenSmokeTest {
+    // Puts the app's prefs back after each test, so no test's leftovers
+    // decide what the next test measures.
+    @get:Rule
+    val prefsReset = PrefsResetRule()
+
 
     @get:Rule
     val compose = createComposeRule()

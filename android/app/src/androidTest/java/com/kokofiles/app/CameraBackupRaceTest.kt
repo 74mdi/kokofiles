@@ -15,6 +15,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assume.assumeTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.net.HttpURLConnection
@@ -36,6 +37,11 @@ import java.net.URL
  */
 @RunWith(AndroidJUnit4::class)
 class CameraBackupRaceTest {
+    // Puts the app's prefs back after each test, so no test's leftovers
+    // decide what the next test measures.
+    @get:Rule
+    val prefsReset = PrefsResetRule()
+
 
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val prefs = Prefs(context)
