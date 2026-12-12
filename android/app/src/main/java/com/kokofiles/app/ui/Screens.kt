@@ -2105,7 +2105,11 @@ fun SettingsScreen(
                 val storage = stats?.storage
                 for (chunk in listOf(
                     listOf("Files" to (storage?.files?.toString() ?: "\u2014"), "Stored" to (storage?.logicalBytes?.let { humanSize(it) } ?: "\u2014")),
-                    listOf("On disk" to (storage?.storedBytes?.let { humanSize(it) } ?: "\u2014"), "Saved by dedup" to (storage?.savedBytes?.let { humanSize(it) } ?: "\u2014")),
+                    listOf(
+                        // The disk holds the trash too, until the retention clears it.
+                        "On disk" to (storage?.let { humanSize(it.storedBytes + it.trashBytes) } ?: "\u2014"),
+                        "Saved by dedup" to (storage?.savedBytes?.let { humanSize(it) } ?: "\u2014"),
+                    ),
                 )) {
                     Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         for ((label, value) in chunk) {
@@ -2118,6 +2122,18 @@ fun SettingsScreen(
                 }
             }
         }
+        // Same sentence the site prints under the tiles, so the two clients explain
+        // the same figure the same way.
+        val trashBytes = stats?.storage?.trashBytes ?: 0
+        if (trashBytes > 0) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "On disk includes " + humanSize(trashBytes) + " held by " + (stats?.storage?.trashFiles ?: 0) +
+                    " item(s) in the trash, freed when the retention runs out or you empty it.",
+                style = if (ink) kfMono11() else kfText(), color = tokens.muted,
+            )
+        }
+
         val byType = stats?.byType.orEmpty()
         if (byType.isNotEmpty()) {
             Spacer(Modifier.height(8.dp))

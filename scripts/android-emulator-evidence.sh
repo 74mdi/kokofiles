@@ -275,6 +275,16 @@ shoot_settings() {
   tap_label "Settings" || { echo "could not open Settings"; return 1; }
   sleep 2
   capture "${prefix}settings" "Design"
+  # The Storage tiles are below the fold, and they are numbers: shoot them where
+  # they can be read against server-settings.json in the same artifact.
+  adb shell input swipe 540 1600 540 700 300 >/dev/null 2>&1 || true
+  sleep 1
+  adb shell input swipe 540 1600 540 700 300 >/dev/null 2>&1 || true
+  sleep 1
+  adb exec-out screencap -p > "$OUT/${prefix}settings-storage.png"
+  echo "captured ${prefix}settings-storage.png"
+  scroll_to_label "Settings" >/dev/null 2>&1 || true
+  sleep 1
   tap_label "Webhooks" || echo "no Webhooks row in Settings"
   sleep 2
   capture "${prefix}webhooks" "No tokens yet"

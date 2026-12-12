@@ -206,6 +206,11 @@ data class StorageDto(
     @SerialName("logical_bytes") val logicalBytes: Long = 0,
     @SerialName("stored_bytes") val storedBytes: Long = 0,
     @SerialName("saved_bytes") val savedBytes: Long = 0,
+    // Bytes the disk holds only because something sits in the trash. The site's
+    // "On disk" counts them, so this one has to as well or the two clients print
+    // different answers to the same question.
+    @SerialName("trash_files") val trashFiles: Int = 0,
+    @SerialName("trash_bytes") val trashBytes: Long = 0,
 )
 
 @Serializable
