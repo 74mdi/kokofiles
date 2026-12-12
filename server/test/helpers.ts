@@ -15,7 +15,7 @@ export type Client = {
   login(): Promise<void>;
 };
 
-export async function startTestServer(opts: { ftpPort?: number; allowPrivateWebhooks?: boolean } = {}) {
+export async function startTestServer(opts: { ftpPort?: number; allowPrivateWebhooks?: boolean; pasvMin?: number; pasvMax?: number } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "kfiles-test-"));
   const ftpPort = opts.ftpPort ?? 20000 + Math.floor(Math.random() * 20000);
   // The passive ports have to belong to this server alone. The default window
@@ -28,7 +28,12 @@ export async function startTestServer(opts: { ftpPort?: number; allowPrivateWebh
     port: 0,
     dataDir: dir,
     config: {
-      ftp: { host: "127.0.0.1", port: ftpPort, pasv_min: pasvBase, pasv_max: pasvBase + 40 },
+      ftp: {
+        host: "127.0.0.1",
+        port: ftpPort,
+        pasv_min: opts.pasvMin ?? pasvBase,
+        pasv_max: opts.pasvMax ?? pasvBase + 40,
+      },
       webhooks: { allow_private_targets: !!opts.allowPrivateWebhooks },
     },
   });

@@ -166,6 +166,39 @@ describe("FTP over Bun.listen", () => {
     ftp.quit();
   });
 
+  test("a transfer still works when every port in the configured passive window is taken", async () => {
+    // The shipped behaviour a person depends on: another FTP server, a second KFiles, or
+    // anything else sitting in the passive window must not turn into "no passive port
+    // free" on their screen. The server moves to the next window instead.
+    const base = 51000 + Math.floor(Math.random() * 500);
+    const held: any[] = [];
+    for (const port of [base, base + 1]) {
+      held.push(Bun.listen({
+        hostname: "0.0.0.0",
+        port,
+        socket: { data() {}, open() {}, close() {}, error() {} },
+      }));
+    }
+    const narrow = await startTestServer({ pasvMin: base, pasvMax: base + 1 });
+    try {
+      const ftp = await FtpClient.connect(narrow.ftp!.server.port);
+      await ftp.reply();
+      await ftp.cmd("USER kfiles");
+      expect((await ftp.cmd("PASS testpass123")).startsWith("230")).toBe(true);
+
+      const payload = new Uint8Array(64 * 1024 + 3);
+      for (let i = 0; i < payload.length; i++) payload[i] = (i * 17 + 3) % 251;
+      await ftp.stor("busy-window.bin", payload);
+      const back = await ftp.retr("busy-window.bin");
+      expect(back.length).toBe(payload.length);
+      expect(Bun.CryptoHasher.hash("sha256", back, "hex")).toBe(Bun.CryptoHasher.hash("sha256", payload, "hex"));
+      ftp.quit();
+    } finally {
+      await narrow.stop();
+      for (const h of held) h.stop(true);
+    }
+  });
+
   test("MKD, STOR, SIZE, RETR, LIST and DELE round-trip a real file", async () => {
     const ftp = await FtpClient.connect(s.ftp!.server.port);
     await ftp.reply();

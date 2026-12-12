@@ -30,36 +30,60 @@ export function startFtp(app: App) {
   const usedPorts = new Set<number>();
 
   function dataListener(st: CtrlState): number {
-    let port = 0;
-    for (let p = app.cfg.ftp.pasv_min; p <= app.cfg.ftp.pasv_max; p++) if (!usedPorts.has(p)) { port = p; break; }
-    if (!port) throw new Error("no passive port free");
-    usedPorts.add(port);
-    let resolveConn: (s: DataSock) => void = () => {};
-    const connP = new Promise<DataSock>((r) => (resolveConn = r));
-    const server = Bun.listen<any>({
-      hostname: "0.0.0.0",
-      port,
-      socket: {
-        open(sock) {
-          (sock.data as any) = { kind: "data", ctrl: st, size: 0 } as DataState;
-          resolveConn(sock);
-        },
-        async data(sock, chunk) {
-          const ds = (sock.data as any) as DataState;
-          ds.size += chunk.length;
-          const pending = ds.ctrl.pending;
-          if (pending?.mode === "stor" && pending.writer) await pending.writer.write(chunk);
-        },
-        close(sock) {
-          const ds = (sock.data as any) as DataState | undefined;
-          ds?.ctrl.pending?.onDone?.();
-        },
-        error() {},
-      },
-    });
-    st.pasv = { server, port };
-    st.dataP = connP;
-    return port;
+    const cfg = app.cfg.ftp;
+    const width = Math.max(1, cfg.pasv_max - cfg.pasv_min + 1);
+    // The configured window is a preference, not a hard limit. Another FTP server, a
+    // second KFiles on the same machine, or anything else can be sitting in it. When
+    // that happens the transfer moves to the next window instead of failing with
+    // "no passive port free", which a person reads as a broken feature rather than a
+    // busy machine. The bind is the test: a port only counts as free if it actually
+    // listens.
+    const windows = 8;
+    let lastErr: unknown = null;
+    for (let w = 0; w < windows; w++) {
+      const base = cfg.pasv_min + w * width;
+      for (let port = base; port < base + width && port <= 65535; port++) {
+        if (usedPorts.has(port)) continue;
+        let resolveConn: (s: DataSock) => void = () => {};
+        const connP = new Promise<DataSock>((r) => (resolveConn = r));
+        try {
+          const server = Bun.listen<any>({
+            hostname: "0.0.0.0",
+            port,
+            socket: {
+              open(sock) {
+                (sock.data as any) = { kind: "data", ctrl: st, size: 0 } as DataState;
+                resolveConn(sock);
+              },
+              async data(sock, chunk) {
+                const ds = (sock.data as any) as DataState;
+                ds.size += chunk.length;
+                const pending = ds.ctrl.pending;
+                if (pending?.mode === "stor" && pending.writer) await pending.writer.write(chunk);
+              },
+              close(sock) {
+                const ds = (sock.data as any) as DataState | undefined;
+                ds?.ctrl.pending?.onDone?.();
+              },
+              error() {},
+            },
+          });
+          usedPorts.add(port);
+          if (w > 0) {
+            console.warn(`[kfiles] passive FTP window ${cfg.pasv_min}-${cfg.pasv_max} was busy; using port ${port}`);
+          }
+          st.pasv = { server, port };
+          st.dataP = connP;
+          return port;
+        } catch (err) {
+          lastErr = err;
+        }
+      }
+    }
+    throw new Error(
+      `no passive port free in ${cfg.pasv_min}-${cfg.pasv_max} or the ${windows - 1} window(s) after it ` +
+      `(${(lastErr as Error)?.message ?? lastErr}); set ftp.pasv_min and ftp.pasv_max to a free range`,
+    );
   }
 
   function closePasv(st: CtrlState) {
