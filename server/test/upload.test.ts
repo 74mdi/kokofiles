@@ -109,4 +109,39 @@ describe("resumable uploads", () => {
     expect(b.json.deduped).toBe(true);
     expect(b.json.saved_bytes).toBe(data.length);
   });
+
+  test("the same bytes under the same name in the same folder stay one record", async () => {
+    const data = blob(1024 * 1024 * 2, 11);
+    const first = await initUpload("same-name.bin", data);
+    for (let n = 0; n < first.chunk_count; n++) await putChunk(first.id, n, data, first.chunk_size);
+    const a = await c.call("POST", `/api/upload/${first.id}/finish`);
+    expect(a.status).toBe(201);
+    expect(a.json.file.name).toBe("same-name.bin");
+
+    // The second upload is what a retry, a resumed upload or an overlapping pass does.
+    const second = await initUpload("same-name.bin", data);
+    for (let n = 0; n < second.chunk_count; n++) await putChunk(second.id, n, data, second.chunk_size);
+    const b = await c.call("POST", `/api/upload/${second.id}/finish`);
+    expect(b.status).toBe(201);
+    expect(b.json.deduped).toBe(true);
+    expect(b.json.file.name).toBe("same-name.bin");
+    expect(b.json.file.id).toBe(a.json.file.id);
+
+    const listed = await c.call("GET", `/api/files?path=/`);
+    const rows = (listed.json.files as { name: string }[]).filter((f) => f.name.startsWith("same-name"));
+    expect(rows.length).toBe(1);
+  });
+
+  test("the same bytes under a different name are two files", async () => {
+    const data = blob(1024 * 512, 12);
+    const first = await initUpload("twin-a.bin", data);
+    for (let n = 0; n < first.chunk_count; n++) await putChunk(first.id, n, data, first.chunk_size);
+    expect((await c.call("POST", `/api/upload/${first.id}/finish`)).status).toBe(201);
+    const second = await initUpload("twin-b.bin", data);
+    for (let n = 0; n < second.chunk_count; n++) await putChunk(second.id, n, data, second.chunk_size);
+    const b = await c.call("POST", `/api/upload/${second.id}/finish`);
+    expect(b.status).toBe(201);
+    expect(b.json.file.name).toBe("twin-b.bin");
+    expect(b.json.file.id).not.toBe(first.id);
+  });
 });
