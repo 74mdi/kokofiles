@@ -29,22 +29,38 @@ Two independent choices sit on top: **theme** (light, dark, follow system) and *
 
 ## On the web
 
-`scripts/gen-tokens.ts` reads `server/src/design.ts` and writes `web/src/tokens.css`, so the server and the client cannot drift:
+The client reads `GET /api/design.json` before it paints and sets every `--kf-*` custom property from the design you picked: the colours for the active theme, the three font stacks, `--kf-radius-sm/-base/-lg`, `--kf-dur-fast`, `--kf-ease`, `--kf-row-height` and `--kf-row-pad`. The values in `web/src/app.css` are only the fallback for the moment before that payload lands.
 
 ```css
-[data-design="trove"][data-theme="light"] {
-  --kf-bg: #FAFAFA;
-  --kf-fg: #111113;
-  --kf-line: #E4E4E7;
-  --kf-accent: #18181B;
-  --kf-font-ui: "Instrument Sans", "Helvetica Neue", Arial, sans-serif;
-  --kf-radius: 6px;
-  --kf-dur: 180ms;
-  --kf-ease: cubic-bezier(0.2, 0, 0, 1);
-}
+/* what applyDesignTokens() writes on <html> for the design in use */
+--kf-bg: #FAFAFA;
+--kf-fg: #111113;
+--kf-line: #E4E4E7;
+--kf-accent: #18181B;
+--kf-font-ui: "Instrument Sans", "Helvetica Neue", Arial, sans-serif;
+--kf-radius: 6px;
+--kf-dur-fast: 100ms;
+--kf-ease: cubic-bezier(0.2, 0, 0, 1);
 ```
 
-The active design is `data-design` on `<html>`; theme is `data-theme` (`light`/`dark`, with `system` resolved in JS); scale is `data-scale`. Components style themselves only with `var(--kf-*)`, plus a few `[data-design="trove"]` rules where the two designs genuinely differ in structure (Trove's status card, eyebrow labels, pinned cards, column order).
+`data-design` on `<html>` carries the id for anything that wants to know which design is on; `data-theme` is `light`/`dark` with `system` resolved in JS; `data-scale` is the neutral scale.
+
+### Structure a token cannot express
+
+Most of a design is tokens. The rest — whether an eyebrow label exists, a card radius that differs from the radius token, a nav bar's height, a table head, a settings row that stacks at 360 — lives in a stylesheet the design names for itself:
+
+```json
+{ "id": "trove", "name": "Trove", "sheet": "trove", ... }
+```
+
+`applyDesignTokens()` sets `data-sheet` to that value, and the structural rules in `app.css` are keyed to `[data-sheet="trove"]`. A design that names no sheet gets no structural rules and is drawn with the base structure, which is the correct result for a design made of tokens alone.
+
+### Adding a design
+
+1. Add an entry to `DESIGNS` in `server/src/design.ts`. That is the only place a design id appears: the settings endpoint validates against those keys and `/api/design.json` serves them, so nothing else needs editing.
+2. If it needs structure the tokens cannot express, add `"sheet": "<name>"` and write `[data-sheet="<name>"]` rules in `app.css`.
+
+There is no step three on the web, and none at all for a token-only design. A third design made only of tokens was loaded and captured on Files during development to prove that: serif display face, zero radii, its own palette, no sheet, and no code in either client that had heard of it.
 
 ## `design.json`
 
