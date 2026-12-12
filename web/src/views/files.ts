@@ -184,6 +184,13 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
       if ((e.target as HTMLElement).closest("button, a, input")) return;
       openDetails(file);
     });
+    // The row is in the tab order, so a keyboard user lands on it and expects it to
+    // open. Enter and Space did nothing at all before this.
+    row.addEventListener("keydown", (e: KeyboardEvent) => {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      e.preventDefault();
+      openDetails(file);
+    });
     return row;
   }
 

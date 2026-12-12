@@ -162,6 +162,11 @@ check_sheet_focus() {
   log=$(node scripts/sheet-keys.mjs "http://127.0.0.1:8902/" sheetpass 2>&1)
   rc=$?
   echo "$log" | grep -E "^sheet:|^focus left|^escape closes"
+  local rowlog rowrc
+  rowlog=$(node scripts/row-keys.mjs "http://127.0.0.1:8902/" sheetpass 2>&1)
+  rowrc=$?
+  echo "$rowlog" | grep -E "^row:|^after Enter|^a keyboard can open"
+  [ $rowrc -ne 0 ] && rc=1
   kill $chrome 2>/dev/null || true
   kill $srv 2>/dev/null || true
   return $rc
@@ -194,7 +199,7 @@ run "a11y: Settings, Ink" check_a11y /settings ink
 run "a11y: Files, Trove" check_a11y / trove
 run "a11y: Settings, Trove" check_a11y /settings trove
 run "both designs carry the same token keys" check_design_keys_match
-run "a sheet keeps focus inside and closes on Escape" check_sheet_focus
+run "keyboard: sheets keep focus, rows open" check_sheet_focus
 run "table formatting at desktop width" check_table_format
 run "every route documented" check_routes_documented
 run "every setting documented" check_config_documented
