@@ -47,6 +47,16 @@ debug key: sideload only, not for the Play Store. Update
 `android/RELEASE-NOTES-0.1.0-alpha.1.md` or add a new notes file and point the
 workflow at it, so the release body describes that build.
 
+Measure the web client at a phone width before calling a screen done:
+
+```sh
+bash scripts/a11y-audit.sh /          # hit targets, accessible names, focus ring, clipped names
+```
+
+It starts its own server and headless Chrome and prints numbers, not a verdict. The
+bar is 0 elements with no accessible name, 0 smaller than 44 px on the short side, 0
+clipped names, and a focused control that draws a real outline after a Tab press.
+
 Write the notes from the record, not from memory:
 
 ```sh

@@ -171,8 +171,11 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
       h("div", { class: "col-size kf-mono text-[12px] w-24 text-right hidden md:block", style: "color: var(--kf-muted)" }, formatBytes(file.size)),
       h("div", { class: "col-mod kf-mono text-[12px] w-28 text-right hidden md:block", style: "color: var(--kf-muted)", title: absoluteTime(file.created_at) }, relativeTime(file.created_at)),
       h("div", { class: "col-actions flex items-center gap-1" },
-        h("button", { class: "kf-btn kf-icon-btn kf-btn-quiet", "aria-label": `Preview ${file.name}`, onClick: (e: Event) => { e.stopPropagation(); openPreview(file); } }, icon("play", 14)),
-        h("a", { class: "kf-btn kf-icon-btn kf-btn-quiet", href: api.downloadUrl(file.id), download: file.name, "aria-label": `Download ${file.name}` }, icon("download", 14)),
+        // On a phone these two fold into the menu: three 44 px buttons leave the name
+        // column 96 px wide, and a row whose name is clipped tells you nothing. The
+        // actions are the same actions, one tap further in.
+        h("button", { class: "kf-row-act kf-btn kf-icon-btn kf-btn-quiet", "aria-label": `Preview ${file.name}`, onClick: (e: Event) => { e.stopPropagation(); openPreview(file); } }, icon("play", 14)),
+        h("a", { class: "kf-row-act kf-btn kf-icon-btn kf-btn-quiet", href: api.downloadUrl(file.id), download: file.name, "aria-label": `Download ${file.name}` }, icon("download", 14)),
         h("button", { class: "kf-btn kf-icon-btn kf-btn-quiet", "aria-label": `More actions for ${file.name}`, onClick: (e: Event) => { e.stopPropagation(); openActions(file); } }, icon("more", 14)),
       ),
     );
@@ -414,6 +417,8 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
       body: h("div", { class: "space-y-3" },
         h("label", { class: "block" }, h("span", { class: "kf-label block mb-1" }, "Rename"), name),
         h("div", { class: "flex flex-wrap gap-2" },
+          h("button", { class: "kf-btn", onClick: () => { close(); openPreview(file); } }, icon("play", 14), "Preview"),
+          h("a", { class: "kf-btn", href: api.downloadUrl(file.id), download: file.name }, icon("download", 14), "Download"),
           h("button", { class: "kf-btn", onClick: async () => { await copyText(location.origin + api.downloadUrl(file.id)); toast("Link copied"); } }, icon("copy", 14), "Copy link"),
           h("button", { class: "kf-btn", onClick: () => openShare(file) }, icon("share", 14), "Share link"),
         ),

@@ -628,6 +628,12 @@ body {
     margin-left: -10px;
   }
 
+  /* Three 44 px buttons leave the name 96 px. Fold the two that have a home in the
+     menu into the menu and give the width back to the name. */
+  .kf-row-act {
+    display: none;
+  }
+
   /* The file-type glyph is decoration, and at 360 px it was costing the name column
      the width the 44 px checkbox now needs. The name is the thing you read. */
   .kf-row-glyph {
