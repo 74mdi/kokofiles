@@ -1,0 +1,38 @@
+# Acceptance, and how each item is proven
+
+The spec's "Done means" paragraph, one row per clause, with the test or command that
+proves it and when that was last seen. Nothing here is a claim about intent: each row
+names something a person can run, or a CI run they can open.
+
+| Clause | Proven by | Last observed |
+| --- | --- | --- |
+| All screens exist on both clients | Android: `ScreenSmokeTest` renders Connect, Files, Transfers, Shares, Webhooks, Trash and Settings (7 tests). Web: `scripts/verify-local.sh` renders Files, Shares, Trash, Connect, Webhooks and Settings in Ink and Files and Settings in Trove, and fails on a missing accessible name or a contrast failure | instrumented run [48976275874](https://github.com/74mdi/kokofiles/actions/runs/48976275874) on `0aae4f7`: 16 executed, 0 skipped, 0 unverified. `verify-local.sh`: 18 of 18 on `4fb2e39`, 2026-12-12 19:02Z |
+| Both designs switch live | `design switch persists` in `server/test/api.test.ts`; both designs rendered from one running server in the a11y checks; `scripts/keyboard-sweep.mjs` walks every control in the active design | `verify-local.sh` 18 of 18, 2026-12-12 19:02Z |
+| A bot uploads with one curl command | `one curl uploads a file inside the token's folder`; the same request appears verbatim in `docs/WEBHOOKS.md` and `docs/API.md` | `bun test server/test`: 48 tests, 0 fail, 2026-12-12 19:02Z |
+| ...and receives webhook events with verifiable signatures | `a file upload delivers a signed event that verifies` (HMAC checked in the test), `a 500 is retried, then delivered`, `a 400 is not retried` | same run |
+| A phone pairs by QR | `a QR code pairs a device and the device token works`; Android side in `CameraBackupTest` | same run, plus instrumented run 48976275874 |
+| ...and camera backup works | `CameraBackupTest`, `CameraBackupScaleTest` (a folder past the page size backs up only what is new), `CameraBackupRaceTest`, `CameraBackupUpgradeTest` | instrumented run 48976275874, 16 executed, 0 skipped |
+| An interrupted upload resumes | `an upload interrupted after two chunks resumes from those two and keeps the bytes intact`, `an upload interrupted by a server restart resumes and finishes`, and `python3 scripts/proof-resume.py` for a run outside the test harness | `verify-local.sh` 18 of 18 (the check runs `proof-resume.py`) |
+| Export All and Backup All download correctly | `export-all is a zip with the index`, `backup-all estimates and streams`, `200 files: listing, zip, trash, restore and backup all keep working` | `bun test server/test`, 2026-12-12 19:02Z |
+| FTP round-trips a file | `MKD, STOR, SIZE, RETR, LIST and DELE round-trip a real file`, `a transfer still works when every port in the configured passive window is taken` | same run |
+| Every performance budget passes in `bun run bench` | **Not met.** 4 of 5 budgets pass. Idle RSS is 42.9 MB against a 40 MB budget on a 1 vCPU machine, where the runtime floor alone is 28.4 MB. The same run against the alpha.13 tag gives 43.2 MB, so this is not a regression | `bun run bench` on `4fb2e39`, 2026-12-12 19:04Z. See "What the idle RSS number is made of" in `RUNBOOK.md` |
+
+The spec also asks for tests of upload (resumable and raw), download with Range, dedup,
+webhooks (inbound scope enforcement and outbound signature and retry), pairing, backup and
+FTP. Those are the 48 tests in `server/test`, and the ranges they cover are:
+
+- upload: `uploads a 10 MB file in chunks and commits it`, `resumes after an interrupted upload without resending chunks`, `rejects a chunk whose hash does not match`, `enforces the size cap before accepting the body`, `clears chunks when the assembled file fails its sha256`
+- download: `downloads with Range and ETag`
+- dedup: `dedupes identical bytes and reports the saving`, `two clients uploading the same bytes at once both succeed and store one blob`
+- webhooks: `refuses a path outside the token's folder`, `private addresses are refused unless the config allows them`, `a file upload delivers a signed event that verifies`, `a 500 is retried, then delivered`
+- pairing: `a QR code pairs a device and the device token works`
+- backup: `backup-all estimates and streams`
+- FTP: the two tests named above, plus `MKD`, `SIZE`, `LIST`, `DELE` in the same test
+
+Run all of it with:
+
+```sh
+bash scripts/verify-local.sh   # 18 checks, the ones that need no device
+bun test server/test           # the 48 server tests on their own
+bun run bench                  # the five budgets
+```
