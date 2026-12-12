@@ -110,6 +110,45 @@ describe("resumable uploads", () => {
     expect(b.json.saved_bytes).toBe(data.length);
   });
 
+  test("an upload interrupted after two chunks resumes from those two and keeps the bytes intact", async () => {
+    // The browser path this covers: the client hashes the file, registers the upload,
+    // sends chunks, then the tab closes. On return it asks the server which chunks it
+    // already has and starts at the first one missing. The resumed offset and the final
+    // hash are the two things that were wrong when a field name was read wrongly.
+    const data = blob(4 * 1024 * 1024 * 5 + 12345, 21);
+    const up = await initUpload("interrupted.bin", data);
+    expect(up.chunk_count).toBe(6);
+
+    // Two chunks, then the connection is gone: nothing else is sent.
+    await putChunk(up.id, 0, data, up.chunk_size);
+    await putChunk(up.id, 1, data, up.chunk_size);
+
+    const state = await c.call("GET", `/api/upload/${up.id}/state`);
+    expect(state.json.status).toBe("open");
+    expect(state.json.received).toEqual([0, 1]);
+    expect(state.json.missing).toEqual([2, 3, 4, 5]);
+    expect(state.json.chunk_count).toBe(6);
+    expect(state.json.chunk_size).toBe(up.chunk_size);
+
+    // What the client computes as the resumed offset: bytes already held, and the
+    // first chunk to send again.
+    const resumedBytes = state.json.received.length * state.json.chunk_size;
+    expect(resumedBytes).toBe(2 * up.chunk_size);
+    const firstMissing = state.json.missing[0];
+    expect(firstMissing).toBe(2);
+
+    for (let n = firstMissing; n < state.json.chunk_count; n++) await putChunk(up.id, n, data, up.chunk_size);
+    const done = await c.call("POST", `/api/upload/${up.id}/finish`);
+    expect(done.status).toBe(201);
+    expect(done.json.file.size).toBe(data.length);
+    expect(done.json.file.sha256).toBe(sha256(data));
+    expect(done.json.file.name).toBe("interrupted.bin");
+
+    // The server hashes the assembled bytes itself and refuses the upload if they do
+    // not match the declared hash, so this record is the proof that the bytes that
+    // landed are the bytes that left, however many chunks were resent.
+  });
+
   test("the same bytes under the same name in the same folder stay one record", async () => {
     const data = blob(1024 * 1024 * 2, 11);
     const first = await initUpload("same-name.bin", data);
