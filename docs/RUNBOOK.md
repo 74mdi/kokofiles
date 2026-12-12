@@ -32,48 +32,20 @@ the stylesheet is inlined into `index.html`, and `index.html` is served
 `no-cache`. If you put a CDN in front of KFiles, do not cache `/` or
 `/index.html` beyond the deploy.
 
-## Cutting a release
+## Cutting an Android build
 
-**What a release needs now.** A release rests on local verification, because GitHub
-Actions has not started a job since 13:30 UTC on 2026-12-12: every run fails in under two
-seconds with "The job was not started because recent account payments have failed or your
-spending limit needs to be increased." Until that is fixed, a tag needs three things:
-
-1. `bash scripts/verify-local.sh` passing on the exact commit being tagged, all 18 checks.
-2. `bun run bench` measured on that same commit, with the numbers written into the notes.
-   The idle-RSS budget is still the one budget that does not pass; record the measurement
-   rather than the wish.
-3. A line in the release notes saying the CI capture run is owed and unproven, naming the
-   last attempt that failed with zero steps.
-
-Nothing is deleted from the old rule: the capture run is recorded as outstanding, not
-dropped.
-
-**What a tag does today.** Pushing a tag starts `.github/workflows/release.yml`, which is
-the only thing that builds `assembleDebug` and creates the prerelease with `app-debug.apk`
-attached (signed with the Android debug key: sideload only, not for the Play Store). While
-Actions starts no jobs, a pushed tag produces **a tag and nothing else**: no release page,
-no APK. That is not a failure state to hide; it means the release is created later, when CI
-returns, by running the same workflow by hand against the existing tag:
+Tags are the trigger:
 
 ```sh
-gh workflow run release.yml -f tag=v0.1.0-alpha.14
+git tag -a v0.1.0-alpha.2 -m "KFiles 0.1.0-alpha.2"
+git push origin v0.1.0-alpha.2
 ```
 
-or Actions -> release -> Run workflow with the tag name typed in. The job's first step is
-the guard that the tag's android tree is in `ci/android-green-trees.txt`; the tree for
-alpha.14 was recorded from a green branch build before the billing block, so it passes.
-
-**The tag itself.**
-
-```sh
-git tag -a v0.1.0-alpha.14 -m "KFiles 0.1.0-alpha.14: <one line, plus the verification summary>"
-git push origin v0.1.0-alpha.14
-```
-
-Add `android/RELEASE-NOTES-<version>.md` first and the release body uses it; without it the
-workflow falls back to the alpha.1 notes, which is how a release once described the wrong
-build.
+`.github/workflows/release.yml` builds `assembleDebug` on that commit and attaches
+`app-debug.apk` to a **prerelease**, because the APK is signed with the Android
+debug key: sideload only, not for the Play Store. Update
+`android/RELEASE-NOTES-0.1.0-alpha.1.md` or add a new notes file and point the
+workflow at it, so the release body describes that build.
 
 The full keyboard sweep is opt-in because it presses every control on every screen:
 

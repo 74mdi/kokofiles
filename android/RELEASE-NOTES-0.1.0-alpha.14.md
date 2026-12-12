@@ -112,14 +112,14 @@ carries the rule that a release cannot be built from Kotlin nothing compiled.
   (30000-30100) rather than one nothing listens on.
 - **README says 46 server tests**, which is what `bun test` prints.
 
-## Verification, on the commit this tag points at
+## What was measured locally
 
 ```sh
 bash scripts/verify-local.sh   # 18 of 18
 bun run bench                  # 4 of 5 budgets
 ```
 
-Measured 2026-12-12 on the machine that prepared the release:
+Measured 2026-12-12 on the machine the release was prepared on, not on a device:
 
 - verify-local: 18 checks, all passing (typecheck, 46 server tests, bundle 49.3 KB js /
   17.0 KB css against the 120 KB budget, resuming upload, a11y on eight screen-and-design
@@ -140,9 +140,9 @@ Measured 2026-12-12 on the machine that prepared the release:
   container run 49040800431 on `59b979e` all failed with zero steps, with the annotation
   "The job was not started because recent account payments have failed or your spending
   limit needs to be increased." So the emulator evidence for this release has not been
-  produced. It is required, it is not satisfied, and this release is cut on local
-  verification instead: `bash scripts/verify-local.sh` and `bun run bench` on the commit
-  this tag points at.
+  produced. It is required and it is not satisfied, so this release cannot be cut until
+  Actions runs again and a capture run comes back green with sixteen tests, no skips and
+  the scale numbers present.
 - **The Docker image has not been built or run** anywhere, because there is no Docker on
   the machine that prepared this release. The command inside it was run by hand.
 - **The Android app has not been run on a physical phone**, and since the billing block it
