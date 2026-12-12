@@ -31,7 +31,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -44,6 +43,7 @@ import com.kokofiles.app.ui.theme.KFilesTheme
 import com.kokofiles.app.ui.theme.LocalTokens
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import java.io.File
 import androidx.compose.foundation.Canvas
@@ -162,9 +162,15 @@ fun KFilesRoot(prefs: Prefs) {
 
     // Files shared in from another app upload to the root folder and the app opens
     // on Files, so the result is visible rather than silent.
-    val shared = ShareIntake.pending.collectAsState()
-    LaunchedEffect(shared.value, paired) {
+    //
+    // The effect collects the queue instead of being keyed on it. Keyed on it, taking
+    // the URIs changed the key, Compose cancelled this coroutine and the upload died
+    // with "The coroutine scope left the composition" half way through. The log of
+    // that run is the reason this comment exists.
+    LaunchedEffect(paired) {
         if (!paired) return@LaunchedEffect
+        ShareIntake.pending.collect { queued ->
+        if (queued.isEmpty()) return@collect
         val uris = ShareIntake.take()
         for (uri in uris) {
             try {
@@ -184,6 +190,7 @@ fun KFilesRoot(prefs: Prefs) {
             }
         }
         if (uris.isNotEmpty()) tab = Tab.Files
+        }
     }
 
     KFilesTheme(design = design, theme = theme, density = density, scale = scale, accent = accent) {
