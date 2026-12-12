@@ -12,3 +12,7 @@ android/.idea/
 android/.kotlin/
 *.apk
 *.aab
+
+# Python bytecode from the proof and gate scripts.
+__pycache__/
+*.pyc
