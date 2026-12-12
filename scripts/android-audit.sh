@@ -273,5 +273,10 @@ for screen in $SCREENS; do
   done
   exec 3<&-
 done
+# A segmented control tapped on the value it already holds changes nothing, and that
+# is the control working: the audit taps every label it finds, so the chosen option
+# always comes back dead. Say it here, in the output, so a dead count is read with
+# that in mind instead of turning into a hunt for a fault that is not there.
+echo "AUDIT NOTE a dead result on an option that is already selected is expected: tapping the value in use changes nothing"
 echo "AUDIT SUMMARY screens=$(echo $SCREENS | wc -w | tr -d ' ') controls=$total dead=$dead"
 exit 0

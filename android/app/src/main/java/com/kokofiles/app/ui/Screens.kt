@@ -2091,11 +2091,23 @@ fun SettingsScreen(
         // never appear on the phone.
         for ((id, dto) in designs) {
             val active = prefs.design == id
-            KfCard(Modifier.padding(bottom = 8.dp)) {
-                Column(Modifier.clickable { prefs.design = id; onChanged() }.padding(16.dp)) {
+            // The card in use says so twice: its border takes the foreground colour, the
+            // way the site rings the chosen design, and it carries an "In use" badge. A
+            // plain card among plain cards told a person nothing about which design the
+            // app is actually wearing.
+            val shape = RoundedCornerShape(tokens.radiusLg.dp)
+            Column(
+                Modifier.padding(bottom = 8.dp).fillMaxWidth().clip(shape)
+                    .background(tokens.surface)
+                    .border(if (active) 2.dp else 1.dp, if (active) tokens.fg else tokens.line, shape)
+                    .clickable { prefs.design = id; onChanged() }
+                    .padding(16.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(dto.name.ifBlank { id }, style = kfDisplay(15))
-                    Text(dto.blurb ?: "", style = TextStyle(fontFamily = tokens.ui, fontSize = 12.sp), color = tokens.muted, modifier = Modifier.padding(top = 4.dp))
+                    if (active) KfBadge("in use")
                 }
+                Text(dto.blurb ?: "", style = TextStyle(fontFamily = tokens.ui, fontSize = 12.sp), color = tokens.muted, modifier = Modifier.padding(top = 4.dp))
             }
         }
         KfSettingRow("Theme", "Follows the system unless you pick one.") {
@@ -2111,13 +2123,27 @@ fun SettingsScreen(
             ) { prefs.scale = it; onChanged() }
         }
         KfSettingRow("Accent", "Used only for selection, focus and active indicators.") {
+            // A bare swatch is a square that does not look pressable and does not say
+            // what it is. This is one bordered control, the same shape as the site's:
+            // its label, the colour it will set, and the value in use.
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(
-                    Modifier.size(34.dp).clip(RoundedCornerShape(tokens.radius.dp))
-                        .background(parseAccent(prefs.accent) ?: tokens.accent)
+                Row(
+                    Modifier.height(34.dp)
+                        .clip(RoundedCornerShape(tokens.radius.dp))
                         .border(1.dp, tokens.line, RoundedCornerShape(tokens.radius.dp))
-                        .clickable { accentOpen = true },
-                )
+                        .clickable { accentOpen = true }
+                        .padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text("Custom", style = kfMono11(), color = tokens.muted)
+                    Box(
+                        Modifier.size(16.dp).clip(RoundedCornerShape(tokens.radiusSm.dp))
+                            .background(parseAccent(prefs.accent) ?: tokens.accent)
+                            .border(1.dp, tokens.line, RoundedCornerShape(tokens.radiusSm.dp)),
+                    )
+                    Text(prefs.accent.ifBlank { "design default" }, style = kfMono11(), color = tokens.muted)
+                }
                 if (prefs.accent.isNotBlank()) {
                     KfBtn("Reset") { prefs.accent = ""; onChanged() }
                 }
