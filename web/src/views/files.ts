@@ -207,8 +207,13 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
 
   function gridCard(file: FileRow): HTMLElement {
     const card = h("div", { class: "kf-grid-card", tabindex: "0", "data-file": file.id },
+      // A thumb that fails to load leaves the browser's broken-image mark in the
+      // tile. The app falls back to the file glyph, so the site does too.
       h("div", { class: "kf-thumb" }, file.thumb
-        ? h("img", { src: api.thumbUrl(file.id), alt: "", class: "w-full h-full object-cover", loading: "lazy" })
+        ? h("img", {
+            src: api.thumbUrl(file.id), alt: "", class: "w-full h-full object-cover", loading: "lazy",
+            onError: (e: Event) => { (e.target as HTMLImageElement).replaceWith(icon("file", 22)); },
+          })
         : icon("file", 22)),
       h("div", { class: "p-2" },
         h("p", { class: "truncate text-[12px]" }, file.name),

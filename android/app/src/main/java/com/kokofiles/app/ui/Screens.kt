@@ -99,6 +99,7 @@ import com.kokofiles.app.R
 import com.kokofiles.app.ui.theme.Eyebrow
 import com.kokofiles.app.ui.theme.LocalTokens
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 private fun humanSize(bytes: Long): String {
     if (bytes < 1024) return "$bytes B"
@@ -106,7 +107,10 @@ private fun humanSize(bytes: Long): String {
     var value = bytes / 1024.0
     var i = 0
     while (value >= 1024 && i < units.lastIndex) { value /= 1024; i++ }
-    return String.format("%.1f %s", value, units[i])
+    // The site prints one decimal below 10 and none above it ("87.9 KB", "234 KB"),
+    // and two clients that round the same file differently look like a bug.
+    return if (value < 10) String.format(Locale.US, "%.1f %s", value, units[i])
+    else String.format(Locale.US, "%.0f %s", value, units[i])
 }
 
 @Composable
