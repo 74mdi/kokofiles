@@ -394,6 +394,29 @@ body {
   font-weight: 500;
 }
 
+/* The phone bar needs a visible current tab. Every item used to be drawn in the muted
+   colour with no active state, so six tabs looked identical and the one you were on
+   was invisible. Colour plus a short bar under the label, which reads at 10px. */
+.kf-mobile-link {
+  color: var(--kf-muted);
+  position: relative;
+  transition: color var(--kf-dur-fast) var(--kf-ease);
+}
+.kf-mobile-link[aria-current="page"] {
+  color: var(--kf-fg);
+}
+.kf-mobile-link[aria-current="page"]::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 2px;
+  width: 14px;
+  height: 2px;
+  background: var(--kf-fg);
+  border-radius: 1px;
+}
+
 .kf-badge {
   display: inline-flex;
   align-items: center;
