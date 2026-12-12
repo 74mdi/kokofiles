@@ -57,6 +57,16 @@ It starts its own server and headless Chrome and prints numbers, not a verdict. 
 bar is 0 elements with no accessible name, 0 smaller than 44 px on the short side, 0
 clipped names, and a focused control that draws a real outline after a Tab press.
 
+What proves the container actually serves, and when it last did:
+
+`.github/workflows/container.yml` does not only run the tests. It builds the image,
+starts it with compose, waits for the healthcheck to report healthy, uploads a 200 KB
+file through the API and downloads it back comparing sha256, then restarts the
+container and checks the file is still there. So "the Dockerfile builds and serves" is
+a fact from a run, not a reading of the file. Last green: run 48979654162 on `c478439`
+(2026-12-12 13:26Z). A web-client change after that commit changes what is inside the
+image, so re-read that run rather than assume it still holds.
+
 Write the notes from the record, not from memory:
 
 ```sh
