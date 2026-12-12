@@ -54,17 +54,26 @@ export async function settingsView(outlet: HTMLElement): Promise<void> {
     store.settings.accent ? store.settings.accent.toUpperCase() : "design default") as HTMLElement;
   const accentSwatch = h("input", {
     id: "kf-accent", type: "color", value: store.settings.accent || "#18181b", "aria-label": "Accent colour",
-    style: "width:38px;height:34px;border:1px solid var(--kf-line);border-radius:var(--kf-radius);background:var(--kf-surface)",
+    style: "position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;border:0",
     onChange: (e: Event) => {
       const value = (e.target as HTMLInputElement).value;
       accentHex.textContent = value.toUpperCase();
       void saveSettings({ accent: value });
     },
   }) as HTMLInputElement;
+  // The swatch reads as a button now, not as a stray square: the colour input sits
+  // invisibly over the whole control, so a click anywhere on it opens the picker,
+  // and the chip inside shows the colour it will set.
   const accentInput = h("div", { class: "flex items-center gap-2" },
-    h("label", { class: "kf-mono text-[11px]", for: "kf-accent", style: "color: var(--kf-muted)" }, "Custom"),
-    accentSwatch,
-    accentHex,
+    h("div", { class: "kf-btn relative overflow-hidden gap-2", role: "presentation" },
+      h("span", { class: "kf-mono text-[11px]", style: "color: var(--kf-muted)" }, "Custom"),
+      h("span", {
+        class: "inline-block w-4 h-4",
+        style: "border:1px solid var(--kf-line);border-radius:var(--kf-radius-sm);background:" + (store.settings.accent || "#18181b"),
+      }),
+      accentHex,
+      accentSwatch,
+    ),
     store.settings.accent ? h("button", {
       class: "kf-btn kf-btn-quiet text-[11px]",
       onClick: () => { void saveSettings({ accent: "" }).then(() => { accentHex.textContent = "design default"; accentSwatch.value = "#18181b"; }); },

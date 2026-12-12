@@ -75,16 +75,15 @@
   color: var(--kf-muted);
 }
 
-/* Trove's own card description promises tonal surfaces and softer radii, and the
-   CSS was drawing it with square corners: the harder of the two designs had the
-   softer description. Ink's cards sit at 6px, so Trove gets 8px on cards and 6px
-   on rows and the words on the design card are true of the thing they describe. */
+/* Corners come from the radius tokens, which already say Trove is softer (10px on
+   cards against Ink 6px). This rule used to force square corners on the design
+   described as softer, so the branch is gone and the token decides. */
 [data-design="trove"] .kf-card {
-  border-radius: 8px;
+  border-radius: var(--kf-radius-lg);
 }
 
 [data-design="trove"] .kf-row {
-  border-radius: 6px;
+  border-radius: var(--kf-radius);
   padding-left: 12px;
   padding-right: 12px;
 }
