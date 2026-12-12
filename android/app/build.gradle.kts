@@ -18,8 +18,8 @@ android {
         // 0.1.0 in Android's own app list and there was no way to tell which build
         // was installed. The release workflow passes the tag; the default is the
         // last one cut, for the local and instrumented builds.
-        versionCode = (project.findProperty("kfVersionCode") as String?)?.toInt() ?: 10
-        versionName = (project.findProperty("kfVersion") as String?) ?: "0.1.0-alpha.10"
+        versionCode = (project.findProperty("kfVersionCode") as String?)?.toInt() ?: 11
+        versionName = (project.findProperty("kfVersion") as String?) ?: "0.1.0-alpha.11"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
     }
