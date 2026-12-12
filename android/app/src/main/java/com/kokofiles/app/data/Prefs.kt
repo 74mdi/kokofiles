@@ -68,6 +68,14 @@ class Prefs(context: Context) {
     // reports: when the last attempt was, what it managed, and why it stopped short
     // if it did. A screen that says "last run" without them cannot tell a backup
     // from a failure.
+    // What the camera backup has already sent, keyed by media store id, modified
+    // time and size, holding the sha256 it sent. It only avoids re-hashing photos
+    // that have not changed; the decision about whether a photo is backed up is
+    // made against the server's content, never against this.
+    var backupIndex: Set<String>
+        get() = sp.getStringSet("backup_index", emptySet()) ?: emptySet()
+        set(value) = sp.edit { putStringSet("backup_index", value) }
+
     var lastBackedUpMillis: Long
         get() = sp.getLong("last_backup", 0L)
         set(value) = sp.edit { putLong("last_backup", value) }
@@ -83,6 +91,10 @@ class Prefs(context: Context) {
     var lastFailedCount: Int
         get() = sp.getInt("last_failed", 0)
         set(value) = sp.edit { putInt("last_failed", value) }
+
+    var lastSkippedCount: Int
+        get() = sp.getInt("last_skipped", 0)
+        set(value) = sp.edit { putInt("last_skipped", value) }
 
     var lastBackupError: String?
         get() = sp.getString("last_backup_error", null)

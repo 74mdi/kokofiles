@@ -17,8 +17,13 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 
 /**
- * Camera backup: incremental by name + size against the server's index for the camera
- * folder, then a chunked, resumable upload per file.
+ * Camera backup: decided by content, then a chunked, resumable upload per file.
+ *
+ * Two earlier builds got this wrong and both failures were silent. Deciding by name
+ * and size skipped a real photo whenever two photos shared a name and a size. And
+ * deciding by a saved timestamp meant photos older than that mark were never looked
+ * at again, which is what an upgraded install would have carried forward: the mark
+ * had already been moved past photos that were never uploaded.
  *
  * The three rules on the Backups screen are real: Wi-Fi only becomes a network
  * constraint, charging only becomes a charging constraint, and the folder is where
@@ -66,45 +71,74 @@ class CameraBackupWorker(context: Context, params: WorkerParameters) : Coroutine
                 }
             }
         }
-        val known = existing.files.map { "${it.name}:${it.size}" }.toHashSet()
+        // What the server holds, by content. This, and only this, decides whether a
+        // photo is already backed up.
+        val serverSha = existing.files.map { it.sha256 }.filter { it.isNotBlank() }.toHashSet()
 
-        val projection = arrayOf(MediaStore.Images.Media._ID, MediaStore.Images.Media.DISPLAY_NAME, MediaStore.Images.Media.SIZE)
-        val selection = "${MediaStore.Images.Media.DATE_ADDED} > ?"
-        val args = arrayOf((prefs.lastBackedUpMillis / 1000 - 3600).toString())
+        // Every image, not just the ones newer than a mark: an install that ran an
+        // older build has photos below that mark that were never sent, and the only
+        // way to find them is to look at all of them.
+        val projection = arrayOf(
+            MediaStore.Images.Media._ID,
+            MediaStore.Images.Media.DISPLAY_NAME,
+            MediaStore.Images.Media.SIZE,
+            MediaStore.Images.Media.DATE_MODIFIED,
+        )
+        val index = prefs.backupIndex.mapNotNull { entry ->
+            val at = entry.indexOf('=')
+            if (at <= 0) null else entry.substring(0, at) to entry.substring(at + 1)
+        }.toMap().toMutableMap()
+        var skipped = 0
         var uploaded = 0
         var failed = 0
         var firstError: String? = null
         var stoppedEarly = false
 
         applicationContext.contentResolver.query(
-            MediaStore.Images.Media.EXTERNAL_CONTENT_URI, projection, selection, args,
+            MediaStore.Images.Media.EXTERNAL_CONTENT_URI, projection, null, null,
             "${MediaStore.Images.Media.DATE_ADDED} ASC",
         )?.use { cursor ->
             val idIndex = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
             val nameIndex = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DISPLAY_NAME)
             val sizeIndex = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.SIZE)
+            val modifiedIndex = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_MODIFIED)
             while (cursor.moveToNext()) {
                 val name = cursor.getString(nameIndex) ?: continue
                 val size = cursor.getLong(sizeIndex)
-                if ("$name:$size" in known) continue
+                val id = cursor.getLong(idIndex)
+                val modified = cursor.getLong(modifiedIndex)
+                val key = BackupPlan.localKey(id, modified, size)
+                // The index only saves re-hashing a photo that has not changed. If the
+                // server no longer holds that content, the photo is hashed and sent
+                // again, because a stale index entry must never stand in for a backup.
+                if (BackupPlan.indexSaysBackedUp(index[key], serverSha)) { skipped++; continue }
                 if (uploaded >= PER_RUN_LIMIT) {
-                    // There is more to do than one run should take. The mark stays
-                    // where it was, so the next run picks these up; advancing it here
-                    // would skip every file past the limit for good.
+                    // More to do than one run should take. Nothing is marked done, and
+                    // the next run walks from the start and skips what is up, so the
+                    // remainder is picked up rather than skipped for good.
                     stoppedEarly = true
                     break
                 }
-                val uri = android.content.ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cursor.getLong(idIndex))
+                val uri = android.content.ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)
                 val cache = File(applicationContext.cacheDir, name)
                 val outcome = runCatching {
                     applicationContext.contentResolver.openInputStream(uri)?.use { input ->
                         cache.outputStream().use { output -> input.copyTo(output) }
                     } ?: error("Could not open $name")
-                    api.uploadFile(cache, folder) { }
+                    val sha = api.sha256Of(cache)
+                    val decision = BackupPlan.decide(sha, serverSha, index[key])
+                    if (decision.upload) {
+                        api.uploadFile(cache, folder) { }
+                        serverSha.add(sha)
+                    }
+                    decision
                 }
                 cache.delete()
                 outcome.fold(
-                    onSuccess = { uploaded++ },
+                    onSuccess = { decision ->
+                        index[key] = decision.remember ?: ""
+                        if (decision.upload) uploaded++ else skipped++
+                    },
                     onFailure = { err ->
                         failed++
                         if (firstError == null) firstError = "$name: ${err.message ?: err::class.simpleName}"
@@ -113,14 +147,20 @@ class CameraBackupWorker(context: Context, params: WorkerParameters) : Coroutine
             }
         } ?: return finish(prefs, 0, 0, "This phone would not list its photos (permission?)", clean = false)
 
+        // Keep the index bounded, and drop entries for content the server no longer
+        // holds, so a deleted-on-server photo is re-examined rather than trusted.
+        val kept = BackupPlan.prune(index.filterValues { it.isNotBlank() }, serverSha)
+        prefs.backupIndex = kept.map { (k, v) -> "$k=$v" }.toSet()
+
         // A pass is clean when everything it saw went up and nothing was left over.
         val clean = failed == 0 && !stoppedEarly
-        return finish(prefs, uploaded, failed, firstError, clean)
+        return finish(prefs, uploaded, failed, firstError, clean, skipped)
     }
 
-    private fun finish(prefs: Prefs, uploaded: Int, failed: Int, error: String?, clean: Boolean): Result {
+    private fun finish(prefs: Prefs, uploaded: Int, failed: Int, error: String?, clean: Boolean, skipped: Int = 0): Result {
         prefs.lastUploadedCount = uploaded
         prefs.lastFailedCount = failed
+        prefs.lastSkippedCount = skipped
         prefs.lastBackupError = error
         if (clean) prefs.lastBackedUpMillis = System.currentTimeMillis()
         return if (failed > 0 && uploaded == 0 && runAttemptCount < 3) Result.retry() else Result.success()
