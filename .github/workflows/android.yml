@@ -33,6 +33,14 @@ jobs:
         working-directory: android
         run: gradle testDebugUnitTest --no-daemon --stacktrace
 
+      # The instrumented tests only compile in the emulator job, which takes twenty
+      # minutes to tell you a file has a type error in it. Compiling them here costs
+      # a minute and catches exactly that: a red emulator run that was never about
+      # the emulator.
+      - name: Compile the instrumented tests
+        working-directory: android
+        run: gradle assembleDebugAndroidTest --no-daemon --stacktrace
+
       - name: Report the unit tests
         if: always()
         run: |
