@@ -56,6 +56,18 @@ class BackupPlanTest {
         assertFalse(BackupPlan.indexSaysBackedUp(null, setOf("aaa")))
     }
 
+    /**
+     * The mark may only move on a pass where everything went up. This is the rule the
+     * old build broke twice: it moved the mark after stopping at 40 photos and after
+     * an upload failed, and both times the photos past the mark were never seen again.
+     */
+    @Test
+    fun theMarkOnlyMovesOnACleanPass() {
+        assertTrue(BackupPlan.shouldAdvanceMark(failed = 0, stoppedEarly = false))
+        assertFalse("a pass with a failure must not move the mark", BackupPlan.shouldAdvanceMark(failed = 1, stoppedEarly = false))
+        assertFalse("a pass that stopped at the limit must not move the mark", BackupPlan.shouldAdvanceMark(failed = 0, stoppedEarly = true))
+    }
+
     @Test
     fun theIndexIsPrunedToWhatTheServerStillHolds() {
         val index = (1..10).associate { "k$it" to "sha$it" }

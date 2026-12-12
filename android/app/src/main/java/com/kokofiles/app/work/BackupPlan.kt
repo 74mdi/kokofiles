@@ -55,6 +55,13 @@ object BackupPlan {
     fun indexSaysBackedUp(indexedSha: String?, serverHas: Set<String>): Boolean =
         indexedSha != null && indexedSha in serverHas
 
+    /**
+     * Whether a pass earned the right to move the "last backed up" mark. A pass with
+     * any failure, or one that stopped at the per-run limit, did not: moving the mark
+     * then is what made an older build skip photos for good.
+     */
+    fun shouldAdvanceMark(failed: Int, stoppedEarly: Boolean): Boolean = failed == 0 && !stoppedEarly
+
     /** Keeps the index from growing without limit: drop entries the server no longer holds. */
     fun prune(index: Map<String, String>, serverHas: Set<String>, limit: Int = 20_000): Map<String, String> {
         if (index.size <= limit) return index

@@ -153,7 +153,7 @@ class CameraBackupWorker(context: Context, params: WorkerParameters) : Coroutine
         prefs.backupIndex = kept.map { (k, v) -> "$k=$v" }.toSet()
 
         // A pass is clean when everything it saw went up and nothing was left over.
-        val clean = failed == 0 && !stoppedEarly
+        val clean = BackupPlan.shouldAdvanceMark(failed, stoppedEarly)
         return finish(prefs, uploaded, failed, firstError, clean, skipped)
     }
 
