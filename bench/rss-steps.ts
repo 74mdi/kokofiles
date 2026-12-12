@@ -108,3 +108,6 @@ for (const wait of [1, 3, 5]) {
   console.log(`${`idle, +${wait}s`.padEnd(30)} rss ${mb(process.memoryUsage().rss)} MB`);
 }
 process.exit(0);
+
+// Marks this file as a module so top-level await is legal.
+export {};

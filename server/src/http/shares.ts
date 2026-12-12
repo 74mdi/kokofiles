@@ -45,7 +45,7 @@ export function registerShareRoutes(app: App): void {
   app.router.get("/api/share/:slug", (ctx) => publicShare(ctx, false), { public: true });
   app.router.get("/api/share/:slug/download", (ctx) => publicShare(ctx, true), { public: true });
 
-  function publicShare(ctx: Ctx, download: boolean): Response {
+  function publicShare(ctx: Ctx, download: boolean): Response | Promise<Response> {
     return (async () => {
       const share = db.query<ShareRow, [string]>("SELECT * FROM shares WHERE slug = ?").get(ctx.params.slug);
       if (!share || share.revoked_at) return errorResponse(404, "not_found", "This link is not available.");

@@ -207,7 +207,7 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
 
   // A thumb that fails to load leaves the browser's broken-image mark, and the app
   // falls back to the file glyph. One helper, so the row and the card cannot drift.
-  function thumbOrGlyph(file: FileRow, size: number, className: string): HTMLElement {
+  function thumbOrGlyph(file: FileRow, size: number, className: string): Element {
     if (!file.thumb) return icon("file", size);
     return h("img", {
       src: api.thumbUrl(file.id), alt: "", class: className, loading: "lazy",

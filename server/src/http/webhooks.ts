@@ -182,7 +182,7 @@ export function registerWebhookRoutes(app: App): void {
   app.router.post("/hook/:token", (ctx) => inbound(ctx), { public: true });
   app.router.put("/hook/:token", (ctx) => inbound(ctx), { public: true });
 
-  function inbound(ctx: Ctx): Response {
+  function inbound(ctx: Ctx): Response | Promise<Response> {
     return (async () => {
       const tokenHash = sha256Hex(ctx.params.token);
       const token = db.query<TokenRow & { folder_path: string }, [string]>(

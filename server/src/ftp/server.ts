@@ -193,7 +193,7 @@ export function startFtp(app: App) {
         const folder = folderByPath(app, userId, dir);
         if (!folder) { reply(sock, "550 No such directory"); return; }
         const lines: string[] = [];
-        if (cmd === "LIST") lines.push(`total ${db.query<{ n: number }, [string]>("SELECT COUNT(*) AS n FROM files WHERE user_id = ? AND folder_id = ? AND deleted_at IS NULL").get(userId, folder.id)?.n ?? 0}`);
+        if (cmd === "LIST") lines.push(`total ${db.query<{ n: number }, [string, string]>("SELECT COUNT(*) AS n FROM files WHERE user_id = ? AND folder_id = ? AND deleted_at IS NULL").get(userId, folder.id)?.n ?? 0}`);
         for (const f of db.query<FolderRow, [string, string]>("SELECT * FROM folders WHERE user_id = ? AND parent_id = ? AND deleted_at IS NULL ORDER BY name").all(userId, folder.id)) {
           lines.push(cmd === "NLST" ? f.name : `drwxr-xr-x 1 owner owner 0 Jan 01 00:00 ${f.name}`);
         }

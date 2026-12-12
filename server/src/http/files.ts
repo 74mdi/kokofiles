@@ -26,7 +26,7 @@ export function registerFileRoutes(app: App): void {
   app.router.delete("/api/trash/:id", (ctx) => purge(ctx));
   app.router.post("/api/trash/empty", (ctx) => emptyTrash(ctx));
 
-  function listFiles(ctx: Ctx): Response {
+  function listFiles(ctx: Ctx): Response | Promise<Response> {
     const user = requireUser(ctx.user);
     const path = normalisePath(ctx.url.searchParams.get("path") ?? "/");
     const q = (ctx.url.searchParams.get("q") ?? "").trim();
@@ -101,7 +101,7 @@ export function registerFileRoutes(app: App): void {
     });
   }
 
-  function download(ctx: Ctx): Response {
+  function download(ctx: Ctx): Response | Promise<Response> {
     const user = requireUser(ctx.user);
     const file = getFile(app, user.id, ctx.params.id);
     const blob = app.blobs.blobPath(file.sha256);
@@ -145,7 +145,7 @@ export function registerFileRoutes(app: App): void {
     return res;
   }
 
-  function patchFile(ctx: Ctx): Response {
+  function patchFile(ctx: Ctx): Response | Promise<Response> {
     const user = requireUser(ctx.user);
     const file = getFile(app, user.id, ctx.params.id);
     return (async () => {
@@ -153,8 +153,9 @@ export function registerFileRoutes(app: App): void {
       const oldFolder = db.query<FolderRow, [string]>("SELECT * FROM folders WHERE id = ?").get(file.folder_id)!;
       let folder = oldFolder;
       if (body.path !== undefined) {
-        folder = folderByPath(app, user.id, normalisePath(body.path));
-        if (!folder) throw new HttpError(404, "not_found", "No such destination folder.");
+        const dest = folderByPath(app, user.id, normalisePath(body.path));
+        if (!dest) throw new HttpError(404, "not_found", "No such destination folder.");
+        folder = dest;
       }
       const name = body.name !== undefined ? safeName(body.name) : file.name;
       if (folder.id !== oldFolder.id || name !== file.name) {
@@ -172,7 +173,7 @@ export function registerFileRoutes(app: App): void {
     })();
   }
 
-  function trashFile(ctx: Ctx): Response {
+  function trashFile(ctx: Ctx): Response | Promise<Response> {
     const user = requireUser(ctx.user);
     const file = getFile(app, user.id, ctx.params.id);
     db.query("UPDATE files SET deleted_at = ? WHERE id = ?").run(now(), file.id);
@@ -180,7 +181,7 @@ export function registerFileRoutes(app: App): void {
     return jsonResponse({ ok: true, trashed: file.id });
   }
 
-  function batch(ctx: Ctx): Response {
+  function batch(ctx: Ctx): Response | Promise<Response> {
     const user = requireUser(ctx.user);
     return (async () => {
       const body = (await ctx.req.json().catch(() => null)) as { ids?: string[]; op?: string; path?: string } | null;
@@ -215,7 +216,7 @@ export function registerFileRoutes(app: App): void {
     })();
   }
 
-  function thumb(ctx: Ctx): Response {
+  function thumb(ctx: Ctx): Response | Promise<Response> {
     const user = requireUser(ctx.user);
     const file = getFile(app, user.id, ctx.params.id);
     return (async () => {
@@ -225,7 +226,7 @@ export function registerFileRoutes(app: App): void {
     })();
   }
 
-  function makeFolder(ctx: Ctx): Response {
+  function makeFolder(ctx: Ctx): Response | Promise<Response> {
     const user = requireUser(ctx.user);
     return (async () => {
       const body = (await ctx.req.json().catch(() => null)) as { path?: string; name?: string } | null;
@@ -235,7 +236,7 @@ export function registerFileRoutes(app: App): void {
     })();
   }
 
-  function patchFolder(ctx: Ctx): Response {
+  function patchFolder(ctx: Ctx): Response | Promise<Response> {
     const user = requireUser(ctx.user);
     return (async () => {
       const folder = db.query<FolderRow, [string, string]>("SELECT * FROM folders WHERE id = ? AND user_id = ? AND deleted_at IS NULL").get(ctx.params.id, user.id);
@@ -249,7 +250,7 @@ export function registerFileRoutes(app: App): void {
       if (newPath !== folder.path && folderByPath(app, user.id, newPath)) throw new HttpError(409, "exists", `A folder called ${newName} already exists there.`);
       db.query("UPDATE folders SET name = ?, path = ?, parent_id = ?, updated_at = ? WHERE id = ?").run(newName, newPath, parent.id, now(), folder.id);
       // keep descendant paths in step
-      const descendants = db.query<FolderRow, [string, string]>("SELECT * FROM folders WHERE user_id = ? AND path LIKE ? AND id != ?").all(user.id, `${folder.path}/%`, folder.id);
+      const descendants = db.query<FolderRow, [string, string, string]>("SELECT * FROM folders WHERE user_id = ? AND path LIKE ? AND id != ?").all(user.id, `${folder.path}/%`, folder.id);
       for (const d of descendants) {
         db.query("UPDATE folders SET path = ? WHERE id = ?").run(d.path.replace(folder.path, newPath), d.id);
       }
@@ -258,7 +259,7 @@ export function registerFileRoutes(app: App): void {
     })();
   }
 
-  function trashFolder(ctx: Ctx): Response {
+  function trashFolder(ctx: Ctx): Response | Promise<Response> {
     const user = requireUser(ctx.user);
     const folder = db.query<FolderRow, [string, string]>("SELECT * FROM folders WHERE id = ? AND user_id = ? AND deleted_at IS NULL").get(ctx.params.id, user.id);
     if (!folder) throw new HttpError(404, "not_found", "No such folder.");
@@ -270,11 +271,11 @@ export function registerFileRoutes(app: App): void {
     return jsonResponse({ ok: true });
   }
 
-  function zipFolder(ctx: Ctx): Response {
+  function zipFolder(ctx: Ctx): Response | Promise<Response> {
     const user = requireUser(ctx.user);
     const folder = db.query<FolderRow, [string, string]>("SELECT * FROM folders WHERE id = ? AND user_id = ? AND deleted_at IS NULL").get(ctx.params.id, user.id);
     if (!folder) throw new HttpError(404, "not_found", "No such folder.");
-    const rows = db.query<FileRow & { folder_path: string }, [string, string]>(
+    const rows = db.query<FileRow & { folder_path: string }, [string, string, string]>(
       `SELECT f.*, d.path AS folder_path FROM files f JOIN folders d ON d.id = f.folder_id
        WHERE f.user_id = ? AND f.deleted_at IS NULL AND (d.path = ? OR d.path LIKE ?) ORDER BY d.path, f.name`,
     ).all(user.id, folder.path, folder.path === "/" ? "%" : `${folder.path}/%`);
@@ -297,7 +298,7 @@ export function registerFileRoutes(app: App): void {
     function* iterate(list: ZipEntry[]): Generator<ZipEntry> { for (const e of list) yield e; }
   }
 
-  function trashList(ctx: Ctx): Response {
+  function trashList(ctx: Ctx): Response | Promise<Response> {
     const user = requireUser(ctx.user);
     const files = db.query<FileRow & { folder_path: string }, [string]>(
       `SELECT f.*, d.path AS folder_path FROM files f JOIN folders d ON d.id = f.folder_id
@@ -311,7 +312,7 @@ export function registerFileRoutes(app: App): void {
     });
   }
 
-  function restore(ctx: Ctx): Response {
+  function restore(ctx: Ctx): Response | Promise<Response> {
     const user = requireUser(ctx.user);
     const id = ctx.params.id;
     const file = db.query<FileRow, [string, string]>("SELECT * FROM files WHERE id = ? AND user_id = ?").get(id, user.id);
@@ -328,7 +329,7 @@ export function registerFileRoutes(app: App): void {
     throw new HttpError(404, "not_found", "Nothing in the trash with that id.");
   }
 
-  function purge(ctx: Ctx): Response {
+  function purge(ctx: Ctx): Response | Promise<Response> {
     const user = requireUser(ctx.user);
     const id = ctx.params.id;
     const file = db.query<FileRow, [string, string]>("SELECT * FROM files WHERE id = ? AND user_id = ?").get(id, user.id);
@@ -340,7 +341,7 @@ export function registerFileRoutes(app: App): void {
     }
     const folder = db.query<FolderRow, [string, string]>("SELECT * FROM folders WHERE id = ? AND user_id = ?").get(id, user.id);
     if (!folder) throw new HttpError(404, "not_found", "Nothing in the trash with that id.");
-    const kids = db.query<FileRow, [string, string]>("SELECT * FROM files WHERE user_id = ? AND folder_id IN (SELECT id FROM folders WHERE user_id = ? AND (id = ? OR path LIKE ?))")
+    const kids = db.query<FileRow, [string, string, string, string]>("SELECT * FROM files WHERE user_id = ? AND folder_id IN (SELECT id FROM folders WHERE user_id = ? AND (id = ? OR path LIKE ?))")
       .all(user.id, user.id, id, `${folder.path}/%`);
     for (const f of kids) db.query("DELETE FROM files WHERE id = ?").run(f.id);
     db.query("DELETE FROM folders WHERE user_id = ? AND (id = ? OR path LIKE ?)").run(user.id, id, `${folder.path}/%`);
@@ -348,7 +349,7 @@ export function registerFileRoutes(app: App): void {
     return jsonResponse({ ok: true });
   }
 
-  function emptyTrash(ctx: Ctx): Response {
+  function emptyTrash(ctx: Ctx): Response | Promise<Response> {
     const user = requireUser(ctx.user);
     const files = db.query<FileRow, [string]>("SELECT * FROM files WHERE user_id = ? AND deleted_at IS NOT NULL").all(user.id);
     for (const f of files) db.query("DELETE FROM files WHERE id = ?").run(f.id);

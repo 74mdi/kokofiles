@@ -214,7 +214,7 @@ try {
     fetch(`${base}/api/upload/${id}/${n}`, {
       method: "PUT",
       headers: { cookie, "x-chunk-sha256": new Bun.CryptoHasher("sha256").update(pieces[n]).digest("hex") },
-      body: pieces[n],
+      body: new Uint8Array(pieces[n]) as BodyInit,
     });
   await putChunk(0);
   await putChunk(2);

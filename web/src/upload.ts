@@ -113,7 +113,7 @@ export class Uploads {
       const sha256 = await hashFile(item.file, (hashed) => { item.hashed = hashed; this.emit(); });
 
       const pending = readPending();
-      let uploadId = pending[item.key];
+      let uploadId: string | undefined = pending[item.key];
       let startChunk = 0;
 
       if (uploadId) {
@@ -122,7 +122,7 @@ export class Uploads {
           if (state.status === "open") {
             startChunk = state.received.length ? Math.max(...state.received) + 1 : 0;
             item.resumed = state.received.length > 0;
-            item.sent = state.received.length * state.chunkSize;
+            item.sent = state.received.length * state.chunk_size;
             item.chunkCount = state.chunk_count;
             item.chunkSize = state.chunk_size;
           } else {

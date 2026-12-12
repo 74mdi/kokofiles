@@ -151,9 +151,20 @@ async function* generate(entries: AsyncIterable<ZipEntry>): AsyncGenerator<Uint8
   ]);
 }
 
+/** Accepts a plain generator or an async one: callers hand in both. */
+export type ZipEntries = Iterable<ZipEntry> | AsyncIterable<ZipEntry>;
+
+async function* asAsync(entries: ZipEntries): AsyncGenerator<ZipEntry> {
+  if (entries && typeof (entries as AsyncIterable<ZipEntry>)[Symbol.asyncIterator] === "function") {
+    yield* entries as AsyncIterable<ZipEntry>;
+  } else {
+    yield* entries as Iterable<ZipEntry>;
+  }
+}
+
 /** Pull-based stream with one chunk in flight, so memory stays flat for any archive size. */
-export function zipStream(entries: AsyncIterable<ZipEntry>): ReadableStream<Uint8Array> {
-  const it = generate(entries)[Symbol.asyncIterator]();
+export function zipStream(entries: ZipEntries): ReadableStream<Uint8Array> {
+  const it = generate(asAsync(entries))[Symbol.asyncIterator]();
   return new ReadableStream<Uint8Array>({
     async pull(controller) {
       try {
@@ -169,10 +180,10 @@ export function zipStream(entries: AsyncIterable<ZipEntry>): ReadableStream<Uint
 }
 
 /** Write an archive to a file (used by scheduled backups). */
-export async function zipToFile(path: string, entries: AsyncIterable<ZipEntry>): Promise<{ bytes: number; entries: number }> {
+export async function zipToFile(path: string, entries: ZipEntries): Promise<{ bytes: number; entries: number }> {
   const writer = Bun.file(path).writer();
   let bytes = 0, count = 0;
-  for await (const chunk of generate(entries)) { await writer.write(chunk); bytes += chunk.length; }
+  for await (const chunk of generate(asAsync(entries))) { await writer.write(chunk); bytes += chunk.length; }
   await writer.end();
   count = -1;
   return { bytes, entries: count };
