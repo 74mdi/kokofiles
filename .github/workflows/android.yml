@@ -26,6 +26,26 @@ jobs:
         working-directory: android
         run: gradle assembleDebug --no-daemon --stacktrace
 
+      # The JVM tests run here, not only in the emulator job: they are the cheap
+      # half of the promise that a control does what it says, and a build that
+      # compiles but fails them is not green.
+      - name: Unit tests
+        working-directory: android
+        run: gradle testDebugUnitTest --no-daemon --stacktrace
+
+      - name: Report the unit tests
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          total = failures = 0
+          for f in glob.glob("android/app/build/test-results/testDebugUnitTest/*.xml"):
+              r = ET.parse(f).getroot()
+              total += int(r.get("tests", 0)); failures += int(r.get("failures", 0)) + int(r.get("errors", 0))
+          print(f"unit tests: {total} run, {failures} failed")
+          print(f"### Unit tests: {total} run, {failures} failed")
+          PY
+
       - name: Report the APK
         run: |
           ls -l android/app/build/outputs/apk/debug/
