@@ -137,6 +137,20 @@ run "typecheck" check_typecheck
 run "server tests" check_tests
 run "web build and bundle budget" check_build
 run "interrupted upload resumes" check_resume
+check_table_format() {
+  # The spec table rules, measured on the rendered page at a width where the size and
+  # date columns exist: sizes right-aligned and tabular, every date carrying the absolute
+  # time in its title. Header cells are excluded, they are labels not data.
+  local log line
+  log=$(WIDTH=1280 bash scripts/a11y-audit.sh / /tmp/verify-format.png 2>&1)
+  echo "$log" | grep -E "^table:|date sample"
+  line=$(echo "$log" | grep "^table:" || true)
+  [ -n "$line" ] || return 1
+  echo "$line" | grep -qE "([0-9]+)/\1 sizes right-aligned" || return 1
+  echo "$line" | grep -qE "([0-9]+)/\1 tabular" || return 1
+  echo "$line" | grep -qE "([0-9]+)/\1 dates with an absolute time" || return 1
+}
+
 run "a11y: Files, Ink" check_a11y / ink
 run "a11y: Shares, Ink" check_a11y /shares ink
 run "a11y: Trash, Ink" check_a11y /trash ink
@@ -146,6 +160,7 @@ run "a11y: Settings, Ink" check_a11y /settings ink
 run "a11y: Files, Trove" check_a11y / trove
 run "a11y: Settings, Trove" check_a11y /settings trove
 run "both designs carry the same token keys" check_design_keys_match
+run "table formatting at desktop width" check_table_format
 run "every route documented" check_routes_documented
 run "every setting documented" check_config_documented
 

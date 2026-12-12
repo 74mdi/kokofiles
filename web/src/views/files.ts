@@ -198,7 +198,9 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
       h("div", { class: "kf-row-glyph w-6 flex justify-center", style: "color: var(--kf-muted)" }, icon("folder", 16)),
       h("a", { href: `/files${folder.path}`, class: "col-name flex-1 min-w-0 truncate text-[13px]" }, folder.name),
       h("div", { class: "col-size kf-mono text-[12px] w-24 text-right hidden md:block", style: "color: var(--kf-muted)" }, "folder"),
-      h("div", { class: "col-mod kf-mono text-[12px] w-28 text-right hidden md:block", style: "color: var(--kf-muted)" }, relativeTime(folder.updated_at)),
+      // The absolute time on hover, the same as a file row. A folder row had the
+      // relative time and nothing behind it.
+      h("div", { class: "col-mod kf-mono text-[12px] w-28 text-right hidden md:block", style: "color: var(--kf-muted)", title: absoluteTime(folder.updated_at) }, relativeTime(folder.updated_at)),
       h("div", { class: "col-actions flex items-center gap-1" },
         h("a", { class: "kf-btn kf-icon-btn kf-btn-quiet", href: api.folderZipUrl(folder.id), download: "", "aria-label": `Download ${folder.name} as zip` }, icon("download", 14)),
         h("button", { class: "kf-btn kf-icon-btn kf-btn-quiet", "aria-label": `Delete ${folder.name}`, onClick: async () => {

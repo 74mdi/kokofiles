@@ -77,6 +77,25 @@ const expr = `(() => {
     width: Math.round(el.getBoundingClientRect().width),
   }));
   out.namesTruncated = out.names.filter((n) => n.truncated).length;
+
+  // The spec's table rules: tabular numerals, right-aligned sizes, relative dates with
+  // the absolute time available on hover. The last column only exists at desktop width.
+  const sizes = [...document.querySelectorAll('.col-size:not(.kf-label)')].map((el) => ({
+    align: getComputedStyle(el).textAlign,
+    numeric: getComputedStyle(el).fontVariantNumeric,
+  }));
+  const dates = [...document.querySelectorAll('.col-mod:not(.kf-label)')].map((el) => ({
+    text: (el.textContent || '').trim(),
+    title: el.getAttribute('title') || '',
+  }));
+  out.format = {
+    sizes: sizes.length,
+    sizesRight: sizes.filter((x) => x.align === 'right').length,
+    sizesTabular: sizes.filter((x) => (x.numeric || '').includes('tabular-nums')).length,
+    dates: dates.length,
+    datesWithAbsolute: dates.filter((d) => d.title.length > 0).length,
+    sample: dates.slice(0, 3),
+  };
   return out;
 })()`;
 
@@ -95,6 +114,11 @@ if (WIDTH >= 768) {
 }
 for (const s of r.small.slice(0, 12)) console.log("   ", JSON.stringify(s));
 console.log(`names truncated: ${r.namesTruncated} of ${r.names.length}`);
+if (r.format) {
+  const f = r.format;
+  console.log(`table: ${f.sizesRight}/${f.sizes} sizes right-aligned, ${f.sizesTabular}/${f.sizes} tabular, ${f.datesWithAbsolute}/${f.dates} dates with an absolute time on hover`);
+  if (f.sample.length) console.log("   date sample:", JSON.stringify(f.sample));
+}
 for (const n of r.names) if (n.truncated) console.log("   clipped:", JSON.stringify(n));
 
 // A real Tab press, not el.focus(): :focus-visible only draws for keyboard focus, so
