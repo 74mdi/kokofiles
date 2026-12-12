@@ -100,6 +100,7 @@ import com.kokofiles.app.work.CameraBackupWorker
 import com.kokofiles.app.R
 import com.kokofiles.app.ui.theme.Eyebrow
 import com.kokofiles.app.ui.theme.LocalTokens
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -1497,6 +1498,7 @@ fun TrashScreen(api: Api) {
     var folders by remember { mutableStateOf<List<FolderDto>>(emptyList()) }
     var retentionDays by remember { mutableStateOf(0) }
     var loaded by remember { mutableStateOf(false) }
+    var notice by remember { mutableStateOf<String?>(null) }
 
     suspend fun reload() {
         runCatching {
@@ -1522,6 +1524,9 @@ fun TrashScreen(api: Api) {
                     else "Deleted files stay here until the server clears them",
                     style = kfMono11(), modifier = Modifier.padding(top = 4.dp),
                 )
+                notice?.let {
+                    Text(it, style = kfText(), color = tokens.muted, modifier = Modifier.padding(top = 6.dp))
+                }
             }
             if (files.isNotEmpty() || folders.isNotEmpty()) {
                 KfBtn("Empty trash", danger = true, iconRes = R.drawable.kf_trash) {
