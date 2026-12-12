@@ -155,8 +155,12 @@ async function bootApp(root: HTMLElement): Promise<void> {
   const shell = h("div", { class: "min-h-dvh md:ml-[220px]" }, outlet);
   root.append(rail(), shell, mobileNav());
 
-  router.on("/", (el) => filesView(el, { params: {}, query: new URLSearchParams() }, "/"));
-  router.on("/files", (el) => filesView(el, { params: {}, query: new URLSearchParams() }, "/"));
+  // The query string is part of this screen's state: a search, a sort and a
+  // direction live in the URL. These two routes used to hand the view an empty
+  // URLSearchParams, so ?q= was dropped and the search box on the root folder did
+  // nothing at all: it navigated, then rendered the same unfiltered list.
+  router.on("/", (el, ctx) => filesView(el, ctx, "/"));
+  router.on("/files", (el, ctx) => filesView(el, ctx, "/"));
   router.on("/files/*", (el, ctx) => filesView(el, ctx, `/${ctx.params["*"] ?? ""}`));
   router.on("/shares", (el) => sharesView(el));
   router.on("/webhooks", (el) => webhooksView(el));
