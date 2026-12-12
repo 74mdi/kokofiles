@@ -29,7 +29,7 @@ import java.security.MessageDigest
  * older rows were invisible: those photos looked new on every pass, were attempted
  * again, and could spend the pass's forty uploads before a genuinely new photo was
  * reached. This test is the scale proof, not a unit test of the walk: it needs a
- * real folder of more than 2,040 files, so the evidence run seeds one and this
+ * real folder of more than 2,040 files, so it seeds one through the API and then
  * fails, rather than skips, when the folder is not there.
  */
 @RunWith(AndroidJUnit4::class)
@@ -82,6 +82,25 @@ class CameraBackupScaleTest {
         context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
     }
 
+    /**
+     * Upload [count] files into [folder] through the API, each with its own bytes.
+     *
+     * Distinct bytes matter: identical bytes are one blob and one hash, and the point
+     * of the folder is 2,041 hashes the worker has to see past the first page.
+     */
+    private fun seed(api: Api, folder: String, count: Int) = runBlocking {
+        val stamp = System.currentTimeMillis()
+        for (i in 0 until count) {
+            val local = File(context.cacheDir, "camera-seed-$stamp-$i.jpg")
+            local.writeBytes("camera-seed-$stamp-$i".toByteArray())
+            try {
+                api.uploadFile(local, folder)
+            } finally {
+                local.delete()
+            }
+        }
+    }
+
     private fun runWorker(): ListenableWorker.Result {
         val worker = TestListenableWorkerBuilder<CameraBackupWorker>(context).build()
         return runBlocking { worker.doWork() }
@@ -91,11 +110,26 @@ class CameraBackupScaleTest {
     fun aFolderPastThePageSizeStillBacksUpOnlyWhatIsNew() {
         val api = authedApi()
         val folder = prefs.cameraFolder
-        // The folder is seeded by the evidence run; a plain run has nothing to prove
-        // here and says so instead of passing on an empty folder.
-        val seeded = folderFiles(api, folder)
+        // The test makes its own folder big enough. It used to lean on the evidence
+        // script seeding /Camera Roll before the tests ran, and that failed in a way
+        // the test could not explain: the script proved 2,000 rows in the folder and
+        // the test still saw 24. A precondition the test cannot see is not a
+        // precondition, so it seeds through its own token and then counts.
+        // Which server, which account, which folder. Three things can disagree here and
+        // a count alone cannot tell them apart, so the run prints all three.
+        val rootCount = runBlocking { api.list("/").files.size }
+        println(
+            "SCALE PROBE api=$base app=${prefs.serverUrl.ifEmpty { "(unset)" }} " +
+                "folder='$folder' root_files=$rootCount",
+        )
+        var seeded = folderFiles(api, folder)
+        println("SCALE PROBE folder_files_before_seeding=${seeded.size}")
+        if (seeded.size <= 2040) {
+            seed(api, folder, 2041 - seeded.size)
+            seeded = folderFiles(api, folder)
+        }
         assertTrue(
-            "the camera folder holds ${seeded.size} files, this test needs more than 2,040: the evidence run seeds them",
+            "the camera folder holds ${seeded.size} files after seeding, this test needs more than 2,040",
             seeded.size > 2040,
         )
 

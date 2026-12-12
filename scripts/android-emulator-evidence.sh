@@ -417,18 +417,11 @@ adb logcat -d -s KFiles:* AndroidRuntime:E > "$OUT/logcat.txt" || true
 # which would pollute the frame numbers read above if it ran earlier.
 bash scripts/android-audit.sh 2>&1 | grep -E '^AUDIT' || true
 
-# CameraBackupScaleTest measures a folder bigger than the server's page, so the
-# folder has to be bigger than a page before the tests run. Each file gets its own
-# bytes: identical bytes would be one blob and one hash, and the point is 2,040
-# hashes the worker has to see.
-echo "--- seeding 2,040 files into the camera backup folder"
-for i in $(seq 1 2040); do
-  printf 'camera-seed-%s' "$i" > /tmp/camera-seed.bin
-  curl -s -b "$COOKIE" -X POST --data-binary "@/tmp/camera-seed.bin" \
-    "http://127.0.0.1:8787/api/files/raw?path=%2FCamera%20Roll&name=camera-seed-$i.jpg" >/dev/null
-done
-curl -s -b "$COOKIE" "http://127.0.0.1:8787/api/files?path=%2FCamera%20Roll&limit=2000" \
-  | python3 -c 'import json,sys; d=json.load(sys.stdin); print("camera folder page one:", len(d.get("files", [])), "files")'
+# CameraBackupScaleTest seeds its own folder past the server's page size through its
+# own token, and prints which server, which account and which folder it is talking
+# about before it asserts anything. It used to depend on a loop here, and that broke
+# in a way the test could not explain from the inside: this loop proved 2,000 rows in
+# /Camera Roll while the test's own client saw 24.
 
 # tests last
 gradle -p android connectedDebugAndroidTest --no-daemon --stacktrace
