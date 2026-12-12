@@ -553,3 +553,18 @@ body {
     flex-wrap: wrap;
   }
 }
+
+/* Ink had no phone rule at all, so a four-option segmented control kept its
+   shrink-0 column and squeezed the hint beside it into five lines. Same stacking
+   the Trove layout gets, for the default design. */
+@media (max-width: 640px) {
+  [data-design="ink"] .kf-setting-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  [data-design="ink"] .kf-setting-row > div:last-child > div {
+    flex-wrap: wrap;
+  }
+}
