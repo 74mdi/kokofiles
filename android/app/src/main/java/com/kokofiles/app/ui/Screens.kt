@@ -1153,6 +1153,7 @@ fun TransfersScreen(prefs: Prefs, onMessage: (String) -> Unit) {
     val lastAttempt = tick.let { prefs.lastAttemptMillis }
     val uploaded = tick.let { prefs.lastUploadedCount }
     val failed = tick.let { prefs.lastFailedCount }
+    val skipped = tick.let { prefs.lastSkippedCount }
     val lastError = tick.let { prefs.lastBackupError }
 
     fun relative(millis: Long): String =
@@ -1162,7 +1163,9 @@ fun TransfersScreen(prefs: Prefs, onMessage: (String) -> Unit) {
     val statusLine = buildString {
         append(if (lastRun == 0L) "No clean run yet" else "Last clean run " + relative(lastRun))
         if (lastAttempt != 0L && lastAttempt != lastRun) append(" \u00b7 last attempt " + relative(lastAttempt))
-        if (uploaded > 0 || failed > 0) append(" \u00b7 " + uploaded + " uploaded, " + failed + " failed")
+        if (uploaded > 0 || failed > 0 || skipped > 0) {
+            append(" \u00b7 " + uploaded + " uploaded, " + failed + " failed, " + skipped + " already there")
+        }
     }
 
     val subtitle = "camera backup \u00b7 " + (if (on) "on" else "off") +
@@ -1236,9 +1239,14 @@ fun TransfersScreen(prefs: Prefs, onMessage: (String) -> Unit) {
         }
 
         Spacer(Modifier.height(16.dp))
+        // What "already backed up" means is the one thing a user needs in order to
+        // trust this screen: it is the server holding those exact bytes, checked by
+        // content, not the file's name and not a date. That is also why a phone that
+        // ran an older build picks up the photos that build passed over.
         Text(
-            "Uploads run one chunk at a time and resume from the server's state after a lost connection. " +
-                "A run that finishes cleanly moves the mark; a run that fails or stops early leaves it, so nothing is skipped.",
+            "Every photo is compared by content: a photo is skipped only when the server already holds those exact bytes. " +
+                "That is why photos an older version of this app passed over are picked up now, and why two photos that share " +
+                "a name are both backed up. Uploads run one chunk at a time and resume from the server's state after a lost connection.",
             style = if (ink) kfMono11() else kfText(), color = tokens.muted,
         )
     }

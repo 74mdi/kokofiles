@@ -207,7 +207,9 @@ for screen in $SCREENS; do
   # A list screen offers one control per row and every row is a control, so a full
   # pass is hundreds of relaunches. Cap it, and say how many were skipped: a cap
   # that reads like a complete pass is how a clean result gets invented.
-  MAX=${AUDIT_MAX:-25}
+  # Ten, not every control: the emulator job also has captures and tests to run
+  # inside a 45 minute timeout, and a pass that times out proves nothing at all.
+  MAX=${AUDIT_MAX:-10}
   if [ "$n" -gt "$MAX" ]; then
     echo "AUDIT NOTE screen=$screen capped at $MAX of $n controls; the rest were not tapped"
     head -"$MAX" "$DIR/$screen.controls" > "$DIR/$screen.tapped"
