@@ -8,7 +8,7 @@ names something a person can run, or a CI run they can open.
 | --- | --- | --- |
 | All screens exist on both clients | Android: `ScreenSmokeTest` renders Connect, Files, Transfers, Shares, Webhooks, Trash and Settings (7 tests). Web: `scripts/verify-local.sh` renders Files, Shares, Trash, Connect, Webhooks and Settings in Ink and Files and Settings in Trove, and fails on a missing accessible name or a contrast failure | instrumented run [48976275874](https://github.com/74mdi/kokofiles/actions/runs/48976275874) on `0aae4f7`: 16 executed, 0 skipped, 0 unverified. `verify-local.sh`: 18 of 18 on `4fb2e39`, 2026-12-12 19:02Z |
 | Both designs switch live | `design switch persists` in `server/test/api.test.ts`; both designs rendered from one running server in the a11y checks; `scripts/keyboard-sweep.mjs` walks every control in the active design | `verify-local.sh` 18 of 18, 2026-12-12 19:02Z |
-| A bot uploads with one curl command | `one curl uploads a file inside the token's folder`; the same request appears verbatim in `docs/WEBHOOKS.md` and `docs/API.md` | `bun test server/test`: 48 tests, 0 fail, 2026-12-12 19:02Z |
+| A bot uploads with one curl command | `one curl uploads a file inside the token's folder`; the same request appears verbatim in `docs/WEBHOOKS.md` and `docs/API.md` | `bun test server/test`: 46 tests, 0 fail, 2026-12-12 19:02Z |
 | ...and receives webhook events with verifiable signatures | `a file upload delivers a signed event that verifies` (HMAC checked in the test), `a 500 is retried, then delivered`, `a 400 is not retried` | same run |
 | A phone pairs by QR | `a QR code pairs a device and the device token works`; Android side in `CameraBackupTest` | same run, plus instrumented run 48976275874 |
 | ...and camera backup works | `CameraBackupTest`, `CameraBackupScaleTest` (a folder past the page size backs up only what is new), `CameraBackupRaceTest`, `CameraBackupUpgradeTest` | instrumented run 48976275874, 16 executed, 0 skipped |
@@ -19,7 +19,7 @@ names something a person can run, or a CI run they can open.
 
 The spec also asks for tests of upload (resumable and raw), download with Range, dedup,
 webhooks (inbound scope enforcement and outbound signature and retry), pairing, backup and
-FTP. Those are the 48 tests in `server/test`, and the ranges they cover are:
+FTP. Those are the 46 tests in `server/test`, and the ranges they cover are:
 
 - upload: `uploads a 10 MB file in chunks and commits it`, `resumes after an interrupted upload without resending chunks`, `rejects a chunk whose hash does not match`, `enforces the size cap before accepting the body`, `clears chunks when the assembled file fails its sha256`
 - download: `downloads with Range and ETag`
@@ -33,6 +33,6 @@ Run all of it with:
 
 ```sh
 bash scripts/verify-local.sh   # 18 checks, the ones that need no device
-bun test server/test           # the 48 server tests on their own
+bun test server/test           # the 46 server tests on their own
 bun run bench                  # the five budgets
 ```
