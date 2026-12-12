@@ -112,6 +112,27 @@ carries the rule that a release cannot be built from Kotlin nothing compiled.
   (30000-30100) rather than one nothing listens on.
 - **README says 46 server tests**, which is what `bun test` prints.
 
+## Verification, on the commit this tag points at
+
+```sh
+bash scripts/verify-local.sh   # 18 of 18
+bun run bench                  # 4 of 5 budgets
+```
+
+Measured 2026-12-12 on the machine that prepared the release:
+
+- verify-local: 18 checks, all passing (typecheck, 46 server tests, bundle 49.3 KB js /
+  17.0 KB css against the 120 KB budget, resuming upload, a11y on eight screen-and-design
+  combinations, token-key parity, keyboard, table formatting, sign-in limit, route and
+  setting documentation).
+- bench: RSS growth during a 1 GB upload 14.6 MB (budget < 80), dedup saved 8 MB, resume
+  resent 1 of 4 chunks, 1 GB download returned 200. Idle RSS 42.9 MB against a 40 MB
+  budget, which does not pass and is recorded below rather than rounded away.
+- Lighthouse on the sign-in page: 100 / 100 / 100 / 100.
+- Keyboard sweep: 57 custom-interactive controls across six screens, every one answers
+  Enter or Space.
+- Hit targets at 360 px: no control under 44 px on any screen.
+
 ## Known and outstanding
 
 - **The CI capture run is owed and unproven.** GitHub Actions has started no job since
