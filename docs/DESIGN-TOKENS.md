@@ -55,6 +55,23 @@ Most of a design is tokens. The rest — whether an eyebrow label exists, a card
 
 `applyDesignTokens()` sets `data-sheet` to that value, and the structural rules in `app.css` are keyed to `[data-sheet="trove"]`. A design that names no sheet gets no structural rules and is drawn with the base structure, which is the correct result for a design made of tokens alone.
 
+### Fonts on the phone
+
+The web client uses whatever family the stack names, because the browser fetches the webfont. The Android app cannot: it ships four families and uses those.
+
+| In the stack | On the phone |
+| --- | --- |
+| Space Grotesk | bundled |
+| Instrument Sans | bundled |
+| Alata | bundled |
+| IBM Plex Mono | bundled |
+| Source Code Pro | the bundled mono (IBM Plex Mono) |
+| anything else serif | the platform serif |
+| anything else monospace | the bundled mono |
+| anything else | the platform sans |
+
+`fontFor()` in `android/app/src/main/java/com/kokofiles/app/ui/theme/DesignSource.kt` reads the first family in the stack and falls back by the stack's generic tail, so a design naming a font the app does not bundle gets the nearest face it has rather than a blank or a crash. The app does not download fonts from the server: chrome that depends on a network fetch is a failure mode, not a feature. A design that wants its exact face on the phone needs that family added to `android/app/src/main/res/font/` and to the table above.
+
 ### Adding a design
 
 1. Add an entry to `DESIGNS` in `server/src/design.ts`. That is the only place a design id appears: the settings endpoint validates against those keys and `/api/design.json` serves them, so nothing else needs editing.
