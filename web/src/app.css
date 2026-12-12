@@ -8,12 +8,15 @@
 @import "./fonts.css";
 
 /* Design-specific structure. The two designs differ in layout, not only in colour. */
-[data-design="trove"] .ink-only,
-[data-design="ink"] .trove-only {
+/* A design that names a sheet may keep elements of its own. Without that sheet
+   those elements are not shown, and the design that has none shows neither set,
+   which is exactly what a token-only design should get. */
+[data-sheet="trove"] .ink-only,
+:not([data-sheet="trove"]) .trove-only {
   display: none !important;
 }
 
-[data-design="trove"] .kf-eyebrow {
+[data-sheet="trove"] .kf-eyebrow {
   font-family: var(--kf-font-mono);
   font-size: 10px;
   letter-spacing: 0.14em;
@@ -21,27 +24,27 @@
   color: var(--kf-muted);
 }
 
-[data-design="trove"] .kf-card {
+[data-sheet="trove"] .kf-card {
   background: var(--kf-surface);
   border-color: var(--kf-line);
   box-shadow: none;
 }
 
-[data-design="trove"] .kf-row {
+[data-sheet="trove"] .kf-row {
   min-height: var(--kf-row-height);
 }
 
-[data-design="trove"] .kf-btn {
+[data-sheet="trove"] .kf-btn {
   border-radius: var(--kf-radius);
   height: 36px;
 }
 
-[data-design="trove"] .kf-nav-link {
+[data-sheet="trove"] .kf-nav-link {
   height: 38px;
   font-family: var(--kf-font-ui);
 }
 
-[data-design="trove"] .kf-display {
+[data-sheet="trove"] .kf-display {
   letter-spacing: -0.01em;
 }
 
@@ -63,7 +66,7 @@
 
 /* The header names columns. On a phone those columns are hidden and each row
    carries its size and date inline, so the header has nothing to name. */
-[data-design="trove"] .kf-table-head {
+[data-sheet="trove"] .kf-table-head {
   align-items: center;
   min-height: 30px;
   padding: 0 12px;
@@ -78,27 +81,27 @@
 /* Corners come from the radius tokens, which already say Trove is softer (10px on
    cards against Ink 6px). This rule used to force square corners on the design
    described as softer, so the branch is gone and the token decides. */
-[data-design="trove"] .kf-card {
+[data-sheet="trove"] .kf-card {
   border-radius: var(--kf-radius-lg);
 }
 
-[data-design="trove"] .kf-row {
+[data-sheet="trove"] .kf-row {
   border-radius: var(--kf-radius);
   padding-left: 12px;
   padding-right: 12px;
 }
 
-[data-design="trove"] .kf-row:hover {
+[data-sheet="trove"] .kf-row:hover {
   background: var(--kf-surface-2);
 }
 
-[data-design="trove"] .kf-btn {
+[data-sheet="trove"] .kf-btn {
   font-family: var(--kf-font-ui);
   font-size: 12px;
   letter-spacing: 0.01em;
 }
 
-[data-design="trove"] h2.kf-display {
+[data-sheet="trove"] h2.kf-display {
   border-top: 1px solid var(--kf-line);
   padding-top: 12px;
   font-size: 15px;
@@ -107,7 +110,7 @@
 
 /* Sentences under a title stay sentences: mono caps is for labels and table
    heads, not for a paragraph of help text. */
-[data-design="trove"] .kf-label {
+[data-sheet="trove"] .kf-label {
   font-family: var(--kf-font-ui);
   font-size: 12px;
   letter-spacing: 0;
@@ -115,9 +118,9 @@
   color: var(--kf-muted);
 }
 
-[data-design="trove"] .kf-table-head .kf-label,
-[data-design="trove"] .kf-stat-grid .kf-label,
-[data-design="trove"] .kf-field-label {
+[data-sheet="trove"] .kf-table-head .kf-label,
+[data-sheet="trove"] .kf-stat-grid .kf-label,
+[data-sheet="trove"] .kf-field-label {
   font-family: var(--kf-font-mono);
   font-size: 10px;
   letter-spacing: 0.12em;
@@ -125,7 +128,7 @@
 }
 
 /* Settings: label column, control column, hairline between rows. */
-[data-design="trove"] .kf-setting-row {
+[data-sheet="trove"] .kf-setting-row {
   display: grid;
   grid-template-columns: minmax(120px, 200px) 1fr;
   align-items: center;
@@ -135,28 +138,28 @@
   padding: 12px 0;
 }
 
-[data-design="trove"] .kf-setting-row > div:first-child p:first-child {
+[data-sheet="trove"] .kf-setting-row > div:first-child p:first-child {
   font-family: var(--kf-font-ui);
   font-size: 13px;
 }
 
-[data-design="trove"] .kf-setting-row > div:last-child {
+[data-sheet="trove"] .kf-setting-row > div:last-child {
   justify-self: end;
 }
 
 /* Storage telemetry reads like a readout, not a dashboard. */
-[data-design="trove"] .kf-stat-grid {
+[data-sheet="trove"] .kf-stat-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
   border-top: 1px solid var(--kf-line);
 }
 
-[data-design="trove"] .kf-stat-grid > div {
+[data-sheet="trove"] .kf-stat-grid > div {
   padding: 12px 12px 12px 0;
   border-bottom: 1px solid var(--kf-line);
 }
 
-[data-design="trove"] .kf-stat-grid p:last-child {
+[data-sheet="trove"] .kf-stat-grid p:last-child {
   font-family: var(--kf-font-mono);
   font-size: 18px;
   font-variant-numeric: tabular-nums;
@@ -164,7 +167,7 @@
 }
 
 /* Connect: the pairing code is the loudest element on the screen. */
-[data-design="trove"] .kf-pair {
+[data-sheet="trove"] .kf-pair {
   font-family: var(--kf-font-mono);
   font-size: 24px;
   line-height: 1.2;
@@ -172,17 +175,17 @@
   font-variant-numeric: tabular-nums;
 }
 
-[data-design="trove"] .kf-qr-box {
+[data-sheet="trove"] .kf-qr-box {
   border-radius: 0;
   border: 1px solid var(--kf-line);
   background: var(--kf-surface);
 }
 
 /* Trove reads Name, Modified, Size, as its reference screens do. */
-[data-design="trove"] .col-name { order: 1; }
-[data-design="trove"] .col-mod { order: 2; }
-[data-design="trove"] .col-size { order: 3; }
-[data-design="trove"] .col-actions { order: 4; }
+[data-sheet="trove"] .col-name { order: 1; }
+[data-sheet="trove"] .col-mod { order: 2; }
+[data-sheet="trove"] .col-size { order: 3; }
+[data-sheet="trove"] .col-actions { order: 4; }
 
 .kf-status-card {
   border: 1px solid var(--kf-line);
@@ -578,17 +581,17 @@ body {
 /* On a phone the label column has no room: the row stacks, and a segmented
    control wraps instead of running off the right edge. */
 @media (max-width: 640px) {
-  [data-design="trove"] .kf-setting-row {
+  [data-sheet="trove"] .kf-setting-row {
     grid-template-columns: 1fr;
     gap: 8px;
     padding: 14px 0;
   }
 
-  [data-design="trove"] .kf-setting-row > div:last-child {
+  [data-sheet="trove"] .kf-setting-row > div:last-child {
     justify-self: stretch;
   }
 
-  [data-design="trove"] .kf-setting-row > div:last-child > div {
+  [data-sheet="trove"] .kf-setting-row > div:last-child > div {
     flex-wrap: wrap;
   }
 }
@@ -597,13 +600,13 @@ body {
    shrink-0 column and squeezed the hint beside it into five lines. Same stacking
    the Trove layout gets, for the default design. */
 @media (max-width: 640px) {
-  [data-design="ink"] .kf-setting-row {
+  :not([data-sheet="trove"]) .kf-setting-row {
     flex-direction: column;
     align-items: stretch;
     gap: 10px;
   }
 
-  [data-design="ink"] .kf-setting-row > div:last-child > div {
+  :not([data-sheet="trove"]) .kf-setting-row > div:last-child > div {
     flex-wrap: wrap;
   }
 }

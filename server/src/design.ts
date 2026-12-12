@@ -1,8 +1,14 @@
 // The single token layer both designs plug into. Design B (Trove) tokens come from trove_design_system.md;
 // Design A (Ink) is generated to the spec's monochrome rules. Same keys in both, so switching is pure data.
 export type DesignTokens = {
-  id: "ink" | "trove";
+  // A design is a name and a bag of tokens. `sheet` is optional: a design that
+  // needs structure the tokens cannot express names a stylesheet here, and the
+  // client loads it because the json says so. Nothing in the code matches on a
+  // design id, so a third design is a json entry and nothing else.
+  id: string;
   name: string;
+  blurb?: string;
+  sheet?: string;
   colors: { light: Record<string, string>; dark: Record<string, string> };
   typography: { display: string; ui: string; mono: string; scale: Record<string, string> };
   radius: Record<string, string>;
@@ -13,6 +19,7 @@ export type DesignTokens = {
 export const INK_TOKENS: DesignTokens = {
   id: "ink",
   name: "Ink",
+  blurb: "Strict monochrome, Space Grotesk, hairlines, compact rows.",
   colors: {
     light: {
       bg: "#FAFAF9", fg: "#1C1917", muted: "#78716C", line: "#E7E5E4",
@@ -40,6 +47,7 @@ export const INK_TOKENS: DesignTokens = {
 
 export const TROVE_TOKENS: DesignTokens = {
   id: "trove",
+  sheet: "trove",
   name: "Trove",
   colors: {
     light: {

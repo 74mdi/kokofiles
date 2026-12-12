@@ -32,7 +32,8 @@ export type Listing = {
 };
 
 export type Settings = {
-  design: "ink" | "trove";
+  /** Any design id the server knows: the list is the server s, not this file s. */
+  design: string;
   theme: "light" | "dark" | "system";
   scale: "zinc" | "stone" | "neutral" | "slate";
   accent: string;
@@ -70,6 +71,8 @@ const patch = <T>(path: string, body?: unknown) => request<T>(path, { method: "P
 const del = <T>(path: string) => request<T>(path, { method: "DELETE" });
 
 export const api = {
+  /** Every design the server knows: tokens, and the optional sheet a design names. */
+  designJson: () => get<{ version: number; designs: Record<string, any> }>("/api/design.json"),
   authState: () => get<{ signed_in: boolean }>("/api/auth/state"),
   me: () => get<{ user: { id: string; username: string }; settings: Settings; storage: Storage }>("/api/auth/me"),
   login: (username: string, password: string) => post<{ ok: boolean }>("/api/auth/login", { username, password }),

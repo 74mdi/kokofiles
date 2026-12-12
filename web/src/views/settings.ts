@@ -91,23 +91,22 @@ export async function settingsView(outlet: HTMLElement): Promise<void> {
   } }, icon("download", 14), "Backup all files") as HTMLButtonElement;
 
   const designCards = h("div", { class: "grid sm:grid-cols-2 gap-3" },
-    ...(["ink", "trove"] as const).map((design) =>
+    // Whatever the server sent, in the order it sent it: a design that arrives as
+    // tokens alone appears here without anyone editing this file.
+    ...Object.values(store.designs ?? {}).map((design) =>
       h("button", {
         class: "kf-card p-4 text-left",
-        "aria-pressed": String(store.settings.design === design),
-        style: store.settings.design === design ? "border-color: var(--kf-fg)" : "",
+        "aria-pressed": String(store.settings.design === design.id),
+        style: store.settings.design === design.id ? "border-color: var(--kf-fg)" : "",
         onClick: async () => {
-          await saveSettings({ design });
+          await saveSettings({ design: design.id });
           await settingsView(outlet);
           refreshChrome();
-          toast(design === "ink" ? "Ink" : "Trove");
+          toast(design.name);
         },
       },
-        h("p", { class: "kf-display text-[15px] mb-1" }, design === "ink" ? "Ink" : "Trove"),
-        h("p", { class: "text-[12px]", style: "color: var(--kf-muted)" },
-          design === "ink"
-            ? "Strict monochrome, Space Grotesk, hairlines, compact rows."
-            : "Ink and paper, Alata and Instrument Sans, tonal surfaces, softer radii."),
+        h("p", { class: "kf-display text-[15px] mb-1" }, design.name),
+        h("p", { class: "text-[12px]", style: "color: var(--kf-muted)" }, design.blurb ?? ""),
       ),
     ),
   );

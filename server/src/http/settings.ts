@@ -4,13 +4,13 @@ import { getJsonSetting, setJsonSetting } from "../db.ts";
 import { HttpError, requireUser } from "./auth.ts";
 import { errorResponse, jsonResponse, now, toCsv, uid } from "../util.ts";
 import { zipStream, type ZipEntry } from "../zip.ts";
-import { INK_TOKENS, TROVE_TOKENS } from "../design.ts";
+import { DESIGNS } from "../design.ts";
 import { storageSummary } from "./authroutes.ts";
 import type { FileRow } from "./common.ts";
 import { existsSync } from "node:fs";
 
 export type Settings = {
-  design: "ink" | "trove";
+  design: string;
   theme: "light" | "dark" | "system";
   scale: "zinc" | "stone" | "neutral" | "slate";
   accent: string;
@@ -47,7 +47,9 @@ export function registerSettingsRoutes(app: App): void {
       const body = (await ctx.req.json().catch(() => ({}))) as Partial<Settings>;
       const current = readSettings(app);
       const next: Settings = { ...current };
-      if (body.design === "ink" || body.design === "trove") next.design = body.design;
+      // Any design the server knows, not two names written out here: a design
+      // that arrives as tokens alone has to be selectable without touching this.
+      if (typeof body.design === "string" && body.design in DESIGNS) next.design = body.design;
       if (body.theme === "light" || body.theme === "dark" || body.theme === "system") next.theme = body.theme;
       if (["zinc", "stone", "neutral", "slate"].includes(body.scale as string)) next.scale = body.scale as Settings["scale"];
       if (typeof body.accent === "string") next.accent = /^#[0-9a-fA-F]{6}$/.test(body.accent) ? body.accent : "";
@@ -61,7 +63,7 @@ export function registerSettingsRoutes(app: App): void {
 
   app.router.get("/api/design.json", (ctx) => {
     requireUser(ctx.user);
-    return jsonResponse({ version: 1, designs: { ink: INK_TOKENS, trove: TROVE_TOKENS } });
+    return jsonResponse({ version: 1, designs: DESIGNS });
   });
 
   app.router.get("/api/settings/stats", (ctx) => {
