@@ -23,7 +23,7 @@ export async function trashView(outlet: HTMLElement): Promise<void> {
           : null,
       ),
       state.files.length === 0 && state.folders.length === 0
-        ? emptyState("Trash is empty", "Deleted files land here first.")
+        ? emptyState("Trash is empty", "Deleted files land here first.", h("a", { class: "kf-btn", href: "/files" }, "Open files"))
         : h("div", { class: "kf-card overflow-hidden" },
             h("div", { class: "kf-row kf-table-head hidden md:flex", style: "min-height:30px" },
               h("div", { class: "w-6" }),
