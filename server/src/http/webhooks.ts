@@ -211,8 +211,8 @@ export function registerWebhookRoutes(app: App): void {
         return errorResponse(413, "too_large", `That upload is over the ${cap} byte limit for this token.`);
       }
 
-      const nameHeader = ctx.url.searchParams.get("name") ?? ctx.req.headers.get("x-filename") ?? `upload-${Date.now()}.bin`;
-      const name = safeName(nameHeader);
+      const nameHeader = ctx.url.searchParams.get("name") ?? ctx.req.headers.get("x-filename");
+      let name = safeName(nameHeader ?? `upload-${Date.now()}.bin`);
       const tmp = join(app.dirs.tmp, `hook-${uid()}`);
       mkdirSync(app.dirs.tmp, { recursive: true });
       const hasher = newHasher();
@@ -223,6 +223,9 @@ export function registerWebhookRoutes(app: App): void {
         const form = await ctx.req.formData();
         const entry = [...form.values()].find((v) => typeof v === "object" && v !== null && "stream" in (v as any)) as File | undefined;
         if (!entry) { log("bad_request", 400); return errorResponse(400, "bad_request", "No file part in the form."); }
+        // A bot that posts a form sends the filename with the part; use it unless the
+        // query or the header names the file explicitly.
+        if (!nameHeader && (entry as File).name) name = safeName((entry as File).name);
         const writer = Bun.file(tmp).writer();
         for await (const chunk of (entry as File).stream() as unknown as AsyncIterable<Uint8Array>) {
           bytes += chunk.length;

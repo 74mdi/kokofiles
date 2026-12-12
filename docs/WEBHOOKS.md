@@ -26,7 +26,7 @@ Options:
 
 - `?path=/sub/folder` inside the token's folder; anything outside is `403 out_of_scope`.
 - `?name=other.pdf` or the `X-Filename` header sets the stored name. Without either, the name is `upload-<timestamp>.bin`.
-- `multipart/form-data` works too: `curl -F "file=@report.pdf" "https://host/hook/TOKEN"`.
+- `multipart/form-data` works too: `curl -F "file=@report.pdf" "https://host/hook/TOKEN"`. The filename comes from the form part unless `?name=` or `X-Filename` says otherwise.
 - A body over the token's `max_bytes` is `413`; over the global limit is also `413`. The size is checked from `Content-Length` before the body is read, and enforced again while streaming.
 - An expired token is `403 expired`, a disabled one `403 disabled`, an unknown one `404 unknown_token`.
 
