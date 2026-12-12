@@ -184,6 +184,31 @@ check_sheet_focus() {
   return $rc
 }
 
+check_login_rate_limit() {
+  # API.md says eight failures per IP per ten minutes, then 429. That is a security
+  # claim about the sign-in door, so it is measured rather than quoted.
+  local srv codes i
+  rm -rf /tmp/rate-data; mkdir -p /tmp/rate-data
+  KFILES_DATA_DIR=/tmp/rate-data KFILES_PASSWORD=ratepass KFILES_SERVER_PORT=8904 \
+    bun run server/src/index.ts > /tmp/rate-server.log 2>&1 &
+  srv=$!
+  for i in $(seq 1 40); do
+    [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8904/api/health)" = "200" ] && break
+    sleep 0.5
+  done
+  codes=""
+  for i in $(seq 1 10); do
+    codes="$codes$(curl -s -o /dev/null -w '%{http_code} ' -X POST -H 'content-type: application/json' \
+      -d '{"password":"wrong"}' http://127.0.0.1:8904/api/auth/login)"
+  done
+  echo "wrong-password attempts: $codes"
+  kill $srv 2>/dev/null || true
+  case "$codes" in
+    "401 401 401 401 401 401 401 401 429 429 ") return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 run "typecheck" check_typecheck
 run "server tests" check_tests
 run "web build and bundle budget" check_build
@@ -213,6 +238,7 @@ run "a11y: Settings, Trove" check_a11y /settings trove
 run "both designs carry the same token keys" check_design_keys_match
 run "keyboard: sheets keep focus, rows open" check_sheet_focus
 run "table formatting at desktop width" check_table_format
+run "sign-in refuses after eight failures" check_login_rate_limit
 run "every route documented" check_routes_documented
 run "every setting documented" check_config_documented
 
