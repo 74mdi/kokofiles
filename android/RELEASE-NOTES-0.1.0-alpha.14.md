@@ -25,9 +25,24 @@ carries the rule that a release cannot be built from Kotlin nothing compiled.
 
 ## Web
 
-- Nothing visual changed. The Export All handler carries a note that Export All is
-  the metadata index and Backup All is the bytes, so a later tidy-up does not merge
-  two endpoints that are different on purpose.
+- **The site works with a thumb and with a keyboard.** At phone widths every control is
+  at least 44 px on its short side, which it was not: 26 of 37 interactive elements were
+  34 px, the row checkboxes were 13 px with nothing around them, and a folder's name was
+  a 20 px tall link. The file-type glyph steps aside at that width so names still fit,
+  and preview and download fold into the row menu, which took clipped names from 2 of 11
+  to 0.
+- **A sheet keeps the keyboard inside it.** Every sheet says `aria-modal="true"`, which
+  tells a screen reader the page behind is inert, and that was not true: three of ten Tab
+  presses landed behind the open sheet. Tab and Shift+Tab now cycle inside, and closing
+  returns focus where it was.
+- **A row opens with Enter or Space.** Rows were in the tab order and ignored both keys,
+  so a keyboard user could focus a file and not open it.
+- **Focus is visible everywhere**, including the search field, which used to cancel the
+  focus ring and show only a one-pixel border colour change.
+- **A folder row says when it was modified on hover**, the same as a file row.
+- The Export All handler carries a note that Export All is the metadata index and Backup
+  All is the bytes, so a later tidy-up does not merge two endpoints that are different on
+  purpose.
 
 ## Server
 
@@ -50,6 +65,25 @@ carries the rule that a release cannot be built from Kotlin nothing compiled.
 - **No Kotlin reaches main that a green build has not compiled.** The guard is a
   lookup in `ci/android-green-trees.txt`, which the android workflow appends to after
   a successful build on main, and the release waits for the same check.
+- **Everything checkable without CI is one command**: `bash scripts/verify-local.sh`,
+  eighteen checks in about 76 seconds. It covers typecheck, the server's 46 integration
+  tests, the bundle budget, a resuming upload, the accessibility audit on every screen in
+  both designs, the design-token contract, keyboard behaviour, table formatting, the
+  sign-in limit, and route and setting documentation. `KF_DEEP=1` adds a sweep that
+  presses Enter and Space on every control on every screen.
+- **The server's integration suite is 46 tests**, run by CI and by that command.
+
+## Documentation
+
+- **SELF-HOST.md documents all 30 settings** with their defaults, checked against the
+  code rather than recalled.
+- **It also explains a locked sign-in**: eight failed passwords per address per ten
+  minutes, that the right password is refused too, that there is no setting for it, and
+  why the reverse proxy must pass `X-Forwarded-For` or one person locks out everybody.
+- **API.md covers all 60 routes**, including the public auth-state probe a client asks
+  before it paints.
+- **The webhook page was run end to end** with its own curl and its own verification
+  snippets in Node, Python and shell, which is how the multipart filename bug surfaced.
 
 ## Known
 
