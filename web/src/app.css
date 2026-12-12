@@ -622,6 +622,11 @@ body {
     min-height: 44px;
   }
 
+  /* The accent picker is a native colour input, 42 px tall by its own styling. */
+  input[type="color"] {
+    min-height: 44px;
+  }
+
   .kf-check {
     min-width: 44px;
     min-height: 44px;
