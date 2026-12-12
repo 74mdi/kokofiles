@@ -159,8 +159,10 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
         renderSelection();
       } }) as HTMLInputElement;
     const row = h("div", { class: "kf-row", role: "row", tabindex: "0", "data-file": file.id },
-      checkbox,
-      h("div", { class: "w-6 flex justify-center", style: "color: var(--kf-muted)" }, thumbOrGlyph(file, 16, "w-6 h-6 object-cover rounded-sm")),
+      // The box is 13 px and the finger is not. The label around it is the hit area,
+      // so tapping near the box toggles it the way every phone list does.
+      h("label", { class: "kf-check" }, checkbox),
+      h("div", { class: "kf-row-glyph w-6 flex justify-center", style: "color: var(--kf-muted)" }, thumbOrGlyph(file, 16, "w-6 h-6 object-cover rounded-sm")),
       h("div", { class: "col-name flex-1 min-w-0" },
         h("p", { class: "truncate text-[13px]" }, file.name),
         h("p", { class: "kf-mono text-[11px] md:hidden whitespace-nowrap overflow-hidden", style: "color: var(--kf-muted)", title: absoluteTime(file.created_at) },
@@ -189,8 +191,8 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
         renderSelection();
       } }) as HTMLInputElement;
     return h("div", { class: "kf-row", role: "row" },
-      checkbox,
-      h("div", { class: "w-6 flex justify-center", style: "color: var(--kf-muted)" }, icon("folder", 16)),
+      h("label", { class: "kf-check" }, checkbox),
+      h("div", { class: "kf-row-glyph w-6 flex justify-center", style: "color: var(--kf-muted)" }, icon("folder", 16)),
       h("a", { href: `/files${folder.path}`, class: "col-name flex-1 min-w-0 truncate text-[13px]" }, folder.name),
       h("div", { class: "col-size kf-mono text-[12px] w-24 text-right hidden md:block", style: "color: var(--kf-muted)" }, "folder"),
       h("div", { class: "col-mod kf-mono text-[12px] w-28 text-right hidden md:block", style: "color: var(--kf-muted)" }, relativeTime(folder.updated_at)),

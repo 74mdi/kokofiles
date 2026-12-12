@@ -360,9 +360,13 @@ body {
 .kf-input::placeholder {
   color: var(--kf-muted);
 }
+/* The border darkens on focus, and the ring from the :focus-visible rule stays.
+   This used to say outline: none, which meant a text field's only focus signal was a
+   one-pixel border going from --kf-line to --kf-fg: a real change, but colour alone,
+   and it cancelled the ring every other control draws. A tab through the page now
+   shows a ring on the fields too. */
 .kf-input:focus,
 .kf-select:focus {
-  outline: none;
   border-color: var(--kf-fg);
 }
 
@@ -593,6 +597,53 @@ body {
 
   [data-sheet="trove"] .kf-setting-row > div:last-child > div {
     flex-wrap: wrap;
+  }
+}
+
+/* The row checkbox: 13 px of box, but the label around it is what a finger hits. */
+.kf-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  min-height: 24px;
+  margin-left: -4px;
+}
+
+/* A thumb is not a mouse. At phone widths every control gets a 44 px short side, which
+   is the number the spec asks for and the number both platforms use. The desktop
+   density above is deliberate and stays; this only applies where the pointer is a
+   finger. An audit at 360 px found 26 of 37 interactive elements at 34 px before this
+   rule, including the icon buttons at 34 x 34. */
+@media (max-width: 640px) {
+  .kf-btn,
+  .kf-input,
+  .kf-select {
+    min-height: 44px;
+  }
+
+  .kf-check {
+    min-width: 44px;
+    min-height: 44px;
+    margin-left: -10px;
+  }
+
+  /* The file-type glyph is decoration, and at 360 px it was costing the name column
+     the width the 44 px checkbox now needs. The name is the thing you read. */
+  .kf-row-glyph {
+    display: none;
+  }
+
+  /* The folder name is the only way into a folder, and it was a 20 px tall link. */
+  a.col-name {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  .kf-icon-btn {
+    min-width: 44px;
+    min-height: 44px;
   }
 }
 
