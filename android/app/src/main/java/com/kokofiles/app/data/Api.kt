@@ -111,7 +111,16 @@ class Api(var baseUrl: String, var token: String?) {
     suspend fun eachFile(path: String, limit: Int = LIST_LIMIT, onPage: (List<FileDto>) -> Unit) {
         var offset = 0
         while (true) {
-            val page = list(path = path, limit = limit, offset = offset)
+            val page = try {
+                list(path = path, limit = limit, offset = offset)
+            } catch (e: ApiException) {
+                // A folder the server does not have yet holds nothing. The camera folder is
+                // whatever the user picked, and the first backup pass creates it by uploading
+                // into it, so a walk that starts before that pass must read as empty rather
+                // than fail the pass. Every other failure is still a failure.
+                if (e.status == 404 && e.code == "not_found") return
+                throw e
+            }
             onPage(page.files)
             if (page.files.size < limit) return
             offset += page.files.size
