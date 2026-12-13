@@ -591,8 +591,15 @@ fn capture(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
         let Some(ui) = weak.upgrade() else { return };
         let n = index.get();
         if n > 0 {
-            let view = ui.global::<State>().get_view();
-            let name = format!("{:?}", view).to_lowercase();
+            let state = ui.global::<State>();
+            let view = state.get_view();
+            let name = if state.get_sheet() != crate::SheetKind::None {
+                format!("sheet-{:?}", state.get_sheet()).to_lowercase()
+            } else if view == crate::slint_generatedAppWindow::View::Files && state.get_grid() {
+                "files-grid".to_string()
+            } else {
+                format!("{:?}", view).to_lowercase()
+            };
             if let Ok(buffer) = ui.window().take_snapshot() {
                 if let Some(image) = image::RgbaImage::from_raw(buffer.width(), buffer.height(), buffer.as_bytes().to_vec()) {
                     let path = dir.join(format!("{}.png", name));
@@ -604,6 +611,38 @@ fn capture(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
         if n < steps.len() {
             ui.global::<State>().set_view(steps[n]);
             load_view(&ui, &ctx);
+            index.set(n + 1);
+        } else if n == steps.len() {
+            open_form(
+                &ui,
+                crate::SheetKind::Share,
+                "Share 1 file",
+                "Anyone with the link can open it.",
+                "Create link",
+                false,
+                vec![
+                    form_field("expires", "EXPIRES", "No expiry", "", "options", &["No expiry", "1 hour", "1 day", "7 days", "30 days"]),
+                    form_field("password", "PASSWORD", "", "Optional", "password", &[]),
+                ],
+            );
+            index.set(n + 1);
+        } else if n == steps.len() + 1 {
+            // The sheet closes and the same folder is drawn as a grid.
+            ui.global::<State>().set_sheet(crate::SheetKind::None);
+            ui.global::<State>().set_view(crate::slint_generatedAppWindow::View::Files);
+            ui.global::<State>().set_grid(true);
+            load_view(&ui, &ctx);
+            index.set(n + 1);
+        } else if n == steps.len() + 2 {
+            // The picker, opened the way the Upload button opens it.
+            let state = ui.global::<State>();
+            state.set_sheet(crate::SheetKind::Picker);
+            state.set_sheet_title("Choose files to upload".into());
+            state.set_sheet_message("Pick one or more files. They upload in 4 MiB chunks and resume if the connection drops.".into());
+            state.set_sheet_primary("Upload".into());
+            state.set_sheet_danger(false);
+            clear_fields(&ui);
+            picker_list(&ui, &ctx, &PathBuf::from("/downloads/kokofiles/desktop"));
             index.set(n + 1);
         } else {
             let _ = slint::quit_event_loop();
@@ -857,6 +896,12 @@ fn open_form(ui: &AppWindow, kind: crate::SheetKind, title: &str, message: &str,
     state.set_sheet_primary(primary.into());
     state.set_sheet_danger(danger);
     state.set_fields(ModelRc::new(VecModel::from(fields)));
+}
+
+/// Forms share one field list, so opening a sheet that has no fields of its own has
+/// to empty it: the picker was drawing the share form's fields above its listing.
+fn clear_fields(ui: &AppWindow) {
+    ui.global::<State>().set_fields(ModelRc::new(VecModel::from(Vec::<crate::FormField>::new())));
 }
 
 fn field_value(ui: &AppWindow, key: &str) -> String {
@@ -1128,6 +1173,7 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
     };
 
     state.set_sheet(crate::SheetKind::None);
+    clear_fields(ui);
     spawn(
         ui,
         work,
@@ -1256,6 +1302,7 @@ fn wire_more(ui: &AppWindow, ctx: &Arc<Ctx>) {
             state.set_sheet_message("Pick one or more files. They upload in 4 MiB chunks and resume if the connection drops.".into());
             state.set_sheet_primary("Upload".into());
             state.set_sheet_danger(false);
+            clear_fields(&ui);
             let dir = ctx.picker_dir.lock().expect("state").clone();
             picker_list(&ui, &ctx, &dir);
         });
@@ -1659,4 +1706,22 @@ fn write_download(name: &str, bytes: &[u8]) -> Result<PathBuf, String> {
     let path = dir.join(name);
     std::fs::write(&path, bytes).map_err(|err| err.to_string())?;
     Ok(path)
+}
+
+/// Upload one file with the same code the window uses, and print the chunk progress.
+/// `--upload` exists so the transfer can be proved without a person clicking.
+pub fn upload_once(server: &str, local: &std::path::Path, remote: &str) -> Result<(), String> {
+    let (saved_server, cookie, _) = load_session().ok_or("no saved session; sign in once with the window first")?;
+    let server = if server.is_empty() { saved_server } else { server.to_string() };
+    let api = Api::new(&server, cookie);
+    let mut last = -1.0;
+    let mut progress = |pct: f64| {
+        if (pct - last).abs() >= 10.0 || pct >= 100.0 {
+            last = pct;
+            eprintln!("{}%", pct.round());
+        }
+    };
+    api.upload_file(local, remote, &mut progress).map_err(|err| err.message)?;
+    println!("uploaded {} to {}", local.display(), remote);
+    Ok(())
 }

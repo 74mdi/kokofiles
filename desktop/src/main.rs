@@ -20,11 +20,15 @@ pub use slint_generatedAppWindow::*;
 fn main() {
     let mut server = String::new();
     let mut screenshot: Option<PathBuf> = None;
+    let mut upload: Option<PathBuf> = None;
+    let mut remote = String::from("/");
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--server" => server = args.next().unwrap_or_default(),
             "--screenshot" => screenshot = args.next().map(PathBuf::from),
+            "--upload" => upload = args.next().map(PathBuf::from),
+            "--path" => remote = args.next().unwrap_or_else(|| "/".into()),
             "--help" | "-h" => {
                 println!("kfiles-desktop [--server URL] [--screenshot DIR]");
                 return;
@@ -32,6 +36,16 @@ fn main() {
             other => {
                 eprintln!("unknown argument: {}", other);
                 std::process::exit(2);
+            }
+        }
+    }
+
+    if let Some(local) = upload {
+        match app::upload_once(&server, &local, &remote) {
+            Ok(()) => return,
+            Err(err) => {
+                eprintln!("kfiles-desktop: {}", err);
+                std::process::exit(1);
             }
         }
     }
