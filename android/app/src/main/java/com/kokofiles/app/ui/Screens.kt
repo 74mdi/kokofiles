@@ -19,7 +19,6 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -414,12 +413,10 @@ fun FilesScreen(
     ) {
         item(key = "head") {
         if (!plain) KfLabel("Workspace", modifier = Modifier.padding(bottom = 4.dp))
-        // On a phone the two header buttons leave the title about 190px, which turned a
-        // folder name into "empty..." even though the screen had room for it. Under 480dp
-        // the actions move to their own line, right-aligned on the same gutter as the
-        // sort box, and the title gets the full width. Above it they sit beside it.
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val narrow = maxWidth < 480.dp
+        // The title takes the full width and the two actions sit on their own line under
+        // it, right-aligned on the sort box's gutter. Beside the title they left it about
+        // 190px, which turned "emptyfolder" into "empty..." on a screen with room for it.
+        Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
                 // One line, ellipsized: a long folder name used to wrap mid-word under
@@ -436,6 +433,10 @@ fun FilesScreen(
                     Text(
                         if (path == "/") "Files" else path.trimEnd('/').substringAfterLast('/'),
                         style = kfDisplay(24), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        // Weighted so the text can never draw past its box: unweighted in
+                        // a Row it was measured at its full width and ran under the
+                        // buttons, which is worse than the ellipsis it replaced.
+                        modifier = Modifier.weight(1f, fill = false),
                     )
                 }
                 // The site shows a crumb trail only inside a folder, and hides it at the root.
@@ -470,21 +471,13 @@ fun FilesScreen(
                     }
                 }
             }
-            if (!narrow) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    KfBtn("Folder", iconRes = R.drawable.kf_plus) { newFolderOpen = true }
-                    KfBtn(uploadLabel, primary = true, iconRes = R.drawable.kf_upload, onClick = onPickUpload)
-                }
-            }
         }
-        if (narrow) {
-            Row(
-                Modifier.fillMaxWidth().padding(top = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-            ) {
-                KfBtn("Folder", iconRes = R.drawable.kf_plus) { newFolderOpen = true }
-                KfBtn(uploadLabel, primary = true, iconRes = R.drawable.kf_upload, onClick = onPickUpload)
-            }
+        Row(
+            Modifier.fillMaxWidth().padding(top = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+        ) {
+            KfBtn("Folder", iconRes = R.drawable.kf_plus) { newFolderOpen = true }
+            KfBtn(uploadLabel, primary = true, iconRes = R.drawable.kf_upload, onClick = onPickUpload)
         }
         }
 
