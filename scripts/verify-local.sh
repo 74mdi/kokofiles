@@ -254,6 +254,22 @@ run "a11y: Settings, Trove" check_a11y /settings trove
 run "both designs carry the same token keys" check_design_keys_match
 run "keyboard: sheets keep focus, rows open" check_sheet_focus
 run "table formatting at desktop width" check_table_format
+check_desktop() {
+  # The desktop client is Rust, so the web checks above say nothing about it. Its
+  # tests cover the formatting and token parsing the two clients share, and the icon
+  # set is generated from the web client's own icon map, so a stale icon is drift.
+  if ! command -v cargo >/dev/null 2>&1; then
+    echo "cargo is not installed here; the desktop client is not checked"
+    return 0
+  fi
+  python3 scripts/gen-desktop-icons.py --check || return 1
+  ( cd desktop && cargo fmt --check && cargo test --quiet ) || {
+    echo "if this failed in fontique, the machine needs libfontconfig1-dev (see desktop/README.md)"
+    return 1
+  }
+}
+
+run "desktop client: icons, formatting and tests" check_desktop
 run "versionCode rises across release shapes" check_version_code
 run "sign-in refuses after eight failures" check_login_rate_limit
 run "every route documented" check_routes_documented
