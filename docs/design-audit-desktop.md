@@ -180,7 +180,7 @@ tree at `a0b8714`.
 **Could not be verified:** what a screen reader actually says. Slint's accessibility bridge was not exercised here: this box has no AT-SPI session, so the finding is that the properties are absent in source, not a transcript of an announcement.
 
 #### C3. Upload progress is computed and never drawn
-**Where:** `desktop/src/app.rs:1217-1240` fills `State.uploads` with per-file `pct`, `detail` and `state`; `State.uploads` is declared at `desktop/ui/state.slint:187` and referenced in **no** `.slint` file.
+**Where:** `desktop/src/app.rs:1217-1240` fills `State.uploads` with per-file `pct`, `detail` and `state`. The property is declared at `desktop/ui/state.slint:187` with its `clear-uploads` callback at `:269`, so it does appear in `state.slint`; what is true is that **no screen renders it**: no view in `app.slint`, `screens.slint`, `settings.slint` or `sheet.slint` draws the model.
 **What:** Uploading a file, or a folder of files, shows nothing at all in the window until the toast appears at the end. The chunked, resumable upload machinery is invisible.
 **Why it matters:** A large upload over a slow link looks like a frozen app. The user cannot tell whether to wait, retry or cancel, and the one thing they will do is click Upload again.
 **Direction:** Render the `uploads` model. A single line above the table (file name, `detail`, a `Progress` bar at `pct`) matches the web client's restraint and needs no new component: `Progress` already exists at `ui/components.slint:217`. Keep it visible until the row reports done or failed.
