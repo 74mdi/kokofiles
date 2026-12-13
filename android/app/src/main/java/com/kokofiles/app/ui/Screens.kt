@@ -326,7 +326,15 @@ fun ConnectScreen(prefs: Prefs, onPaired: () -> Unit) {
 }
 
 @Composable
-fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: String, onMessage: (String) -> Unit) {
+fun FilesScreen(
+    api: Api,
+    prefs: Prefs,
+    onPickUpload: () -> Unit,
+    uploadLabel: String,
+    // Defaulted so a test can compose the screen on its own; the app passes the
+    // snackbar in.
+    onMessage: (String) -> Unit = {},
+) {
     val tokens = LocalTokens.current
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
