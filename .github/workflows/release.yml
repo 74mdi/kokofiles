@@ -167,7 +167,9 @@ jobs:
   # version is not a prerelease. A `latest` that silently means alpha is worse than none.
   container:
     name: publish the container image to ghcr.io
-    needs: android-tree-compiled
+    # Both artifacts are one release, so the image waits for the APK as well as the gate: a
+    # failed APK must not leave a tagged image behind with nothing to install.
+    needs: [android-tree-compiled, apk]
     runs-on: ubuntu-latest
     permissions:
       contents: read
