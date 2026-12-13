@@ -1845,9 +1845,9 @@ fun WebhooksScreen(api: Api) {
             action = { KfBtn("New token", primary = true, iconRes = R.drawable.kf_plus) { newTokenOpen = true } },
         )
         if (loaded && tokenList.isEmpty()) {
-            KfEmpty("No tokens yet", "Create one and hand the curl to your bot.") {
-                KfBtn("Create a token") { newTokenOpen = true }
-            }
+            // One CTA per action, the same rule as Shares: the header already carries
+            // "New token" and it is on screen whether or not the list is empty.
+            KfEmpty("No tokens yet", "Create one and hand the curl to your bot.")
         }
         if (tokenList.isNotEmpty()) {
             KfCard {
@@ -1891,10 +1891,12 @@ fun WebhooksScreen(api: Api) {
             action = { KfBtn("New endpoint", iconRes = R.drawable.kf_plus) { newEndpointOpen = true } },
         )
         if (loaded && endpoints.isEmpty()) {
+            // Same rule again: "New endpoint" is in the section header above and does
+            // the identical thing, so the empty state carries no button.
             KfEmpty(
                 "No endpoints",
                 "Point one at your bot and it will get file.uploaded, file.deleted, share.created and backup.completed.",
-            ) { KfBtn("Add an endpoint") { newEndpointOpen = true } }
+            )
         }
         if (endpoints.isNotEmpty()) {
             KfCard {
