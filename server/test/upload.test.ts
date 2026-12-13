@@ -94,6 +94,19 @@ describe("resumable uploads", () => {
     expect(state.json.received).toEqual([]);
   });
 
+  test("chunks sent in parallel are all counted, so the upload can finish", async () => {
+    const data = blob(10 * 1024 * 1024 + 999, 7);
+    const up = await initUpload("parallel.bin", data);
+    expect(up.chunk_count).toBe(3);
+    const results = await Promise.all([0, 1, 2].map((n) => putChunk(up.id, n, data, up.chunk_size)));
+    for (const r of results) expect(r.status).toBe(200);
+    const state = await c.call("GET", `/api/upload/${up.id}/state`);
+    expect(state.json.missing).toEqual([]);
+    const done = await c.call("POST", `/api/upload/${up.id}/finish`);
+    expect(done.status).toBe(201);
+    expect(done.json.file.size).toBe(data.length);
+  });
+
   test("reports dedup saved bytes on a second identical upload", async () => {
     const data = blob(1024 * 1024 * 3, 9);
     const first = await initUpload("dup-a.bin", data);
@@ -169,6 +182,30 @@ describe("resumable uploads", () => {
     const listed = await c.call("GET", `/api/files?path=/`);
     const rows = (listed.json.files as { name: string }[]).filter((f) => f.name.startsWith("same-name"));
     expect(rows.length).toBe(1);
+  });
+
+  test("finishing the same upload twice at once commits one file, not two", async () => {
+    const data = blob(10 * 1024 * 1024 + 321, 21);
+    const up = await initUpload("race-finish.bin", data);
+    for (let n = 0; n < up.chunk_count; n++) expect((await putChunk(up.id, n, data, up.chunk_size)).status).toBe(200);
+    // A phone that loses the response to `finish` sends it again while the first is still running.
+    const [a, b] = await Promise.all([
+      c.call("POST", `/api/upload/${up.id}/finish`),
+      c.call("POST", `/api/upload/${up.id}/finish`),
+    ]);
+    const winner = a.status === 201 ? a : b;
+    const loser = a.status === 201 ? b : a;
+    expect(winner.status).toBe(201);
+    // The loser either sees the finished upload or is told to wait; both are honest answers.
+    expect([200, 409]).toContain(loser.status);
+    if (loser.status === 200) expect(loser.json.file_id).toBe(winner.json.file.id);
+    const listed = await c.call("GET", `/api/files?path=/`);
+    const rows = (listed.json.files as { name: string }[]).filter((f) => f.name === "race-finish.bin");
+    expect(rows.length).toBe(1);
+    // And once the winner is done, a later retry is answered rather than refused.
+    const later = await c.call("POST", `/api/upload/${up.id}/finish`);
+    expect(later.status).toBe(200);
+    expect(later.json.file_id).toBe(winner.json.file.id);
   });
 
   test("the same bytes under a different name are two files", async () => {

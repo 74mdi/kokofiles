@@ -77,7 +77,12 @@ export function registerUploadRoutes(app: App): void {
         throw new HttpError(400, "chunk_size", `Chunk ${n} was ${bytes} bytes, expected ${maxChunk}.`);
       }
       Bun.spawnSync(["mv", partPath, join(dir, `${n}`)]);
-      const received = new Set<number>(JSON.parse(upload.received) as number[]);
+      // Re-read `received` here, after every await in this handler. The row read at the top is
+      // stale once a second chunk is in flight, and merging into it drops that request's index,
+      // which leaves the upload permanently "missing" a chunk it has on disk. Read, merge and
+      // write below run with no await between them, so a parallel chunk cannot slip in between.
+      const fresh = db.query<{ received: string }, [string]>("SELECT received FROM uploads WHERE id = ?").get(upload.id)!;
+      const received = new Set<number>(JSON.parse(fresh.received) as number[]);
       received.add(n);
       db.query("UPDATE uploads SET received = ?, updated_at = ? WHERE id = ?").run(JSON.stringify([...received].sort((a, b) => a - b)), now(), upload.id);
       return jsonResponse({ ok: true, chunk: n, received: received.size, chunk_count: upload.chunk_count });
@@ -85,7 +90,6 @@ export function registerUploadRoutes(app: App): void {
   });
 
   app.router.get("/api/upload/:id/state", (ctx) => {
-    getUpload(ctx);
     const upload = getUpload(ctx);
     const received = new Set<number>(JSON.parse(upload.received) as number[]);
     const missing: number[] = [];
@@ -102,6 +106,31 @@ export function registerUploadRoutes(app: App): void {
     return (async () => {
       const upload = getUpload(ctx);
       if (upload.status === "done") return jsonResponse({ ok: true, deduped: true, file_id: upload.file_id, already: true });
+      // Claim the upload before doing any work. A phone that loses the response to `finish`
+      // sends it again while the first one is still assembling, and two passes would commit
+      // the same upload twice. This UPDATE is a compare-and-swap; a claim older than the
+      // window is treated as abandoned so a finish that died half-way can still be retried.
+      const CLAIM_SECONDS = 60;
+      const claim = db.query(
+        "UPDATE uploads SET status = 'finishing', updated_at = ? WHERE id = ? AND (status = 'open' OR (status = 'finishing' AND updated_at < ?))",
+      ).run(now(), upload.id, now() - CLAIM_SECONDS);
+      if (claim.changes === 0) {
+        const row = db.query<UploadRow, [string]>("SELECT * FROM uploads WHERE id = ?").get(upload.id)!;
+        if (row.status === "done") return jsonResponse({ ok: true, deduped: true, file_id: row.file_id, already: true });
+        throw new HttpError(409, "in_progress", "This upload is already being finished. Retry in a moment.");
+      }
+      try {
+        return await finishClaimed(app, user, upload);
+      } catch (err) {
+        // Hand the upload back so a retry can take it, unless it was committed.
+        db.query("UPDATE uploads SET status = CASE WHEN status = 'finishing' THEN 'open' ELSE status END, updated_at = ? WHERE id = ?").run(now(), upload.id);
+        throw err;
+      }
+    })();
+  });
+
+  async function finishClaimed(app2: App, user: { id: string }, upload: UploadRow) {
+    {
       const received = new Set<number>(JSON.parse(upload.received) as number[]);
       const missing: number[] = [];
       for (let i = 0; i < upload.chunk_count; i++) if (!received.has(i)) missing.push(i);
@@ -133,7 +162,7 @@ export function registerUploadRoutes(app: App): void {
         for (const f of readdirSync(uploadDir(upload.id))) rmSync(join(uploadDir(upload.id), f), { force: true });
         throw new HttpError(400, "hash_mismatch", "The file did not match its sha256. Chunks cleared, send it again.", { expected: upload.sha256, actual: digest });
       }
-      const result = await ingestFile(app, {
+      const result = await ingestFile(app2, {
         userId: user.id, folder, name: upload.name, tmpPath: assembled, sha256: digest, size: total, source: "api",
       });
       db.query("UPDATE uploads SET status = 'done', file_id = ?, updated_at = ? WHERE id = ?").run(result.file.id, now(), upload.id);
@@ -142,8 +171,8 @@ export function registerUploadRoutes(app: App): void {
         ok: true, file: fileJson(result.file, folder.path), deduped: result.deduped,
         saved_bytes: result.savedBytes, name: result.name,
       }, { status: 201 });
-    })();
-  });
+    }
+  }
 
   // Single-shot upload for bots and small files: raw body or multipart.
   app.router.post("/api/files/raw", (ctx) => {
