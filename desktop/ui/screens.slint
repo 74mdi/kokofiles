@@ -6,7 +6,7 @@
 
 import { Theme } from "theme.slint";
 import { State, Logic, View } from "state.slint";
-import { Btn, Card, Label, MonoText, BodyText, Badge, Icon, EmptyState } from "components.slint";
+import { Btn, Card, Label, MonoText, BodyText, Badge, Icon, RowIcon, IconButton, EmptyState } from "components.slint";
 
 component PageHeader inherits Rectangle {
     in property <string> title;
@@ -29,25 +29,30 @@ component PageHeader inherits Rectangle {
     }
 }
 
-component RowAction inherits Rectangle {
+// A row button is the same 34 px `.kf-btn` the toolbar uses, not a shorter one: at
+// 28 px it sat above the row's baseline and broke the line every card row draws.
+component RowAction inherits VerticalLayout {
     in property <string> text;
     in property <bool> danger: false;
     callback clicked;
-    width: label.preferred-width + 24px;
-    height: 28px;
-    border-width: 1px;
-    border-color: touch.has-hover ? Theme.muted : Theme.line;
-    border-radius: Theme.radius;
-    background: touch.has-hover ? Theme.surface2 : transparent;
-    label := Text {
-        text: root.text;
-        font-family: Theme.font-ui;
-        font-size: 12px;
-        color: root.danger ? Theme.danger : Theme.fg;
-        vertical-alignment: center;
-        horizontal-alignment: center;
-        width: 100%;
-        height: 100%;
+    alignment: center;
+    btn := Rectangle {
+        width: label.preferred-width + 24px;
+        height: Theme.btn-height;
+        border-width: 1px;
+        border-color: touch.has-hover ? Theme.muted : Theme.line;
+        border-radius: Theme.radius;
+        background: touch.has-hover ? Theme.surface2 : transparent;
+        label := Text {
+            text: root.text;
+            font-family: Theme.font-ui;
+            font-size: 12px;
+            color: root.danger ? Theme.danger : Theme.fg;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+            width: 100%;
+            height: 100%;
+        }
     }
     touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
@@ -73,6 +78,20 @@ export component SharesPage inherits Rectangle {
         }
         if (State.shares.length > 0) : Card {
             vertical-stretch: 1;
+            // The web client names these columns. Without the header, "in 6 d" and "0"
+            // were two numbers under nothing at all.
+            Rectangle {
+                height: 32px;
+                background: Theme.surface2;
+                HorizontalLayout {
+                    padding-left: 12px; padding-right: 12px;
+                    spacing: 12px;
+                    Label { text: "FILE"; height: 32px; horizontal-stretch: 1; }
+                    Label { text: "EXPIRES"; height: 32px; width: 110px; horizontal-alignment: right; }
+                    Label { text: "DOWNLOADS"; height: 32px; width: 96px; horizontal-alignment: right; }
+                    Rectangle { width: 72px; background: transparent; }
+                }
+            }
             for share[index] in State.shares : Rectangle {
                 height: Theme.row-height + 12px;
                 HorizontalLayout {
@@ -80,6 +99,7 @@ export component SharesPage inherits Rectangle {
                     spacing: 12px;
                     VerticalLayout {
                         horizontal-stretch: 1;
+                        alignment: center;
                         spacing: 1px;
                         HorizontalLayout {
                             spacing: 8px;
@@ -89,9 +109,14 @@ export component SharesPage inherits Rectangle {
                         MonoText { text: share.url; font-size: 11px; overflow: elide; }
                     }
                     MonoText { text: share.expires; width: 110px; horizontal-alignment: right; }
-                    MonoText { text: "\{share.downloads}"; width: 60px; horizontal-alignment: right; }
-                    RowAction { text: "Copy"; clicked => { Logic.copy-text(share.url); } }
-                    RowAction { text: "Revoke"; danger: true; clicked => { Logic.revoke-share(index); } }
+                    MonoText { text: "\{share.downloads}"; width: 96px; horizontal-alignment: right; }
+                    HorizontalLayout {
+                        width: 72px;
+                        spacing: 4px;
+                        alignment: end;
+                        IconButton { icon: @image-url("../assets/icons/copy.svg"); clicked => { Logic.copy-text(share.url); } }
+                        IconButton { icon: @image-url("../assets/icons/trash.svg"); clicked => { Logic.revoke-share(index); } }
+                    }
                 }
                 Rectangle { y: parent.height - 1px; height: 1px; width: 100%; background: Theme.line; }
             }
@@ -120,9 +145,10 @@ export component WebhooksPage inherits Rectangle {
                 HorizontalLayout {
                     padding-left: 12px; padding-right: 12px;
                     spacing: 12px;
-                    Icon { source: @image-url("../assets/icons/webhook.svg"); size: 16px; tint: token.enabled ? Theme.fg : Theme.muted; vertical-alignment: center; }
+                    RowIcon { source: @image-url("../assets/icons/webhook.svg"); size: 16px; column: 16px; tint: token.enabled ? Theme.fg : Theme.muted; }
                     VerticalLayout {
                         horizontal-stretch: 1;
+                        alignment: center;
                         spacing: 0px;
                         Text { text: token.name; font-family: Theme.font-ui; font-size: 13px; color: Theme.fg; }
                         MonoText { text: token.detail; font-size: 11px; overflow: elide; }
@@ -137,7 +163,7 @@ export component WebhooksPage inherits Rectangle {
         }
         HorizontalLayout {
             spacing: 8px;
-            Label { text: "OUTBOUND ENDPOINTS"; horizontal-stretch: 1; }
+            Label { text: "OUTBOUND ENDPOINTS"; height: Theme.btn-height; horizontal-stretch: 1; }
             Btn { text: "New endpoint"; clicked => { Logic.new-endpoint(); } }
         }
         Card {
@@ -146,9 +172,10 @@ export component WebhooksPage inherits Rectangle {
                 HorizontalLayout {
                     padding-left: 12px; padding-right: 12px;
                     spacing: 12px;
-                    Icon { source: @image-url("../assets/icons/share.svg"); size: 16px; tint: Theme.muted; vertical-alignment: center; }
+                    RowIcon { source: @image-url("../assets/icons/share.svg"); size: 16px; column: 16px; tint: Theme.muted; }
                     VerticalLayout {
                         horizontal-stretch: 1;
+                        alignment: center;
                         spacing: 0px;
                         Text { text: endpoint.name; font-family: Theme.font-ui; font-size: 13px; color: Theme.fg; }
                         MonoText { text: endpoint.url; font-size: 11px; overflow: elide; }
@@ -169,13 +196,11 @@ export component ConnectPage inherits Rectangle {
         padding-left: 32px; padding-right: 32px; padding-top: 24px; padding-bottom: 24px;
         spacing: 12px;
         alignment: start;
+        // The web client keeps both of these under the fingerprint, next to the code
+        // they act on, rather than in the page header.
         PageHeader {
             title: "Connect phone";
             label: "SCAN ONCE. THE APP KEEPS A DEVICE TOKEN, NOT YOUR PASSWORD";
-            action: "New code";
-            action-icon: @image-url("../assets/icons/qr.svg");
-            has-action: true;
-            acted => { Logic.new-pair-code(); }
         }
         HorizontalLayout {
             spacing: 24px;
@@ -197,7 +222,7 @@ export component ConnectPage inherits Rectangle {
                             color: Theme.fg;
                             horizontal-stretch: 1;
                         }
-                        Btn { square: true; quiet: true; icon: @image-url("../assets/icons/copy.svg"); has-icon: true; clicked => { Logic.copy-text(State.pair-code); } }
+                        IconButton { icon: @image-url("../assets/icons/copy.svg"); clicked => { Logic.copy-text(State.pair-code); } }
                     }
                     MonoText { text: State.pair-expiry; font-size: 11px; }
                     MonoText { text: State.pair-url; font-size: 10px; overflow: elide; }
@@ -209,8 +234,15 @@ export component ConnectPage inherits Rectangle {
                 alignment: start;
                 spacing: 8px;
                 BodyText { text: "In the KFiles app: Connect → Scan QR. The code works once and expires in five minutes."; wrap: word-wrap; }
-                MonoText { text: "server fingerprint \{State.fingerprint}"; font-size: 11px; overflow: elide; }
-                Btn { text: "Refresh devices"; clicked => { Logic.refresh-devices(); } }
+                // The fingerprint is what a person reads out to check they are talking to
+                // their own server, so it wraps rather than ending in an ellipsis.
+                MonoText { text: "server fingerprint \{State.fingerprint}"; font-size: 11px; wrap: word-wrap; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    Btn { text: "New code"; icon: @image-url("../assets/icons/qr.svg"); has-icon: true; primary: true; clicked => { Logic.new-pair-code(); } }
+                    Btn { text: "Refresh devices"; icon: @image-url("../assets/icons/refresh.svg"); has-icon: true; clicked => { Logic.refresh-devices(); } }
+                }
             }
         }
         Label { text: "PAIRED DEVICES"; }
@@ -226,9 +258,10 @@ export component ConnectPage inherits Rectangle {
                 HorizontalLayout {
                     padding-left: 12px; padding-right: 12px;
                     spacing: 12px;
-                    Icon { source: @image-url("../assets/icons/phone.svg"); size: 16px; tint: Theme.muted; vertical-alignment: center; }
+                    RowIcon { source: @image-url("../assets/icons/phone.svg"); size: 16px; column: 16px; tint: Theme.muted; }
                     VerticalLayout {
                         horizontal-stretch: 1;
+                        alignment: center;
                         spacing: 0px;
                         Text { text: device.name; font-family: Theme.font-ui; font-size: 13px; color: Theme.fg; }
                         MonoText { text: device.detail; font-size: 11px; overflow: elide; }
@@ -263,24 +296,44 @@ export component TrashPage inherits Rectangle {
         }
         if (State.trash.length > 0) : Card {
             vertical-stretch: 0;
+            // The same column header the web client draws: "25 min ago" is the deleted
+            // column, and without the header it was a date under nothing.
+            Rectangle {
+                height: 32px;
+                background: Theme.surface2;
+                HorizontalLayout {
+                    padding-left: 12px; padding-right: 12px;
+                    spacing: 12px;
+                    Rectangle { width: 24px; background: transparent; }
+                    Label { text: "NAME"; height: 32px; horizontal-stretch: 1; }
+                    Label { text: "DELETED"; height: 32px; width: 110px; horizontal-alignment: right; }
+                    Label { text: "ACTIONS"; height: 32px; width: 150px; horizontal-alignment: right; }
+                }
+            }
             for item[index] in State.trash : Rectangle {
                 height: Theme.row-height;
                 HorizontalLayout {
                     padding-left: 12px; padding-right: 12px;
                     spacing: 12px;
-                    Icon {
+                    RowIcon {
                         source: item.is-folder ? @image-url("../assets/icons/folder.svg") : @image-url("../assets/icons/file.svg");
-                        size: 16px; tint: Theme.muted; vertical-alignment: center;
+                        size: 16px; column: 24px; tint: Theme.muted;
                     }
                     VerticalLayout {
                         horizontal-stretch: 1;
+                        alignment: center;
                         spacing: 0px;
                         Text { text: item.name; font-family: Theme.font-ui; font-size: 13px; color: Theme.fg; overflow: elide; }
                         MonoText { text: item.detail; font-size: 11px; }
                     }
                     MonoText { text: item.deleted; width: 110px; horizontal-alignment: right; }
-                    RowAction { text: "Restore"; clicked => { Logic.restore-item(index); } }
-                    RowAction { text: "Delete"; danger: true; clicked => { Logic.purge-item(index); } }
+                    HorizontalLayout {
+                        width: 150px;
+                        spacing: 4px;
+                        alignment: end;
+                        RowAction { text: "Restore"; clicked => { Logic.restore-item(index); } }
+                        RowAction { text: "Delete"; danger: true; clicked => { Logic.purge-item(index); } }
+                    }
                 }
                 Rectangle { y: parent.height - 1px; height: 1px; width: 100%; background: Theme.line; }
             }

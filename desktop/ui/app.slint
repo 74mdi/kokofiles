@@ -16,7 +16,7 @@ import { SheetOverlay } from "sheet.slint";
 export { State, Logic }
 export { Theme }
 export { FileItem, Crumb, DesignItem, DetailRow, FormField, PickItem, LogItem, ShareItem, DeviceItem, TrashItem, TokenItem, EndpointItem, UploadRow, StatItem, SheetKind, Tone, View }
-import { Btn, Field, Icon, Label, DisplayText, BodyText, MonoText, Card, Hairline, Badge, Dot, Progress, Check, EmptyState } from "components.slint";
+import { Btn, Field, Icon, RowIcon, IconButton, Label, DisplayText, BodyText, MonoText, Card, Hairline, Badge, Dot, Progress, Check, EmptyState } from "components.slint";
 
 component RailLink inherits Rectangle {
     in property <string> text;
@@ -32,7 +32,7 @@ component RailLink inherits Rectangle {
         padding-right: 10px;
         spacing: 10px;
         alignment: start;
-        Icon { source: root.icon; size: 16px; tint: root.current ? Theme.fg : Theme.muted; }
+        RowIcon { source: root.icon; size: 16px; column: 16px; tint: root.current ? Theme.fg : Theme.muted; }
         Text {
             text: root.text;
             font-family: Theme.font-ui;
@@ -181,6 +181,13 @@ component LoginPage inherits Rectangle {
 
 component FilesPage inherits Rectangle {
     background: Theme.bg;
+    // The web's grid is `grid-cols-2 sm:grid-cols-3 lg:grid-cols-4`: the breakpoints are
+    // on the window and this page starts at the rail's edge.
+    property <length> page-width: State.win-w - Theme.rail-width;
+    property <int> grid-cols: root.page-width >= 804px ? 4 : root.page-width >= 356px ? 3 : 2;
+    // A GridLayout sizes each column to its content, so the cards came out 285, 336 and
+    // 342 wide and two of them touched. The width is worked out once instead.
+    property <length> card-width: (root.page-width - 64px - 12px * (root.grid-cols - 1)) / root.grid-cols;
     VerticalLayout {
         padding-left: 32px;
         padding-right: 32px;
@@ -259,14 +266,15 @@ component FilesPage inherits Rectangle {
 
         // Grid: the same rows, drawn as cards. Folders and files both, because a
         // folder is the only way into a folder and a files-only grid hid them.
-        if (State.grid) : Flickable {
+        if (State.grid && State.rows.length > 0) : Flickable {
             vertical-stretch: 1;
             content-width: self.width;
             GridLayout {
                 spacing: 12px;
                 for row[index] in State.rows : Rectangle {
-                    row: Math.floor(index / 4);
-                    col: Math.mod(index, 4);
+                    width: root.card-width;
+                    row: Math.floor(index / root.grid-cols);
+                    col: Math.mod(index, root.grid-cols);
                     height: 136px;
                     border-width: 1px;
                     border-color: cell.has-hover ? Theme.muted : Theme.line;
@@ -296,8 +304,9 @@ component FilesPage inherits Rectangle {
             }
         }
 
-        // The table: head, then rows.
-        if (!State.grid) : Card {
+        // The table: head, then rows. With nothing to list the card is gone, so the
+        // empty state below is the only thing on the page and the only thing to do.
+        if (!State.grid && State.rows.length > 0) : Card {
             vertical-stretch: 1;
             Rectangle {
                 height: 32px;
@@ -308,10 +317,12 @@ component FilesPage inherits Rectangle {
                     spacing: 12px;
                     Check { checked: false; toggled(v) => { Logic.select-all(v); } }
                     Rectangle { width: 24px; background: transparent; }
-                    Label { text: "NAME"; horizontal-stretch: 1; }
-                    Label { text: "SIZE"; width: 96px; horizontal-alignment: right; }
-                    Label { text: "MODIFIED"; width: 112px; horizontal-alignment: right; }
-                    Rectangle { width: 104px; background: transparent; }
+                    Label { text: "NAME"; height: 32px; horizontal-stretch: 1; }
+                    Label { text: "SIZE"; height: 32px; width: 96px; horizontal-alignment: right; }
+                    Label { text: "MODIFIED"; height: 32px; width: 112px; horizontal-alignment: right; }
+                    // The width of the two row buttons, so the icon column sits under the
+                    // space the header keeps for it.
+                    Rectangle { width: 72px; background: transparent; }
                 }
             }
             ListView {
@@ -326,12 +337,11 @@ component FilesPage inherits Rectangle {
                         padding-right: 12px;
                         spacing: 12px;
                         Check { checked: row.selected; toggled(v) => { Logic.toggle-row(index); } }
-                        Icon {
+                        RowIcon {
                             source: row.is-folder ? @image-url("../assets/icons/folder.svg") : @image-url("../assets/icons/file.svg");
                             size: 16px;
-                            width: 24px;
+                            column: 24px;
                             tint: Theme.muted;
-                            vertical-alignment: center;
                         }
                         Text {
                             text: row.name;
@@ -345,11 +355,11 @@ component FilesPage inherits Rectangle {
                         MonoText { text: row.size; width: 96px; horizontal-alignment: right; }
                         MonoText { text: row.modified; width: 112px; horizontal-alignment: right; }
                         HorizontalLayout {
-                            width: 104px;
-                            spacing: 2px;
+                            width: 72px;
+                            spacing: 4px;
                             alignment: end;
-                            Btn { square: true; quiet: true; icon: @image-url("../assets/icons/download.svg"); has-icon: true; clicked => { Logic.download-row(index); } }
-                            Btn { square: true; quiet: true; icon: @image-url("../assets/icons/more.svg"); has-icon: true; clicked => { Logic.open-row(index); } }
+                            IconButton { icon: @image-url("../assets/icons/download.svg"); clicked => { Logic.download-row(index); } }
+                            IconButton { icon: @image-url("../assets/icons/more.svg"); clicked => { Logic.open-row(index); } }
                         }
                     }
                     touch := TouchArea {
@@ -362,9 +372,12 @@ component FilesPage inherits Rectangle {
             }
         }
         if (State.rows.length == 0) : EmptyState {
+            vertical-stretch: 1;
             title: "This folder is empty";
-            detail: "Upload files, or drop them on the window.";
-            height: 200px;
+            detail: "Upload files or create a webhook for your bots.";
+            action: "Upload files";
+            has-action: true;
+            acted => { Logic.upload(); }
         }
     }
 }
@@ -397,8 +410,15 @@ component ToastView inherits Rectangle {
 
 export component AppWindow inherits Window {
     title: "KFiles";
-    width: 1280px;
-    height: 860px;
+    // The host can pin the window to another size for a layout audit at a narrow
+    // width; the defaults are the web client's desktop window.
+    in property <length> win-w: 1280px;
+    in property <length> win-h: 860px;
+    width: root.win-w;
+    height: root.win-h;
+    init => { State.win-w = root.width; State.win-h = root.height; }
+    changed width => { State.win-w = root.width; }
+    changed height => { State.win-h = root.height; }
     icon: @image-url("../assets/icons/app.svg");
     background: Theme.bg;
 

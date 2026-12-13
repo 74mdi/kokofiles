@@ -150,6 +150,10 @@ export struct LogItem {
 
 export global State {
     in-out property <View> view: View.login;
+    // The window's size, published so a page can work out a column width without
+    // reading its own width back from the layout that gives it that width.
+    in-out property <length> win-w: 1280px;
+    in-out property <length> win-h: 860px;
     in-out property <bool> signed-in: false;
     in-out property <bool> busy: false;
     in-out property <string> server: "";

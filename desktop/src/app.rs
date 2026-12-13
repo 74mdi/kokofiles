@@ -16,6 +16,9 @@ use crate::slint_generatedAppWindow::{AppWindow, DesignItem, FileItem, Logic, St
 pub struct Options {
     pub server: String,
     pub screenshot: Option<PathBuf>,
+    /// The window size a screenshot is taken at. Most layout defects only show up
+    /// when the window is narrow, so the audit runs at two sizes.
+    pub size: Option<(f32, f32)>,
 }
 
 struct Ctx {
@@ -32,6 +35,12 @@ struct Ctx {
     confirm: Mutex<String>,
     picker_dir: Mutex<PathBuf>,
     picker_picks: Mutex<Vec<PathBuf>>,
+}
+
+/// "1 file", "3 files": the count and the noun agree, the way the web client's
+/// `${n} file${n === 1 ? "" : "s"}` does.
+fn plural(n: usize, noun: &str) -> String {
+    format!("{} {}{}", n, noun, if n == 1 { "" } else { "s" })
 }
 
 fn session_path() -> PathBuf {
@@ -329,6 +338,12 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
                 .into(),
         );
     }
+    if let Some((w, h)) = opts.size {
+        // The window's size is a Slint property, so the capture is drawn at the size
+        // that was asked for rather than the compiled default.
+        ui.set_win_w(w);
+        ui.set_win_h(h);
+    }
     if opts.screenshot.is_some() {
         ui.set_capture(true);
     }
@@ -616,9 +631,14 @@ fn initial_load(ui: &AppWindow, ctx: &Arc<Ctx>) {
 /// Render every screen to a PNG. `--screenshot` is how this client is checked on a
 /// machine with nobody in front of it: it walks the six destinations, waits for each
 /// one to load, and writes what the window actually drew.
+/// Render every screen and every sheet to a PNG at the window size it was given.
+///
+/// `--screenshot` is how this client is reviewed on a machine with nobody in front of
+/// it, and how the layout audit runs at a second, narrower window size: a panel that
+/// looks right at 1280 wide can wrap, clip or lose its rhythm at 900.
 fn capture(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
-    let steps = [
+    let views = [
         crate::slint_generatedAppWindow::View::Files,
         crate::slint_generatedAppWindow::View::Shares,
         crate::slint_generatedAppWindow::View::Webhooks,
@@ -630,67 +650,189 @@ fn capture(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
     let ctx = ctx.clone();
     let index = std::rc::Rc::new(std::cell::Cell::new(0usize));
     let timer = slint::Timer::default();
-    timer.start(slint::TimerMode::Repeated, std::time::Duration::from_millis(1200), move || {
-        let Some(ui) = weak.upgrade() else { return };
-        let n = index.get();
-        if n > 0 {
-            let state = ui.global::<State>();
-            let view = state.get_view();
-            let name = if state.get_sheet() != crate::SheetKind::None {
-                format!("sheet-{:?}", state.get_sheet()).to_lowercase()
-            } else if view == crate::slint_generatedAppWindow::View::Files && state.get_grid() {
-                "files-grid".to_string()
-            } else {
-                format!("{:?}", view).to_lowercase()
-            };
-            if let Ok(buffer) = ui.window().take_snapshot() {
-                if let Some(image) = image::RgbaImage::from_raw(buffer.width(), buffer.height(), buffer.as_bytes().to_vec()) {
-                    let path = dir.join(format!("{}.png", name));
-                    let _ = image.save(&path);
-                    eprintln!("wrote {}", path.display());
+    timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(900),
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let n = index.get();
+            // The sign-in screen is only on screen before the first view loads, so it
+            // is captured at tick zero; every other screen is captured after it loads.
+            if n > 0 || ui.global::<State>().get_view() == crate::slint_generatedAppWindow::View::Login {
+                let state = ui.global::<State>();
+                let name = if state.get_sheet() != crate::SheetKind::None {
+                    format!("sheet-{:?}", state.get_sheet()).to_lowercase()
+                } else if state.get_view() == crate::slint_generatedAppWindow::View::Files
+                    && state.get_grid()
+                {
+                    "files-grid".to_string()
+                } else {
+                    format!("{:?}", state.get_view()).to_lowercase()
+                };
+                if let Ok(buffer) = ui.window().take_snapshot() {
+                    if let Some(image) = image::RgbaImage::from_raw(
+                        buffer.width(),
+                        buffer.height(),
+                        buffer.as_bytes().to_vec(),
+                    ) {
+                        let path = dir.join(format!("{}.png", name));
+                        let _ = image.save(&path);
+                        eprintln!("wrote {}", path.display());
+                    }
                 }
             }
-        }
-        if n < steps.len() {
-            ui.global::<State>().set_view(steps[n]);
-            load_view(&ui, &ctx);
-            index.set(n + 1);
-        } else if n == steps.len() {
-            open_form(
-                &ui,
-                crate::SheetKind::Share,
-                "Share 1 file",
-                "Anyone with the link can open it.",
-                "Create link",
-                false,
-                vec![
-                    form_field("expires", "EXPIRES", "No expiry", "", "options", &["No expiry", "1 hour", "1 day", "7 days", "30 days"]),
-                    form_field("password", "PASSWORD", "", "Optional", "password", &[]),
-                ],
-            );
-            index.set(n + 1);
-        } else if n == steps.len() + 1 {
-            // The sheet closes and the same folder is drawn as a grid.
-            ui.global::<State>().set_sheet(crate::SheetKind::None);
-            ui.global::<State>().set_view(crate::slint_generatedAppWindow::View::Files);
-            ui.global::<State>().set_grid(true);
-            load_view(&ui, &ctx);
-            index.set(n + 1);
-        } else if n == steps.len() + 2 {
-            // The picker, opened the way the Upload button opens it.
+
             let state = ui.global::<State>();
-            state.set_sheet(crate::SheetKind::Picker);
-            state.set_sheet_title("Choose files to upload".into());
-            state.set_sheet_message("Pick one or more files. They upload in 4 MiB chunks and resume if the connection drops.".into());
-            state.set_sheet_primary("Upload".into());
-            state.set_sheet_danger(false);
-            clear_fields(&ui);
-            picker_list(&ui, &ctx, &PathBuf::from("/downloads/kokofiles/desktop"));
+            let first_file = state
+                .get_rows()
+                .iter()
+                .find(|row| !row.is_folder)
+                .map(|row| row.name.to_string())
+                .unwrap_or_else(|| "notes.md".into());
+
+            match n {
+                _ if n < views.len() => {
+                    state.set_view(views[n]);
+                    load_view(&ui, &ctx);
+                }
+                n if n == views.len() => {
+                    state.set_view(crate::slint_generatedAppWindow::View::Files);
+                    state.set_grid(true);
+                    load_view(&ui, &ctx);
+                }
+                n if n == views.len() + 1 => {
+                    state.set_grid(false);
+                    load_view(&ui, &ctx);
+                    open_form(
+                        &ui,
+                        crate::SheetKind::NewFolder,
+                        "New folder",
+                        "It is created in the folder you are looking at.",
+                        "Create",
+                        false,
+                        vec![form_field("name", "FOLDER NAME", "", "Photos 2026", "text", &[])],
+                    );
+                }
+                n if n == views.len() + 2 => {
+                    open_form(
+                        &ui,
+                        crate::SheetKind::Rename,
+                        "Rename",
+                        "",
+                        "Save name",
+                        false,
+                        vec![form_field("name", "NAME", &first_file, "Name", "text", &[])],
+                    );
+                }
+                n if n == views.len() + 3 => {
+                    open_form(
+                        &ui,
+                        crate::SheetKind::Move,
+                        "Move files",
+                        "The folder has to exist.",
+                        "Move",
+                        false,
+                        vec![form_field(
+                            "path",
+                            "DESTINATION FOLDER",
+                            "/",
+                            "/photos/2026",
+                            "text",
+                            &[],
+                        )],
+                    );
+                }
+                n if n == views.len() + 4 => {
+                    open_form(
+                        &ui,
+                        crate::SheetKind::Share,
+                        "Share 1 file",
+                        "Anyone with the link can open it.",
+                        "Create link",
+                        false,
+                        vec![
+                            form_field(
+                                "expires",
+                                "EXPIRES",
+                                "No expiry",
+                                "",
+                                "options",
+                                &["No expiry", "1 hour", "1 day", "7 days", "30 days"],
+                            ),
+                            form_field("password", "PASSWORD", "", "Optional", "password", &[]),
+                        ],
+                    );
+                }
+                n if n == views.len() + 5 => {
+                    clear_fields(&ui);
+                    let row = ui.global::<State>().get_rows().iter().next();
+                    let details = vec![
+                        crate::DetailRow {
+                            label: "Size".into(),
+                            value: row
+                                .as_ref()
+                                .map(|r| r.size.to_string())
+                                .unwrap_or_default()
+                                .into(),
+                        },
+                        crate::DetailRow {
+                            label: "Type".into(),
+                            value: row
+                                .as_ref()
+                                .map(|r| r.mime.to_string())
+                                .unwrap_or_default()
+                                .into(),
+                        },
+                        crate::DetailRow {
+                            label: "Path".into(),
+                            value: row
+                                .as_ref()
+                                .map(|r| r.path.to_string())
+                                .unwrap_or_default()
+                                .into(),
+                        },
+                        crate::DetailRow {
+                            label: "Modified".into(),
+                            value: row
+                                .as_ref()
+                                .map(|r| r.modified_abs.to_string())
+                                .unwrap_or_default()
+                                .into(),
+                        },
+                    ];
+                    state.set_sheet(crate::SheetKind::Details);
+                    state.set_sheet_title(
+                        row.as_ref()
+                            .map(|r| r.name.to_string())
+                            .unwrap_or_default()
+                            .into(),
+                    );
+                    state.set_sheet_message("".into());
+                    state.set_sheet_primary("Done".into());
+                    state.set_sheet_danger(false);
+                    state.set_details(ModelRc::new(VecModel::from(details)));
+                }
+                n if n == views.len() + 6 => {
+                    clear_fields(&ui);
+                    clear_details(&ui);
+                    state.set_sheet(crate::SheetKind::Picker);
+                    state.set_sheet_title("Choose files to upload".into());
+                    state.set_sheet_message(
+                        "Pick one or more files. They upload in 4 MiB chunks and resume if the connection drops."
+                            .into(),
+                    );
+                    state.set_sheet_primary("Upload".into());
+                    state.set_sheet_danger(false);
+                    let home = std::env::var("HOME").unwrap_or_else(|_| "/".into());
+                    picker_list(&ui, &ctx, &PathBuf::from(home));
+                }
+                _ => {
+                    let _ = slint::quit_event_loop();
+                }
+            }
             index.set(n + 1);
-        } else {
-            let _ = slint::quit_event_loop();
-        }
-    });
+        },
+    );
     std::mem::forget(timer);
 }
 
@@ -817,9 +959,9 @@ fn apply_trash(ui: &AppWindow, trash: &Trash) {
     state.set_retention(format!("{} days", trash.retention_days).into());
     state.set_trash_note(
         format!(
-            "{} file(s) and {} folder(s) in the trash · cleared {} days after deletion",
-            trash.files.len(),
-            trash.folders.len(),
+            "{} and {} in the trash · cleared {} days after deletion",
+            plural(trash.files.len(), "file"),
+            plural(trash.folders.len(), "folder"),
             trash.retention_days
         )
         .into(),
@@ -980,7 +1122,15 @@ fn open_form(
     state.set_sheet_message(message.into());
     state.set_sheet_primary(primary.into());
     state.set_sheet_danger(danger);
+    clear_details(ui);
     state.set_fields(ModelRc::new(VecModel::from(fields)));
+}
+
+/// One detail-row list serves every sheet, so opening a sheet that has none of its own
+/// has to empty it: the picker was drawing the last file's details above its listing.
+fn clear_details(ui: &AppWindow) {
+    ui.global::<State>()
+        .set_details(ModelRc::new(VecModel::from(Vec::<crate::DetailRow>::new())));
 }
 
 /// Forms share one field list, so opening a sheet that has no fields of its own has
@@ -1249,14 +1399,14 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
                 dest.clone()
             };
             api.batch(&sel, "move", Some(&to))?;
-            Ok(format!("Moved {} file(s)", sel.len()))
+            Ok(format!("Moved {}", plural(sel.len(), "file")))
         }),
         crate::SheetKind::Share => Box::new(move || {
             let hours = hours_for(&expires);
             for id in &sel {
                 api.create_share(id, hours, &password)?;
             }
-            Ok(format!("{} link(s) created", sel.len()))
+            Ok(format!("{} created", plural(sel.len(), "link")))
         }),
         crate::SheetKind::ShareNew => Box::new(move || {
             let hours = hours_for(&expires);
@@ -1453,7 +1603,7 @@ fn wire_more(ui: &AppWindow, ctx: &Arc<Ctx>) {
             open_form(
                 &ui,
                 crate::SheetKind::Share,
-                &format!("Share {} file(s)", count),
+                &format!("Share {}", plural(count, "file")),
                 "Anyone with the link can open it.",
                 "Create link",
                 false,
@@ -1508,6 +1658,7 @@ fn wire_more(ui: &AppWindow, ctx: &Arc<Ctx>) {
             state.set_sheet_primary("Upload".into());
             state.set_sheet_danger(false);
             clear_fields(&ui);
+            clear_details(&ui);
             let dir = ctx.picker_dir.lock().expect("state").clone();
             picker_list(&ui, &ctx, &dir);
         });
@@ -1856,8 +2007,10 @@ fn wire_actions(ui: &AppWindow, ctx: &Arc<Ctx>) {
                             .iter()
                             .map(|d| crate::LogItem {
                                 title: format!(
-                                    "{} · {} · {} attempt(s)",
-                                    d.kind, d.state, d.attempts
+                                    "{} · {} · {}",
+                                    d.kind,
+                                    d.state,
+                                    plural(d.attempts as usize, "attempt")
                                 )
                                 .into(),
                                 detail: format!(

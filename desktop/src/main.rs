@@ -21,6 +21,7 @@ fn main() {
     let mut server = String::new();
     let mut screenshot: Option<PathBuf> = None;
     let mut upload: Option<PathBuf> = None;
+    let mut size: Option<(f32, f32)> = None;
     let mut remote = String::from("/");
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -29,6 +30,18 @@ fn main() {
             "--screenshot" => screenshot = args.next().map(PathBuf::from),
             "--upload" => upload = args.next().map(PathBuf::from),
             "--path" => remote = args.next().unwrap_or_else(|| "/".into()),
+            // The window a screenshot is taken at: most layout defects only show up
+            // when the window is narrow, so the audit runs at two sizes.
+            "--size" => {
+                if let Some(value) = args.next() {
+                    let mut parts = value.split('x');
+                    let w = parts.next().and_then(|v| v.parse::<f32>().ok());
+                    let h = parts.next().and_then(|v| v.parse::<f32>().ok());
+                    if let (Some(w), Some(h)) = (w, h) {
+                        size = Some((w, h));
+                    }
+                }
+            }
             "--help" | "-h" => {
                 println!("kfiles-desktop [--server URL] [--screenshot DIR]");
                 return;
@@ -50,7 +63,7 @@ fn main() {
         }
     }
 
-    if let Err(err) = app::run(app::Options { server, screenshot }) {
+    if let Err(err) = app::run(app::Options { server, screenshot, size }) {
         eprintln!("kfiles-desktop: {}", err);
         std::process::exit(1);
     }

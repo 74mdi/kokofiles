@@ -67,7 +67,9 @@ export component Btn inherits Rectangle {
     callback clicked;
 
     height: Theme.btn-height;
-    preferred-width: root.square ? Theme.btn-height : (horizontal.preferred-width + 24px);
+    // `.kf-btn` pads 12 px a side and the inner layout already carries that padding,
+    // so adding it again made every button 24 px wider than the web client's.
+    preferred-width: root.square ? Theme.btn-height : horizontal.preferred-width;
     border-radius: Theme.radius;
     border-width: root.quiet ? 0px : 1px;
     border-color: root.primary || root.pressed ? Theme.accent : (root.hovered ? Theme.muted : Theme.line);
@@ -229,7 +231,8 @@ export component Check inherits Rectangle {
     in property <bool> checked: false;
     callback toggled(bool);
     width: 24px;
-    height: 24px;
+    // No fixed height: a layout pins a fixed-height child to the top of the row, which
+    // put the box 6 px above the line it belongs to. The box centres itself instead.
     background: transparent;
     box := Rectangle {
         x: (parent.width - 13px) / 2;
@@ -258,6 +261,9 @@ export component Check inherits Rectangle {
 // does on the web. Slint has no radio group, so the host keeps the value.
 export component Segmented inherits Rectangle {
     in property <[string]> options;
+    // What each option reads as. The value is what the host stores; the label is what
+    // a person sees, and "auto" is not a label for a motion setting.
+    in property <[string]> labels: root.options;
     in property <string> value;
     callback picked(string);
     height: Theme.btn-height;
@@ -266,8 +272,8 @@ export component Segmented inherits Rectangle {
     seg := HorizontalLayout {
         spacing: 4px;
         alignment: start;
-        for option in root.options : Btn {
-            text: option;
+        for option[index] in root.options : Btn {
+            text: index < root.labels.length ? root.labels[index] : option;
             pressed: option == root.value;
             clicked => { root.picked(option); }
         }
@@ -278,6 +284,11 @@ export component Segmented inherits Rectangle {
 export component EmptyState inherits Rectangle {
     in property <string> title;
     in property <string> detail;
+    // One action, when the empty state has something to offer: an empty folder used to
+    // name two ways to fill it and offer neither.
+    in property <string> action;
+    in property <bool> has-action: false;
+    callback acted;
     background: transparent;
     height: content.preferred-height;
     content := VerticalLayout {
@@ -298,5 +309,49 @@ export component EmptyState inherits Rectangle {
             horizontal-alignment: center;
             wrap: word-wrap;
         }
+        if (root.has-action) : HorizontalLayout {
+            padding-top: 12px;
+            alignment: center;
+            Btn { text: root.action; primary: true; clicked => { root.acted(); } }
+        }
+    }
+}
+
+// A row lays its children out from the top, so a 16 px glyph in a 44 px row floated
+// above the name it labels. Anything that has to sit on the row's centre line goes
+// through one of these two: the box takes the row's height, the content centres.
+export component RowIcon inherits Rectangle {
+    in property <image> source;
+    in property <length> size: 16px;
+    in property <length> column: 24px;
+    in property <brush> tint: Theme.muted;
+    width: root.column;
+    background: transparent;
+    Icon {
+        source: root.source;
+        size: root.size;
+        tint: root.tint;
+        x: (root.width - root.size) / 2;
+        y: (root.height - root.size) / 2;
+    }
+}
+
+// The same for a square icon button: 34 px, on the row's centre line. It is a layout
+// so the row stretches it and `alignment: center` puts the button on that line.
+export component IconButton inherits VerticalLayout {
+    in property <image> icon;
+    in property <bool> quiet: true;
+    in property <bool> enabled: true;
+    callback clicked;
+    alignment: center;
+    Btn {
+        width: Theme.btn-height;
+        height: Theme.btn-height;
+        square: true;
+        quiet: root.quiet;
+        icon: root.icon;
+        has-icon: true;
+        enabled: root.enabled;
+        clicked => { root.clicked(); }
     }
 }

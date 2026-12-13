@@ -16,6 +16,8 @@ component SettingRow inherits Rectangle {
         spacing: 24px;
         VerticalLayout {
             horizontal-stretch: 1;
+            // Centred, not stretched: the hint used to sit on the row's hairline.
+            alignment: center;
             spacing: 2px;
             Text { text: root.title; font-family: Theme.font-ui; font-size: 13px; color: Theme.fg; }
             Text { text: root.hint; font-family: Theme.font-ui; font-size: 12px; color: Theme.muted; wrap: word-wrap; }
@@ -26,6 +28,14 @@ component SettingRow inherits Rectangle {
 
 export component SettingsPage inherits Rectangle {
     background: Theme.bg;
+    // Equal columns, as the web's `sm:grid-cols-2` and `sm:grid-cols-4` give: a stretch
+    // factor alone let the widest label set its own width, so the cards came out 466
+    // and 522 and the four storage numbers did not line up.
+    property <length> page-width: State.win-w - Theme.rail-width;
+    property <int> design-cols: State.designs.length <= 0 ? 1 : State.designs.length;
+    property <length> design-card-w: (root.page-width - 64px - 8px * (root.design-cols - 1)) / root.design-cols;
+    property <int> stat-cols: State.storage-stats.length <= 0 ? 1 : State.storage-stats.length;
+    property <length> stat-w: (root.page-width - 64px - 32px - 24px * (root.stat-cols - 1)) / root.stat-cols;
     // Settings is taller than the window, so the page scrolls as a whole.
     Flickable {
         content-width: self.width;
@@ -42,8 +52,7 @@ export component SettingsPage inherits Rectangle {
         HorizontalLayout {
             spacing: 8px;
             for design in State.designs : Rectangle {
-                horizontal-stretch: 1;
-                height: 64px;
+                width: root.design-card-w;
                 border-width: 1px;
                 border-color: Theme.design-id == design.id ? Theme.fg : Theme.line;
                 border-radius: Theme.radius-lg;
@@ -52,16 +61,16 @@ export component SettingsPage inherits Rectangle {
                     padding: 12px;
                     spacing: 2px;
                     Text { text: design.name; font-family: Theme.font-display; font-size: 15px; color: Theme.fg; }
-                    Text { text: design.blurb; font-family: Theme.font-ui; font-size: 12px; color: Theme.muted; overflow: elide; }
+                    Text { text: design.blurb; font-family: Theme.font-ui; font-size: 12px; color: Theme.muted; wrap: word-wrap; }
                 }
                 TouchArea { mouse-cursor: pointer; clicked => { Logic.set-design(design.id); } }
             }
         }
         SettingRow { title: "Theme"; hint: "Follows the system unless you pick one.";
-            Segmented { options: ["light", "dark", "system"]; value: State.theme; picked(v) => { Logic.set-theme(v); } }
+            Segmented { options: ["light", "dark", "system"]; labels: ["Light", "Dark", "System"]; value: State.theme; picked(v) => { Logic.set-theme(v); } }
         }
         SettingRow { title: "Neutral scale"; hint: "One scale for the whole palette.";
-            Segmented { options: ["zinc", "stone", "neutral", "slate"]; value: State.scale; picked(v) => { Logic.set-scale(v); } }
+            Segmented { options: ["zinc", "stone", "neutral", "slate"]; labels: ["Zinc", "Stone", "Neutral", "Slate"]; value: State.scale; picked(v) => { Logic.set-scale(v); } }
         }
         SettingRow { title: "Accent"; hint: "Used only for selection, focus and active indicators.";
             HorizontalLayout {
@@ -71,10 +80,11 @@ export component SettingsPage inherits Rectangle {
             }
         }
         SettingRow { title: "Density"; hint: "Comfortable on web, compact for long lists.";
-            Segmented { options: ["comfortable", "compact"]; value: State.density; picked(v) => { Logic.set-density(v); } }
+            Segmented { options: ["comfortable", "compact"]; labels: ["Comfortable", "Compact"]; value: State.density; picked(v) => { Logic.set-density(v); } }
         }
         SettingRow { title: "Motion"; hint: "Reduce turns off the stagger and the route transitions.";
-            Segmented { options: ["auto", "reduce"]; value: State.motion; picked(v) => { Logic.set-motion(v); } }
+            // "auto" is the stored value; "Follow system" is what the web client shows.
+            Segmented { options: ["auto", "reduce"]; labels: ["Follow system", "Reduce"]; value: State.motion; picked(v) => { Logic.set-motion(v); } }
         }
         Rectangle { height: 8px; background: transparent; }
         Label { text: "STORAGE"; }
@@ -84,7 +94,7 @@ export component SettingsPage inherits Rectangle {
                 padding: 16px;
                 spacing: 24px;
                 for stat in State.storage-stats : VerticalLayout {
-                    horizontal-stretch: 1;
+                    width: root.stat-w;
                     spacing: 2px;
                     Label { text: stat.label; }
                     MonoText { text: stat.value; font-size: 15px; color: Theme.fg; }
