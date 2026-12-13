@@ -65,9 +65,10 @@ On a machine without fontconfig's headers, Slint's `fontique` dependency will no
 Setting `RUST_FONTCONFIG_DLOPEN=1` makes it dlopen fontconfig at runtime instead, which
 builds on a box that has the shared library but not the `-dev` package.
 
-**Windows** builds from the same source with the MSVC toolchain (`cargo build`), and there
-is no console window behind the app. That build has not been run yet: everything below was
-measured on Linux only.
+**Windows** builds from the same source with the MSVC toolchain, and there is no console
+window behind the app. CI builds and tests it on `windows-latest`: run 49131848011, both
+jobs green (Linux: format, clippy, tests; Windows: build and tests). Everything measured
+screen by screen below was measured on Linux.
 
 ## Checking it without a person in front of it
 
@@ -101,7 +102,6 @@ Not verified, and not to be described as working until it is:
 - scrolling the settings page;
 - drag and drop onto the window;
 - previews (image and text) and the row detail sheet;
-- any Windows build;
 - the app against a server behind TLS with a self-signed certificate.
 
 ## Licence

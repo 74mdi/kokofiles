@@ -296,7 +296,8 @@ cargo test
 Debian, `fontconfig-devel` on Fedora), which Slint's text stack links against. Without
 them the build stops in `fontique`; `RUST_FONTCONFIG_DLOPEN=1` is the way round a machine
 that has the runtime library but not the headers. Windows builds from the same source with
-the MSVC toolchain. The Windows build has never been run, so treat it as unproven.
+the MSVC toolchain, and CI builds and tests it on `windows-latest` (run 49131848011, both
+jobs green).
 
 **Checking a change without a display.** `cargo run -- --screenshot /tmp/shots` walks the
 six screens, waits for each one to load against the server it is pointed at, and writes a
