@@ -1,0 +1,35 @@
+# Built from this manifest on a GitHub runner, with no network inside the build:
+# the crates come from cargo-sources.json, which the workflow generates from
+# desktop/Cargo.lock before flatpak-builder starts.
+app-id: io.github.kfiles.KFiles
+runtime: org.freedesktop.Platform
+runtime-version: '24.08'
+sdk: org.freedesktop.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: kfiles-desktop
+finish-args:
+  # The app is a client for the user's own KFiles server, so it needs the network
+  # and a window. It does not need the home directory, a session bus it can talk
+  # to, or any device beyond the GPU the window is drawn with.
+  - --share=network
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+modules:
+  - name: kfiles-desktop
+    buildsystem: simple
+    build-options:
+      append-path: /usr/lib/sdk/rust-stable/bin
+      env:
+        CARGO_HOME: /run/build/kfiles-desktop/cargo
+        CARGO_NET_OFFLINE: 'true'
+    build-commands:
+      - cd desktop && cargo build --release --offline
+      - install -Dm755 desktop/target/release/kfiles-desktop /app/bin/kfiles-desktop
+      - install -Dm644 desktop/packaging/kfiles-desktop.desktop /app/share/applications/io.github.kfiles.KFiles.desktop
+      - install -Dm644 desktop/packaging/icons/kfiles-desktop-512.png /app/share/icons/hicolor/512x512/apps/io.github.kfiles.KFiles.png
+    sources:
+      - type: dir
+        path: ../..
+      - cargo-sources.json

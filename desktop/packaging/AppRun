@@ -1,0 +1,6 @@
+#!/bin/sh
+# The AppImage runs from a squashfs mount, so the binary is beside this script
+# rather than on PATH. Nothing else has to be set up: the fonts and icons are
+# inside the binary.
+HERE="$(dirname "$(readlink -f "$0")")"
+exec "$HERE/usr/bin/kfiles-desktop" "$@"

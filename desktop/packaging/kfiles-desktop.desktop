@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=KFiles
+GenericName=File server client
+Comment=Your files, your server
+Exec=kfiles-desktop %U
+Icon=kfiles-desktop
+Terminal=false
+Categories=Network;FileManager;
+Keywords=files;server;upload;share;
+StartupWMClass=kfiles-desktop

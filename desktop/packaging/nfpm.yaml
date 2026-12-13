@@ -1,0 +1,37 @@
+# One description, two packages. nfpm turns this into the .deb and the .rpm that
+# the desktop-packages workflow attaches to a release, so the two cannot drift.
+name: kfiles-desktop
+arch: amd64
+platform: linux
+version: ${VERSION}
+section: net
+priority: optional
+maintainer: 74mdi <97978397+74mdi@users.noreply.github.com>
+vendor: KFiles
+homepage: https://github.com/74mdi/kokofiles
+license: MIT
+description: |
+  KFiles desktop client: Rust and Slint, drawing the web client's design itself.
+  A native client for a KFiles server, with no webview: it talks to the same API
+  the web client uses.
+contents:
+  - src: dist/kfiles-desktop
+    dst: /usr/bin/kfiles-desktop
+    file_info:
+      mode: 0755
+  - src: packaging/kfiles-desktop.desktop
+    dst: /usr/share/applications/kfiles-desktop.desktop
+  - src: packaging/icons/kfiles-desktop-128.png
+    dst: /usr/share/icons/hicolor/128x128/apps/kfiles-desktop.png
+  - src: packaging/icons/kfiles-desktop-256.png
+    dst: /usr/share/icons/hicolor/256x256/apps/kfiles-desktop.png
+  - src: packaging/icons/kfiles-desktop-512.png
+    dst: /usr/share/icons/hicolor/512x512/apps/kfiles-desktop.png
+# Slint's text stack links against fontconfig. Debian and RPM name the package
+# differently, which is the one thing that genuinely differs between the two.
+depends:
+  - libfontconfig1
+overrides:
+  rpm:
+    depends:
+      - fontconfig

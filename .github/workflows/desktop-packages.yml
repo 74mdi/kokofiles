@@ -1,0 +1,236 @@
+# The four ways a Linux user installs this client: .deb, .rpm, AppImage, Flatpak.
+#
+# One job compiles the binary, three package it, and a last job attaches the
+# results to the release for the tag. They are separate jobs on purpose: a
+# broken Flatpak build must not cost anyone their .deb.
+#
+# Runs by hand (workflow_dispatch) to prove the pipeline, and on a v* tag to
+# publish. It never pushes a tag itself.
+
+name: desktop-packages
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: desktop-packages-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: "compile the release binary"
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      # Slint's text stack links against fontconfig.
+      - name: fontconfig development files
+        run: sudo apt-get update && sudo apt-get install -y libfontconfig1-dev
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop
+
+      - name: release build
+        working-directory: desktop
+        run: cargo build --release --locked
+
+      - name: strip
+        run: strip --strip-unneeded desktop/target/release/kfiles-desktop
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kfiles-desktop-bin
+          path: desktop/target/release/kfiles-desktop
+          if-no-files-found: error
+
+  deb-rpm:
+    name: "packages: .deb and .rpm"
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: kfiles-desktop-bin
+          path: desktop/dist
+
+      - name: nfpm
+        run: |
+          curl -sSfL -o /tmp/nfpm.tar.gz \
+            https://github.com/goreleaser/nfpm/releases/download/v2.38.0/nfpm_2.38.0_linux_amd64.tar.gz
+          sudo tar -xzf /tmp/nfpm.tar.gz -C /usr/local/bin nfpm
+          nfpm --version
+
+      - name: version from Cargo.toml
+        run: echo "VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' desktop/Cargo.toml)" >> "$GITHUB_ENV"
+
+      - name: build both
+        working-directory: desktop
+        run: |
+          chmod +x dist/kfiles-desktop
+          nfpm package --config packaging/nfpm.yaml --packager deb --target dist/
+          nfpm package --config packaging/nfpm.yaml --packager rpm --target dist/
+
+      - name: what came out
+        run: |
+          ls -l desktop/dist
+          dpkg-deb -I desktop/dist/kfiles-desktop_*_amd64.deb | sed -n '1,20p'
+          dpkg-deb -c desktop/dist/kfiles-desktop_*_amd64.deb
+
+      # Installed and launched on the runner, so "it installs" is a fact rather
+      # than an intention. The window is drawn into Xvfb, which is the same path
+      # --screenshot takes on a machine with no display.
+      - name: install the .deb and run it
+        run: |
+          set -e
+          sudo apt-get install -y xvfb
+          sudo dpkg -i desktop/dist/kfiles-desktop_*_amd64.deb
+          dpkg -l kfiles-desktop | tail -1
+          test -x /usr/bin/kfiles-desktop
+          test -f /usr/share/applications/kfiles-desktop.desktop
+          test -f /usr/share/icons/hicolor/256x256/apps/kfiles-desktop.png
+          xvfb-run -a kfiles-desktop --screenshot /tmp/installed-shots
+          ls /tmp/installed-shots | wc -l
+          sudo dpkg -r kfiles-desktop
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-deb-rpm
+          path: |
+            desktop/dist/*.deb
+            desktop/dist/*.rpm
+          if-no-files-found: error
+
+  appimage:
+    name: "packages: AppImage"
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: kfiles-desktop-bin
+          path: desktop/dist
+
+      - name: assemble the AppDir
+        run: |
+          set -e
+          root="$PWD/desktop/AppDir"
+          install -Dm755 desktop/dist/kfiles-desktop "$root/usr/bin/kfiles-desktop"
+          install -Dm755 desktop/packaging/AppRun "$root/AppRun"
+          install -Dm644 desktop/packaging/kfiles-desktop.desktop "$root/kfiles-desktop.desktop"
+          install -Dm644 desktop/packaging/icons/kfiles-desktop-256.png "$root/kfiles-desktop.png"
+          install -Dm644 desktop/packaging/icons/kfiles-desktop-256.png \
+            "$root/usr/share/icons/hicolor/256x256/apps/kfiles-desktop.png"
+
+      - name: appimagetool
+        run: |
+          set -e
+          curl -sSfL -o /tmp/appimagetool.AppImage \
+            https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x /tmp/appimagetool.AppImage
+
+      - name: build the AppImage
+        run: |
+          set -e
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' desktop/Cargo.toml)
+          ARCH=x86_64 VERSION="$version" /tmp/appimagetool.AppImage --appimage-extract-and-run \
+            --no-appstream desktop/AppDir "desktop/dist/KFiles-${version}-x86_64.AppImage"
+          chmod +x "desktop/dist/KFiles-${version}-x86_64.AppImage"
+          ls -l desktop/dist/*.AppImage
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-appimage
+          path: desktop/dist/*.AppImage
+          if-no-files-found: error
+
+  flatpak:
+    name: "packages: Flatpak"
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: flatpak tooling
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder python3-pip
+          flatpak remote-add --if-not-exists --system flathub \
+            https://flathub.org/repo/flathub.flatpakrepo
+
+      - name: runtime, sdk and the rust extension
+        run: |
+          sudo flatpak install -y --system flathub \
+            org.freedesktop.Platform//24.08 \
+            org.freedesktop.Sdk//24.08 \
+            org.freedesktop.Sdk.Extension.rust-stable//24.08
+
+      # flatpak-builder runs the build with no network, so the crates have to be
+      # in the manifest as sources. This turns Cargo.lock into exactly that.
+      - name: crates as manifest sources
+        run: |
+          set -e
+          pip install --break-system-packages aiohttp toml
+          curl -sSfL -o /tmp/flatpak-cargo-generator.py \
+            https://raw.githubusercontent.com/flatpak/flatpak-builder-tools/master/cargo/flatpak-cargo-generator.py
+          python3 /tmp/flatpak-cargo-generator.py desktop/Cargo.lock \
+            -o desktop/packaging/flatpak/cargo-sources.json
+          python3 -c "import json;d=json.load(open('desktop/packaging/flatpak/cargo-sources.json'));print(len(d),'sources')"
+
+      - name: build the flatpak
+        run: |
+          set -e
+          cd desktop/packaging/flatpak
+          flatpak-builder --system --force-clean --repo=repo --state-dir=state build-dir io.github.kfiles.KFiles.yml
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' ../../Cargo.toml)
+          flatpak build-bundle repo "../../dist/KFiles-${version}-x86_64.flatpak" io.github.kfiles.KFiles
+          ls -l ../../dist/*.flatpak
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-flatpak
+          path: desktop/dist/*.flatpak
+          if-no-files-found: error
+
+  release:
+    name: "attach to the release"
+    needs: [deb-rpm, appimage, flatpak]
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: checksums
+        run: |
+          cd dist
+          ls -l
+          sha256sum *.deb *.rpm *.AppImage *.flatpak > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          tag="${GITHUB_REF#refs/tags/}"
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
+            || gh release create "$tag" --repo "$GITHUB_REPOSITORY" \
+                 --title "KFiles $tag" --generate-notes --prerelease
+          gh release upload "$tag" --repo "$GITHUB_REPOSITORY" --clobber dist/*
