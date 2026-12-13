@@ -1590,18 +1590,20 @@ fun SharesScreen(api: Api) {
                             // the site marks it, where it cannot be pushed out of the row by
                             // a long name or a long URL.
                             Row(verticalAlignment = Alignment.CenterVertically) {
+                                // The badge comes first so nothing can push it out: it is
+                                // the one word on this line that changes what the link is.
+                                if (share.password) {
+                                    KfBadge("password")
+                                    Spacer(Modifier.width(8.dp))
+                                }
                                 Text(
                                     (if (share.revoked) "revoked"
                                     else if (share.expiresAt != null) timeUntil(share.expiresAt)
                                     else "no expiry") +
                                         " \u00b7 " + share.downloads + " download" + (if (share.downloads == 1) "" else "s"),
                                     style = kfMono11(), maxLines = 1,
-                                    modifier = Modifier.weight(1f, fill = false),
+                                    modifier = Modifier.weight(1f),
                                 )
-                                if (share.password) {
-                                    Spacer(Modifier.width(8.dp))
-                                    KfBadge("password")
-                                }
                             }
                         }
                         KfIconBtn(R.drawable.kf_copy, "Copy link") {
