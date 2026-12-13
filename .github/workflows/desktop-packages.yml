@@ -174,12 +174,11 @@ jobs:
           sudo flatpak remote-add --if-not-exists --system flathub \
             https://flathub.org/repo/flathub.flatpakrepo
 
-      - name: runtime, sdk and the rust extension
+      - name: runtime and sdk
         run: |
           sudo flatpak install -y --system flathub \
             org.freedesktop.Platform//24.08 \
-            org.freedesktop.Sdk//24.08 \
-            org.freedesktop.Sdk.Extension.rust-stable//24.08
+            org.freedesktop.Sdk//24.08
 
       # flatpak-builder runs the build with no network, so the crates have to be
       # in the manifest as sources. This turns Cargo.lock into exactly that.

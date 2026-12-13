@@ -5,8 +5,6 @@ app-id: io.github.kfiles.KFiles
 runtime: org.freedesktop.Platform
 runtime-version: '24.08'
 sdk: org.freedesktop.Sdk
-sdk-extensions:
-  - org.freedesktop.Sdk.Extension.rust-stable
 command: kfiles-desktop
 finish-args:
   # The app is a client for the user's own KFiles server, so it needs the network
@@ -20,7 +18,6 @@ modules:
   - name: kfiles-desktop
     buildsystem: simple
     build-options:
-      append-path: /usr/lib/sdk/rust-stable/bin
       env:
         CARGO_HOME: /run/build/kfiles-desktop/cargo
         CARGO_NET_OFFLINE: 'true'
@@ -28,7 +25,14 @@ modules:
     # relative to it. Pointing the source at the repository root instead put the
     # tree one level down and the build stopped at "cd: desktop: No such file".
     build-commands:
-      - cargo build --release --offline
+      # The freedesktop rust extension ships 1.89 and Slint 1.19 asks for 1.95, so the
+      # toolchain comes in as a source like anything else: fetched once by
+      # flatpak-builder, installed here, and the build itself stays offline.
+      - tar -xf rust.tar.gz
+      - ./rust-1.95.0-x86_64-unknown-linux-gnu/install.sh --prefix=/run/build/kfiles-desktop/rust --disable-ldconfig
+      - |
+        export PATH=/run/build/kfiles-desktop/rust/bin:$PATH
+        cargo build --release --offline
       - install -Dm755 target/release/kfiles-desktop /app/bin/kfiles-desktop
       - install -Dm644 packaging/kfiles-desktop.desktop /app/share/applications/io.github.kfiles.KFiles.desktop
       - install -Dm644 packaging/icons/kfiles-desktop-512.png /app/share/icons/hicolor/512x512/apps/io.github.kfiles.KFiles.png
@@ -43,4 +47,8 @@ modules:
           - dist
           - AppDir
           - packaging/flatpak
+      - type: archive
+        url: https://static.rust-lang.org/dist/rust-1.95.0-x86_64-unknown-linux-gnu.tar.gz
+        sha256: a47ac940abd12399d59ad15c877e7113fa35f2b9ec7e6a8a045d4fd8b9741dea
+        dest-filename: rust.tar.gz
       - cargo-sources.json
