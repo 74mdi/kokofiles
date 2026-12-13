@@ -149,6 +149,10 @@ fun KfBtn(
     danger: Boolean = false,
     small: Boolean = false,
     iconRes: Int? = null,
+    // A button that fills a row centres its label; one that sizes to its text keeps
+    // it at the left edge with the 12dp padding. Before this, a weighted button left
+    // its label stranded against one side.
+    center: Boolean = false,
     onClick: () -> Unit,
 ) {
     val t = LocalTokens.current
@@ -167,7 +171,11 @@ fun KfBtn(
             .clickable { onClick() }
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = if (center) {
+            Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
+        } else {
+            Arrangement.spacedBy(8.dp)
+        },
     ) {
         if (iconRes != null) {
             Icon(painterResource(iconRes), contentDescription = null, tint = fg, modifier = Modifier.size(14.dp))
@@ -337,27 +345,29 @@ fun KfEmpty(title: String, detail: String, action: (@Composable () -> Unit)? = n
     }
 }
 
-/** A .kf-setting-row: label over a hint, the control held to the right. */
+/** A .kf-setting-row: label over a hint, the control under it.
+ *
+ * The site holds the control to the right of the label, which works at 900 wide. At
+ * 360 the control column is most of the row, so the label was squeezed to about
+ * 112dp and its hint wrapped to four lines ("Used only for / selection, focus / and
+ * active / indicators.") while the control sat in a box half empty beside it. On the
+ * phone the control now takes its own line, which gives every control the same left
+ * edge, the page gutter, and the label the full width. Same words, same order.
+ */
 @Composable
 fun KfSettingRow(label: String, hint: String, control: @Composable () -> Unit) {
     val t = LocalTokens.current
     Column(Modifier.fillMaxWidth()) {
         Divider(color = t.line)
-        Row(
-            Modifier.fillMaxWidth().padding(vertical = 12.dp),
-            verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(24.dp),
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(label, style = TextStyle(fontFamily = t.ui, fontSize = 13.sp), color = t.fg)
-                Text(
-                    hint,
-                    style = TextStyle(fontFamily = t.ui, fontSize = 12.sp),
-                    color = t.muted,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
-            }
-            control()
+        Column(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 12.dp)) {
+            Text(label, style = TextStyle(fontFamily = t.ui, fontSize = 13.sp), color = t.fg)
+            Text(
+                hint,
+                style = TextStyle(fontFamily = t.ui, fontSize = 12.sp),
+                color = t.muted,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+            Box(Modifier.padding(top = 8.dp)) { control() }
         }
     }
 }

@@ -237,12 +237,25 @@ fun ConnectScreen(prefs: Prefs, onPaired: () -> Unit) {
                 KfLabel("Pairing code")
                 KfInput(code, { code = it }, "The code from Connect phone", modifier = Modifier.fillMaxWidth(), description = "Pairing code field")
                 Spacer(Modifier.height(4.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    KfBtn(if (busy) "Pairing\u2026" else "Pair this phone", primary = true) { doPair(server, code) }
-                    KfBtn("Scan QR", iconRes = R.drawable.kf_qr) { scanning = true }
+                // Three actions used to sit at three different widths across two rows,
+                // with the refresh button orphaned on its own line at its text width.
+                // Now the two pairing actions split the row evenly and the refresh takes
+                // the full width under them, which is what the card's rhythm says.
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    KfBtn(
+                        if (busy) "Pairing\u2026" else "Pair this phone",
+                        modifier = Modifier.weight(1f), primary = true, center = true,
+                    ) { doPair(server, code) }
+                    KfBtn(
+                        "Scan QR",
+                        modifier = Modifier.weight(1f), iconRes = R.drawable.kf_qr, center = true,
+                    ) { scanning = true }
                 }
                 if (!prefs.token.isNullOrBlank()) {
-                    KfBtn("Refresh devices", iconRes = R.drawable.kf_refresh) { scope.launch { loadDevices(announce = true) } }
+                    KfBtn(
+                        "Refresh devices",
+                        modifier = Modifier.fillMaxWidth(), iconRes = R.drawable.kf_refresh, center = true,
+                    ) { scope.launch { loadDevices(announce = true) } }
                 }
             }
         }
@@ -383,26 +396,34 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
         if (!plain) KfLabel("Workspace", modifier = Modifier.padding(bottom = 4.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
-                Text(if (path == "/") "Files" else path.trimEnd('/').substringAfterLast('/'), style = kfDisplay(24))
+                // One line, ellipsized: a long folder name used to wrap mid-word under
+                // the header buttons ("emptyfolde / r"), which read as a broken header.
+                Text(
+                    if (path == "/") "Files" else path.trimEnd('/').substringAfterLast('/'),
+                    style = kfDisplay(24), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
                 // The site shows a crumb trail only inside a folder, and hides it at the root.
                 if (path != "/") {
-                    val segments = path.trim('/').split('/').filter { it.isNotEmpty() }
+                    // The crumb trail is the way back, so it stops at the parent: the
+                    // folder you are in is already the title above it, and repeating it
+                    // there both duplicated the name and clipped it ("emptyfolde")
+                    // against the header buttons.
+                    val parents = path.trim('/').split('/').filter { it.isNotEmpty() }.dropLast(1)
                     Row(
                         Modifier.padding(top = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         Text("/", style = kfMono11(), modifier = Modifier.clickable { path = "/" })
-                        for ((index, segment) in segments.withIndex()) {
+                        for ((index, segment) in parents.withIndex()) {
                             Icon(
                                 painterResource(R.drawable.kf_chevron), contentDescription = null,
                                 tint = tokens.muted, modifier = Modifier.size(10.dp),
                             )
                             Text(
                                 segment,
-                                style = kfMono11(),
-                                color = if (index == segments.lastIndex) tokens.fg else tokens.muted,
-                                modifier = Modifier.clickable { path = "/" + segments.take(index + 1).joinToString("/") },
+                                style = kfMono11(), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.clickable { path = "/" + parents.take(index + 1).joinToString("/") },
                             )
                         }
                     }
@@ -441,7 +462,15 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
             }
         }
         Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Two controls on their own line read as an accident when both are hard
+        // against the left gutter. The batch action keeps the left edge and the view
+        // toggle takes the right one, on the same gutter as the sort box above, so
+        // the line reads as a toolbar rather than as a wrapped row.
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             KfBtn("Zip", iconRes = R.drawable.kf_download) {
                 scope.launch {
                     val zipId = folders.firstOrNull { path == "/" }?.id
@@ -676,6 +705,10 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
             }
         }
 
+        // The drop zone adds to a folder that already holds something. In an empty
+        // folder it competed with the empty state directly above it, two boxes both
+        // saying "upload here", so it is drawn only when there is a list.
+        if (files.isNotEmpty() || folders.isNotEmpty()) {
         item(key = "drop") {
         Spacer(Modifier.height(12.dp))
         // The site's dashed drop zone, kept as an element and made the phone's
@@ -696,6 +729,7 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
             note = "Or share files to KFiles from any app",
             onClick = onPickUpload,
         )
+        }
         }
     }
 
@@ -1447,9 +1481,9 @@ fun SharesScreen(api: Api) {
         notice?.let { Text(it, style = kfText(), color = tokens.muted, modifier = Modifier.padding(bottom = 8.dp)) }
 
         if (loaded && shares.isEmpty()) {
-            KfEmpty("No share links", "Pick a file and create a link that expires when you say.") {
-                KfBtn("Create a link") { openNewLink() }
-            }
+            // No button here: "New link" in the header is the same action, always on
+            // screen, and two of them made the screen look like it had two ways in.
+            KfEmpty("No share links", "Pick a file and create a link that expires when you say.")
         }
 
         if (shares.isNotEmpty()) {
@@ -1677,11 +1711,15 @@ fun TrashScreen(api: Api) {
             }
         }
 
-        Text(
-            if (files.isEmpty() && folders.isEmpty()) "Nothing to clear. Deleted items are kept $retentionDays days, then removed for good."
-            else "${files.size} file${if (files.size == 1) "" else "s"} and ${folders.size} folder${if (folders.size == 1) "" else "s"} in the trash \u00b7 cleared $retentionDays days after deletion",
-            style = kfMono11(), modifier = Modifier.padding(top = 16.dp),
-        )
+        // Only when there is something in the trash: an empty trash already says its
+        // retention in the subtitle above, and the same sentence twice on one screen
+        // is what this line used to do.
+        if (files.isNotEmpty() || folders.isNotEmpty()) {
+            Text(
+                "${files.size} file${if (files.size == 1) "" else "s"} and ${folders.size} folder${if (folders.size == 1) "" else "s"} in the trash \u00b7 cleared $retentionDays days after deletion",
+                style = kfMono11(), modifier = Modifier.padding(top = 16.dp),
+            )
+        }
     }
 }
 

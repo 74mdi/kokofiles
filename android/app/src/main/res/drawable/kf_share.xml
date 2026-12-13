@@ -6,32 +6,38 @@
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
+    <!-- Scaled to a 19-unit optical box and centred on the viewport: the glyphs
+         were drawn at different sizes inside their 24-unit grid, which showed up
+         as one tab icon twice the size of the next. -->
+    <group android:scaleX="1.056" android:scaleY="1.056" android:pivotX="11.2" android:pivotY="11.7"
+        android:translateX="0.8" android:translateY="0.3">
     <path
         android:pathData="M3.5,12.0 a2.5,2.5 0 1,0 5.0,0 a2.5,2.5 0 1,0 -5.0,0"
         android:strokeColor="#FF000000"
-        android:strokeWidth="1.4"
+        android:strokeWidth="1.326"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
         android:fillColor="#00000000" />
     <path
         android:pathData="M14.5,6.0 a2.5,2.5 0 1,0 5.0,0 a2.5,2.5 0 1,0 -5.0,0"
         android:strokeColor="#FF000000"
-        android:strokeWidth="1.4"
+        android:strokeWidth="1.326"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
         android:fillColor="#00000000" />
     <path
         android:pathData="M14.5,18.0 a2.5,2.5 0 1,0 5.0,0 a2.5,2.5 0 1,0 -5.0,0"
         android:strokeColor="#FF000000"
-        android:strokeWidth="1.4"
+        android:strokeWidth="1.326"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
         android:fillColor="#00000000" />
     <path
         android:pathData="M8.3 10.8 14.7 7.2M8.3 13.2l6.4 3.6"
         android:strokeColor="#FF000000"
-        android:strokeWidth="1.4"
+        android:strokeWidth="1.326"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
         android:fillColor="#00000000" />
+    </group>
 </vector>

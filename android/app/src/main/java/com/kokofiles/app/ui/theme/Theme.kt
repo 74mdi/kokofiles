@@ -191,6 +191,16 @@ fun KFilesTheme(
             background = tokens.bg, onBackground = tokens.fg,
             surface = tokens.surface, onSurface = tokens.fg,
             surfaceVariant = tokens.surface2, onSurfaceVariant = tokens.muted,
+            // The surface container roles are the ones Material fills a dialog,
+            // a menu and a sheet with, and they are not derived from `surface`:
+            // left unset they stay Material's own lavender-grey, which is how every
+            // dialog in a strictly monochrome app came out purple. Pinned here, once,
+            // so no dialog can reintroduce it.
+            surfaceDim = tokens.bg, surfaceBright = tokens.surface,
+            surfaceContainerLowest = tokens.surface, surfaceContainerLow = tokens.surface,
+            surfaceContainer = tokens.surface, surfaceContainerHigh = tokens.surface,
+            surfaceContainerHighest = tokens.surface2,
+            inverseSurface = tokens.fg, inverseOnSurface = tokens.bg,
             outline = tokens.line, outlineVariant = tokens.line, error = tokens.danger,
         )
     } else {
@@ -204,6 +214,11 @@ fun KFilesTheme(
             background = tokens.bg, onBackground = tokens.fg,
             surface = tokens.surface, onSurface = tokens.fg,
             surfaceVariant = tokens.surface2, onSurfaceVariant = tokens.muted,
+            surfaceDim = tokens.bg, surfaceBright = tokens.surface,
+            surfaceContainerLowest = tokens.surface, surfaceContainerLow = tokens.surface,
+            surfaceContainer = tokens.surface, surfaceContainerHigh = tokens.surface,
+            surfaceContainerHighest = tokens.surface2,
+            inverseSurface = tokens.fg, inverseOnSurface = tokens.bg,
             outline = tokens.line, outlineVariant = tokens.line, error = tokens.danger,
         )
     }
