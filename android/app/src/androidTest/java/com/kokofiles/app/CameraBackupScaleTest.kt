@@ -59,10 +59,20 @@ class CameraBackupScaleTest {
         assertTrue("no KFiles server on $base: this test measures a folder of 2,040 files and proves nothing without one", ok)
     }
 
+    /**
+     * An API for this test, and the prefs that make the worker use it.
+     *
+     * The worker reads the server, the token, the folder and whether backup is on from prefs,
+     * and this test used to set only the folder: it uploaded nothing and then blamed the
+     * folder for not growing, because whichever camera test ran before it owned the other
+     * three values. A precondition the test cannot see is not a precondition.
+     */
     private fun authedApi(): Api = runBlocking {
         val api = Api(base, null)
         api.login("owner", password)
-        api.createApiToken("scale test")
+        prefs.serverUrl = base
+        prefs.token = api.createApiToken("scale test")
+        prefs.cameraBackup = true
         api
     }
 
@@ -151,12 +161,22 @@ class CameraBackupScaleTest {
         val name = "kfiles-scale-${System.currentTimeMillis()}.jpg"
         insertPhoto(name, bytes)
 
-        runWorker()
+        // One pass uploads at most forty files, and the emulator's own gallery is queued
+        // ahead of this photo, so drain until a pass uploads nothing rather than assume a
+        // single pass empties the queue. That is the product's behaviour, not a workaround:
+        // a phone with a thousand new photos takes many passes.
+        var firstPassUploaded = 0
+        var passes = 0
+        do {
+            runWorker()
+            firstPassUploaded += prefs.lastUploadedCount
+            passes++
+        } while (prefs.lastUploadedCount > 0 && passes < 20)
+
         val afterFirst = folderFiles(api, folder)
-        assertEquals("the new photo did not land", seeded.size + 1, afterFirst.size)
         assertTrue("the new photo is not in the folder", afterFirst.any { it.name == name })
-        assertTrue("the pass uploaded nothing", prefs.lastUploadedCount >= 1)
-        val firstPassUploaded = prefs.lastUploadedCount
+        assertTrue("the new photo did not land: the folder still holds ${afterFirst.size}", afterFirst.size >= seeded.size + 1)
+        assertTrue("no pass uploaded anything", firstPassUploaded >= 1)
 
         // The next pass has nothing new to do: every hash in the folder is visible to
         // it, including the rows past the first page.
