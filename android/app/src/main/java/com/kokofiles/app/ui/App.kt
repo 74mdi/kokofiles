@@ -169,7 +169,9 @@ fun KFilesRoot(prefs: Prefs) {
                     return@launch
                 }
                 Uploads.start(scope, api, cache, "/") { uploaded ->
-                    snackbar.showSnackbar("Uploaded $uploaded")
+                    // The row already said "uploaded"; the snackbar is the app's own
+                    // channel for it, and showSnackbar suspends, so it is launched.
+                    scope.launch { snackbar.showSnackbar("Uploaded $uploaded") }
                     cache.delete()
                 }
             }
@@ -197,7 +199,7 @@ fun KFilesRoot(prefs: Prefs) {
                 Uploads.start(scope, api, cache, "/") { uploaded ->
                     cache.delete()
                     Log.i("KFiles", "shared upload done: $uploaded")
-                    snackbar.showSnackbar("Uploaded $uploaded to /")
+                    scope.launch { snackbar.showSnackbar("Uploaded $uploaded to /") }
                 }
             } catch (e: Exception) {
                 // The snackbar is the only trace a user sees; the log is what a test
