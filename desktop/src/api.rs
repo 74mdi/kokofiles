@@ -1,0 +1,708 @@
+// The KFiles API, as docs/API.md describes it. One place knows about URLs, the
+// session cookie and what an error looks like, which is the same job
+// web/src/api.ts does for the browser.
+
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::sync::Mutex;
+use std::time::Duration;
+
+use crate::format::encode;
+
+#[derive(Debug, Clone)]
+pub struct ApiError {
+    pub status: u16,
+    pub code: String,
+    pub message: String,
+}
+
+impl std::fmt::Display for ApiError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.message)
+    }
+}
+
+impl From<ureq::Error> for ApiError {
+    fn from(err: ureq::Error) -> Self {
+        ApiError { status: 0, code: "network".into(), message: err.to_string() }
+    }
+}
+
+pub type Result<T> = std::result::Result<T, ApiError>;
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct User {
+    pub id: String,
+    pub username: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Settings {
+    #[serde(default = "default_design")]
+    pub design: String,
+    #[serde(default = "default_theme")]
+    pub theme: String,
+    #[serde(default = "default_scale")]
+    pub scale: String,
+    #[serde(default)]
+    pub accent: String,
+    #[serde(default = "default_density")]
+    pub density: String,
+    #[serde(default = "default_motion")]
+    pub reduced_motion: String,
+    #[serde(default = "default_clean")]
+    pub auto_clean_days: i64,
+}
+
+fn default_design() -> String { "ink".into() }
+fn default_theme() -> String { "system".into() }
+fn default_scale() -> String { "stone".into() }
+fn default_density() -> String { "comfortable".into() }
+fn default_motion() -> String { "auto".into() }
+fn default_clean() -> i64 { 30 }
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            design: default_design(),
+            theme: default_theme(),
+            scale: default_scale(),
+            accent: String::new(),
+            density: default_density(),
+            reduced_motion: default_motion(),
+            auto_clean_days: default_clean(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Storage {
+    #[serde(default)]
+    pub files: i64,
+    #[serde(default)]
+    pub logical_bytes: f64,
+    #[serde(default)]
+    pub stored_bytes: f64,
+    #[serde(default)]
+    pub saved_bytes: f64,
+    #[serde(default)]
+    pub blobs: i64,
+    #[serde(default)]
+    pub trash_files: i64,
+    #[serde(default)]
+    pub trash_bytes: f64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Me {
+    pub user: User,
+    pub settings: Settings,
+    pub storage: Storage,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct FileRow {
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub size: f64,
+    #[serde(default)]
+    pub mime: String,
+    #[serde(default)]
+    pub sha256: String,
+    #[serde(default)]
+    pub tags: Vec<String>,
+    #[serde(default)]
+    pub thumb: bool,
+    #[serde(default)]
+    pub path: String,
+    #[serde(default)]
+    pub created_at: i64,
+    #[serde(default)]
+    pub updated_at: i64,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct FolderRow {
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub path: String,
+    #[serde(default)]
+    pub created_at: i64,
+    #[serde(default)]
+    pub updated_at: i64,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Crumb {
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub path: String,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Listing {
+    #[serde(default)]
+    pub path: String,
+    #[serde(default)]
+    pub breadcrumbs: Vec<Crumb>,
+    #[serde(default)]
+    pub folders: Vec<FolderRow>,
+    #[serde(default)]
+    pub files: Vec<FileRow>,
+    #[serde(default)]
+    pub total_files: i64,
+    #[serde(default)]
+    pub total_folders: i64,
+}
+
+#[derive(Debug)]
+pub struct Api {
+    base: String,
+    cookie: Mutex<Option<String>>,
+    agent: ureq::Agent,
+}
+
+impl Api {
+    pub fn new(base: &str, cookie: Option<String>) -> Self {
+        let config = ureq::Agent::config_builder()
+            .http_status_as_error(false)
+            .timeout_global(Some(Duration::from_secs(120)))
+            .build();
+        Api {
+            base: base.trim_end_matches('/').to_string(),
+            cookie: Mutex::new(cookie),
+            agent: ureq::Agent::new_with_config(config),
+        }
+    }
+
+    pub fn base(&self) -> String {
+        self.base.clone()
+    }
+
+    pub fn cookie(&self) -> Option<String> {
+        self.cookie.lock().expect("cookie lock").clone()
+    }
+
+    fn finish(&self, mut res: ureq::http::Response<ureq::Body>) -> Result<(u16, Vec<u8>)> {
+        let status = res.status().as_u16();
+        if let Some(raw) = res.headers().get("set-cookie").and_then(|v| v.to_str().ok()) {
+            if let Some(pair) = raw.split(';').next() {
+                if let Some((name, value)) = pair.split_once('=') {
+                    if name.trim() == "kf_session" {
+                        let value = value.trim().to_string();
+                        *self.cookie.lock().expect("cookie lock") = if value.is_empty() { None } else { Some(format!("kf_session={}", value)) };
+                    }
+                }
+            }
+        }
+        let body = res.body_mut().read_to_vec().map_err(ApiError::from)?;
+        Ok((status, body))
+    }
+
+    fn error(status: u16, body: &[u8]) -> ApiError {
+        let value: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
+        ApiError {
+            status,
+            code: value.get("error").and_then(|v| v.as_str()).unwrap_or("error").to_string(),
+            message: value
+                .get("message")
+                .and_then(|v| v.as_str())
+                .map(|s| s.to_string())
+                .unwrap_or_else(|| format!("Request failed ({}).", status)),
+        }
+    }
+
+    fn get(&self, path: &str) -> Result<Vec<u8>> {
+        let mut req = self.agent.get(&format!("{}{}", self.base, path));
+        if let Some(cookie) = self.cookie() {
+            req = req.header("cookie", &cookie);
+        }
+        let res = req.call().map_err(ApiError::from)?;
+        let (status, body) = self.finish(res)?;
+        if (200..300).contains(&status) {
+            Ok(body)
+        } else {
+            Err(Self::error(status, &body))
+        }
+    }
+
+    fn send_json(&self, method: &str, path: &str, body: &Value) -> Result<Vec<u8>> {
+        let url = format!("{}{}", self.base, path);
+        let mut req = match method {
+            "POST" => self.agent.post(&url),
+            "PATCH" => self.agent.patch(&url),
+            _ => self.agent.put(&url),
+        };
+        if let Some(cookie) = self.cookie() {
+            req = req.header("cookie", &cookie);
+        }
+        let res = req.send_json(body).map_err(ApiError::from)?;
+        let (status, body) = self.finish(res)?;
+        if (200..300).contains(&status) {
+            Ok(body)
+        } else {
+            Err(Self::error(status, &body))
+        }
+    }
+
+    fn post_empty(&self, path: &str) -> Result<Vec<u8>> {
+        let mut req = self.agent.post(&format!("{}{}", self.base, path));
+        if let Some(cookie) = self.cookie() {
+            req = req.header("cookie", &cookie);
+        }
+        let res = req.send_empty().map_err(ApiError::from)?;
+        let (status, body) = self.finish(res)?;
+        if (200..300).contains(&status) {
+            Ok(body)
+        } else {
+            Err(Self::error(status, &body))
+        }
+    }
+
+    fn delete(&self, path: &str) -> Result<Vec<u8>> {
+        let mut req = self.agent.delete(&format!("{}{}", self.base, path));
+        if let Some(cookie) = self.cookie() {
+            req = req.header("cookie", &cookie);
+        }
+        let res = req.call().map_err(ApiError::from)?;
+        let (status, body) = self.finish(res)?;
+        if (200..300).contains(&status) {
+            Ok(body)
+        } else {
+            Err(Self::error(status, &body))
+        }
+    }
+
+    fn json<T: DeserializeOwned>(&self, path: &str) -> Result<T> {
+        let body = self.get(path)?;
+        serde_json::from_slice(&body).map_err(|err| ApiError { status: 0, code: "decode".into(), message: err.to_string() })
+    }
+
+    // ---- endpoints ----
+
+    pub fn design_json(&self) -> Result<Value> {
+        let body = self.get("/api/design.json")?;
+        serde_json::from_slice(&body).map_err(|err| ApiError { status: 0, code: "decode".into(), message: err.to_string() })
+    }
+
+    pub fn signed_in(&self) -> Result<bool> {
+        let body = self.get("/api/auth/state")?;
+        let value: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+        Ok(value.get("signed_in").and_then(|v| v.as_bool()).unwrap_or(false))
+    }
+
+    pub fn me(&self) -> Result<Me> {
+        self.json("/api/auth/me")
+    }
+
+    pub fn login(&self, username: &str, password: &str) -> Result<()> {
+        let body = serde_json::json!({ "username": username, "password": password });
+        self.send_json("POST", "/api/auth/login", &body)?;
+        Ok(())
+    }
+
+    pub fn logout(&self) -> Result<()> {
+        self.post_empty("/api/auth/logout")?;
+        Ok(())
+    }
+
+    pub fn list(&self, path: &str, query: &str, sort: &str, dir: &str) -> Result<Listing> {
+        let mut url = format!(
+            "/api/files?path={}&limit=2000&sort={}&dir={}",
+            encode(path),
+            encode(sort),
+            encode(dir)
+        );
+        if !query.is_empty() {
+            url.push_str(&format!("&q={}", encode(query)));
+        }
+        self.json(&url)
+    }
+
+    pub fn save_settings(&self, body: &Value) -> Result<()> {
+        self.send_json("PATCH", "/api/settings", body)?;
+        Ok(())
+    }
+}
+
+// ---- shares, webhooks, devices, trash, settings ----
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Share {
+    pub id: String,
+    #[serde(default)]
+    pub slug: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub file_id: String,
+    #[serde(default)]
+    pub expires_at: Option<i64>,
+    #[serde(default)]
+    pub password: bool,
+    #[serde(default)]
+    pub downloads: i64,
+    #[serde(default)]
+    pub created_at: i64,
+    #[serde(default)]
+    pub revoked: bool,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Token {
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub prefix: String,
+    #[serde(default)]
+    pub path: String,
+    #[serde(default)]
+    pub max_bytes: i64,
+    #[serde(default)]
+    pub expires_at: Option<i64>,
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default)]
+    pub created_at: i64,
+    #[serde(default)]
+    pub last_used_at: Option<i64>,
+    #[serde(default)]
+    pub curl: String,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Hit {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub ts: i64,
+    #[serde(default)]
+    pub ip: String,
+    #[serde(default)]
+    pub bytes: i64,
+    #[serde(default)]
+    pub filename: Option<String>,
+    #[serde(default)]
+    pub result: String,
+    #[serde(default)]
+    pub status: i64,
+    #[serde(default)]
+    pub dedup: i64,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Endpoint {
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub url: String,
+    #[serde(default)]
+    pub events: Vec<String>,
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default)]
+    pub created_at: i64,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Delivery {
+    #[serde(default)]
+    pub id: String,
+    #[serde(rename = "type", default)]
+    pub kind: String,
+    #[serde(default)]
+    pub state: String,
+    #[serde(default)]
+    pub attempts: i64,
+    #[serde(default)]
+    pub last_status: Option<i64>,
+    #[serde(default)]
+    pub last_error: Option<String>,
+    #[serde(default)]
+    pub created_at: i64,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Device {
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub platform: String,
+    #[serde(default)]
+    pub created_at: i64,
+    #[serde(default)]
+    pub last_seen_at: Option<i64>,
+    #[serde(default)]
+    pub revoked_at: Option<i64>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct PairQr {
+    #[serde(default)]
+    pub code: String,
+    #[serde(default)]
+    pub payload: String,
+    #[serde(default)]
+    pub svg: String,
+    #[serde(default)]
+    pub expires_at: i64,
+    #[serde(default)]
+    pub fingerprint: String,
+    #[serde(default)]
+    pub url: String,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct TrashEntry {
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub path: String,
+    #[serde(default)]
+    pub size: f64,
+    #[serde(default)]
+    pub deleted_at: i64,
+    #[serde(default)]
+    pub mime: String,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Trash {
+    #[serde(default)]
+    pub files: Vec<TrashEntry>,
+    #[serde(default)]
+    pub folders: Vec<TrashEntry>,
+    #[serde(default)]
+    pub retention_days: i64,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct TypeRow {
+    #[serde(default)]
+    pub mime: String,
+    #[serde(default)]
+    pub bytes: f64,
+    #[serde(default)]
+    pub files: i64,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Stats {
+    #[serde(default)]
+    pub storage: Storage,
+    #[serde(default)]
+    pub by_type: Vec<TypeRow>,
+}
+
+impl Api {
+    fn json_post<T: DeserializeOwned>(&self, path: &str, body: &Value) -> Result<T> {
+        let raw = self.send_json("POST", path, body)?;
+        serde_json::from_slice(&raw).map_err(|err| ApiError { status: 0, code: "decode".into(), message: err.to_string() })
+    }
+
+    pub fn shares(&self) -> Result<Vec<Share>> {
+        #[derive(Deserialize)]
+        struct Resp { shares: Vec<Share> }
+        Ok(self.json::<Resp>("/api/shares")?.shares)
+    }
+
+    pub fn create_share(&self, file_id: &str, expires_hours: Option<i64>, password: &str) -> Result<Share> {
+        let mut body = serde_json::json!({ "file_id": file_id });
+        if let Some(hours) = expires_hours.filter(|h| *h > 0) {
+            body["expires_hours"] = serde_json::json!(hours);
+        }
+        if !password.is_empty() {
+            body["password"] = serde_json::json!(password);
+        }
+        #[derive(Deserialize)]
+        struct Resp { share: Share }
+        Ok(self.json_post::<Resp>("/api/shares", &body)?.share)
+    }
+
+    pub fn revoke_share(&self, id: &str) -> Result<()> {
+        self.delete(&format!("/api/shares/{}", encode(id)))?;
+        Ok(())
+    }
+
+    pub fn tokens(&self) -> Result<Vec<Token>> {
+        #[derive(Deserialize)]
+        struct Resp { tokens: Vec<Token> }
+        Ok(self.json::<Resp>("/api/webhooks/tokens")?.tokens)
+    }
+
+    pub fn create_token(&self, name: &str, path: &str) -> Result<Token> {
+        #[derive(Deserialize)]
+        struct Resp { token: Token, #[allow(dead_code)] secret: String }
+        Ok(self.json_post::<Resp>("/api/webhooks/tokens", &serde_json::json!({ "name": name, "path": path }))?.token)
+    }
+
+    pub fn set_token_enabled(&self, id: &str, enabled: bool) -> Result<()> {
+        self.send_json("PATCH", &format!("/api/webhooks/tokens/{}", encode(id)), &serde_json::json!({ "enabled": enabled }))?;
+        Ok(())
+    }
+
+    pub fn delete_token(&self, id: &str) -> Result<()> {
+        self.delete(&format!("/api/webhooks/tokens/{}", encode(id)))?;
+        Ok(())
+    }
+
+    pub fn token_log(&self, id: &str) -> Result<Vec<Hit>> {
+        #[derive(Deserialize)]
+        struct Resp { hits: Vec<Hit> }
+        Ok(self.json::<Resp>(&format!("/api/webhooks/tokens/{}/log", encode(id)))?.hits)
+    }
+
+    pub fn endpoints(&self) -> Result<Vec<Endpoint>> {
+        #[derive(Deserialize)]
+        struct Resp { endpoints: Vec<Endpoint> }
+        Ok(self.json::<Resp>("/api/webhooks/endpoints")?.endpoints)
+    }
+
+    pub fn create_endpoint(&self, name: &str, url: &str) -> Result<Endpoint> {
+        #[derive(Deserialize)]
+        struct Resp { endpoint: Endpoint, #[allow(dead_code)] secret: String }
+        Ok(self.json_post::<Resp>(
+            "/api/webhooks/endpoints",
+            &serde_json::json!({ "name": name, "url": url, "events": ["file.uploaded", "file.deleted", "share.created"] }),
+        )?
+        .endpoint)
+    }
+
+    pub fn delete_endpoint(&self, id: &str) -> Result<()> {
+        self.delete(&format!("/api/webhooks/endpoints/{}", encode(id)))?;
+        Ok(())
+    }
+
+    pub fn test_endpoint(&self, id: &str) -> Result<()> {
+        self.post_empty(&format!("/api/webhooks/endpoints/{}/test", encode(id)))?;
+        Ok(())
+    }
+
+    pub fn endpoint_log(&self, id: &str) -> Result<Vec<Delivery>> {
+        #[derive(Deserialize)]
+        struct Resp { deliveries: Vec<Delivery> }
+        Ok(self.json::<Resp>(&format!("/api/webhooks/endpoints/{}/log", encode(id)))?.deliveries)
+    }
+
+    pub fn pair_qr(&self) -> Result<PairQr> {
+        self.json_post::<PairQr>("/api/pair/qr", &serde_json::json!({}))
+    }
+
+    pub fn devices(&self) -> Result<(Vec<Device>, String)> {
+        #[derive(Deserialize)]
+        struct Resp { devices: Vec<Device>, #[serde(default)] fingerprint: String }
+        let resp: Resp = self.json("/api/devices")?;
+        Ok((resp.devices, resp.fingerprint))
+    }
+
+    pub fn revoke_device(&self, id: &str) -> Result<()> {
+        self.delete(&format!("/api/devices/{}", encode(id)))?;
+        Ok(())
+    }
+
+    pub fn trash(&self) -> Result<Trash> {
+        self.json("/api/trash")
+    }
+
+    pub fn restore(&self, id: &str) -> Result<()> {
+        self.post_empty(&format!("/api/trash/{}/restore", encode(id)))?;
+        Ok(())
+    }
+
+    pub fn purge(&self, id: &str) -> Result<()> {
+        self.delete(&format!("/api/trash/{}", encode(id)))?;
+        Ok(())
+    }
+
+    pub fn empty_trash(&self) -> Result<()> {
+        self.post_empty("/api/trash/empty")?;
+        Ok(())
+    }
+
+    pub fn stats(&self) -> Result<Stats> {
+        self.json("/api/settings/stats")
+    }
+
+    pub fn new_folder(&self, path: &str, name: &str) -> Result<()> {
+        self.send_json("POST", "/api/folders", &serde_json::json!({ "path": path, "name": name }))?;
+        Ok(())
+    }
+
+    pub fn rename_file(&self, id: &str, name: &str) -> Result<()> {
+        self.send_json("PATCH", &format!("/api/files/{}", encode(id)), &serde_json::json!({ "name": name }))?;
+        Ok(())
+    }
+
+    pub fn trash_file(&self, id: &str) -> Result<()> {
+        self.delete(&format!("/api/files/{}", encode(id)))?;
+        Ok(())
+    }
+
+    pub fn trash_folder(&self, id: &str) -> Result<()> {
+        self.delete(&format!("/api/folders/{}", encode(id)))?;
+        Ok(())
+    }
+
+    pub fn batch(&self, ids: &[String], op: &str, path: Option<&str>) -> Result<()> {
+        let mut body = serde_json::json!({ "ids": ids, "op": op });
+        if let Some(path) = path {
+            body["path"] = serde_json::json!(path);
+        }
+        self.send_json("POST", "/api/files/batch", &body)?;
+        Ok(())
+    }
+
+    pub fn download(&self, id: &str) -> Result<Vec<u8>> {
+        self.get(&format!("/api/files/{}", encode(id)))
+    }
+
+    /// Resumable upload: init, chunks with their own hashes, finish. The same
+    /// protocol the web client uses (web/src/upload.ts), so a transfer started in
+    /// one client can be finished in the other.
+    pub fn upload_file(&self, local: &std::path::Path, remote_path: &str, progress: &mut dyn FnMut(f64)) -> Result<()> {
+        use sha2::{Digest, Sha256};
+        let data = std::fs::read(local).map_err(|err| ApiError { status: 0, code: "read".into(), message: err.to_string() })?;
+        let name = local.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "file".into());
+        let mut hasher = Sha256::new();
+        hasher.update(&data);
+        let sha256 = hasher.finalize().iter().map(|b| format!("{:02x}", b)).collect::<String>();
+        #[derive(Deserialize)]
+        struct Init { id: String, chunk_size: i64, chunk_count: i64 }
+        let init: Init = self.json_post(
+            "/api/upload/init",
+            &serde_json::json!({ "path": remote_path, "name": name, "size": data.len(), "sha256": sha256 }),
+        )?;
+        let chunk = init.chunk_size.max(1) as usize;
+        for n in 0..init.chunk_count.max(1) {
+            let start = n as usize * chunk;
+            let end = (start + chunk).min(data.len());
+            let slice = &data[start.min(data.len())..end];
+            let mut h = Sha256::new();
+            h.update(slice);
+            let hash = h.finalize().iter().map(|b| format!("{:02x}", b)).collect::<String>();
+            let mut req = self.agent.put(&format!("{}/api/upload/{}/{}", self.base, encode(&init.id), n));
+            if let Some(cookie) = self.cookie() {
+                req = req.header("cookie", &cookie);
+            }
+            let res = req.header("x-chunk-sha256", &hash).send(slice).map_err(ApiError::from)?;
+            let (status, body) = self.finish(res)?;
+            if !(200..300).contains(&status) {
+                return Err(Self::error(status, &body));
+            }
+            progress((end as f64 / data.len().max(1) as f64) * 100.0);
+        }
+        self.post_empty(&format!("/api/upload/{}/finish", encode(&init.id)))?;
+        progress(100.0);
+        Ok(())
+    }
+}
