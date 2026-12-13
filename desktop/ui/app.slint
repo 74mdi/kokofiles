@@ -322,7 +322,7 @@ component FilesPage inherits Rectangle {
                     Label { text: "MODIFIED"; height: 32px; width: 112px; horizontal-alignment: right; }
                     // The width of the two row buttons, so the icon column sits under the
                     // space the header keeps for it.
-                    Rectangle { width: 72px; background: transparent; }
+                    Rectangle { width: 92px; background: transparent; }
                 }
             }
             ListView {
@@ -333,6 +333,9 @@ component FilesPage inherits Rectangle {
                     // The selected row keeps the web client's inset accent bar.
                     if (row.selected) : Rectangle { x: 0px; y: 0px; width: 2px; height: 100%; background: Theme.accent; }
                     HorizontalLayout {
+                        // A layout only as tall as its children leaves them on the
+                        // row's top edge; the row's own height puts them on its centre line.
+                        height: Theme.row-height;
                         padding-left: 12px;
                         padding-right: 12px;
                         spacing: 12px;
@@ -354,13 +357,8 @@ component FilesPage inherits Rectangle {
                         }
                         MonoText { text: row.size; width: 96px; horizontal-alignment: right; }
                         MonoText { text: row.modified; width: 112px; horizontal-alignment: right; }
-                        HorizontalLayout {
-                            width: 72px;
-                            spacing: 4px;
-                            alignment: end;
-                            IconButton { icon: @image-url("../assets/icons/download.svg"); clicked => { Logic.download-row(index); } }
-                            IconButton { icon: @image-url("../assets/icons/more.svg"); clicked => { Logic.open-row(index); } }
-                        }
+                        IconButton { icon: @image-url("../assets/icons/download.svg"); clicked => { Logic.download-row(index); } }
+                        IconButton { icon: @image-url("../assets/icons/more.svg"); clicked => { Logic.open-row(index); } }
                     }
                     touch := TouchArea {
                         // The row's own buttons sit above this area, so a click on one

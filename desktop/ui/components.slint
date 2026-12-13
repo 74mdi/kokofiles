@@ -79,7 +79,11 @@ export component Btn inherits Rectangle {
     animate background { duration: Theme.fast(); }
     animate border-color { duration: Theme.fast(); }
 
+    // The inner layout filled its own preferred height (the icon's 16 px) and sat at
+    // the button's top edge, so every icon and label in the app rode ~9 px high
+    // inside its button. It fills the button now, and alignment centres on that.
     horizontal := HorizontalLayout {
+        height: Theme.btn-height;
         padding-left: root.square ? 0px : 12px;
         padding-right: root.square ? 0px : 12px;
         alignment: center;
@@ -338,13 +342,20 @@ export component RowIcon inherits Rectangle {
 
 // The same for a square icon button: 34 px, on the row's centre line. It is a layout
 // so the row stretches it and `alignment: center` puts the button on that line.
-export component IconButton inherits VerticalLayout {
+export component IconButton inherits Rectangle {
     in property <image> icon;
     in property <bool> quiet: true;
     in property <bool> enabled: true;
     callback clicked;
-    alignment: center;
+    // A child of a row layout keeps its own height, so the cell height is stated and
+    // the button is placed from it. Text centres itself; a Rectangle does not.
+    in property <length> cell-height: Theme.row-height;
+    width: Theme.btn-height;
+    height: root.cell-height;
+    background: transparent;
     Btn {
+        x: 0px;
+        y: (parent.height - Theme.btn-height) / 2;
         width: Theme.btn-height;
         height: Theme.btn-height;
         square: true;

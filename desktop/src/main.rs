@@ -63,7 +63,11 @@ fn main() {
         }
     }
 
-    if let Err(err) = app::run(app::Options { server, screenshot, size }) {
+    if let Err(err) = app::run(app::Options {
+        server,
+        screenshot,
+        size,
+    }) {
         eprintln!("kfiles-desktop: {}", err);
         std::process::exit(1);
     }

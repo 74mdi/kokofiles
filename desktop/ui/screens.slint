@@ -31,12 +31,15 @@ component PageHeader inherits Rectangle {
 
 // A row button is the same 34 px `.kf-btn` the toolbar uses, not a shorter one: at
 // 28 px it sat above the row's baseline and broke the line every card row draws.
-component RowAction inherits VerticalLayout {
+component RowAction inherits Rectangle {
     in property <string> text;
     in property <bool> danger: false;
+    in property <length> cell-height: Theme.row-height;
     callback clicked;
-    alignment: center;
+    height: root.cell-height;
+    background: transparent;
     btn := Rectangle {
+        y: (parent.height - Theme.btn-height) / 2;
         width: label.preferred-width + 24px;
         height: Theme.btn-height;
         border-width: 1px;
@@ -89,12 +92,14 @@ export component SharesPage inherits Rectangle {
                     Label { text: "FILE"; height: 32px; horizontal-stretch: 1; }
                     Label { text: "EXPIRES"; height: 32px; width: 110px; horizontal-alignment: right; }
                     Label { text: "DOWNLOADS"; height: 32px; width: 96px; horizontal-alignment: right; }
-                    Rectangle { width: 72px; background: transparent; }
+                    Rectangle { width: 92px; background: transparent; }
                 }
             }
             for share[index] in State.shares : Rectangle {
                 height: Theme.row-height + 12px;
                 HorizontalLayout {
+                    // Fills the row so its buttons land on the row's centre line.
+                    height: Theme.row-height + 12px;
                     padding-left: 12px; padding-right: 12px;
                     spacing: 12px;
                     VerticalLayout {
@@ -103,20 +108,15 @@ export component SharesPage inherits Rectangle {
                         spacing: 1px;
                         HorizontalLayout {
                             spacing: 8px;
-                            Text { text: share.name; font-family: Theme.font-ui; font-size: 13px; color: Theme.fg; overflow: elide; }
+                            Text { text: share.name; font-family: Theme.font-ui; font-size: 13px; color: Theme.fg; vertical-alignment: center; overflow: elide; }
                             if (share.password) : Badge { text: "password"; }
                         }
                         MonoText { text: share.url; font-size: 11px; overflow: elide; }
                     }
                     MonoText { text: share.expires; width: 110px; horizontal-alignment: right; }
                     MonoText { text: "\{share.downloads}"; width: 96px; horizontal-alignment: right; }
-                    HorizontalLayout {
-                        width: 72px;
-                        spacing: 4px;
-                        alignment: end;
-                        IconButton { icon: @image-url("../assets/icons/copy.svg"); clicked => { Logic.copy-text(share.url); } }
-                        IconButton { icon: @image-url("../assets/icons/trash.svg"); clicked => { Logic.revoke-share(index); } }
-                    }
+                    IconButton { cell-height: Theme.row-height + 12px; icon: @image-url("../assets/icons/copy.svg"); clicked => { Logic.copy-text(share.url); } }
+                    IconButton { cell-height: Theme.row-height + 12px; icon: @image-url("../assets/icons/trash.svg"); clicked => { Logic.revoke-share(index); } }
                 }
                 Rectangle { y: parent.height - 1px; height: 1px; width: 100%; background: Theme.line; }
             }
@@ -143,6 +143,8 @@ export component WebhooksPage inherits Rectangle {
             for token[index] in State.tokens : Rectangle {
                 height: Theme.row-height;
                 HorizontalLayout {
+                    // Fills the row so its buttons land on the row's centre line.
+                    height: Theme.row-height;
                     padding-left: 12px; padding-right: 12px;
                     spacing: 12px;
                     RowIcon { source: @image-url("../assets/icons/webhook.svg"); size: 16px; column: 16px; tint: token.enabled ? Theme.fg : Theme.muted; }
@@ -170,6 +172,8 @@ export component WebhooksPage inherits Rectangle {
             for endpoint[index] in State.endpoints : Rectangle {
                 height: Theme.row-height;
                 HorizontalLayout {
+                    // Fills the row so its buttons land on the row's centre line.
+                    height: Theme.row-height;
                     padding-left: 12px; padding-right: 12px;
                     spacing: 12px;
                     RowIcon { source: @image-url("../assets/icons/share.svg"); size: 16px; column: 16px; tint: Theme.muted; }
@@ -256,6 +260,8 @@ export component ConnectPage inherits Rectangle {
             for device[index] in State.devices : Rectangle {
                 height: Theme.row-height;
                 HorizontalLayout {
+                    // Fills the row so its buttons land on the row's centre line.
+                    height: Theme.row-height;
                     padding-left: 12px; padding-right: 12px;
                     spacing: 12px;
                     RowIcon { source: @image-url("../assets/icons/phone.svg"); size: 16px; column: 16px; tint: Theme.muted; }
@@ -313,6 +319,8 @@ export component TrashPage inherits Rectangle {
             for item[index] in State.trash : Rectangle {
                 height: Theme.row-height;
                 HorizontalLayout {
+                    // Fills the row so its buttons land on the row's centre line.
+                    height: Theme.row-height;
                     padding-left: 12px; padding-right: 12px;
                     spacing: 12px;
                     RowIcon {
@@ -323,17 +331,12 @@ export component TrashPage inherits Rectangle {
                         horizontal-stretch: 1;
                         alignment: center;
                         spacing: 0px;
-                        Text { text: item.name; font-family: Theme.font-ui; font-size: 13px; color: Theme.fg; overflow: elide; }
+                        Text { text: item.name; font-family: Theme.font-ui; font-size: 13px; color: Theme.fg; vertical-alignment: center; overflow: elide; }
                         MonoText { text: item.detail; font-size: 11px; }
                     }
                     MonoText { text: item.deleted; width: 110px; horizontal-alignment: right; }
-                    HorizontalLayout {
-                        width: 150px;
-                        spacing: 4px;
-                        alignment: end;
-                        RowAction { text: "Restore"; clicked => { Logic.restore-item(index); } }
-                        RowAction { text: "Delete"; danger: true; clicked => { Logic.purge-item(index); } }
-                    }
+                    RowAction { text: "Restore"; clicked => { Logic.restore-item(index); } }
+                    RowAction { text: "Delete"; danger: true; clicked => { Logic.purge-item(index); } }
                 }
                 Rectangle { y: parent.height - 1px; height: 1px; width: 100%; background: Theme.line; }
             }
