@@ -33,6 +33,8 @@ modules:
       - install -Dm644 packaging/kfiles-desktop.desktop /app/share/applications/io.github.kfiles.KFiles.desktop
       - install -Dm644 packaging/icons/kfiles-desktop-512.png /app/share/icons/hicolor/512x512/apps/io.github.kfiles.KFiles.png
     sources:
+      # Relative to this manifest, so ../.. is the desktop tree: the module's build
+      # directory is that tree, which is why the commands above are relative to it.
       - type: dir
-        path: ../../desktop
+        path: ../..
       - cargo-sources.json
