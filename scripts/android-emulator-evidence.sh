@@ -501,6 +501,25 @@ try:
                 numbers[k.strip()] = v.strip()
 except OSError:
     pass
+
+# The device file is the direct route, but it depends on `run-as` reading the app's private
+# storage, which came back empty on every run while the tests themselves passed. Gradle
+# captures the test's stdout in the results XML and the test prints the same lines, so read
+# them from there rather than lose a green run to a copy step that is not about the app.
+if any(not numbers.get(k, "").isdigit() for k in NUMBERS_REQUIRED):
+    for f in files:
+        try:
+            top = ET.parse(f).getroot()
+        except Exception:
+            continue
+        for node in top.iter("system-out"):
+            for line in (node.text or "").splitlines():
+                if "=" not in line:
+                    continue
+                k, v = line.split("=", 1)
+                k, v = k.strip(), v.strip()
+                if k in NUMBERS_REQUIRED and v.isdigit() and not numbers.get(k, "").isdigit():
+                    numbers[k] = v
 missing_numbers = [k for k in NUMBERS_REQUIRED if not numbers.get(k, "").isdigit()]
 if missing_numbers:
     bad.append("the scale test left no numbers behind (missing or not a number: " + ", ".join(missing_numbers) + ")")
