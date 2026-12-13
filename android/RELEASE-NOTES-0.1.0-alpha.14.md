@@ -23,6 +23,27 @@ carries the rule that a release cannot be built from Kotlin nothing compiled.
   were attempted again, and could spend a pass's uploads before reaching a photo that
   really was new. It now walks the pages.
 
+## Phone interface
+
+- **The Files toolbar is two filled rows.** Search and the selection toggle share the
+  first row; Zip sits left and sort right on the second, instead of five buttons of
+  different weights fighting for one line.
+- **One Upload button.** An empty folder offered Upload in the middle of the screen and
+  the header offered it too, which is the duplicate-CTA pattern that had just been taken
+  out of Shares and Webhooks. The header's stays and the empty state says only what the
+  folder is.
+- **A confirm is filled.** Every dialog has exactly one filled confirm: the accent for an
+  ordinary one, danger red for a destructive one. On the device the trash confirm's
+  "Move to trash" measures a danger fill 222 px wide that ends on the field's own edge,
+  (186, 51, 41) at its centre, against Cancel's white.
+- **Theme roles are pinned**, so the surfaces are the design's own greys; a lavender no
+  design asked for is gone.
+- **Text fits.** A folder title is one line, the breadcrumb stops at the parent instead of
+  repeating the whole path, and the drop zone appears only when the folder has something
+  in it.
+- **Settings rows put the control under its label**, and the nav glyphs are drawn in one
+  19-unit optical box, so the tab bar does not jump between icons.
+
 ## Web
 
 - **The site works with a thumb and with a keyboard.** At phone widths every control is
@@ -173,30 +194,37 @@ Measured 2026-12-12 on the machine the release was prepared on, not on a device:
 
 ## Known and outstanding
 
-- **The CI capture run is owed and unproven.** GitHub Actions has started no job since
-  13:30 UTC on 2026-12-12: the guard run 49040800392, the android run 49040800481 and the
-  container run 49040800431 on `59b979e` all failed with zero steps, with the annotation
-  "The job was not started because recent account payments have failed or your spending
-  limit needs to be increased." So the emulator evidence for this release has not been
-  produced. It is required and it is not satisfied, so this release cannot be cut until
-  Actions runs again and a capture run comes back green with sixteen tests, no skips and
-  the scale numbers present.
-- **The Docker image is published by the release workflow, and that has not run.** The
-  tag builds the existing `Dockerfile`, pushes `ghcr.io/74mdi/kokofiles:0.1.0-alpha.14`
-  and `:latest`, then pulls the image back, starts it, waits for the healthcheck and reads
-  a file back through it before the job passes. None of that has been exercised: there is
-  no Docker on the machine that prepared this release, so the workflow is parsed and
-  reviewed rather than run, and no image exists in the registry yet. Until Actions runs,
-  `docker pull ghcr.io/74mdi/kokofiles:latest` returns not found.
-- **The signed release build has not been produced yet.** There is no Android SDK, JDK 17
-  or Gradle on the machine that prepared this release, so the signing path is reviewed and
-  parsed, not run. The first proof is the release workflow on the tag: it prints the
-  certificate it found and refuses an APK that is unsigned or debug-signed. The release
-  variant has been compiled in CI before (the instrumented workflow runs
-  `assembleDebug assembleRelease`), but never with this key, and never installed.
-- **The Android app has not been run on a physical phone**, and since the billing block it
-  has not run on an emulator either.
-- The idle RSS budget is still the number it was, and now it is the owner's decision: asked
+- **The capture that gated this release is green.** Run
+  [49141627074](https://github.com/74mdi/kokofiles/actions/runs/49141627074) on the tagged
+  commit `9ced3e2` executed 16 instrumented tests with 0 failures, 0 errors and 0 skipped,
+  the gate passed, and the scale test reported `seeded=2041`, `first_pass_uploaded=25`,
+  `second_pass_uploaded=0`. The block that stopped every job on 2026-12-12 is over, and
+  these runs are the evidence rather than a promise.
+- **The image exists in the registry and was run back.** Release run
+  [49144338876](https://github.com/74mdi/kokofiles/actions/runs/49144338876) pushed
+  `ghcr.io/74mdi/kokofiles:0.1.0-alpha.14` (manifest digest
+  `sha256:14d82c2cedcdd25b2ab5d779b2062b3f2b5deb4be18a045758015d5f630c0232`), pulled it
+  back, waited for the healthcheck and read a 64 KB file out through it byte for byte.
+  There is no `latest` tag: this version is a prerelease, so the version tag is the one to
+  pin.
+- **The signed APK was built by that run, not by hand.** The workflow read the certificate
+  out of the built APK with `apksigner verify --print-certs` and failed the job unless its
+  SHA-256 matched `android/signing-key-sha256.txt`, so this asset carries the release key
+  and not the debug one. Its sha256 is
+  `9fbfb15948c27dd9d710e4c3d2d4497fbb5ca5b8f43d2612bc8103847d9cf926`.
+- **The app has run on a device for every UI change in this release**; the screenshots and
+  pixel measurements above come from those runs. There is still **no physical phone** in
+  the loop: that is emulator hardware, so a real phone, its camera and its battery
+  behaviour remain untested.
+- **The desktop packages on this release were built from `a0b8714`**, three packaging-only
+  commits after the tagged commit `9ced3e2`; the app source is identical.
+- **The desktop-packages run on the tag itself is red.** Its Flatpak build fails at
+  `9ced3e2` because the fix that makes it build is in those three later commits, and with
+  that job failed the workflow's attach step was skipped. That is why the desktop assets
+  and `SHA256SUMS` here were uploaded from the green run on `a0b8714`
+  ([49142685654](https://github.com/74mdi/kokofiles/actions/runs/49142685654)) rather than
+  by the tag's own workflow.
+- **The idle RSS budget is still the number it was, and it is the owner's decision.** Asked
   about the miss he said he does not mind, so the budget stays at 40 MB and the measurement
   keeps running rather than being rewritten to 45 to match the code. Last measured 41.0 MB
   median of five boots against a runtime floor of 28.4 MB.
