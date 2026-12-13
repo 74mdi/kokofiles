@@ -679,7 +679,12 @@ fun KfCardRow(first: Boolean, last: Boolean, content: @Composable RowScope.() ->
             },
     ) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = t.rowHeight.dp).padding(horizontal = t.rowPad.dp),
+            // Vertical padding as well as horizontal: a row whose content is three
+            // lines tall (a share's name, its URL and its state) used to grow to
+            // exactly its text, so the card's edge cut the last line in half. One-line
+            // rows are still the design's rowHeight, because that minimum wins.
+            Modifier.fillMaxWidth().heightIn(min = t.rowHeight.dp)
+                .padding(horizontal = t.rowPad.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(t.rowPad.dp),
             content = content,

@@ -1579,33 +1579,30 @@ fun SharesScreen(api: Api) {
                     val url = shareUrl(share)
                     KfRow(last = index == shares.lastIndex) {
                         Column(Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    share.name.ifBlank { share.slug }, style = kfText(),
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f, fill = false),
-                                )
-                                // A password used to be the last word of the mono line under
-                                // the URL, and at 360 wide the row clipped it away: the row
-                                // said nothing, so a protected link and an open one looked
-                                // identical on the device that made it. It is a badge on the
-                                // name line now, the way the site draws it, where a long URL
-                                // cannot push it out of the row.
-                                if (share.password) {
-                                    Spacer(Modifier.width(6.dp))
-                                    KfBadge("password")
-                                }
-                            }
+                            Text(share.name.ifBlank { share.slug }, style = kfText(), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(url, style = kfMono11(), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             // The site gives these two their own columns; a phone has no
                             // room for columns, so they share one mono line.
-                            Text(
-                                (if (share.revoked) "revoked"
-                                else if (share.expiresAt != null) timeUntil(share.expiresAt)
-                                else "no expiry") +
-                                    " \u00b7 " + share.downloads + " download" + (if (share.downloads == 1) "" else "s"),
-                                style = kfMono11(), maxLines = 1,
-                            )
+                            // A password used to be the last word of this line, and at
+                            // 360 wide the row clipped it away: the row said nothing, so a
+                            // protected link and an open one looked identical on the device
+                            // that made it. It is a badge at the end of the line now, the way
+                            // the site marks it, where it cannot be pushed out of the row by
+                            // a long name or a long URL.
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    (if (share.revoked) "revoked"
+                                    else if (share.expiresAt != null) timeUntil(share.expiresAt)
+                                    else "no expiry") +
+                                        " \u00b7 " + share.downloads + " download" + (if (share.downloads == 1) "" else "s"),
+                                    style = kfMono11(), maxLines = 1,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                )
+                                if (share.password) {
+                                    Spacer(Modifier.width(8.dp))
+                                    KfBadge("password")
+                                }
+                            }
                         }
                         KfIconBtn(R.drawable.kf_copy, "Copy link") {
                             clipboard.setText(AnnotatedString(url))
