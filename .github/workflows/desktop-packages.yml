@@ -96,7 +96,9 @@ jobs:
         run: |
           set -e
           sudo apt-get install -y xvfb
-          sudo dpkg -i desktop/dist/kfiles-desktop_*_amd64.deb
+          # apt resolves the dependencies the package declares, which dpkg alone
+          # does not: the point of the package is that it installs on a bare system.
+          sudo apt-get install -y ./desktop/dist/kfiles-desktop_*_amd64.deb
           dpkg -l kfiles-desktop | tail -1
           test -x /usr/bin/kfiles-desktop
           test -f /usr/share/applications/kfiles-desktop.desktop
@@ -184,7 +186,7 @@ jobs:
       - name: crates as manifest sources
         run: |
           set -e
-          pip install --break-system-packages aiohttp toml
+          pip install --break-system-packages aiohttp tomlkit
           curl -sSfL -o /tmp/flatpak-cargo-generator.py \
             https://raw.githubusercontent.com/flatpak/flatpak-builder-tools/master/cargo/flatpak-cargo-generator.py
           python3 /tmp/flatpak-cargo-generator.py desktop/Cargo.lock \

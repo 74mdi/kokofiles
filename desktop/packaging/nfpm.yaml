@@ -27,11 +27,19 @@ contents:
     dst: /usr/share/icons/hicolor/256x256/apps/kfiles-desktop.png
   - src: packaging/icons/kfiles-desktop-512.png
     dst: /usr/share/icons/hicolor/512x512/apps/kfiles-desktop.png
-# Slint's text stack links against fontconfig. Debian and RPM name the package
-# differently, which is the one thing that genuinely differs between the two.
+# The binary links only libc, libfontconfig, libgcc and libm; everything else it
+# opens at run time, so the packages have to name those too. A GitHub runner with
+# a bare X server had no libxkbcommon-x11 and the window backend panicked looking
+# for it, which is what a package is for. Debian and RPM spell these differently.
 depends:
   - libfontconfig1
+  - libxkbcommon-x11-0
+  - libgl1
+  - libx11-6
 overrides:
   rpm:
     depends:
       - fontconfig
+      - libxkbcommon-x11
+      - mesa-libGL
+      - libX11
