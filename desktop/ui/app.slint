@@ -1,0 +1,381 @@
+// The window: one page at a time, a rail on the left, and the overlays on top.
+//
+// The structure follows the web client's shell (web/src/main.ts): a 220 px rail,
+// a content column, and the same six destinations. Slint draws all of it; there is
+// no webview and no native widget anywhere.
+
+import { Theme } from "theme.slint";
+import { State, Logic, View, Tone, SheetKind, FileItem, Crumb, DesignItem, DetailRow, FormField, PickItem, LogItem, ShareItem, DeviceItem, TrashItem, TokenItem, EndpointItem, UploadRow, StatItem } from "state.slint";
+import { ListView } from "std-widgets.slint";
+import { SharesPage, WebhooksPage, ConnectPage, TrashPage } from "screens.slint";
+import { SettingsPage } from "settings.slint";
+import { SheetOverlay } from "sheet.slint";
+
+// The host reads these, so they have to be public from the entry file: a global or
+// a struct that is only imported is not part of the generated API.
+export { State, Logic }
+export { Theme }
+export { FileItem, Crumb, DesignItem, DetailRow, FormField, PickItem, LogItem, ShareItem, DeviceItem, TrashItem, TokenItem, EndpointItem, UploadRow, StatItem, SheetKind, Tone, View }
+import { Btn, Field, Icon, Label, DisplayText, BodyText, MonoText, Card, Hairline, Badge, Dot, Progress, Check, EmptyState } from "components.slint";
+
+component RailLink inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> current: false;
+    callback clicked;
+    height: Theme.trove ? 38px : 34px;
+    border-radius: Theme.radius;
+    background: root.current || touch.has-hover ? Theme.surface2 : transparent;
+    animate background { duration: Theme.fast(); }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 10px;
+        alignment: start;
+        Icon { source: root.icon; size: 16px; tint: root.current ? Theme.fg : Theme.muted; }
+        Text {
+            text: root.text;
+            font-family: Theme.font-ui;
+            font-size: 13px;
+            font-weight: root.current ? 500 : 400;
+            color: root.current ? Theme.fg : Theme.muted;
+            vertical-alignment: center;
+        }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component Rail inherits Rectangle {
+    width: Theme.rail-width;
+    background: Theme.bg;
+    Rectangle {
+        x: parent.width - 1px; y: 0px; width: 1px; height: 100%;
+        background: Theme.line;
+    }
+    VerticalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        padding-top: 20px;
+        padding-bottom: 20px;
+        spacing: 0px;
+
+        // Wordmark. Ink says KFiles, Trove says Trove over the server host, the way
+        // the web rail does.
+        if (!Theme.trove) : HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            height: 28px;
+            Text { text: "KFiles"; font-family: Theme.font-display; font-size: 19px; color: Theme.fg; letter-spacing: -0.4px; vertical-alignment: bottom; }
+            Label { text: "koko"; vertical-alignment: bottom; }
+        }
+        if (Theme.trove) : VerticalLayout {
+            spacing: 2px;
+            height: 40px;
+            Text { text: "Trove"; font-family: Theme.font-display; font-size: 20px; color: Theme.fg; vertical-alignment: bottom; }
+            MonoText { text: State.server-host; font-size: 11px; }
+        }
+        Rectangle { height: 20px; background: transparent; }
+
+        VerticalLayout {
+            spacing: 2px;
+            RailLink { text: "Files"; icon: @image-url("../assets/icons/files.svg"); current: State.view == View.files; clicked => { Logic.navigate(View.files); } }
+            RailLink { text: "Shares"; icon: @image-url("../assets/icons/share.svg"); current: State.view == View.shares; clicked => { Logic.navigate(View.shares); } }
+            RailLink { text: "Webhooks"; icon: @image-url("../assets/icons/webhook.svg"); current: State.view == View.webhooks; clicked => { Logic.navigate(View.webhooks); } }
+            RailLink { text: "Connect phone"; icon: @image-url("../assets/icons/phone.svg"); current: State.view == View.connect; clicked => { Logic.navigate(View.connect); } }
+            RailLink { text: "Trash"; icon: @image-url("../assets/icons/trash.svg"); current: State.view == View.trash; clicked => { Logic.navigate(View.trash); } }
+            RailLink { text: "Settings"; icon: @image-url("../assets/icons/settings.svg"); current: State.view == View.settings; clicked => { Logic.navigate(View.settings); } }
+        }
+
+        VerticalLayout {
+            vertical-stretch: 1;
+            alignment: end;
+            spacing: 12px;
+            Rectangle { height: 1px; background: Theme.line; }
+            VerticalLayout {
+                spacing: 3px;
+                Label { text: "STORAGE"; }
+                MonoText { text: State.storage-summary; font-size: 12px; color: Theme.fg; }
+                if (State.dedup-saved != "") : MonoText { text: State.dedup-saved; font-size: 11px; }
+                if (Theme.trove) : Progress { pct: State.stored-pct; }
+                if (Theme.trove) : MonoText { text: State.storage-detail; font-size: 10px; }
+            }
+            Rectangle { height: 1px; background: Theme.line; }
+            VerticalLayout {
+                spacing: 4px;
+                Label { text: "DESIGN"; }
+                HorizontalLayout {
+                    spacing: 4px;
+                    Btn { text: "Ink"; pressed: Theme.design-id == "ink"; horizontal-stretch: 1; clicked => { Logic.set-design("ink"); } }
+                    Btn { text: "Trove"; pressed: Theme.design-id == "trove"; horizontal-stretch: 1; clicked => { Logic.set-design("trove"); } }
+                }
+            }
+        }
+    }
+}
+
+component LoginPage inherits Rectangle {
+    background: Theme.bg;
+    Rectangle {
+        width: 360px;
+        height: 420px;
+        VerticalLayout {
+            alignment: start;
+            spacing: 0px;
+            Text { text: "KFiles"; font-family: Theme.font-display; font-size: 28px; color: Theme.fg; }
+            Label { text: "YOUR FILES, YOUR SERVER"; }
+            Rectangle { height: 24px; background: transparent; }
+            Label { text: "SERVER"; }
+            Rectangle { height: 6px; background: transparent; }
+            Field {
+                placeholder: "http://127.0.0.1:8787";
+                text: State.server;
+                edited(t) => { State.server = t; }
+                accepted => { Logic.sign-in(); }
+            }
+            Rectangle { height: 14px; background: transparent; }
+            Label { text: "USERNAME"; }
+            Rectangle { height: 6px; background: transparent; }
+            Field {
+                text: State.username;
+                placeholder: "owner";
+                edited(t) => { State.username = t; }
+                accepted => { Logic.sign-in(); }
+            }
+            Rectangle { height: 14px; background: transparent; }
+            Label { text: "PASSWORD"; }
+            Rectangle { height: 6px; background: transparent; }
+            Field {
+                text: State.password;
+                password: true;
+                placeholder: "Password";
+                edited(t) => { State.password = t; }
+                accepted => { Logic.sign-in(); }
+            }
+            Rectangle { height: 12px; background: transparent; }
+            Text {
+                text: State.error;
+                font-family: Theme.font-ui;
+                font-size: 12px;
+                color: Theme.danger;
+                height: 16px;
+                wrap: word-wrap;
+                overflow: elide;
+            }
+            Btn {
+                text: State.busy ? State.loading-text : "Sign in";
+                primary: true;
+                enabled: !State.busy;
+                clicked => { Logic.sign-in(); }
+            }
+            Rectangle { height: 20px; background: transparent; }
+            Text {
+                text: "The first password is written to data/INITIAL_PASSWORD on the machine running the server.";
+                font-family: Theme.font-ui;
+                font-size: 12px;
+                color: Theme.muted;
+                wrap: word-wrap;
+            }
+        }
+    }
+}
+
+component FilesPage inherits Rectangle {
+    background: Theme.bg;
+    VerticalLayout {
+        padding-left: 32px;
+        padding-right: 32px;
+        padding-top: 24px;
+        padding-bottom: 24px;
+        spacing: 0px;
+
+        // Header: title, breadcrumb, and the two actions.
+        HorizontalLayout {
+            spacing: 8px;
+            VerticalLayout {
+                spacing: 2px;
+                vertical-stretch: 1;
+                horizontal-stretch: 1;
+                Text { text: State.title; font-family: Theme.font-display; font-size: 24px; color: Theme.fg; }
+                if (State.crumbs.length > 1) : HorizontalLayout {
+                    spacing: 2px;
+                    height: 18px;
+                    for crumb in State.crumbs : HorizontalLayout {
+                        spacing: 2px;
+                        if (crumb.path != "/" || crumb.name != "Files") : Icon {
+                            source: @image-url("../assets/icons/chevron.svg");
+                            size: 12px;
+                            tint: Theme.muted;
+                            vertical-alignment: center;
+                        }
+                        Rectangle {
+                            width: crumb-label.preferred-width + 4px;
+                            height: 18px;
+                            crumb-label := Text {
+                                text: crumb.name;
+                                font-family: Theme.font-ui;
+                                font-size: 13px;
+                                color: Theme.muted;
+                                vertical-alignment: center;
+                            }
+                            TouchArea { mouse-cursor: pointer; clicked => { Logic.open-folder(crumb.path); } }
+                        }
+                    }
+                }
+            }
+            Btn {
+                text: "Folder";
+                icon: @image-url("../assets/icons/plus.svg");
+                has-icon: true;
+                clicked => { Logic.new-folder(); }
+            }
+            Btn {
+                text: "Upload";
+                primary: true;
+                icon: @image-url("../assets/icons/upload.svg");
+                has-icon: true;
+                clicked => { Logic.upload(); }
+            }
+        }
+        Rectangle { height: 14px; background: transparent; }
+
+        // Toolbar: search, sort, view toggle.
+        HorizontalLayout {
+            spacing: 8px;
+            height: 34px;
+            Field {
+                placeholder: "Search this folder";
+                text: State.query;
+                horizontal-stretch: 1;
+                edited(t) => { State.query = t; }
+                accepted => { Logic.search(State.query); }
+            }
+            Btn { text: State.sort == "name" ? "Name" : State.sort == "date" ? "Modified" : State.sort == "size" ? "Size" : "Type"; clicked => { Logic.set-sort(State.sort == "name" ? "size" : State.sort == "size" ? "date" : State.sort == "date" ? "type" : "name"); } }
+            Btn { text: State.sort-desc ? "Desc" : "Asc"; clicked => { Logic.toggle-sort-desc(); } }
+            Btn { square: true; icon: State.grid ? @image-url("../assets/icons/list.svg") : @image-url("../assets/icons/grid.svg"); has-icon: true; clicked => { Logic.set-grid(!State.grid); } }
+        }
+        Rectangle { height: 12px; background: transparent; }
+
+        if (State.cap-notice != "") : MonoText { text: State.cap-notice; font-size: 11px; }
+
+        // The table: head, then rows.
+        Card {
+            vertical-stretch: 1;
+            Rectangle {
+                height: 32px;
+                background: Theme.surface2;
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    spacing: 12px;
+                    Check { checked: false; toggled(v) => { Logic.select-all(v); } }
+                    Rectangle { width: 24px; background: transparent; }
+                    Label { text: "NAME"; horizontal-stretch: 1; }
+                    Label { text: "SIZE"; width: 96px; horizontal-alignment: right; }
+                    Label { text: "MODIFIED"; width: 112px; horizontal-alignment: right; }
+                    Rectangle { width: 104px; background: transparent; }
+                }
+            }
+            ListView {
+                vertical-stretch: 1;
+                for row[index] in State.rows : Rectangle {
+                    height: Theme.row-height;
+                    background: row.selected || touch.has-hover ? Theme.surface2 : transparent;
+                    // The selected row keeps the web client's inset accent bar.
+                    if (row.selected) : Rectangle { x: 0px; y: 0px; width: 2px; height: 100%; background: Theme.accent; }
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        spacing: 12px;
+                        Check { checked: row.selected; toggled(v) => { Logic.toggle-row(index); } }
+                        Icon {
+                            source: row.is-folder ? @image-url("../assets/icons/folder.svg") : @image-url("../assets/icons/file.svg");
+                            size: 16px;
+                            tint: Theme.muted;
+                            vertical-alignment: center;
+                        }
+                        Text {
+                            text: row.name;
+                            font-family: Theme.font-ui;
+                            font-size: 13px;
+                            color: Theme.fg;
+                            overflow: elide;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                        }
+                        MonoText { text: row.size; width: 96px; horizontal-alignment: right; }
+                        MonoText { text: row.modified; width: 112px; horizontal-alignment: right; }
+                        HorizontalLayout {
+                            width: 104px;
+                            spacing: 2px;
+                            alignment: end;
+                            Btn { square: true; quiet: true; icon: @image-url("../assets/icons/download.svg"); has-icon: true; clicked => { Logic.download-row(index); } }
+                            Btn { square: true; quiet: true; icon: @image-url("../assets/icons/more.svg"); has-icon: true; clicked => { Logic.open-row(index); } }
+                        }
+                    }
+                    touch := TouchArea {
+                        // The row's own buttons sit above this area, so a click on one
+                        // does not also open the row.
+                        clicked => { Logic.open-row(index); }
+                    }
+                    Rectangle { y: parent.height - 1px; height: 1px; width: 100%; background: Theme.line; }
+                }
+            }
+        }
+        if (State.rows.length == 0) : EmptyState {
+            title: "This folder is empty";
+            detail: "Upload files, or drop them on the window.";
+            height: 200px;
+        }
+    }
+}
+
+component ToastView inherits Rectangle {
+    width: 100%;
+    height: 100%;
+    background: transparent;
+    panel := Rectangle {
+        x: (parent.width - panel.width) / 2;
+        y: parent.height - 56px;
+        width: text.preferred-width + 28px;
+        height: 36px;
+        border-width: 1px;
+        border-color: Theme.line;
+        border-radius: Theme.radius;
+        background: Theme.surface;
+        text := Text {
+            text: State.toast-text;
+            font-family: Theme.font-ui;
+            font-size: 13px;
+            color: State.toast-tone == Tone.bad ? Theme.danger : Theme.fg;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+            width: 100%;
+            height: 100%;
+        }
+    }
+}
+
+export component AppWindow inherits Window {
+    title: "KFiles";
+    width: 1280px;
+    height: 860px;
+    icon: @image-url("../assets/icons/app.svg");
+    background: Theme.bg;
+
+    // Screenshot mode pins the size so a capture is the same every time.
+    in property <bool> capture: false;
+
+    if (State.view == View.login) : LoginPage {}
+    if (State.view != View.login) : HorizontalLayout {
+        Rail {}
+        if (State.view == View.files) : FilesPage {}
+        if (State.view == View.shares) : SharesPage {}
+        if (State.view == View.webhooks) : WebhooksPage {}
+        if (State.view == View.connect) : ConnectPage {}
+        if (State.view == View.trash) : TrashPage {}
+        if (State.view == View.settings) : SettingsPage {}
+    }
+
+    if (State.sheet != SheetKind.none) : SheetOverlay {}
+    if (State.toast-visible) : ToastView {}
+}

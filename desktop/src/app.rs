@@ -1,0 +1,1662 @@
+// The host half: it owns the session, fetches, and pushes results into the Slint
+// state. Every network call happens on its own thread and lands back on the UI
+// thread through invoke_from_event_loop, so the window never blocks on the server.
+
+use std::collections::HashSet;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+
+use serde_json::Value;
+use slint::{ComponentHandle, Model, ModelRc, VecModel};
+
+use crate::api::{Api, FolderRow, Listing, Me};
+use crate::format::{absolute_time, format_bytes, relative_time};
+use crate::slint_generatedAppWindow::{AppWindow, DesignItem, FileItem, Logic, State, Tone, View};
+
+pub struct Options {
+    pub server: String,
+    pub screenshot: Option<PathBuf>,
+}
+
+struct Ctx {
+    api: Arc<Api>,
+    designs: Mutex<Value>,
+    path: Mutex<String>,
+    query: Mutex<String>,
+    sort: Mutex<(String, bool)>,
+    rows: Mutex<Vec<FileItem>>,
+    files: Mutex<Vec<crate::api::FileRow>>,
+    folders: Mutex<Vec<FolderRow>>,
+    sel: Mutex<HashSet<String>>,
+    sheet_target: Mutex<String>,
+    confirm: Mutex<String>,
+    picker_dir: Mutex<PathBuf>,
+    picker_picks: Mutex<Vec<PathBuf>>,
+}
+
+fn session_path() -> PathBuf {
+    let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".into());
+    PathBuf::from(home).join(".config/kfiles/session.json")
+}
+
+fn load_session() -> Option<(String, Option<String>, String)> {
+    let text = std::fs::read_to_string(session_path()).ok()?;
+    let value: Value = serde_json::from_str(&text).ok()?;
+    Some((
+        value.get("server")?.as_str()?.to_string(),
+        value.get("cookie").and_then(|v| v.as_str()).map(|s| s.to_string()),
+        value.get("username").and_then(|v| v.as_str()).unwrap_or("owner").to_string(),
+    ))
+}
+
+fn save_session(server: &str, cookie: Option<String>, username: &str) {
+    let path = session_path();
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let value = serde_json::json!({ "server": server, "cookie": cookie, "username": username });
+    let _ = std::fs::write(path, serde_json::to_string_pretty(&value).unwrap_or_default());
+}
+
+fn spawn<T, W, D>(ui: &AppWindow, work: W, done: D)
+where
+    T: Send + 'static,
+    W: FnOnce() -> T + Send + 'static,
+    D: FnOnce(&AppWindow, T) + Send + 'static,
+{
+    let weak = ui.as_weak();
+    std::thread::spawn(move || {
+        let out = work();
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Some(ui) = weak.upgrade() {
+                done(&ui, out);
+            }
+        });
+    });
+}
+
+fn toast(ui: &AppWindow, ctx: &Arc<Ctx>, message: &str, bad: bool) {
+    let state = ui.global::<State>();
+    state.set_toast_text(message.into());
+    state.set_toast_tone(if bad { Tone::Bad } else { Tone::Plain });
+    state.set_toast_visible(true);
+    let _ = ctx;
+    let weak = ui.as_weak();
+    let mut timer = slint::Timer::default();
+    timer.start(
+        slint::TimerMode::SingleShot,
+        std::time::Duration::from_millis(2600),
+        move || {
+            if let Some(ui) = weak.upgrade() {
+                ui.global::<State>().set_toast_visible(false);
+            }
+        },
+    );
+    // The timer has to outlive this call to fire. One toast at a time is the
+    // behaviour the web client has (a new toast replaces the old one), so the
+    // previous timer is dropped here rather than accumulating.
+    std::mem::forget(timer);
+}
+
+fn apply_me(ui: &AppWindow, ctx: &Arc<Ctx>, me: &Me) {
+    crate::theme::apply(ui, &ctx.designs.lock().expect("state"), &me.settings);
+    let state = ui.global::<State>();
+    state.set_signed_in(true);
+    state.set_storage_summary(format!("{} files · {}", me.storage.files, format_bytes(me.storage.logical_bytes)).into());
+    state.set_dedup_saved(if me.storage.saved_bytes > 0.0 {
+        format!("{} saved by dedup", format_bytes(me.storage.saved_bytes)).into()
+    } else {
+        "".into()
+    });
+    let pct = if me.storage.logical_bytes > 0.0 {
+        ((me.storage.stored_bytes / me.storage.logical_bytes) * 100.0).round() as i32
+    } else {
+        0
+    };
+    state.set_stored_pct(pct.clamp(0, 100));
+    state.set_storage_detail(
+        format!(
+            "{} on disk of {}",
+            format_bytes(me.storage.stored_bytes),
+            format_bytes(me.storage.logical_bytes)
+        )
+        .into(),
+    );
+    state.set_theme(me.settings.theme.clone().into());
+    state.set_scale(me.settings.scale.clone().into());
+    state.set_density(me.settings.density.clone().into());
+    state.set_motion(me.settings.reduced_motion.clone().into());
+    state.set_accent(me.settings.accent.clone().into());
+    state.set_accent_label(if me.settings.accent.is_empty() {
+        "design default".into()
+    } else {
+        me.settings.accent.to_uppercase().into()
+    });
+    let designs: Vec<DesignItem> = ctx
+        .designs
+        .lock().expect("state")
+        .get("designs")
+        .and_then(|v| v.as_object())
+        .map(|map| {
+            map.values()
+                .map(|design| DesignItem {
+                    id: design.get("id").and_then(|v| v.as_str()).unwrap_or("").into(),
+                    name: design.get("name").and_then(|v| v.as_str()).unwrap_or("").into(),
+                    blurb: design.get("blurb").and_then(|v| v.as_str()).unwrap_or("").into(),
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    state.set_designs(ModelRc::new(VecModel::from(designs)));
+}
+
+fn build_rows(ctx: &Ctx, listing: &Listing) -> Vec<FileItem> {
+    let sel = ctx.sel.lock().expect("state");
+    let mut rows = Vec::with_capacity(listing.folders.len() + listing.files.len());
+    for folder in &listing.folders {
+        rows.push(FileItem {
+            id: folder.id.clone().into(),
+            name: folder.name.clone().into(),
+            size: "folder".into(),
+            modified: relative_time(folder.updated_at).into(),
+            modified_abs: absolute_time(folder.updated_at).into(),
+            mime: "folder".into(),
+            path: folder.path.clone().into(),
+            sha256: "".into(),
+            has_thumb: false,
+            is_folder: true,
+            selected: sel.contains(&folder.id),
+        });
+    }
+    for file in &listing.files {
+        rows.push(FileItem {
+            id: file.id.clone().into(),
+            name: file.name.clone().into(),
+            size: format_bytes(file.size).into(),
+            modified: relative_time(file.updated_at).into(),
+            modified_abs: absolute_time(file.updated_at).into(),
+            mime: file.mime.clone().into(),
+            path: file.path.clone().into(),
+            sha256: file.sha256.clone().into(),
+            has_thumb: file.thumb,
+            is_folder: false,
+            selected: sel.contains(&file.id),
+        });
+    }
+    rows
+}
+
+fn apply_listing(ui: &AppWindow, ctx: &Arc<Ctx>, listing: &Listing) {
+    let state = ui.global::<State>();
+    *ctx.files.lock().expect("state") = listing.files.clone();
+    *ctx.folders.lock().expect("state") = listing.folders.clone();
+    *ctx.path.lock().expect("state") = listing.path.clone();
+
+    state.set_path(listing.path.clone().into());
+    state.set_title(
+        listing
+            .path
+            .split('/')
+            .filter(|s| !s.is_empty())
+            .next_back()
+            .unwrap_or("Files")
+            .to_string()
+            .into(),
+    );
+    let crumbs: Vec<crate::Crumb> = listing
+        .breadcrumbs
+        .iter()
+        .map(|c| crate::Crumb { name: c.name.clone().into(), path: c.path.clone().into() })
+        .collect();
+    state.set_crumbs(ModelRc::new(VecModel::from(crumbs)));
+
+    let shown = (listing.files.len() + listing.folders.len()) as i64;
+    let total = listing.total_files.max(0) + listing.total_folders.max(0);
+    state.set_cap_notice(if total > shown {
+        format!(
+            "Showing the first {} of {} items. Move some into folders to see the rest.",
+            shown, total
+        )
+        .into()
+    } else {
+        "".into()
+    });
+
+    let rows = build_rows(ctx, listing);
+    *ctx.rows.lock().expect("state") = rows.clone();
+    state.set_rows(ModelRc::new(VecModel::from(rows)));
+    state.set_selected_count(ctx.sel.lock().expect("state").len() as i32);
+    state.set_drop_path(listing.path.clone().into());
+}
+
+fn refresh_files(ui: &AppWindow, ctx: &Arc<Ctx>) {
+    let api = ctx.api.clone();
+    let path = ctx.path.lock().expect("state").clone();
+    let query = ctx.query.lock().expect("state").clone();
+    let (sort, desc) = ctx.sort.lock().expect("state").clone();
+    let dir = if desc { "desc" } else { "asc" };
+    let ctx = ctx.clone();
+    spawn(
+        ui,
+        move || {
+            let listing = api.list(&path, &query, &sort, dir)?;
+            let me = api.me()?;
+            Ok::<_, crate::api::ApiError>((listing, me))
+        },
+        move |ui, result| match result {
+            Ok((listing, me)) => {
+                apply_me(ui, &ctx, &me);
+                apply_listing(ui, &ctx, &listing);
+            }
+            Err(err) => toast(ui, &ctx, &err.message, true),
+        },
+    );
+}
+
+pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
+    let (saved_server, saved_cookie, saved_user) = load_session().unwrap_or_default();
+    let server = if opts.server.is_empty() { saved_server } else { opts.server.clone() };
+    let api = Arc::new(Api::new(&server, saved_cookie));
+    let ctx = Arc::new(Ctx {
+        api: api.clone(),
+        designs: Mutex::new(Value::Null),
+        path: Mutex::new("/".into()),
+        query: Mutex::new(String::new()),
+        sort: Mutex::new(("name".into(), false)),
+        rows: Mutex::new(Vec::new()),
+        files: Mutex::new(Vec::new()),
+        folders: Mutex::new(Vec::new()),
+        sel: Mutex::new(HashSet::new()),
+        sheet_target: Mutex::new(String::new()),
+        confirm: Mutex::new(String::new()),
+        picker_dir: Mutex::new(PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| "/".into()))),
+        picker_picks: Mutex::new(Vec::new()),
+    });
+
+    let ui = AppWindow::new()?;
+    {
+        let state = ui.global::<State>();
+        state.set_server(server.clone().into());
+        state.set_username(if saved_user.is_empty() { "owner".into() } else { saved_user.into() });
+        state.set_server_host(
+            server
+                .trim_start_matches("http://")
+                .trim_start_matches("https://")
+                .trim_end_matches('/')
+                .to_string()
+                .into(),
+        );
+    }
+    if opts.screenshot.is_some() {
+        ui.set_capture(true);
+    }
+
+    wire(&ui, &ctx);
+    wire_more(&ui, &ctx);
+    wire_actions(&ui, &ctx);
+    wire_rest(&ui, &ctx);
+    initial_load(&ui, &ctx);
+
+    if let Some(dir) = opts.screenshot.clone() {
+        capture(&ui, &ctx, dir);
+    }
+
+    ui.run()
+}
+
+fn wire(ui: &AppWindow, ctx: &Arc<Ctx>) {
+    let logic = ui.global::<Logic>();
+
+    {
+        let ui = ui.clone_strong();
+        let ctx = ctx.clone();
+        logic.on_sign_in(move || {
+            let state = ui.global::<State>();
+            let server = state.get_server().to_string();
+            let username = state.get_username().to_string();
+            let password = state.get_password().to_string();
+            state.set_busy(true);
+            state.set_loading_text("Signing in…".into());
+            state.set_error("".into());
+            let api = ctx.api.clone();
+            let ctx2 = ctx.clone();
+            spawn(
+                &ui,
+                move || {
+                    let api = Api::new(&server, None);
+                    api.login(&username, &password)?;
+                    let designs = api.design_json()?;
+                    let me = api.me()?;
+                    let listing = api.list("/", "", "name", "asc")?;
+                    Ok::<_, crate::api::ApiError>((api, designs, me, listing))
+                },
+                move |ui, result| {
+                    let state = ui.global::<State>();
+                    state.set_busy(false);
+                    state.set_password("".into());
+                    match result {
+                        Ok((api, designs, me, listing)) => {
+                            *ctx2.designs.lock().expect("state") = designs;
+                            save_session(&api.base(), api.cookie(), &me.user.username);
+                            state.set_view(View::Files);
+                            state.set_error("".into());
+                            apply_me(ui, &ctx2, &me);
+                            apply_listing(ui, &ctx2, &listing);
+                        }
+                        Err(err) => {
+                            state.set_error(err.message.into());
+                        }
+                    }
+                },
+            );
+        });
+    }
+
+    {
+        let ui = ui.clone_strong();
+        let ctx = ctx.clone();
+        logic.on_refresh(move || {
+            refresh_files(&ui, &ctx);
+        });
+    }
+
+    {
+        let ui = ui.clone_strong();
+        let ctx = ctx.clone();
+        logic.on_open_folder(move |path| {
+            *ctx.path.lock().expect("state") = path.to_string();
+            *ctx.sel.lock().expect("state") = HashSet::new();
+            ui.global::<State>().set_query("".into());
+            *ctx.query.lock().expect("state") = String::new();
+            refresh_files(&ui, &ctx);
+        });
+    }
+
+    {
+        let ui = ui.clone_strong();
+        let ctx = ctx.clone();
+        logic.on_search(move |query| {
+            *ctx.query.lock().expect("state") = query.to_string();
+            refresh_files(&ui, &ctx);
+        });
+    }
+
+    {
+        let ui = ui.clone_strong();
+        let ctx = ctx.clone();
+        logic.on_set_sort(move |sort| {
+            let mut current = ctx.sort.lock().expect("state");
+            current.0 = sort.to_string();
+            drop(current);
+            refresh_files(&ui, &ctx);
+        });
+    }
+
+    {
+        let ui = ui.clone_strong();
+        let ctx = ctx.clone();
+        logic.on_toggle_sort_desc(move || {
+            {
+                let mut current = ctx.sort.lock().expect("state");
+                current.1 = !current.1;
+            }
+            refresh_files(&ui, &ctx);
+        });
+    }
+
+    {
+        let ui = ui.clone_strong();
+        let ctx = ctx.clone();
+        logic.on_set_grid(move |grid| {
+            ui.global::<State>().set_grid(grid);
+        });
+    }
+
+    {
+        let ui = ui.clone_strong();
+        let ctx = ctx.clone();
+        logic.on_toggle_row(move |index| {
+            let rows = ctx.rows.lock().expect("state");
+            let Some(row) = rows.get(index as usize) else { return };
+            let id = row.id.to_string();
+            {
+                let mut sel = ctx.sel.lock().expect("state");
+                if !sel.remove(&id) {
+                    sel.insert(id);
+                }
+            }
+            drop(rows);
+            let state = ui.global::<State>();
+            let mut rows = state.get_rows().iter().collect::<Vec<_>>();
+            if let Some(row) = rows.get_mut(index as usize) {
+                row.selected = !row.selected;
+            }
+            state.set_rows(ModelRc::new(VecModel::from(rows)));
+            state.set_selected_count(ctx.sel.lock().expect("state").len() as i32);
+        });
+    }
+
+    {
+        let ui = ui.clone_strong();
+        let ctx = ctx.clone();
+        logic.on_select_all(move |on| {
+            {
+                let mut sel = ctx.sel.lock().expect("state");
+                sel.clear();
+                if on {
+                    for row in ctx.rows.lock().expect("state").iter() {
+                        sel.insert(row.id.to_string());
+                    }
+                }
+            }
+            let state = ui.global::<State>();
+            let rows: Vec<FileItem> = state
+                .get_rows()
+                .iter()
+                .map(|mut row| {
+                    row.selected = on;
+                    row
+                })
+                .collect();
+            state.set_rows(ModelRc::new(VecModel::from(rows)));
+            state.set_selected_count(ctx.sel.lock().expect("state").len() as i32);
+        });
+    }
+
+    {
+        let ui = ui.clone_strong();
+        let ctx = ctx.clone();
+        logic.on_open_row(move |index| {
+            let rows = ctx.rows.lock().expect("state");
+            let Some(row) = rows.get(index as usize) else { return };
+            if row.is_folder {
+                let path = row.path.to_string();
+                drop(rows);
+                *ctx.path.lock().expect("state") = path;
+                *ctx.sel.lock().expect("state") = HashSet::new();
+                refresh_files(&ui, &ctx);
+            } else {
+                drop(rows);
+                toast(&ui, &ctx, "Details open next run", false);
+            }
+        });
+    }
+
+    {
+        let ui = ui.clone_strong();
+        let ctx = ctx.clone();
+        logic.on_set_design(move |design| {
+            let state = ui.global::<State>();
+            let api = ctx.api.clone();
+            let ctx2 = ctx.clone();
+            spawn(
+                &ui,
+                move || api.save_settings(&serde_json::json!({ "design": design.to_string() })),
+                move |ui, result| match result {
+                    Ok(()) => refresh_files(ui, &ctx2),
+                    Err(err) => toast(ui, &ctx2, &err.message, true),
+                },
+            );
+        });
+    }
+
+    {
+        let ui = ui.clone_strong();
+        let ctx = ctx.clone();
+        logic.on_navigate(move |view| {
+            ui.global::<State>().set_view(view);
+            load_view(&ui, &ctx);
+        });
+    }
+
+    {
+        let ui = ui.clone_strong();
+        let ctx = ctx.clone();
+        logic.on_sign_out(move || {
+            let api = ctx.api.clone();
+            let ctx2 = ctx.clone();
+            spawn(
+                &ui,
+                move || api.logout(),
+                move |ui, _| {
+                    let _ = std::fs::remove_file(session_path());
+                    let state = ui.global::<State>();
+                    state.set_signed_in(false);
+                    state.set_view(View::Login);
+                    toast(ui, &ctx2, "Signed out", false);
+                },
+            );
+        });
+    }
+}
+
+fn initial_load(ui: &AppWindow, ctx: &Arc<Ctx>) {
+    let api = ctx.api.clone();
+    let ctx = ctx.clone();
+    spawn(
+        ui,
+        move || {
+            let designs = api.design_json().unwrap_or(Value::Null);
+            if !api.signed_in().unwrap_or(false) {
+                return (designs, None);
+            }
+            match api.me() {
+                Ok(me) => {
+                    let listing = api.list("/", "", "name", "asc").ok();
+                    (designs, Some((me, listing)))
+                }
+                Err(_) => (designs, None),
+            }
+        },
+        move |ui, (designs, session)| {
+            *ctx.designs.lock().expect("state") = designs;
+            match session {
+                Some((me, listing)) => {
+                    let state = ui.global::<State>();
+                    state.set_view(View::Files);
+                    apply_me(ui, &ctx, &me);
+                    if let Some(listing) = listing {
+                        apply_listing(ui, &ctx, &listing);
+                    }
+                }
+                None => {
+                    // Nothing is signed in, but the tokens are known, so the sign-in
+                    // screen already wears the server's design.
+                    let settings = crate::api::Settings::default();
+                    crate::theme::apply(ui, &ctx.designs.lock().expect("state"), &settings);
+                }
+            }
+        },
+    );
+}
+
+/// Render every screen to a PNG. `--screenshot` is how this client is checked on a
+/// machine with nobody in front of it: it walks the six destinations, waits for each
+/// one to load, and writes what the window actually drew.
+fn capture(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
+    let _ = std::fs::create_dir_all(&dir);
+    let steps = [
+        crate::slint_generatedAppWindow::View::Files,
+        crate::slint_generatedAppWindow::View::Shares,
+        crate::slint_generatedAppWindow::View::Webhooks,
+        crate::slint_generatedAppWindow::View::Connect,
+        crate::slint_generatedAppWindow::View::Trash,
+        crate::slint_generatedAppWindow::View::Settings,
+    ];
+    let weak = ui.as_weak();
+    let ctx = ctx.clone();
+    let index = std::rc::Rc::new(std::cell::Cell::new(0usize));
+    let mut timer = slint::Timer::default();
+    timer.start(slint::TimerMode::Repeated, std::time::Duration::from_millis(1200), move || {
+        let Some(ui) = weak.upgrade() else { return };
+        let n = index.get();
+        if n > 0 {
+            let view = ui.global::<State>().get_view();
+            let name = format!("{:?}", view).to_lowercase();
+            if let Ok(buffer) = ui.window().take_snapshot() {
+                if let Some(image) = image::RgbaImage::from_raw(buffer.width(), buffer.height(), buffer.as_bytes().to_vec()) {
+                    let path = dir.join(format!("{}.png", name));
+                    let _ = image.save(&path);
+                    eprintln!("wrote {}", path.display());
+                }
+            }
+        }
+        if n < steps.len() {
+            ui.global::<State>().set_view(steps[n]);
+            load_view(&ui, &ctx);
+            index.set(n + 1);
+        } else {
+            let _ = slint::quit_event_loop();
+        }
+    });
+    std::mem::forget(timer);
+}
+
+// ---- the other five screens ----
+
+use crate::api::{Device, Endpoint, Share, Stats, Token, Trash};
+
+fn apply_shares(ui: &AppWindow, shares: &[Share]) {
+    let rows: Vec<crate::ShareItem> = shares
+        .iter()
+        .map(|share| crate::ShareItem {
+            id: share.id.clone().into(),
+            name: share.name.clone().into(),
+            url: format!("{}/s/{}", ui.global::<State>().get_server(), share.slug).into(),
+            expires: if share.revoked {
+                "revoked".into()
+            } else {
+                match share.expires_at {
+                    Some(at) => crate::format::time_until(at).into(),
+                    None => "no expiry".into(),
+                }
+            },
+            downloads: share.downloads as i32,
+            password: share.password,
+            revoked: share.revoked,
+        })
+        .collect();
+    ui.global::<State>().set_shares(ModelRc::new(VecModel::from(rows)));
+}
+
+fn apply_webhooks(ui: &AppWindow, tokens: &[Token], endpoints: &[Endpoint]) {
+    let token_rows: Vec<crate::TokenItem> = tokens
+        .iter()
+        .map(|token| crate::TokenItem {
+            id: token.id.clone().into(),
+            name: token.name.clone().into(),
+            path: token.path.clone().into(),
+            detail: format!(
+                "{}{} · {}",
+                if token.enabled { "enabled" } else { "paused" },
+                token
+                    .last_used_at
+                    .map(|at| format!(" · last used {}", crate::format::relative_time(at)))
+                    .unwrap_or_default(),
+                crate::format::format_bytes(token.max_bytes as f64)
+            )
+            .into(),
+            curl: token.curl.clone().into(),
+            enabled: token.enabled,
+        })
+        .collect();
+    let endpoint_rows: Vec<crate::EndpointItem> = endpoints
+        .iter()
+        .map(|endpoint| crate::EndpointItem {
+            id: endpoint.id.clone().into(),
+            name: endpoint.name.clone().into(),
+            url: endpoint.url.clone().into(),
+            events: endpoint.events.join(", ").into(),
+            enabled: endpoint.enabled,
+        })
+        .collect();
+    let state = ui.global::<State>();
+    state.set_tokens(ModelRc::new(VecModel::from(token_rows)));
+    state.set_endpoints(ModelRc::new(VecModel::from(endpoint_rows)));
+}
+
+fn apply_connect(ui: &AppWindow, qr: &crate::api::PairQr, devices: &[Device], fingerprint: &str) {
+    let state = ui.global::<State>();
+    state.set_pair_code(qr.code.clone().into());
+    state.set_pair_url(qr.url.clone().into());
+    state.set_pair_expiry(crate::format::time_until(qr.expires_at).into());
+    state.set_pair_has_code(!qr.code.is_empty());
+    state.set_fingerprint(fingerprint.into());
+    let rows: Vec<crate::DeviceItem> = devices
+        .iter()
+        .map(|device| crate::DeviceItem {
+            id: device.id.clone().into(),
+            name: device.name.clone().into(),
+            detail: format!(
+                "{} · paired {}{}{}",
+                device.platform,
+                crate::format::relative_time(device.created_at),
+                device
+                    .last_seen_at
+                    .map(|at| format!(" · seen {}", crate::format::relative_time(at)))
+                    .unwrap_or_default(),
+                if device.revoked_at.is_some() { " · revoked" } else { "" }
+            )
+            .into(),
+            revoked: device.revoked_at.is_some(),
+        })
+        .collect();
+    state.set_devices(ModelRc::new(VecModel::from(rows)));
+}
+
+fn apply_trash(ui: &AppWindow, trash: &Trash) {
+    let state = ui.global::<State>();
+    let mut rows: Vec<crate::TrashItem> = Vec::new();
+    for folder in &trash.folders {
+        rows.push(crate::TrashItem {
+            id: folder.id.clone().into(),
+            name: folder.path.clone().into(),
+            detail: "folder".into(),
+            deleted: crate::format::relative_time(folder.deleted_at).into(),
+            deleted_abs: crate::format::absolute_time(folder.deleted_at).into(),
+            is_folder: true,
+        });
+    }
+    for file in &trash.files {
+        rows.push(crate::TrashItem {
+            id: file.id.clone().into(),
+            name: file.name.clone().into(),
+            detail: crate::format::format_bytes(file.size).into(),
+            deleted: crate::format::relative_time(file.deleted_at).into(),
+            deleted_abs: crate::format::absolute_time(file.deleted_at).into(),
+            is_folder: false,
+        });
+    }
+    state.set_retention(format!("{} days", trash.retention_days).into());
+    state.set_trash_note(
+        format!(
+            "{} file(s) and {} folder(s) in the trash · cleared {} days after deletion",
+            trash.files.len(),
+            trash.folders.len(),
+            trash.retention_days
+        )
+        .into(),
+    );
+    state.set_trash(ModelRc::new(VecModel::from(rows)));
+}
+
+fn apply_settings(ui: &AppWindow, stats: &Stats, me: &Me) {
+    let state = ui.global::<State>();
+    let storage_rows = vec![
+        crate::StatItem { label: "Files".into(), value: me.storage.files.to_string().into() },
+        crate::StatItem { label: "Stored".into(), value: crate::format::format_bytes(me.storage.logical_bytes).into() },
+        crate::StatItem {
+            label: "On disk".into(),
+            value: crate::format::format_bytes(me.storage.stored_bytes + me.storage.trash_bytes).into(),
+        },
+        crate::StatItem { label: "Saved by dedup".into(), value: crate::format::format_bytes(me.storage.saved_bytes).into() },
+    ];
+    state.set_storage_stats(ModelRc::new(VecModel::from(storage_rows)));
+    let type_rows: Vec<crate::StatItem> = stats
+        .by_type
+        .iter()
+        .take(12)
+        .map(|row| crate::StatItem {
+            label: row.mime.clone().into(),
+            value: format!("{} · {}", row.files, crate::format::format_bytes(row.bytes)).into(),
+        })
+        .collect();
+    state.set_type_stats(ModelRc::new(VecModel::from(type_rows)));
+}
+
+enum Loaded {
+    Files(Listing, Me),
+    Shares(Vec<Share>, Me),
+    Webhooks(Vec<Token>, Vec<Endpoint>, Me),
+    Connect(crate::api::PairQr, Vec<Device>, String, Me),
+    Trash(Trash, Me),
+    Settings(Stats, Me),
+}
+
+fn fetch_view(api: &Api, view: crate::slint_generatedAppWindow::View, path: &str, query: &str, sort: &str, dir: &str) -> Result<Loaded, crate::api::ApiError> {
+    use crate::slint_generatedAppWindow::View as V;
+    Ok(match view {
+        V::Files => Loaded::Files(api.list(path, query, sort, dir)?, api.me()?),
+        V::Shares => Loaded::Shares(api.shares()?, api.me()?),
+        V::Webhooks => Loaded::Webhooks(api.tokens()?, api.endpoints()?, api.me()?),
+        V::Connect => {
+            let (devices, fingerprint) = api.devices()?;
+            Loaded::Connect(api.pair_qr()?, devices, fingerprint, api.me()?)
+        }
+        V::Trash => Loaded::Trash(api.trash()?, api.me()?),
+        V::Settings => Loaded::Settings(api.stats()?, api.me()?),
+        V::Login => Loaded::Files(Listing::default(), api.me()?),
+    })
+}
+
+fn apply_loaded(ui: &AppWindow, ctx: &Arc<Ctx>, loaded: Loaded) {
+    match loaded {
+        Loaded::Files(listing, me) => {
+            apply_me(ui, ctx, &me);
+            apply_listing(ui, ctx, &listing);
+        }
+        Loaded::Shares(shares, me) => {
+            apply_me(ui, ctx, &me);
+            apply_shares(ui, &shares);
+        }
+        Loaded::Webhooks(tokens, endpoints, me) => {
+            apply_me(ui, ctx, &me);
+            apply_webhooks(ui, &tokens, &endpoints);
+        }
+        Loaded::Connect(qr, devices, fingerprint, me) => {
+            apply_me(ui, ctx, &me);
+            apply_connect(ui, &qr, &devices, &fingerprint);
+        }
+        Loaded::Trash(trash, me) => {
+            apply_me(ui, ctx, &me);
+            apply_trash(ui, &trash);
+        }
+        Loaded::Settings(stats, me) => {
+            apply_me(ui, ctx, &me);
+            apply_settings(ui, &stats, &me);
+        }
+    }
+}
+
+fn load_view(ui: &AppWindow, ctx: &Arc<Ctx>) {
+    let api = ctx.api.clone();
+    let ctx = ctx.clone();
+    let view = ui.global::<State>().get_view();
+    let path = ctx.path.lock().expect("state").clone();
+    let query = ctx.query.lock().expect("state").clone();
+    let (sort, desc) = ctx.sort.lock().expect("state").clone();
+    let dir = if desc { "desc" } else { "asc" };
+    spawn(
+        ui,
+        move || fetch_view(&api, view, &path, &query, &sort, dir),
+        move |ui, result| match result {
+            Ok(loaded) => apply_loaded(ui, &ctx, loaded),
+            Err(err) => toast(ui, &ctx, &err.message, true),
+        },
+    );
+}
+
+// ---- sheets, picker, uploads ----
+
+fn form_field(key: &str, label: &str, value: &str, placeholder: &str, kind: &str, options: &[&str]) -> crate::FormField {
+    crate::FormField {
+        key: key.into(),
+        label: label.into(),
+        value: value.into(),
+        placeholder: placeholder.into(),
+        kind: kind.into(),
+        options: ModelRc::new(VecModel::from(options.iter().map(|o| slint::SharedString::from(*o)).collect::<Vec<_>>())),
+    }
+}
+
+fn open_form(ui: &AppWindow, kind: crate::SheetKind, title: &str, message: &str, primary: &str, danger: bool, fields: Vec<crate::FormField>) {
+    let state = ui.global::<State>();
+    state.set_sheet(kind);
+    state.set_sheet_title(title.into());
+    state.set_sheet_message(message.into());
+    state.set_sheet_primary(primary.into());
+    state.set_sheet_danger(danger);
+    state.set_fields(ModelRc::new(VecModel::from(fields)));
+}
+
+fn field_value(ui: &AppWindow, key: &str) -> String {
+    ui.global::<State>()
+        .get_fields()
+        .iter()
+        .find(|field| field.key == key)
+        .map(|field| field.value.to_string())
+        .unwrap_or_default()
+}
+
+fn picker_list(ui: &AppWindow, ctx: &Arc<Ctx>, dir: &std::path::Path) {
+    let mut items: Vec<crate::PickItem> = Vec::new();
+    if let Some(parent) = dir.parent() {
+        items.push(crate::PickItem {
+            name: "..".into(),
+            path: parent.to_string_lossy().to_string().into(),
+            is_folder: true,
+            size: "".into(),
+            picked: false,
+        });
+    }
+    let picks = ctx.picker_picks.lock().expect("state").clone();
+    let mut entries: Vec<_> = std::fs::read_dir(dir)
+        .map(|rd| rd.filter_map(|e| e.ok()).collect::<Vec<_>>())
+        .unwrap_or_default();
+    entries.sort_by_key(|e| !e.path().is_dir());
+    for entry in entries.into_iter().take(500) {
+        let path = entry.path();
+        let is_dir = path.is_dir();
+        let size = if is_dir {
+            String::new()
+        } else {
+            crate::format::format_bytes(entry.metadata().map(|m| m.len() as f64).unwrap_or(0.0))
+        };
+        items.push(crate::PickItem {
+            name: entry.file_name().to_string_lossy().to_string().into(),
+            path: path.to_string_lossy().to_string().into(),
+            is_folder: is_dir,
+            size: size.into(),
+            picked: picks.contains(&path),
+        });
+    }
+    let state = ui.global::<State>();
+    state.set_picker_path(dir.to_string_lossy().to_string().into());
+    state.set_picker_count(picks.len() as i32);
+    state.set_picker(ModelRc::new(VecModel::from(items)));
+    *ctx.picker_dir.lock().expect("state") = dir.to_path_buf();
+}
+
+fn start_uploads(ui: &AppWindow, ctx: &Arc<Ctx>, files: Vec<PathBuf>) {
+    if files.is_empty() {
+        toast(ui, ctx, "Pick at least one file", true);
+        return;
+    }
+    let remote = ctx.path.lock().expect("state").clone();
+    let rows: Vec<crate::UploadRow> = files
+        .iter()
+        .map(|path| crate::UploadRow {
+            name: path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default().into(),
+            detail: "waiting".into(),
+            pct: 0,
+            state: "queued".into(),
+        })
+        .collect();
+    ui.global::<State>().set_uploads(ModelRc::new(VecModel::from(rows)));
+    let api = ctx.api.clone();
+    let ctx = ctx.clone();
+    let weak = ui.as_weak();
+    std::thread::spawn(move || {
+        for (index, path) in files.into_iter().enumerate() {
+            let weak_progress = weak.clone();
+            let mut progress = move |pct: f64| {
+                let _ = slint::invoke_from_event_loop({
+                    let weak = weak_progress.clone();
+                    move || {
+                        if let Some(ui) = weak.upgrade() {
+                            let state = ui.global::<State>();
+                            let mut rows: Vec<crate::UploadRow> = state.get_uploads().iter().collect();
+                            if let Some(row) = rows.get_mut(index) {
+                                row.pct = pct.round() as i32;
+                                row.detail = format!("{}%", pct.round()).into();
+                                row.state = "sending".into();
+                            }
+                            state.set_uploads(ModelRc::new(VecModel::from(rows)));
+                        }
+                    }
+                });
+            };
+            let result = api.upload_file(&path, &remote, &mut progress);
+            let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+            let _ = slint::invoke_from_event_loop({
+                let weak = weak.clone();
+                move || {
+                    if let Some(ui) = weak.upgrade() {
+                        let state = ui.global::<State>();
+                        let mut rows: Vec<crate::UploadRow> = state.get_uploads().iter().collect();
+                        if let Some(row) = rows.get_mut(index) {
+                            match &result {
+                                Ok(()) => {
+                                    row.state = "done".into();
+                                    row.detail = "done".into();
+                                    row.pct = 100;
+                                }
+                                Err(err) => {
+                                    row.state = "error".into();
+                                    row.detail = err.message.clone().into();
+                                }
+                            }
+                        }
+                        state.set_uploads(ModelRc::new(VecModel::from(rows)));
+                        if result.is_ok() {
+                            state.set_toast_text(format!("{} uploaded", name).into());
+                            state.set_toast_visible(true);
+                        }
+                    }
+                }
+            });
+        }
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Some(ui) = weak.upgrade() {
+                load_view(&ui, &ctx);
+            }
+        });
+    });
+}
+
+fn save_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: &str, name: &str) {
+    let api = ctx.api.clone();
+    let ctx = ctx.clone();
+    let id = id.to_string();
+    let name = name.to_string();
+    spawn(
+        ui,
+        move || {
+            let bytes = api.download(&id)?;
+            let home = std::env::var("HOME").unwrap_or_else(|_| ".".into());
+            let dir = PathBuf::from(home).join("Downloads");
+            let _ = std::fs::create_dir_all(&dir);
+            let target = dir.join(&name);
+            std::fs::write(&target, bytes).map_err(|err| crate::api::ApiError {
+                status: 0,
+                code: "write".into(),
+                message: err.to_string(),
+            })?;
+            Ok::<_, crate::api::ApiError>(target)
+        },
+        move |ui, result| match result {
+            Ok(path) => toast(ui, &ctx, &format!("Saved to {}", path.display()), false),
+            Err(err) => toast(ui, &ctx, &err.message, true),
+        },
+    );
+}
+
+fn row_at(ui: &AppWindow, index: i32) -> Option<crate::FileItem> {
+    ui.global::<State>().get_rows().iter().nth(index.max(0) as usize)
+}
+
+fn confirm_sheet(ui: &AppWindow, ctx: &Arc<Ctx>, action: &str, title: &str, message: &str, primary: &str) {
+    *ctx.confirm.lock().expect("state") = action.to_string();
+    open_form(ui, crate::SheetKind::Confirm, title, message, primary, true, Vec::new());
+}
+
+fn save_setting(ui: &AppWindow, ctx: &Arc<Ctx>, key: &str, value: String) {
+    let api = ctx.api.clone();
+    let ctx = ctx.clone();
+    let key = key.to_string();
+    let state = ui.global::<State>();
+    match key.as_str() {
+        "theme" => state.set_theme(value.clone().into()),
+        "scale" => state.set_scale(value.clone().into()),
+        "density" => state.set_density(value.clone().into()),
+        "reduced_motion" => state.set_motion(value.clone().into()),
+        "accent" => {
+            state.set_accent(value.clone().into());
+            state.set_accent_label(if value.is_empty() { "design default".into() } else { value.to_uppercase().into() });
+        }
+        _ => {}
+    }
+    spawn(
+        ui,
+        move || api.save_settings(&serde_json::json!({ key: value })),
+        move |ui, result| match result {
+            Ok(()) => load_view(ui, &ctx),
+            Err(err) => toast(ui, &ctx, &err.message, true),
+        },
+    );
+}
+
+fn hours_for(label: &str) -> Option<i64> {
+    match label {
+        "1 hour" => Some(1),
+        "1 day" => Some(24),
+        "7 days" => Some(168),
+        "30 days" => Some(720),
+        _ => None,
+    }
+}
+
+fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
+    let state = ui.global::<State>();
+    let kind = state.get_sheet();
+    let target = ctx.sheet_target.lock().expect("state").clone();
+    let confirm = ctx.confirm.lock().expect("state").clone();
+    let api = ctx.api.clone();
+    let ctx = ctx.clone();
+    let path = ctx.path.lock().expect("state").clone();
+    let sel: Vec<String> = ctx.sel.lock().expect("state").iter().cloned().collect();
+    let name = field_value(ui, "name");
+    let dest = field_value(ui, "path");
+    let password = field_value(ui, "password");
+    let expires = field_value(ui, "expires");
+    let url = field_value(ui, "url");
+
+    let work: Box<dyn FnOnce() -> Result<String, crate::api::ApiError> + Send> = match kind {
+        crate::SheetKind::NewFolder => Box::new(move || {
+            api.new_folder(&path, &name)?;
+            Ok("Folder created".to_string())
+        }),
+        crate::SheetKind::Rename => Box::new(move || {
+            api.rename_file(&target, &name)?;
+            Ok("Renamed".to_string())
+        }),
+        crate::SheetKind::Move => Box::new(move || {
+            let to = if dest.is_empty() { "/".to_string() } else { dest.clone() };
+            api.batch(&sel, "move", Some(&to))?;
+            Ok(format!("Moved {} file(s)", sel.len()))
+        }),
+        crate::SheetKind::Share => Box::new(move || {
+            let hours = hours_for(&expires);
+            for id in &sel {
+                api.create_share(id, hours, &password)?;
+            }
+            Ok(format!("{} link(s) created", sel.len()))
+        }),
+        crate::SheetKind::ShareNew => Box::new(move || {
+            let hours = hours_for(&expires);
+            let share = api.create_share(&target, hours, &password)?;
+            Ok(format!("Link created: /s/{}", share.slug))
+        }),
+        crate::SheetKind::TokenNew => Box::new(move || {
+            let folder = if dest.is_empty() { "/".to_string() } else { dest.clone() };
+            api.create_token(&name, &folder)?;
+            Ok("Token created".to_string())
+        }),
+        crate::SheetKind::EndpointNew => Box::new(move || {
+            api.create_endpoint(&name, &url)?;
+            Ok("Endpoint created".to_string())
+        }),
+        crate::SheetKind::Accent => Box::new(move || {
+            api.save_settings(&serde_json::json!({ "accent": name }))?;
+            Ok("Accent saved".to_string())
+        }),
+        crate::SheetKind::Confirm => Box::new(move || {
+            match confirm.as_str() {
+                "trash-file" => api.trash_file(&target)?,
+                "trash-folder" => api.trash_folder(&target)?,
+                "revoke-share" => api.revoke_share(&target)?,
+                "delete-token" => api.delete_token(&target)?,
+                "delete-endpoint" => api.delete_endpoint(&target)?,
+                "revoke-device" => api.revoke_device(&target)?,
+                "purge" => api.purge(&target)?,
+                "empty-trash" => api.empty_trash()?,
+                _ => {}
+            }
+            Ok("Done".to_string())
+        }),
+        _ => Box::new(|| Ok(String::new())),
+    };
+
+    state.set_sheet(crate::SheetKind::None);
+    spawn(
+        ui,
+        work,
+        move |ui, result| match result {
+            Ok(message) => {
+                if !message.is_empty() {
+                    toast(ui, &ctx, &message, false);
+                }
+                *ctx.sel.lock().expect("state") = HashSet::new();
+                load_view(ui, &ctx);
+            }
+            Err(err) => toast(ui, &ctx, &err.message, true),
+        },
+    );
+}
+
+fn wire_more(ui: &AppWindow, ctx: &Arc<Ctx>) {
+    let logic = ui.global::<Logic>();
+
+    {
+        let ui = ui.clone_strong();
+        logic.on_new_folder(move || {
+            open_form(&ui, crate::SheetKind::NewFolder, "New folder", "It is created in the folder you are looking at.", "Create", false, vec![form_field("name", "FOLDER NAME", "", "Photos 2026", "text", &[])]);
+        });
+    }
+    {
+        let ui = ui.clone_strong();
+        let ctx = ctx.clone();
+        logic.on_rename_row(move |index| {
+            let Some(row) = row_at(&ui, index) else { return };
+            *ctx.sheet_target.lock().expect("state") = row.id.to_string();
+            open_form(&ui, crate::SheetKind::Rename, "Rename", "", "Save name", false, vec![form_field("name", "NAME", &row.name, "Name", "text", &[])]);
+        });
+    }
+    {
+        let ui = ui.clone_strong();
+        let ctx = ctx.clone();
+        logic.on_trash_row(move |index| {
+            let Some(row) = row_at(&ui, index) else { return };
+            *ctx.sheet_target.lock().expect("state") = row.id.to_string();
+            let action = if row.is_folder { "trash-folder" } else { "trash-file" };
+            confirm_sheet(&ui, &ctx, action, "Move to trash", "It can be restored from the trash until the retention runs out.", "Move to trash");
+        });
+    }
+    {
+        let ui = ui.clone_strong();
+        let ctx = ctx.clone();
+        logic.on_download_row(move |index| {
+            let Some(row) = row_at(&ui, index) else { return };
+            if row.is_folder {
+                toast(&ui, &ctx, "Folders download as a zip from the web client", true);
+                return;
+            }
+            save_download(&ui, &ctx, &row.id, &row.name);
+        });
+    }
+    {
+        let ui = ui.clone_strong();
+        let ctx = ctx.clone();
+        logic.on_open_row(move |index| {
+            let Some(row) = row_at(&ui, index) else { return };
+            if row.is_folder {
+                *ctx.path.lock().expect("state") = row.path.to_string();
+                *ctx.sel.lock().expect("state") = HashSet::new();
+                load_view(&ui, &ctx);
+                return;
+            }
+            *ctx.sheet_target.lock().expect("state") = row.id.to_string();
+            let details = vec![
+                crate::DetailRow { label: "Size".into(), value: row.size.clone() },
+                crate::DetailRow { label: "Type".into(), value: row.mime.clone() },
+                crate::DetailRow { label: "Path".into(), value: row.path.clone() },
+                crate::DetailRow { label: "Modified".into(), value: row.modified_abs.clone() },
+                crate::DetailRow { label: "sha256".into(), value: row.sha256.clone() },
+            ];
+            let state = ui.global::<State>();
+            state.set_sheet(crate::SheetKind::Details);
+            state.set_sheet_title(row.name.clone());
+            state.set_sheet_message("".into());
+            state.set_sheet_primary("Done".into());
+            state.set_sheet_danger(false);
+            state.set_details(ModelRc::new(VecModel::from(details)));
+        });
+    }
+    {
+        let ui = ui.clone_strong();
+        let ctx = ctx.clone();
+        logic.on_share_selection(move || {
+            let count = ctx.sel.lock().expect("state").len();
+            if count == 0 {
+                toast(&ui, &ctx, "Select a file first", true);
+                return;
+            }
+            open_form(
+                &ui,
+                crate::SheetKind::Share,
+                &format!("Share {} file(s)", count),
+                "Anyone with the link can open it.",
+                "Create link",
+                false,
+                vec![
+                    form_field("expires", "EXPIRES", "No expiry", "", "options", &["No expiry", "1 hour", "1 day", "7 days", "30 days"]),
+                    form_field("password", "PASSWORD", "", "Optional", "password", &[]),
+                ],
+            );
+        });
+    }
+    {
+        let ui = ui.clone_strong();
+        let ctx = ctx.clone();
+        logic.on_move_selection(move || {
+            if ctx.sel.lock().expect("state").is_empty() {
+                toast(&ui, &ctx, "Select a file first", true);
+                return;
+            }
+            open_form(&ui, crate::SheetKind::Move, "Move files", "The folder has to exist.", "Move", false, vec![form_field("path", "DESTINATION FOLDER", "/", "/photos/2026", "text", &[])]);
+        });
+    }
+    {
+        let ui = ui.clone_strong();
+        let ctx = ctx.clone();
+        logic.on_upload(move || {
+            let state = ui.global::<State>();
+            state.set_sheet(crate::SheetKind::Picker);
+            state.set_sheet_title("Choose files to upload".into());
+            state.set_sheet_message("Pick one or more files. They upload in 4 MiB chunks and resume if the connection drops.".into());
+            state.set_sheet_primary("Upload".into());
+            state.set_sheet_danger(false);
+            let dir = ctx.picker_dir.lock().expect("state").clone();
+            picker_list(&ui, &ctx, &dir);
+        });
+    }
+    {
+        let ui = ui.clone_strong();
+        let ctx = ctx.clone();
+        logic.on_picker_open(move |path| {
+            let dir = PathBuf::from(path.to_string());
+            picker_list(&ui, &ctx, &dir);
+        });
+    }
+    {
+        let ui = ui.clone_strong();
+        let ctx = ctx.clone();
+        logic.on_picker_toggle(move |index| {
+            let items: Vec<crate::PickItem> = ui.global::<State>().get_picker().iter().collect();
+            let Some(item) = items.get(index.max(0) as usize) else { return };
+            if item.is_folder {
+                let dir = PathBuf::from(item.path.to_string());
+                picker_list(&ui, &ctx, &dir);
+                return;
+            }
+            let path = PathBuf::from(item.path.to_string());
+            {
+                let mut picks = ctx.picker_picks.lock().expect("state");
+                if let Some(pos) = picks.iter().position(|p| p == &path) {
+                    picks.remove(pos);
+                } else {
+                    picks.push(path);
+                }
+            }
+            let dir = ctx.picker_dir.lock().expect("state").clone();
+            picker_list(&ui, &ctx, &dir);
+        });
+    }
+    {
+        let ui = ui.clone_strong();
+        let ctx = ctx.clone();
+        logic.on_picker_up(move || {
+            let dir = ctx.picker_dir.lock().expect("state").clone();
+            if let Some(parent) = dir.parent() {
+                let parent = parent.to_path_buf();
+                picker_list(&ui, &ctx, &parent);
+            }
+        });
+    }
+    {
+        let ui = ui.clone_strong();
+        let ctx = ctx.clone();
+        logic.on_upload_paths(move || {
+            let files = ctx.picker_picks.lock().expect("state").clone();
+            ctx.picker_picks.lock().expect("state").clear();
+            ui.global::<State>().set_sheet(crate::SheetKind::None);
+            start_uploads(&ui, &ctx, files);
+        });
+    }
+    {
+        let ui = ui.clone_strong();
+        let ctx = ctx.clone();
+        logic.on_copy_text(move |text| match arboard::Clipboard::new().and_then(|mut clipboard| clipboard.set_text(text.to_string())) {
+            Ok(()) => toast(&ui, &ctx, "Copied", false),
+            Err(err) => toast(&ui, &ctx, &format!("Could not copy: {}", err), true),
+        });
+    }
+    {
+        let ui = ui.clone_strong();
+        let ctx = ctx.clone();
+        logic.on_revoke_share(move |index| {
+            let shares: Vec<crate::ShareItem> = ui.global::<State>().get_shares().iter().collect();
+            let Some(share) = shares.get(index.max(0) as usize) else { return };
+            *ctx.sheet_target.lock().expect("state") = share.id.to_string();
+            confirm_sheet(&ui, &ctx, "revoke-share", "Revoke link", "Anyone holding this link loses access immediately.", "Revoke");
+        });
+    }
+}
+
+fn wire_actions(ui: &AppWindow, ctx: &Arc<Ctx>) {
+    let logic = ui.global::<Logic>();
+
+    {
+        let ui = ui.clone_strong();
+        let ctx = ctx.clone();
+        logic.on_sheet_submit(move || submit_sheet(&ui, &ctx));
+    }
+    {
+        let ui = ui.clone_strong();
+        logic.on_sheet_close(move || {
+            ui.global::<State>().set_sheet(crate::SheetKind::None);
+        });
+    }
+    {
+        let ui = ui.clone_strong();
+        logic.on_field_typed(move |key, value| {
+            let state = ui.global::<State>();
+            let mut fields: Vec<crate::FormField> = state.get_fields().iter().collect();
+            for field in fields.iter_mut() {
+                if field.key == key {
+                    field.value = value.clone();
+                }
+            }
+            state.set_fields(ModelRc::new(VecModel::from(fields)));
+        });
+    }
+    {
+        let ui = ui.clone_strong();
+        let ctx = ctx.clone();
+        logic.on_new_share(move || {
+            let rows: Vec<crate::FileItem> = ui.global::<State>().get_rows().iter().filter(|r| !r.is_folder).collect();
+            if rows.is_empty() {
+                toast(&ui, &ctx, "Upload a file first", true);
+                return;
+            }
+            *ctx.sheet_target.lock().expect("state") = rows[0].id.to_string();
+            open_form(
+                &ui,
+                crate::SheetKind::ShareNew,
+                "New share link",
+                "Anyone with the link can open it.",
+                "Create",
+                false,
+                vec![
+                    form_field("expires", "EXPIRES", "No expiry", "", "options", &["No expiry", "1 day", "7 days", "30 days"]),
+                    form_field("password", "PASSWORD", "", "Optional", "password", &[]),
+                ],
+            );
+        });
+    }
+    {
+        let ui = ui.clone_strong();
+        logic.on_new_token(move || {
+            open_form(&ui, crate::SheetKind::TokenNew, "New inbound token", "Bots upload with POST /hook/<token>.", "Create", false, vec![
+                form_field("name", "NAME", "", "Camera", "text", &[]),
+                form_field("path", "FOLDER", "/", "/backups", "text", &[]),
+            ]);
+        });
+    }
+    {
+        let ui = ui.clone_strong();
+        let ctx = ctx.clone();
+        logic.on_toggle_token(move |index| {
+            let tokens: Vec<crate::TokenItem> = ui.global::<State>().get_tokens().iter().collect();
+            let Some(token) = tokens.get(index.max(0) as usize) else { return };
+            let api = ctx.api.clone();
+            let ctx2 = ctx.clone();
+            let id = token.id.to_string();
+            let enabled = !token.enabled;
+            spawn(&ui, move || api.set_token_enabled(&id, enabled), move |ui, result| match result {
+                Ok(()) => load_view(ui, &ctx2),
+                Err(err) => toast(ui, &ctx2, &err.message, true),
+            });
+        });
+    }
+    {
+        let ui = ui.clone_strong();
+        let ctx = ctx.clone();
+        logic.on_delete_token(move |index| {
+            let tokens: Vec<crate::TokenItem> = ui.global::<State>().get_tokens().iter().collect();
+            let Some(token) = tokens.get(index.max(0) as usize) else { return };
+            *ctx.sheet_target.lock().expect("state") = token.id.to_string();
+            confirm_sheet(&ui, &ctx, "delete-token", "Delete token", "The endpoint stops accepting uploads with it.", "Delete");
+        });
+    }
+    {
+        let ui = ui.clone_strong();
+        let ctx = ctx.clone();
+        logic.on_token_log(move |index| {
+            let tokens: Vec<crate::TokenItem> = ui.global::<State>().get_tokens().iter().collect();
+            let Some(token) = tokens.get(index.max(0) as usize) else { return };
+            let api = ctx.api.clone();
+            let ctx2 = ctx.clone();
+            let id = token.id.to_string();
+            let name = token.name.to_string();
+            spawn(&ui, move || api.token_log(&id), move |ui, result| match result {
+                Ok(hits) => {
+                    let rows: Vec<crate::LogItem> = hits.iter().map(|hit| crate::LogItem {
+                        title: format!("{} {} · {} · {}", hit.result, hit.status, hit.ip, crate::format::relative_time(hit.ts)).into(),
+                        detail: format!("{} · {}", crate::format::format_bytes(hit.bytes as f64), hit.filename.clone().unwrap_or_default()).into(),
+                        ok: hit.status < 400,
+                    }).collect();
+                    let state = ui.global::<State>();
+                    state.set_log_title(name.into());
+                    state.set_logs(ModelRc::new(VecModel::from(rows)));
+                    state.set_logs_open(true);
+                }
+                Err(err) => toast(ui, &ctx2, &err.message, true),
+            });
+        });
+    }
+    {
+        let ui = ui.clone_strong();
+        logic.on_new_endpoint(move || {
+            open_form(&ui, crate::SheetKind::EndpointNew, "New outbound endpoint", "Signed events are POSTed to this URL.", "Create", false, vec![
+                form_field("name", "NAME", "", "Laptop", "text", &[]),
+                form_field("url", "URL", "https://", "https://example.com/hook", "text", &[]),
+            ]);
+        });
+    }
+    {
+        let ui = ui.clone_strong();
+        let ctx = ctx.clone();
+        logic.on_test_endpoint(move |index| {
+            let endpoints: Vec<crate::EndpointItem> = ui.global::<State>().get_endpoints().iter().collect();
+            let Some(endpoint) = endpoints.get(index.max(0) as usize) else { return };
+            let api = ctx.api.clone();
+            let ctx2 = ctx.clone();
+            let id = endpoint.id.to_string();
+            spawn(&ui, move || api.test_endpoint(&id), move |ui, result| match result {
+                Ok(()) => toast(ui, &ctx2, "Test event sent", false),
+                Err(err) => toast(ui, &ctx2, &err.message, true),
+            });
+        });
+    }
+    {
+        let ui = ui.clone_strong();
+        let ctx = ctx.clone();
+        logic.on_delete_endpoint(move |index| {
+            let endpoints: Vec<crate::EndpointItem> = ui.global::<State>().get_endpoints().iter().collect();
+            let Some(endpoint) = endpoints.get(index.max(0) as usize) else { return };
+            *ctx.sheet_target.lock().expect("state") = endpoint.id.to_string();
+            confirm_sheet(&ui, &ctx, "delete-endpoint", "Delete endpoint", "No more events are delivered to it.", "Delete");
+        });
+    }
+    {
+        let ui = ui.clone_strong();
+        let ctx = ctx.clone();
+        logic.on_endpoint_log(move |index| {
+            let endpoints: Vec<crate::EndpointItem> = ui.global::<State>().get_endpoints().iter().collect();
+            let Some(endpoint) = endpoints.get(index.max(0) as usize) else { return };
+            let api = ctx.api.clone();
+            let ctx2 = ctx.clone();
+            let id = endpoint.id.to_string();
+            let name = endpoint.name.to_string();
+            spawn(&ui, move || api.endpoint_log(&id), move |ui, result| match result {
+                Ok(deliveries) => {
+                    let rows: Vec<crate::LogItem> = deliveries.iter().map(|d| crate::LogItem {
+                        title: format!("{} · {} · {} attempt(s)", d.kind, d.state, d.attempts).into(),
+                        detail: format!("{} · {}", crate::format::relative_time(d.created_at), d.last_error.clone().unwrap_or_default()).into(),
+                        ok: d.last_status.map(|s| s < 400).unwrap_or(false),
+                    }).collect();
+                    let state = ui.global::<State>();
+                    state.set_log_title(name.into());
+                    state.set_logs(ModelRc::new(VecModel::from(rows)));
+                    state.set_logs_open(true);
+                }
+                Err(err) => toast(ui, &ctx2, &err.message, true),
+            });
+        });
+    }
+    {
+        let ui = ui.clone_strong();
+        logic.on_close_log(move || {
+            ui.global::<State>().set_logs_open(false);
+        });
+    }
+}
+
+fn wire_rest(ui: &AppWindow, ctx: &Arc<Ctx>) {
+    let logic = ui.global::<Logic>();
+
+    {
+        let ui = ui.clone_strong();
+        let ctx = ctx.clone();
+        logic.on_new_pair_code(move || {
+            let api = ctx.api.clone();
+            let ctx2 = ctx.clone();
+            spawn(&ui, move || api.pair_qr(), move |ui, result| match result {
+                Ok(qr) => {
+                    let fingerprint = ui.global::<State>().get_fingerprint().to_string();
+                    let devices: Vec<Device> = Vec::new();
+                    apply_connect(ui, &qr, &devices, &fingerprint);
+                    load_view(ui, &ctx2);
+                }
+                Err(err) => toast(ui, &ctx2, &err.message, true),
+            });
+        });
+    }
+    {
+        let ui = ui.clone_strong();
+        let ctx = ctx.clone();
+        logic.on_refresh_devices(move || load_view(&ui, &ctx));
+    }
+    {
+        let ui = ui.clone_strong();
+        let ctx = ctx.clone();
+        logic.on_revoke_device(move |index| {
+            let devices: Vec<crate::DeviceItem> = ui.global::<State>().get_devices().iter().collect();
+            let Some(device) = devices.get(index.max(0) as usize) else { return };
+            *ctx.sheet_target.lock().expect("state") = device.id.to_string();
+            confirm_sheet(&ui, &ctx, "revoke-device", "Revoke device", "It loses access immediately.", "Revoke");
+        });
+    }
+    {
+        let ui = ui.clone_strong();
+        let ctx = ctx.clone();
+        logic.on_restore_item(move |index| {
+            let items: Vec<crate::TrashItem> = ui.global::<State>().get_trash().iter().collect();
+            let Some(item) = items.get(index.max(0) as usize) else { return };
+            let api = ctx.api.clone();
+            let ctx2 = ctx.clone();
+            let id = item.id.to_string();
+            spawn(&ui, move || api.restore(&id), move |ui, result| match result {
+                Ok(()) => {
+                    toast(ui, &ctx2, "Restored", false);
+                    load_view(ui, &ctx2);
+                }
+                Err(err) => toast(ui, &ctx2, &err.message, true),
+            });
+        });
+    }
+    {
+        let ui = ui.clone_strong();
+        let ctx = ctx.clone();
+        logic.on_purge_item(move |index| {
+            let items: Vec<crate::TrashItem> = ui.global::<State>().get_trash().iter().collect();
+            let Some(item) = items.get(index.max(0) as usize) else { return };
+            *ctx.sheet_target.lock().expect("state") = item.id.to_string();
+            confirm_sheet(&ui, &ctx, "purge", "Delete forever", "It cannot be recovered.", "Delete");
+        });
+    }
+    {
+        let ui = ui.clone_strong();
+        let ctx = ctx.clone();
+        logic.on_empty_trash(move || {
+            confirm_sheet(&ui, &ctx, "empty-trash", "Empty trash", "Every item in the trash is deleted for good.", "Delete forever");
+        });
+    }
+    {
+        let ui = ui.clone_strong();
+        let ctx = ctx.clone();
+        logic.on_set_theme(move |value| save_setting(&ui, &ctx, "theme", value.to_string()));
+    }
+    {
+        let ui = ui.clone_strong();
+        let ctx = ctx.clone();
+        logic.on_set_scale(move |value| save_setting(&ui, &ctx, "scale", value.to_string()));
+    }
+    {
+        let ui = ui.clone_strong();
+        let ctx = ctx.clone();
+        logic.on_set_density(move |value| save_setting(&ui, &ctx, "density", value.to_string()));
+    }
+    {
+        let ui = ui.clone_strong();
+        let ctx = ctx.clone();
+        logic.on_set_motion(move |value| save_setting(&ui, &ctx, "reduced_motion", value.to_string()));
+    }
+    {
+        let ui = ui.clone_strong();
+        logic.on_set_accent(move || {
+            let current = ui.global::<State>().get_accent().to_string();
+            let value = if current.is_empty() { "#18181b".to_string() } else { current };
+            open_form(&ui, crate::SheetKind::Accent, "Accent colour", "A hex value, used only for selection, focus and active indicators.", "Save", false, vec![
+                form_field("name", "HEX", &value, "#18181b", "text", &[]),
+            ]);
+        });
+    }
+    {
+        let ui = ui.clone_strong();
+        let ctx = ctx.clone();
+        logic.on_clear_accent(move || save_setting(&ui, &ctx, "accent", String::new()));
+    }
+    {
+        let ui = ui.clone_strong();
+        let ctx = ctx.clone();
+        logic.on_export_all(move || {
+            let api = ctx.api.clone();
+            let ctx2 = ctx.clone();
+            spawn(&ui, move || api.download("/api/settings/export-all"), move |ui, result| match result {
+                Ok(bytes) => match write_download("kfiles-export.zip", &bytes) {
+                    Ok(path) => toast(ui, &ctx2, &format!("Exported to {}", path.display()), false),
+                    Err(err) => toast(ui, &ctx2, &err, true),
+                },
+                Err(err) => toast(ui, &ctx2, &err.message, true),
+            });
+        });
+    }
+    {
+        let ui = ui.clone_strong();
+        let ctx = ctx.clone();
+        logic.on_backup_all(move || {
+            let api = ctx.api.clone();
+            let ctx2 = ctx.clone();
+            spawn(&ui, move || api.download("/api/backup/all"), move |ui, result| match result {
+                Ok(bytes) => match write_download("kfiles-backup.zip", &bytes) {
+                    Ok(path) => toast(ui, &ctx2, &format!("Backup written to {}", path.display()), false),
+                    Err(err) => toast(ui, &ctx2, &err, true),
+                },
+                Err(err) => toast(ui, &ctx2, &err.message, true),
+            });
+        });
+    }
+}
+
+/// Write a downloaded archive into the user's Downloads folder, the same place a
+/// browser would put it.
+fn write_download(name: &str, bytes: &[u8]) -> Result<PathBuf, String> {
+    let home = std::env::var("HOME").unwrap_or_else(|_| ".".into());
+    let dir = PathBuf::from(home).join("Downloads");
+    std::fs::create_dir_all(&dir).map_err(|err| err.to_string())?;
+    let path = dir.join(name);
+    std::fs::write(&path, bytes).map_err(|err| err.to_string())?;
+    Ok(path)
+}

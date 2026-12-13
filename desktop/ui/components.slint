@@ -1,0 +1,302 @@
+// The primitives every screen is built from: the same set the web client's
+// `.kf-*` classes give it, drawn by Slint instead of the browser.
+//
+// Each one takes its colour, radius and type from Theme, so switching design or
+// theme repaints the whole window with no code path of its own.
+
+import { Theme } from "theme.slint";
+
+// An icon is a monochrome SVG file, tinted with `colorize`. The set is generated
+// from the web client's own icon map (scripts/gen-desktop-icons.py).
+export component Icon inherits Image {
+    in property <length> size: 16px;
+    in property <brush> tint: Theme.fg;
+    width: root.size;
+    height: root.size;
+    colorize: root.tint;
+    image-fit: contain;
+}
+
+export component Label inherits Text {
+    font-family: Theme.font-mono;
+    font-size: Theme.fs-label;
+    letter-spacing: 0.9px;
+    color: Theme.muted;
+    vertical-alignment: center;
+    // The web uppercases its labels; Slint has no text-transform, so the host
+    // sends them as they read and this keeps the tracking that makes them scan.
+    height: Theme.fs-label + 6px;
+}
+
+export component DisplayText inherits Text {
+    font-family: Theme.font-display;
+    font-size: Theme.fs-title;
+    font-weight: 400;
+    letter-spacing: Theme.trove ? -0.1px : -0.2px;
+    color: Theme.fg;
+    vertical-alignment: center;
+}
+
+export component BodyText inherits Text {
+    font-family: Theme.font-ui;
+    font-size: Theme.fs-body;
+    color: Theme.fg;
+    vertical-alignment: center;
+}
+
+export component MonoText inherits Text {
+    font-family: Theme.font-mono;
+    font-size: Theme.fs-small;
+    color: Theme.muted;
+    vertical-alignment: center;
+}
+
+// A button: 34 px tall, hairline border, 4 px radius, one hover step. The web's
+// variants are properties rather than separate components.
+export component Btn inherits Rectangle {
+    in property <string> text;
+    in property <bool> primary: false;
+    in property <bool> quiet: false;
+    in property <bool> danger: false;
+    in property <bool> pressed: false;
+    in property <bool> square: false;
+    in property <bool> enabled: true;
+    in property <length> icon-size: 14px;
+    in property <image> icon;
+    in property <bool> has-icon: false;
+    callback clicked;
+
+    height: Theme.btn-height;
+    preferred-width: root.square ? Theme.btn-height : (horizontal.preferred-width + 24px);
+    border-radius: Theme.radius;
+    border-width: root.quiet ? 0px : 1px;
+    border-color: root.primary || root.pressed ? Theme.accent : (root.hovered ? Theme.muted : Theme.line);
+    background: root.primary || root.pressed ? Theme.accent : (root.quiet ? transparent : (root.hovered ? Theme.surface2 : Theme.surface));
+    opacity: root.enabled ? 1.0 : 0.45;
+
+    animate background { duration: Theme.fast(); }
+    animate border-color { duration: Theme.fast(); }
+
+    horizontal := HorizontalLayout {
+        padding-left: root.square ? 0px : 12px;
+        padding-right: root.square ? 0px : 12px;
+        alignment: center;
+        spacing: 8px;
+        if root.has-icon : Icon {
+            source: root.icon;
+            size: root.icon-size;
+            tint: root.primary || root.pressed ? Theme.accent-fg : (root.danger ? Theme.fg : Theme.fg);
+        }
+        Text {
+            text: root.text;
+            font-family: Theme.font-ui;
+            font-size: 13px;
+            font-weight: 500;
+            color: root.primary || root.pressed ? Theme.accent-fg : (root.danger ? Theme.danger : Theme.fg);
+            vertical-alignment: center;
+            visible: !root.square;
+        }
+    }
+
+    property <bool> hovered: touch.has-hover;
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// A text field: the border darkens on focus and the caret is the design's text
+// colour. No native widget, so it looks the same on every platform.
+export component Field inherits Rectangle {
+    in-out property <string> text;
+    in property <string> placeholder;
+    in property <bool> password: false;
+    in property <bool> mono: false;
+    in property <length> field-height: 34px;
+    callback edited(string);
+    callback accepted();
+    callback focused();
+
+    height: root.field-height;
+    border-width: 1px;
+    border-color: input.has-focus ? Theme.fg : Theme.line;
+    border-radius: Theme.radius;
+    background: Theme.surface;
+
+    animate border-color { duration: Theme.fast(); }
+
+    Rectangle {
+        x: 10px;
+        width: parent.width - 20px;
+        height: 100%;
+        input := TextInput {
+            x: 0px;
+            y: 0px;
+            width: 100%;
+            height: 100%;
+            text: root.text;
+            single-line: true;
+            font-family: root.mono ? Theme.font-mono : Theme.font-ui;
+            font-size: 13px;
+            color: Theme.fg;
+            input-type: root.password ? InputType.password : InputType.text;
+            edited => { root.text = input.text; root.edited(input.text); }
+            accepted => { root.accepted(); }
+        }
+        if (root.text == "") : Text {
+            text: root.placeholder;
+            x: 0px;
+            y: 0px;
+            width: 100%;
+            height: 100%;
+            font-family: Theme.font-ui;
+            font-size: 13px;
+            color: Theme.muted;
+            vertical-alignment: center;
+        }
+    }
+
+    // A click anywhere in the field puts the caret in it.
+    TouchArea {
+        clicked => { input.focus(); }
+    }
+}
+
+export component Card inherits Rectangle {
+    border-width: 1px;
+    border-color: Theme.line;
+    border-radius: Theme.radius-lg;
+    background: Theme.surface;
+    clip: true;
+
+    VerticalLayout {
+        @children
+    }
+}
+
+export component Hairline inherits Rectangle {
+    height: 1px;
+    background: Theme.line;
+}
+
+export component Badge inherits Rectangle {
+    in property <string> text;
+    height: 20px;
+    preferred-width: label.preferred-width + 16px;
+    border-width: 1px;
+    border-color: Theme.line;
+    border-radius: 9999px;
+    background: transparent;
+    label := Text {
+        text: root.text;
+        font-family: Theme.font-mono;
+        font-size: Theme.fs-label;
+        color: Theme.muted;
+        vertical-alignment: center;
+        horizontal-alignment: center;
+        width: 100%;
+        height: 100%;
+    }
+}
+
+export component Dot inherits Rectangle {
+    in property <brush> dot-color: Theme.success;
+    width: 6px;
+    height: 6px;
+    border-radius: 3px;
+    background: root.dot-color;
+}
+
+export component Progress inherits Rectangle {
+    in property <int> pct: 0;
+    height: 4px;
+    border-radius: 2px;
+    background: Theme.surface3;
+    clip: true;
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        height: 100%;
+        width: min(parent.width, parent.width * root.pct / 100);
+        background: Theme.accent;
+    }
+}
+
+// A checkbox whose label is the whole row cell, as on the web: 13 px of box, 24 px
+// of target.
+export component Check inherits Rectangle {
+    in property <bool> checked: false;
+    callback toggled(bool);
+    width: 24px;
+    height: 24px;
+    background: transparent;
+    box := Rectangle {
+        x: (parent.width - 13px) / 2;
+        y: (parent.height - 13px) / 2;
+        width: 13px;
+        height: 13px;
+        border-width: 1px;
+        border-color: root.checked ? Theme.accent : Theme.muted;
+        border-radius: Theme.radius-sm;
+        background: root.checked ? Theme.accent : transparent;
+        if root.checked : Icon {
+            source: @image-url("../assets/icons/check.svg");
+            size: 11px;
+            x: 0px;
+            y: 0px;
+            tint: Theme.accent-fg;
+        }
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.toggled(!root.checked); }
+    }
+}
+
+// A segmented control: the one that is set fills, exactly as `.kf-btn[aria-pressed]`
+// does on the web. Slint has no radio group, so the host keeps the value.
+export component Segmented inherits Rectangle {
+    in property <[string]> options;
+    in property <string> value;
+    callback picked(string);
+    height: Theme.btn-height;
+    width: seg.preferred-width;
+    background: transparent;
+    seg := HorizontalLayout {
+        spacing: 4px;
+        alignment: start;
+        for option in root.options : Btn {
+            text: option;
+            pressed: option == root.value;
+            clicked => { root.picked(option); }
+        }
+    }
+}
+
+// The empty state every list falls back to.
+export component EmptyState inherits Rectangle {
+    in property <string> title;
+    in property <string> detail;
+    background: transparent;
+    height: content.preferred-height;
+    content := VerticalLayout {
+        alignment: center;
+        spacing: 4px;
+        Text {
+            text: root.title;
+            font-family: Theme.font-display;
+            font-size: 16px;
+            color: Theme.fg;
+            horizontal-alignment: center;
+        }
+        Text {
+            text: root.detail;
+            font-family: Theme.font-ui;
+            font-size: 13px;
+            color: Theme.muted;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+    }
+}

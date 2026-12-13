@@ -1,0 +1,313 @@
+// What the window shows, and what it asks the host to do.
+//
+// The host owns every fact: it fetches, it sorts, it decides which design is on.
+// This file only declares the shape of that state so a screen can read it, which is
+// the same split the web client keeps between `state.ts` and its views.
+
+export enum View {
+    login,
+    files,
+    shares,
+    webhooks,
+    connect,
+    trash,
+    settings,
+}
+
+export enum SheetKind {
+    none,
+    new-folder,
+    rename,
+    move,
+    share,
+    details,
+    preview,
+    confirm,
+    picker,
+    share-new,
+    token-new,
+    endpoint-new,
+    accent,
+}
+
+export enum Tone {
+    plain,
+    bad,
+    good,
+}
+
+// One row of the file table. Folders and files share it, because they share a row:
+// the same height, the same columns, the same hover, and one model keeps the order
+// the server sent (folders first).
+export struct FileItem {
+    id: string,
+    name: string,
+    size: string,
+    modified: string,
+    modified-abs: string,
+    mime: string,
+    path: string,
+    sha256: string,
+    has-thumb: bool,
+    is-folder: bool,
+    selected: bool,
+}
+
+export struct Crumb {
+    name: string,
+    path: string,
+}
+
+export struct ShareItem {
+    id: string,
+    name: string,
+    url: string,
+    expires: string,
+    downloads: int,
+    password: bool,
+    revoked: bool,
+}
+
+export struct DeviceItem {
+    id: string,
+    name: string,
+    detail: string,
+    revoked: bool,
+}
+
+export struct TrashItem {
+    id: string,
+    name: string,
+    detail: string,
+    deleted: string,
+    deleted-abs: string,
+    is-folder: bool,
+}
+
+export struct TokenItem {
+    id: string,
+    name: string,
+    path: string,
+    detail: string,
+    curl: string,
+    enabled: bool,
+}
+
+export struct EndpointItem {
+    id: string,
+    name: string,
+    url: string,
+    events: string,
+    enabled: bool,
+}
+
+export struct UploadRow {
+    name: string,
+    detail: string,
+    pct: int,
+    state: string,
+}
+
+export struct DesignItem {
+    id: string,
+    name: string,
+    blurb: string,
+}
+
+export struct StatItem {
+    label: string,
+    value: string,
+}
+
+export struct DetailRow {
+    label: string,
+    value: string,
+}
+
+export struct FormField {
+    key: string,
+    label: string,
+    value: string,
+    placeholder: string,
+    // "text", "password", or "options" (a row of buttons, one per option).
+    kind: string,
+    options: [string],
+}
+
+export struct PickItem {
+    name: string,
+    path: string,
+    is-folder: bool,
+    size: string,
+    picked: bool,
+}
+
+export struct LogItem {
+    title: string,
+    detail: string,
+    ok: bool,
+}
+
+export global State {
+    in-out property <View> view: View.login;
+    in-out property <bool> signed-in: false;
+    in-out property <bool> busy: false;
+    in-out property <string> server: "";
+    in-out property <string> server-host: "";
+    in-out property <string> version: "";
+
+    // Sign-in. The password lives here only while the field is on screen; the host
+    // keeps the session cookie, never the password.
+    in-out property <string> username: "owner";
+    in-out property <string> password: "";
+    in-out property <string> error: "";
+    in-out property <string> loading-text: "";
+
+    // Storage, shown in the rail the way the web client's rail shows it.
+    in-out property <string> storage-summary: "";
+    in-out property <string> storage-detail: "";
+    in-out property <string> dedup-saved: "";
+    in-out property <int> stored-pct: 0;
+
+    // Files
+    in-out property <string> path: "/";
+    in-out property <string> title: "Files";
+    in-out property <string> query: "";
+    in-out property <string> sort: "name";
+    in-out property <bool> sort-desc: false;
+    in-out property <bool> grid: false;
+    in-out property <[Crumb]> crumbs: [];
+    in-out property <[FileItem]> rows: [];
+    in-out property <int> selected-count: 0;
+    in-out property <string> cap-notice: "";
+    in-out property <[UploadRow]> uploads: [];
+    in-out property <bool> drop-active: false;
+    in-out property <string> drop-path: "/";
+
+    // Shares
+    in-out property <[ShareItem]> shares: [];
+
+    // Webhooks
+    in-out property <[TokenItem]> tokens: [];
+    in-out property <[EndpointItem]> endpoints: [];
+    in-out property <[LogItem]> logs: [];
+    in-out property <string> log-title: "";
+    in-out property <bool> logs-open: false;
+
+    // Connect
+    in-out property <string> pair-code: "";
+    in-out property <string> pair-url: "";
+    in-out property <string> pair-expiry: "";
+    in-out property <bool> pair-has-code: false;
+    in-out property <string> fingerprint: "";
+    in-out property <[DeviceItem]> devices: [];
+
+    // Trash
+    in-out property <[TrashItem]> trash: [];
+    in-out property <string> trash-note: "";
+    in-out property <string> retention: "";
+
+    // Settings
+    in-out property <[DesignItem]> designs: [];
+    in-out property <string> theme: "system";
+    in-out property <string> scale: "stone";
+    in-out property <string> accent: "";
+    in-out property <string> accent-label: "design default";
+    in-out property <string> density: "comfortable";
+    in-out property <string> motion: "auto";
+    in-out property <[StatItem]> storage-stats: [];
+    in-out property <[StatItem]> type-stats: [];
+
+    // Sheet
+    in-out property <SheetKind> sheet: SheetKind.none;
+    in-out property <string> sheet-title: "";
+    in-out property <string> sheet-message: "";
+    in-out property <string> sheet-primary: "Done";
+    in-out property <bool> sheet-danger: false;
+    in-out property <[FormField]> fields: [];
+    in-out property <[DetailRow]> details: [];
+    in-out property <[PickItem]> picker: [];
+    in-out property <string> picker-path: "/";
+    in-out property <int> picker-count: 0;
+    in-out property <string> preview-kind: "none";
+    in-out property <image> preview-image;
+    in-out property <string> preview-text: "";
+    in-out property <bool> preview-password: false;
+
+    // Toast
+    in-out property <string> toast-text: "";
+    in-out property <Tone> toast-tone: Tone.plain;
+    in-out property <bool> toast-visible: false;
+}
+
+export global Logic {
+    callback navigate(View);
+    callback sign-in();
+    callback sign-out();
+    callback refresh();
+
+    // Files
+    callback open-folder(string);
+    callback open-row(int);
+    callback toggle-row(int);
+    callback select-all(bool);
+    callback set-sort(string);
+    callback toggle-sort-desc();
+    callback set-grid(bool);
+    callback search(string);
+    callback new-folder();
+    callback upload();
+    callback rename-row(int);
+    callback trash-row(int);
+    callback download-row(int);
+    callback share-selection();
+    callback move-selection();
+    callback clear-uploads();
+    callback upload-paths();
+
+    // Shares
+    callback new-share();
+    callback revoke-share(int);
+    callback copy-text(string);
+
+    // Webhooks
+    callback new-token();
+    callback toggle-token(int);
+    callback delete-token(int);
+    callback token-log(int);
+    callback new-endpoint();
+    callback test-endpoint(int);
+    callback delete-endpoint(int);
+    callback endpoint-log(int);
+    callback close-log();
+
+    // Connect
+    callback new-pair-code();
+    callback refresh-devices();
+    callback revoke-device(int);
+
+    // Trash
+    callback restore-item(int);
+    callback purge-item(int);
+    callback empty-trash();
+
+    // Settings
+    callback set-design(string);
+    callback set-theme(string);
+    callback set-scale(string);
+    callback set-accent();
+    callback clear-accent();
+    callback set-density(string);
+    callback set-motion(string);
+    callback export-all();
+    callback backup-all();
+    callback accent-typed(string);
+
+    // Sheet
+    callback sheet-submit();
+    callback sheet-close();
+    callback field-typed(string, string);
+    callback picker-open(string);
+    callback picker-toggle(int);
+    callback picker-up();
+}
