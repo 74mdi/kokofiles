@@ -25,7 +25,11 @@ impl std::fmt::Display for ApiError {
 
 impl From<ureq::Error> for ApiError {
     fn from(err: ureq::Error) -> Self {
-        ApiError { status: 0, code: "network".into(), message: err.to_string() }
+        ApiError {
+            status: 0,
+            code: "network".into(),
+            message: err.to_string(),
+        }
     }
 }
 
@@ -55,12 +59,24 @@ pub struct Settings {
     pub auto_clean_days: i64,
 }
 
-fn default_design() -> String { "ink".into() }
-fn default_theme() -> String { "system".into() }
-fn default_scale() -> String { "stone".into() }
-fn default_density() -> String { "comfortable".into() }
-fn default_motion() -> String { "auto".into() }
-fn default_clean() -> i64 { 30 }
+fn default_design() -> String {
+    "ink".into()
+}
+fn default_theme() -> String {
+    "system".into()
+}
+fn default_scale() -> String {
+    "stone".into()
+}
+fn default_density() -> String {
+    "comfortable".into()
+}
+fn default_motion() -> String {
+    "auto".into()
+}
+fn default_clean() -> i64 {
+    30
+}
 
 impl Default for Settings {
     fn default() -> Self {
@@ -191,12 +207,20 @@ impl Api {
 
     fn finish(&self, mut res: ureq::http::Response<ureq::Body>) -> Result<(u16, Vec<u8>)> {
         let status = res.status().as_u16();
-        if let Some(raw) = res.headers().get("set-cookie").and_then(|v| v.to_str().ok()) {
+        if let Some(raw) = res
+            .headers()
+            .get("set-cookie")
+            .and_then(|v| v.to_str().ok())
+        {
             if let Some(pair) = raw.split(';').next() {
                 if let Some((name, value)) = pair.split_once('=') {
                     if name.trim() == "kf_session" {
                         let value = value.trim().to_string();
-                        *self.cookie.lock().expect("cookie lock") = if value.is_empty() { None } else { Some(format!("kf_session={}", value)) };
+                        *self.cookie.lock().expect("cookie lock") = if value.is_empty() {
+                            None
+                        } else {
+                            Some(format!("kf_session={}", value))
+                        };
                     }
                 }
             }
@@ -209,7 +233,11 @@ impl Api {
         let value: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
         ApiError {
             status,
-            code: value.get("error").and_then(|v| v.as_str()).unwrap_or("error").to_string(),
+            code: value
+                .get("error")
+                .and_then(|v| v.as_str())
+                .unwrap_or("error")
+                .to_string(),
             message: value
                 .get("message")
                 .and_then(|v| v.as_str())
@@ -281,20 +309,31 @@ impl Api {
 
     fn json<T: DeserializeOwned>(&self, path: &str) -> Result<T> {
         let body = self.get(path)?;
-        serde_json::from_slice(&body).map_err(|err| ApiError { status: 0, code: "decode".into(), message: err.to_string() })
+        serde_json::from_slice(&body).map_err(|err| ApiError {
+            status: 0,
+            code: "decode".into(),
+            message: err.to_string(),
+        })
     }
 
     // ---- endpoints ----
 
     pub fn design_json(&self) -> Result<Value> {
         let body = self.get("/api/design.json")?;
-        serde_json::from_slice(&body).map_err(|err| ApiError { status: 0, code: "decode".into(), message: err.to_string() })
+        serde_json::from_slice(&body).map_err(|err| ApiError {
+            status: 0,
+            code: "decode".into(),
+            message: err.to_string(),
+        })
     }
 
     pub fn signed_in(&self) -> Result<bool> {
         let body = self.get("/api/auth/state")?;
         let value: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
-        Ok(value.get("signed_in").and_then(|v| v.as_bool()).unwrap_or(false))
+        Ok(value
+            .get("signed_in")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false))
     }
 
     pub fn me(&self) -> Result<Me> {
@@ -507,16 +546,27 @@ pub struct Stats {
 impl Api {
     fn json_post<T: DeserializeOwned>(&self, path: &str, body: &Value) -> Result<T> {
         let raw = self.send_json("POST", path, body)?;
-        serde_json::from_slice(&raw).map_err(|err| ApiError { status: 0, code: "decode".into(), message: err.to_string() })
+        serde_json::from_slice(&raw).map_err(|err| ApiError {
+            status: 0,
+            code: "decode".into(),
+            message: err.to_string(),
+        })
     }
 
     pub fn shares(&self) -> Result<Vec<Share>> {
         #[derive(Deserialize)]
-        struct Resp { shares: Vec<Share> }
+        struct Resp {
+            shares: Vec<Share>,
+        }
         Ok(self.json::<Resp>("/api/shares")?.shares)
     }
 
-    pub fn create_share(&self, file_id: &str, expires_hours: Option<i64>, password: &str) -> Result<Share> {
+    pub fn create_share(
+        &self,
+        file_id: &str,
+        expires_hours: Option<i64>,
+        password: &str,
+    ) -> Result<Share> {
         let mut body = serde_json::json!({ "file_id": file_id });
         if let Some(hours) = expires_hours.filter(|h| *h > 0) {
             body["expires_hours"] = serde_json::json!(hours);
@@ -525,7 +575,9 @@ impl Api {
             body["password"] = serde_json::json!(password);
         }
         #[derive(Deserialize)]
-        struct Resp { share: Share }
+        struct Resp {
+            share: Share,
+        }
         Ok(self.json_post::<Resp>("/api/shares", &body)?.share)
     }
 
@@ -536,18 +588,33 @@ impl Api {
 
     pub fn tokens(&self) -> Result<Vec<Token>> {
         #[derive(Deserialize)]
-        struct Resp { tokens: Vec<Token> }
+        struct Resp {
+            tokens: Vec<Token>,
+        }
         Ok(self.json::<Resp>("/api/webhooks/tokens")?.tokens)
     }
 
     pub fn create_token(&self, name: &str, path: &str) -> Result<Token> {
         #[derive(Deserialize)]
-        struct Resp { token: Token, #[allow(dead_code)] secret: String }
-        Ok(self.json_post::<Resp>("/api/webhooks/tokens", &serde_json::json!({ "name": name, "path": path }))?.token)
+        struct Resp {
+            token: Token,
+            #[allow(dead_code)]
+            secret: String,
+        }
+        Ok(self
+            .json_post::<Resp>(
+                "/api/webhooks/tokens",
+                &serde_json::json!({ "name": name, "path": path }),
+            )?
+            .token)
     }
 
     pub fn set_token_enabled(&self, id: &str, enabled: bool) -> Result<()> {
-        self.send_json("PATCH", &format!("/api/webhooks/tokens/{}", encode(id)), &serde_json::json!({ "enabled": enabled }))?;
+        self.send_json(
+            "PATCH",
+            &format!("/api/webhooks/tokens/{}", encode(id)),
+            &serde_json::json!({ "enabled": enabled }),
+        )?;
         Ok(())
     }
 
@@ -558,19 +625,29 @@ impl Api {
 
     pub fn token_log(&self, id: &str) -> Result<Vec<Hit>> {
         #[derive(Deserialize)]
-        struct Resp { hits: Vec<Hit> }
-        Ok(self.json::<Resp>(&format!("/api/webhooks/tokens/{}/log", encode(id)))?.hits)
+        struct Resp {
+            hits: Vec<Hit>,
+        }
+        Ok(self
+            .json::<Resp>(&format!("/api/webhooks/tokens/{}/log", encode(id)))?
+            .hits)
     }
 
     pub fn endpoints(&self) -> Result<Vec<Endpoint>> {
         #[derive(Deserialize)]
-        struct Resp { endpoints: Vec<Endpoint> }
+        struct Resp {
+            endpoints: Vec<Endpoint>,
+        }
         Ok(self.json::<Resp>("/api/webhooks/endpoints")?.endpoints)
     }
 
     pub fn create_endpoint(&self, name: &str, url: &str) -> Result<Endpoint> {
         #[derive(Deserialize)]
-        struct Resp { endpoint: Endpoint, #[allow(dead_code)] secret: String }
+        struct Resp {
+            endpoint: Endpoint,
+            #[allow(dead_code)]
+            secret: String,
+        }
         Ok(self.json_post::<Resp>(
             "/api/webhooks/endpoints",
             &serde_json::json!({ "name": name, "url": url, "events": ["file.uploaded", "file.deleted", "share.created"] }),
@@ -590,8 +667,12 @@ impl Api {
 
     pub fn endpoint_log(&self, id: &str) -> Result<Vec<Delivery>> {
         #[derive(Deserialize)]
-        struct Resp { deliveries: Vec<Delivery> }
-        Ok(self.json::<Resp>(&format!("/api/webhooks/endpoints/{}/log", encode(id)))?.deliveries)
+        struct Resp {
+            deliveries: Vec<Delivery>,
+        }
+        Ok(self
+            .json::<Resp>(&format!("/api/webhooks/endpoints/{}/log", encode(id)))?
+            .deliveries)
     }
 
     pub fn pair_qr(&self) -> Result<PairQr> {
@@ -600,7 +681,11 @@ impl Api {
 
     pub fn devices(&self) -> Result<(Vec<Device>, String)> {
         #[derive(Deserialize)]
-        struct Resp { devices: Vec<Device>, #[serde(default)] fingerprint: String }
+        struct Resp {
+            devices: Vec<Device>,
+            #[serde(default)]
+            fingerprint: String,
+        }
         let resp: Resp = self.json("/api/devices")?;
         Ok((resp.devices, resp.fingerprint))
     }
@@ -634,12 +719,20 @@ impl Api {
     }
 
     pub fn new_folder(&self, path: &str, name: &str) -> Result<()> {
-        self.send_json("POST", "/api/folders", &serde_json::json!({ "path": path, "name": name }))?;
+        self.send_json(
+            "POST",
+            "/api/folders",
+            &serde_json::json!({ "path": path, "name": name }),
+        )?;
         Ok(())
     }
 
     pub fn rename_file(&self, id: &str, name: &str) -> Result<()> {
-        self.send_json("PATCH", &format!("/api/files/{}", encode(id)), &serde_json::json!({ "name": name }))?;
+        self.send_json(
+            "PATCH",
+            &format!("/api/files/{}", encode(id)),
+            &serde_json::json!({ "name": name }),
+        )?;
         Ok(())
     }
 
@@ -669,15 +762,35 @@ impl Api {
     /// Resumable upload: init, chunks with their own hashes, finish. The same
     /// protocol the web client uses (web/src/upload.ts), so a transfer started in
     /// one client can be finished in the other.
-    pub fn upload_file(&self, local: &std::path::Path, remote_path: &str, progress: &mut dyn FnMut(f64)) -> Result<()> {
+    pub fn upload_file(
+        &self,
+        local: &std::path::Path,
+        remote_path: &str,
+        progress: &mut dyn FnMut(f64),
+    ) -> Result<()> {
         use sha2::{Digest, Sha256};
-        let data = std::fs::read(local).map_err(|err| ApiError { status: 0, code: "read".into(), message: err.to_string() })?;
-        let name = local.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "file".into());
+        let data = std::fs::read(local).map_err(|err| ApiError {
+            status: 0,
+            code: "read".into(),
+            message: err.to_string(),
+        })?;
+        let name = local
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_else(|| "file".into());
         let mut hasher = Sha256::new();
         hasher.update(&data);
-        let sha256 = hasher.finalize().iter().map(|b| format!("{:02x}", b)).collect::<String>();
+        let sha256 = hasher
+            .finalize()
+            .iter()
+            .map(|b| format!("{:02x}", b))
+            .collect::<String>();
         #[derive(Deserialize)]
-        struct Init { id: String, chunk_size: i64, chunk_count: i64 }
+        struct Init {
+            id: String,
+            chunk_size: i64,
+            chunk_count: i64,
+        }
         let init: Init = self.json_post(
             "/api/upload/init",
             &serde_json::json!({ "path": remote_path, "name": name, "size": data.len(), "sha256": sha256 }),
@@ -689,12 +802,24 @@ impl Api {
             let slice = &data[start.min(data.len())..end];
             let mut h = Sha256::new();
             h.update(slice);
-            let hash = h.finalize().iter().map(|b| format!("{:02x}", b)).collect::<String>();
-            let mut req = self.agent.put(&format!("{}/api/upload/{}/{}", self.base, encode(&init.id), n));
+            let hash = h
+                .finalize()
+                .iter()
+                .map(|b| format!("{:02x}", b))
+                .collect::<String>();
+            let mut req = self.agent.put(&format!(
+                "{}/api/upload/{}/{}",
+                self.base,
+                encode(&init.id),
+                n
+            ));
             if let Some(cookie) = self.cookie() {
                 req = req.header("cookie", &cookie);
             }
-            let res = req.header("x-chunk-sha256", &hash).send(slice).map_err(ApiError::from)?;
+            let res = req
+                .header("x-chunk-sha256", &hash)
+                .send(slice)
+                .map_err(ApiError::from)?;
             let (status, body) = self.finish(res)?;
             if !(200..300).contains(&status) {
                 return Err(Self::error(status, &body));

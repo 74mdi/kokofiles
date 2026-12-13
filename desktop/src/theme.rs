@@ -12,7 +12,10 @@ use crate::api::Settings;
 use crate::slint_generatedAppWindow::{AppWindow, Theme};
 
 fn color(section: &Value, key: &str, fallback: &str) -> Brush {
-    let raw = section.get(key).and_then(|v| v.as_str()).unwrap_or(fallback);
+    let raw = section
+        .get(key)
+        .and_then(|v| v.as_str())
+        .unwrap_or(fallback);
     parse_color(raw)
         .or_else(|| parse_color(fallback))
         .unwrap_or(Color::from_rgb_u8(0, 0, 0))
@@ -75,12 +78,17 @@ fn family(stack: &str) -> &'static str {
 }
 
 fn designs_map(payload: &Value) -> Option<&serde_json::Map<String, Value>> {
-    payload.get("designs").and_then(|v| v.as_object()).or_else(|| payload.as_object())
+    payload
+        .get("designs")
+        .and_then(|v| v.as_object())
+        .or_else(|| payload.as_object())
 }
 
 pub fn apply(ui: &AppWindow, payload: &Value, settings: &Settings) {
     let theme = ui.global::<Theme>();
-    let Some(designs) = designs_map(payload) else { return };
+    let Some(designs) = designs_map(payload) else {
+        return;
+    };
     // A saved design the server no longer serves falls back to the first one it
     // does serve, rather than leaving the window with no tokens at all.
     let design = designs
@@ -101,7 +109,10 @@ pub fn apply(ui: &AppWindow, payload: &Value, settings: &Settings) {
 
     theme.set_dark(dark);
     theme.set_design_id(SharedString::from(
-        design.get("id").and_then(|v| v.as_str()).unwrap_or(&settings.design),
+        design
+            .get("id")
+            .and_then(|v| v.as_str())
+            .unwrap_or(&settings.design),
     ));
     theme.set_trove(design.get("sheet").and_then(|v| v.as_str()) == Some("trove"));
 
@@ -184,17 +195,32 @@ mod tests {
 
     #[test]
     fn colours_parse_from_the_hex_the_tokens_use() {
-        assert_eq!(parse_color("#FAFAF9"), Some(Color::from_rgb_u8(0xFA, 0xFA, 0xF9)));
-        assert_eq!(parse_color("#0C0A09"), Some(Color::from_rgb_u8(0x0C, 0x0A, 0x09)));
+        assert_eq!(
+            parse_color("#FAFAF9"),
+            Some(Color::from_rgb_u8(0xFA, 0xFA, 0xF9))
+        );
+        assert_eq!(
+            parse_color("#0C0A09"),
+            Some(Color::from_rgb_u8(0x0C, 0x0A, 0x09))
+        );
         assert_eq!(parse_color("nonsense"), None);
         assert_eq!(parse_color("#FFF"), None);
     }
 
     #[test]
     fn font_stacks_resolve_to_a_bundled_family() {
-        assert_eq!(family("\"Alata\", \"Helvetica Neue\", Arial, sans-serif"), "Alata");
-        assert_eq!(family("\"Instrument Sans\", Arial, sans-serif"), "Instrument Sans");
-        assert_eq!(family("\"Source Code Pro\", ui-monospace, Menlo, monospace"), "IBM Plex Mono");
+        assert_eq!(
+            family("\"Alata\", \"Helvetica Neue\", Arial, sans-serif"),
+            "Alata"
+        );
+        assert_eq!(
+            family("\"Instrument Sans\", Arial, sans-serif"),
+            "Instrument Sans"
+        );
+        assert_eq!(
+            family("\"Source Code Pro\", ui-monospace, Menlo, monospace"),
+            "IBM Plex Mono"
+        );
         assert_eq!(family("ui-monospace, Menlo, monospace"), "IBM Plex Mono");
         assert_eq!(family("Georgia, serif"), "Alata");
         assert_eq!(family("Some New Face, sans-serif"), "Space Grotesk");

@@ -43,7 +43,10 @@ pub fn relative_time(unix: i64) -> String {
 
 pub fn absolute_date(unix: i64) -> String {
     match chrono::DateTime::from_timestamp(unix, 0) {
-        Some(t) => t.with_timezone(&chrono::Local).format("%Y-%m-%d").to_string(),
+        Some(t) => t
+            .with_timezone(&chrono::Local)
+            .format("%Y-%m-%d")
+            .to_string(),
         None => "-".into(),
     }
 }
@@ -79,7 +82,9 @@ pub fn encode(value: &str) -> String {
     let mut out = String::with_capacity(value.len());
     for b in value.bytes() {
         match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => out.push(b as char),
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(b as char)
+            }
             _ => out.push_str(&format!("%{:02X}", b)),
         }
     }
