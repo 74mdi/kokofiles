@@ -1716,6 +1716,12 @@ fun TrashScreen(api: Api) {
     var retentionDays by remember { mutableStateOf(0) }
     var loaded by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
+    // Two destructive actions on this screen used to fire on the first tap, with no
+    // question: emptying the whole trash and deleting one item for good. Every other
+    // destructive action in the app goes through the filled danger confirm, and a
+    // button that cannot be undone deserves the same one.
+    var confirmEmpty by remember { mutableStateOf(false) }
+    var confirmPurge by remember { mutableStateOf<FileDto?>(null) }
 
     suspend fun reload() {
         runCatching {
@@ -1747,11 +1753,7 @@ fun TrashScreen(api: Api) {
             }
             if (files.isNotEmpty() || folders.isNotEmpty()) {
                 KfBtn("Empty trash", danger = true, iconRes = R.drawable.kf_trash) {
-                    scope.attempt({ notice = "Could not empty the trash: $it" }) {
-                        api.emptyTrash()
-                        notice = "Trash emptied"
-                        reload()
-                    }
+                    confirmEmpty = true
                 }
             }
         }
@@ -1795,11 +1797,7 @@ fun TrashScreen(api: Api) {
                             }
                         }
                         KfBtn("Delete", danger = true, small = true) {
-                            scope.attempt({ notice = "Could not delete the file: $it" }) {
-                                api.purge(file.id)
-                                notice = "Deleted ${file.name} for good"
-                                reload()
-                            }
+                            confirmPurge = file
                         }
                     }
                 }
@@ -1815,6 +1813,56 @@ fun TrashScreen(api: Api) {
                 style = kfMono11(), modifier = Modifier.padding(top = 16.dp),
             )
         }
+    }
+
+    if (confirmEmpty) {
+        val count = files.size + folders.size
+        val items = "$count item" + (if (count == 1) "" else "s")
+        KfAlertDialog(
+            onDismissRequest = { confirmEmpty = false },
+            title = { Text("Empty the trash", style = kfDisplay(17)) },
+            text = {
+                Text(
+                    "Delete $items for good? They are removed from the server, not moved anywhere else.",
+                    style = kfText(),
+                )
+            },
+            confirmButton = {
+                KfBtn("Delete $items", danger = true, primary = true) {
+                    confirmEmpty = false
+                    scope.attempt({ notice = "Could not empty the trash: $it" }) {
+                        api.emptyTrash()
+                        notice = "Trash emptied"
+                        reload()
+                    }
+                }
+            },
+            dismissButton = { KfBtn("Cancel") { confirmEmpty = false } },
+        )
+    }
+
+    confirmPurge?.let { doomed ->
+        KfAlertDialog(
+            onDismissRequest = { confirmPurge = null },
+            title = { Text("Delete for good", style = kfDisplay(17)) },
+            text = {
+                Text(
+                    "Delete \u201c" + doomed.name + "\u201d for good? The trash is the last place it exists.",
+                    style = kfText(),
+                )
+            },
+            confirmButton = {
+                KfBtn("Delete for good", danger = true, primary = true) {
+                    confirmPurge = null
+                    scope.attempt({ notice = "Could not delete the file: $it" }) {
+                        api.purge(doomed.id)
+                        notice = "Deleted ${doomed.name} for good"
+                        reload()
+                    }
+                }
+            },
+            dismissButton = { KfBtn("Cancel") { confirmPurge = null } },
+        )
     }
 }
 
