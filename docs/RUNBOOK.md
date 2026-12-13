@@ -41,11 +41,30 @@ git tag -a v0.1.0-alpha.2 -m "KFiles 0.1.0-alpha.2"
 git push origin v0.1.0-alpha.2
 ```
 
-`.github/workflows/release.yml` builds `assembleDebug` on that commit and attaches
-`app-debug.apk` to a **prerelease**, because the APK is signed with the Android
-debug key: sideload only, not for the Play Store. Update
+`.github/workflows/release.yml` builds `assembleRelease` on that commit, signs it with the
+project's own key and attaches `app-release.apk` to a **prerelease**. Update
 `android/RELEASE-NOTES-0.1.0-alpha.1.md` or add a new notes file and point the
 workflow at it, so the release body describes that build.
+
+The signing key is not in this repository. Four repository secrets hold it, and the
+workflow is the only thing that reads them:
+
+| Secret | What it is |
+| --- | --- |
+| `KF_KEYSTORE_BASE64` | the keystore, base64 encoded |
+| `KF_KEYSTORE_PASSWORD` | the store password |
+| `KF_KEY_ALIAS` | the key alias inside the keystore |
+| `KF_KEY_PASSWORD` | that key's password |
+
+The job decodes the keystore to `$RUNNER_TEMP`, exports `KF_KEYSTORE_FILE` and the other
+three, runs `gradle assembleRelease`, then reads the certificate back out of the APK with
+`keytool -printcert -jarfile` and fails if it is not `CN=KFiles`. It deletes the keystore
+afterwards. Nothing is written into the tree, and no log prints a password.
+
+Two consequences worth knowing before the first signed release: an APK signed with a
+different key cannot upgrade over one signed with this key, so replacing the key means
+users uninstall first and lose the app's local database; and losing the key entirely means
+every future release is a new app to Android. Keep a copy outside GitHub.
 
 The same run publishes the container image to `ghcr.io/74mdi/kokofiles`, under the
 version without its `v` and under `latest`. It signs in to the registry with the
@@ -169,6 +188,11 @@ Bun's own RSS also steps in chunks, which is why the budget is checked as a medi
 
 Nothing here is worth trading correctness for. If the number matters, the honest lever is
 the budget, not the code: 40 MB is below what this stack costs on one vCPU.
+
+**The owner's decision, 2026-12-13.** Asked about this miss directly, he said he does not
+mind. So the budget stays at 40 MB and the measurement keeps running: a real regression
+still shows up as a bigger number, and a target moved to 45 to meet the code would pass
+and tell nobody anything. A budget quietly raised is worse than a budget missed.
 
 Last measured on the login page, Lighthouse 12, mobile emulation, 2026-12-12: performance
 100, accessibility 100, best practices 100, SEO 100, FCP 1.3 s, LCP 1.3 s, TBT 60 ms,

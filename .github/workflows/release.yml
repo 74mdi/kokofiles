@@ -1,9 +1,9 @@
 name: release
 
-# Tag a commit v<version> and this builds the debug APK from that commit and
-# attaches it to a GitHub prerelease. Nothing is signed with a real key: the
-# APK carries the Android debug key, which is fine for sideloading and not
-# acceptable for the Play Store.
+# Tag a commit v<version> and this builds the release APK from that commit, signs it with
+# the project's own key, and attaches it to a GitHub prerelease. The key lives in repository
+# secrets (KF_KEYSTORE_BASE64, KF_KEYSTORE_PASSWORD, KF_KEY_ALIAS, KF_KEY_PASSWORD) and is
+# never in the tree: an APK signed with a different key cannot upgrade over this one.
 #
 # The same run publishes the container image to GitHub's own registry, so people can
 # pull it instead of building it:
@@ -47,7 +47,7 @@ jobs:
           exit 1
 
   apk:
-    name: build and attach the APK
+    name: build, sign and attach the APK
     needs: android-tree-compiled
     runs-on: ubuntu-latest
     steps:
@@ -62,37 +62,73 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Compile and package
-        working-directory: android
+      - name: Write the signing key
+        env:
+          KF_KEYSTORE_BASE64: ${{ secrets.KF_KEYSTORE_BASE64 }}
         run: |
+          set -euo pipefail
+          if [ -z "${KF_KEYSTORE_BASE64:-}" ]; then
+            echo "KF_KEYSTORE_BASE64 is not set on this repository, so there is no key to sign with."
+            exit 1
+          fi
+          # Written under RUNNER_TEMP, outside the checkout, so nothing in the tree can carry
+          # it into a commit or an artifact.
+          printf '%s' "$KF_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/kfiles-release.jks"
+          echo "KF_KEYSTORE_FILE=$RUNNER_TEMP/kfiles-release.jks" >> "$GITHUB_ENV"
+
+      - name: Compile, shrink and sign
+        working-directory: android
+        env:
+          KF_KEYSTORE_PASSWORD: ${{ secrets.KF_KEYSTORE_PASSWORD }}
+          KF_KEY_ALIAS: ${{ secrets.KF_KEY_ALIAS }}
+          KF_KEY_PASSWORD: ${{ secrets.KF_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
           tag="${{ github.event.inputs.tag || github.ref_name }}"
           version="${tag#v}"
           # alpha.6 -> versionCode 6, so an install over an older alpha is an upgrade
           code=$(printf '%s' "$version" | sed -n 's/.*[.-]\([0-9]\{1,6\}\)$/\1/p')
-          [ -n "$code" ] || code=1
-          echo "building $version (versionCode $code)"
-          gradle assembleDebug --no-daemon -PkfVersion="$version" -PkfVersionCode="$code"
+          # A version with no trailing number, 0.1.0, extracts as 0, and Gradle refuses a
+          # versionCode below 1. One is the floor.
+          case "$code" in ''|0) code=1 ;; esac
+          echo "building $version (versionCode $code), release variant, signed"
+          gradle assembleRelease --no-daemon -PkfVersion="$version" -PkfVersionCode="$code"
 
-      - name: Report the APK
+      - name: Check the APK carries the release key
         run: |
-          apk=android/app/build/outputs/apk/debug/app-debug.apk
+          set -euo pipefail
+          apk=android/app/build/outputs/apk/release/app-release.apk
+          if [ ! -f "$apk" ]; then
+            echo "no signed APK at $apk: the build produced an unsigned one instead"
+            ls -l android/app/build/outputs/apk/release/ || true
+            exit 1
+          fi
           ls -l "$apk"
           sha256sum "$apk"
-          echo "### APK: $(stat -c%s "$apk") bytes, sha256 $(sha256sum "$apk" | cut -d' ' -f1)" >> "$GITHUB_STEP_SUMMARY"
+          # keytool ships with the JDK, so this needs no SDK path guesswork: it prints the
+          # certificate the APK carries, and the debug key would name itself.
+          keytool -printcert -jarfile "$apk" > /tmp/cert.txt
+          cat /tmp/cert.txt
+          grep -q 'CN=KFiles' /tmp/cert.txt
+          if grep -qi 'CN=Android Debug' /tmp/cert.txt; then
+            echo "that APK is signed with the Android debug key"
+            exit 1
+          fi
+          echo "### APK: $(stat -c%s "$apk") bytes, sha256 $(sha256sum "$apk" | cut -d' ' -f1), release key" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Create the prerelease
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="${{ github.event.inputs.tag || github.ref_name }}"
-          apk=android/app/build/outputs/apk/debug/app-debug.apk
+          apk=android/app/build/outputs/apk/release/app-release.apk
           sha=$(sha256sum "$apk" | cut -d' ' -f1)
           # notes for this tag when they exist, the alpha.1 file otherwise
           notes="android/RELEASE-NOTES-${tag}.md"
           [ -f "$notes" ] || notes="android/RELEASE-NOTES-${tag#v}.md"
           [ -f "$notes" ] || notes=android/RELEASE-NOTES-0.1.0-alpha.1.md
           cp "$notes" /tmp/notes.md
-          printf '\n\n---\n\nBuilt from `%s` by the release workflow. APK sha256: `%s`\n' "$tag" "$sha" >> /tmp/notes.md
+          printf '\n\n---\n\nBuilt from `%s` by the release workflow, signed with the KFiles release key. APK sha256: `%s`\n' "$tag" "$sha" >> /tmp/notes.md
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" "$apk" --clobber
             gh release edit "$tag" --notes-file /tmp/notes.md
@@ -100,10 +136,14 @@ jobs:
             # The title follows the tag: it used to say alpha.1 on every release.
             gh release create "$tag" "$apk" \
               --prerelease \
-              --title "KFiles ${tag#v} (Android, debug)" \
+              --title "KFiles ${tag#v} (Android)" \
               --notes-file /tmp/notes.md
           fi
           gh release view "$tag" --json url,tagName,assets --jq '{url,tagName,assets:[.assets[]|{name,size}]}'
+
+      - name: Remove the signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/kfiles-release.jks"
 
   # The image people pull. Same gate as the APK: it is built only from a commit whose
   # android tree has compiled, so one tag publishes both artifacts from the same record.

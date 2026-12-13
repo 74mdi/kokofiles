@@ -35,11 +35,23 @@ Nothing in this module has been compiled on a device or an emulator here: this s
 
 ## Signing
 
-`assembleDebug` and `assembleRelease` in CI are both signed with the Android
-debug key, so both install by sideload. `assembleRelease` turns on R8 shrinking;
-that is the only difference that matters for behaviour. Neither is Play-ready,
-and a build signed with a different key will not install over them: uninstall
-first.
+The APK attached to a tagged release is `assembleRelease`, shrunk by R8 and
+signed with the project's own release key. That key is not in this repository:
+the release workflow decodes it from the repository secrets
+`KF_KEYSTORE_BASE64`, `KF_KEYSTORE_PASSWORD`, `KF_KEY_ALIAS` and
+`KF_KEY_PASSWORD` into a file outside the checkout, exports `KF_KEYSTORE_FILE`,
+and Gradle signs with it.
 
-A real release key is a file the owner has to supply. Until then, treat every
-APK from this repo as a debug-key build.
+`app/build.gradle.kts` reads those four from the environment. With none of them
+set the release build is unsigned rather than failing, so `assembleRelease`
+works on a machine with no keystore and writes `app-release-unsigned.apk`. The
+debug variant is still signed with the Android debug key and carries the
+`.debug` application id, so it installs beside a release build.
+
+Two things follow for anyone installing a release APK:
+
+- **Updates must keep the same signature.** Android refuses an upgrade signed
+  with a different key. If the key is ever replaced, the app has to be
+  uninstalled first, which takes its local database with it.
+- **Back up the key.** It is in the repository secrets and nowhere else. Losing
+  it means the next release cannot upgrade the last one.

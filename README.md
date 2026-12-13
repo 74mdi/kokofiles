@@ -6,7 +6,7 @@ Self-hosted personal cloud: one Bun process that stores files, serves a monochro
 - **Web**: hand-rolled TypeScript + Tailwind + daisyUI + GSAP, served by the same process, under 120 KB gzipped.
 - **Android**: `com.kokofiles.app`, Compose only, no WebView, no analytics.
 - **Two designs**: Ink (default) and Trove, switched live behind one token layer.
-- **Android builds**: tagged releases attach a sideloadable debug APK.
+- **Android builds**: tagged releases attach a signed release APK (`assembleRelease`, R8, the project's own key).
 
 ## Quick start
 
@@ -49,10 +49,11 @@ CI on an API 34 emulator - launched, timed, screenshotted and covered by a Compo
 smoke test per screen - so the numbers in the run summary are real, but an
 emulator is not a phone. See [android/README.md](android/README.md).
 
-**Signing.** The debug APK from a tagged release, and `assembleRelease` in CI, are
-both signed with the Android debug key. They install by sideload and they cannot
-go to the Play Store, and a build signed with another key will not upgrade over
-them. Real signing waits for a keystore.
+**Signing.** A tagged release attaches `app-release.apk`, built with `assembleRelease`
+and signed with the project's own release key. The key is not in this repository: it
+lives in the repository secrets and the workflow writes it outside the checkout. An APK
+signed with a different key will not upgrade over this one, so updates must keep the same
+key. See [android/README.md](android/README.md#signing).
 
 ## Docs
 

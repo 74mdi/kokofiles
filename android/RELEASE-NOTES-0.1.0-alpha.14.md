@@ -97,6 +97,22 @@ carries the rule that a release cannot be built from Kotlin nothing compiled.
 - **The server's integration suite is 48 tests**, run by that command, two of them for
   the parallel-chunk and repeated-finish races above.
 
+## The APK is signed with a real key
+
+- **The release APK is a release build, signed.** `release.yml` runs
+  `assembleRelease`, which shrinks with R8, and signs the result with the project's own
+  key instead of the Android debug key. The key is not in this repository: four
+  repository secrets hold it, the workflow writes the keystore outside the checkout,
+  signs, then reads the certificate back out of the APK with `keytool -printcert
+  -jarfile` and fails the job if it is not `CN=KFiles`.
+- **A build with no keystore still compiles.** `app/build.gradle.kts` reads
+  `KF_KEYSTORE_FILE`, `KF_KEYSTORE_PASSWORD`, `KF_KEY_ALIAS` and `KF_KEY_PASSWORD`; with
+  none of them set the release variant is unsigned (`app-release-unsigned.apk`) rather
+  than a failed build, so a contributor without the key can still run `assembleRelease`.
+- **Updates must keep the same signature.** An APK signed with a different key cannot
+  install over this one; replacing the key means uninstalling first, which takes the
+  app's local database with it. Back the key up outside GitHub.
+
 ## Documentation
 
 - **SELF-HOST.md documents all 30 settings** with their defaults, checked against the
@@ -158,8 +174,15 @@ Measured 2026-12-12 on the machine the release was prepared on, not on a device:
   no Docker on the machine that prepared this release, so the workflow is parsed and
   reviewed rather than run, and no image exists in the registry yet. Until Actions runs,
   `docker pull ghcr.io/74mdi/kokofiles:latest` returns not found.
+- **The signed release build has not been produced yet.** There is no Android SDK, JDK 17
+  or Gradle on the machine that prepared this release, so the signing path is reviewed and
+  parsed, not run. The first proof is the release workflow on the tag: it prints the
+  certificate it found and refuses an APK that is unsigned or debug-signed. The release
+  variant has been compiled in CI before (the instrumented workflow runs
+  `assembleDebug assembleRelease`), but never with this key, and never installed.
 - **The Android app has not been run on a physical phone**, and since the billing block it
   has not run on an emulator either.
-- The idle RSS budget is still the number it was: 42.9 MB against a 40 MB budget, with a
-  runtime floor of 28.4 MB. The measurement and the options are with you; nothing here
-  changes it.
+- The idle RSS budget is still the number it was, and now it is the owner's decision: asked
+  about the miss he said he does not mind, so the budget stays at 40 MB and the measurement
+  keeps running rather than being rewritten to 45 to match the code. Last measured 41.0 MB
+  median of five boots against a runtime floor of 28.4 MB.

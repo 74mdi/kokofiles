@@ -24,15 +24,37 @@ android {
         vectorDrawables.useSupportLibrary = true
     }
 
+    // The release key is never in this repository. The release workflow decodes it from a
+    // repository secret into a file outside the checkout and passes these four through the
+    // environment. With none of them set the release build is unsigned instead of broken, so
+    // a developer with no keystore can still compile.
+    val releaseKeystore = System.getenv("KF_KEYSTORE_FILE")?.takeIf { it.isNotBlank() }?.let { file(it) }
+    val releaseStorePassword = System.getenv("KF_KEYSTORE_PASSWORD")?.takeIf { it.isNotBlank() }
+    val releaseKeyAlias = System.getenv("KF_KEY_ALIAS")?.takeIf { it.isNotBlank() }
+    val releaseKeyPassword = System.getenv("KF_KEY_PASSWORD")?.takeIf { it.isNotBlank() }
+    val hasReleaseKey = releaseKeystore != null && releaseStorePassword != null &&
+        releaseKeyAlias != null && releaseKeyPassword != null
+
+    signingConfigs {
+        if (hasReleaseKey) {
+            create("release") {
+                storeFile = releaseKeystore
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Signed with the debug key so the release APK installs. It is not
-            // Play-ready and it cannot upgrade a build signed with another key.
-            // Real signing waits for a keystore from the owner.
-            signingConfig = signingConfigs.getByName("debug")
+            // Signed with the project's own release key when the four KF_KEY* variables are
+            // set, which is what the release workflow does. Without them this stays null and
+            // Gradle writes app-release-unsigned.apk.
+            if (hasReleaseKey) signingConfig = signingConfigs.getByName("release")
         }
         debug {
             applicationIdSuffix = ".debug"
