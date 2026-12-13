@@ -149,6 +149,10 @@ background jobs                     +0.4
                                     = 40.5 MB at boot
 ```
 
+`bun run bench:rss` prints that walk step by step on your machine, so the numbers can be
+reproduced rather than taken from here. Its last run on this box: routes +4.0 MB,
+Bun.serve +2.2 MB, the argon2id login hash +0.6 MB, starting the server +2.7 MB, idle 42.9 MB.
+
 The bench reports the median of five boots, which lands a little higher (42.9 MB). The
 same bench run against the alpha.13 tag gives 43.2 MB, so the number has moved by noise,
 not by change. The floor the bench measures for an empty `Bun.serve` plus a SQLite index
