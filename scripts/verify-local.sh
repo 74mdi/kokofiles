@@ -222,6 +222,13 @@ run "typecheck" check_typecheck
 run "server tests" check_tests
 run "web build and bundle budget" check_build
 run "interrupted upload resumes" check_resume
+check_version_code() {
+  # Android refuses an update whose versionCode is not higher than the installed one, so the
+  # scheme has to rise across prereleases and finals alike. Its test carries the ordering
+  # case that the trailing-number scheme failed.
+  bash scripts/android-version-code-test.sh | tail -3
+}
+
 check_table_format() {
   # The spec table rules, measured on the rendered page at a width where the size and
   # date columns exist: sizes right-aligned and tabular, every date carrying the absolute
@@ -247,6 +254,7 @@ run "a11y: Settings, Trove" check_a11y /settings trove
 run "both designs carry the same token keys" check_design_keys_match
 run "keyboard: sheets keep focus, rows open" check_sheet_focus
 run "table formatting at desktop width" check_table_format
+run "versionCode rises across release shapes" check_version_code
 run "sign-in refuses after eight failures" check_login_rate_limit
 run "every route documented" check_routes_documented
 run "every setting documented" check_config_documented

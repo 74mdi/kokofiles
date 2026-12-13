@@ -48,10 +48,16 @@ works on a machine with no keystore and writes `app-release-unsigned.apk`. The
 debug variant is still signed with the Android debug key and carries the
 `.debug` application id, so it installs beside a release build.
 
-Two things follow for anyone installing a release APK:
+The debug build has `applicationIdSuffix = ".debug"`, so it is a different app
+(`com.kokofiles.app.debug`) from the release build (`com.kokofiles.app`). Installing the
+release does not upgrade a debug install and does not inherit its data or pairing.
+
+Three things follow for anyone installing a release APK:
 
 - **Updates must keep the same signature.** Android refuses an upgrade signed
   with a different key. If the key is ever replaced, the app has to be
   uninstalled first, which takes its local database with it.
 - **Back up the key.** It is in the repository secrets and nowhere else. Losing
   it means the next release cannot upgrade the last one.
+- **versionCode comes from the tag**, by `scripts/android-version-code.sh`, and rises
+  across prereleases and finals: `0.1.0-alpha.14` is 100114 and `0.1.0` will be 100999.

@@ -86,15 +86,16 @@ jobs:
           set -euo pipefail
           tag="${{ github.event.inputs.tag || github.ref_name }}"
           version="${tag#v}"
-          # alpha.6 -> versionCode 6, so an install over an older alpha is an upgrade
-          code=$(printf '%s' "$version" | sed -n 's/.*[.-]\([0-9]\{1,6\}\)$/\1/p')
-          # A version with no trailing number, 0.1.0, extracts as 0, and Gradle refuses a
-          # versionCode below 1. One is the floor.
-          case "$code" in ''|0) code=1 ;; esac
+          # One scheme for every release shape, monotonic across prereleases and finals:
+          # scripts/android-version-code.sh explains it and its test proves the ordering.
+          code=$(bash ../scripts/android-version-code.sh "$version")
           echo "building $version (versionCode $code), release variant, signed"
           gradle assembleRelease --no-daemon -PkfVersion="$version" -PkfVersionCode="$code"
 
-      - name: Check the APK carries the release key
+      - name: Check the versionCode scheme still orders releases
+        run: bash scripts/android-version-code-test.sh
+
+      - name: Check the APK is signed with the expected key
         run: |
           set -euo pipefail
           apk=android/app/build/outputs/apk/release/app-release.apk
@@ -105,16 +106,30 @@ jobs:
           fi
           ls -l "$apk"
           sha256sum "$apk"
-          # keytool ships with the JDK, so this needs no SDK path guesswork: it prints the
-          # certificate the APK carries, and the debug key would name itself.
-          keytool -printcert -jarfile "$apk" > /tmp/cert.txt
-          cat /tmp/cert.txt
-          grep -q 'CN=KFiles' /tmp/cert.txt
-          if grep -qi 'CN=Android Debug' /tmp/cert.txt; then
-            echo "that APK is signed with the Android debug key"
+
+          # apksigner reads the v2 and v3 signature blocks, which is what AGP writes for a
+          # minSdk of 26. keytool -printcert -jarfile only reads the old v1 JAR signature,
+          # which is absent on such an APK, so it would reject a correctly signed build.
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          apksigner=$(ls -d "$sdk"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -1 || true)
+          if [ -z "$apksigner" ] || [ ! -x "$apksigner" ]; then
+            echo "no apksigner under $sdk/build-tools, so the signature cannot be checked"
             exit 1
           fi
-          echo "### APK: $(stat -c%s "$apk") bytes, sha256 $(sha256sum "$apk" | cut -d' ' -f1), release key" >> "$GITHUB_STEP_SUMMARY"
+          echo "using $apksigner"
+          "$apksigner" verify --print-certs "$apk" | tee /tmp/certs.txt
+
+          # The fingerprint is a fact in the repository, not a name match: the subject says
+          # "some key called KFiles", the digest says this key and no other.
+          expected=$(grep -v '^#' android/signing-key-sha256.txt | tr -d '[:space:]:' | tr 'A-F' 'a-f')
+          got=$(grep -m1 'certificate SHA-256 digest' /tmp/certs.txt | sed 's/.*digest: *//' | tr -d '[:space:]:' | tr 'A-F' 'a-f')
+          echo "expected SHA-256: $expected"
+          echo "APK      SHA-256: $got"
+          if [ -z "$got" ] || [ "$got" != "$expected" ]; then
+            echo "the APK is not signed with the KFiles release key"
+            exit 1
+          fi
+          echo "### APK: $(stat -c%s "$apk") bytes, sha256 $(sha256sum "$apk" | cut -d' ' -f1), release key $got" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Create the prerelease
         env:

@@ -1,0 +1,11 @@
+# SHA-256 of the KFiles release signing certificate.
+#
+# Not a secret: a certificate fingerprint only identifies a key and cannot be used to sign
+# with it. It is here so the release workflow has something durable and reviewable to compare
+# against: the job reads the certificate out of the built APK with apksigner and fails unless
+# this is the digest it finds, which is what makes "signed with the right key" a fact rather
+# than "signed with some key".
+#
+# CN=KFiles, OU=Release, O=KokoFiles, L=Agadir, C=MA, RSA 2048, valid to 2054-04-30.
+# If the key is ever replaced, this line changes in the same commit as the new secrets.
+e5bea287fb23779e4f1e9b5b1c3f0069bb116279e4c5024386e2beedba0fdef5

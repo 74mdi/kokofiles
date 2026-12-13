@@ -57,14 +57,50 @@ workflow is the only thing that reads them:
 | `KF_KEY_PASSWORD` | that key's password |
 
 The job decodes the keystore to `$RUNNER_TEMP`, exports `KF_KEYSTORE_FILE` and the other
-three, runs `gradle assembleRelease`, then reads the certificate back out of the APK with
-`keytool -printcert -jarfile` and fails if it is not `CN=KFiles`. It deletes the keystore
-afterwards. Nothing is written into the tree, and no log prints a password.
+three, runs `gradle assembleRelease`, then reads the certificate out of the built APK with
+`apksigner verify --print-certs` and fails unless its SHA-256 equals the one in
+`android/signing-key-sha256.txt`. It deletes the keystore afterwards. Nothing is written
+into the tree, and no log prints a password.
+
+Two notes on that check, both of which were wrong in its first version. It uses
+`apksigner`, not `keytool -printcert -jarfile`: keytool reads the old v1 JAR signature, and
+AGP does not write one for a `minSdk` of 26, so it would reject a correctly signed APK. And
+it compares a **fingerprint**, not the subject name: `CN=KFiles` only says some key calls
+itself that, while the digest says this key and no other. The fingerprint is in the
+repository on purpose; it identifies a key and cannot sign with it.
 
 The first push also creates the package **private**, whatever the repository's visibility,
 so a reader who is not signed in to ghcr.io is refused until it is switched to public in
 Packages, the package, Package settings, Change visibility. That is a one-time setting and
 the workflow cannot make it.
+
+### versionCode
+
+Android refuses an install whose versionCode is not higher than the one already on the
+phone, so the number has to rise across prereleases and final releases alike. It is
+computed by `scripts/android-version-code.sh` from the tag:
+
+```
+versionCode = major*10,000,000 + minor*100,000 + patch*1,000 + stage
+stage = 100 * rank + prerelease number   (alpha 1, beta 2, rc 3, final 999)
+```
+
+So `0.1.0-alpha.14` is 100114, `0.1.0-beta.1` is 100201, `0.1.0` is 100999, and
+`0.1.1-alpha.1` is 101101: a final release outranks its own prereleases, a later stage
+outranks an earlier one whatever its number, and the next patch outranks the previous
+release. The first version of this took the trailing number alone, which made
+`0.1.0-alpha.14` into 14 and the first stable `0.1.0` into 1, a downgrade Android would
+refuse. The scheme's test (`scripts/android-version-code-test.sh`) checks both the
+individual codes and the ordering of fifteen release shapes, and `verify-local.sh` runs it.
+
+### Which app the APK is
+
+The debug build carries `applicationIdSuffix = ".debug"`, so it installs as
+`com.kokofiles.app.debug`; the release build is `com.kokofiles.app`. They are two different
+apps to Android. The signed release therefore does not upgrade a debug alpha that is already
+installed, and it does not inherit that app's database or its pairing: installing it is a
+fresh start that has to pair again. The two can sit side by side, which is what makes the
+first signed release safe to try.
 
 **The first signed APK has to be installed and opened before anyone is pointed at it.**
 A green workflow proves the APK carries the release key; it proves nothing about whether

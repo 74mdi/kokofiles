@@ -45,7 +45,7 @@ not that anyone can read what it measured.
 Run all of it with:
 
 ```sh
-bash scripts/verify-local.sh   # 18 checks, the ones that need no device
+bash scripts/verify-local.sh   # 19 checks, the ones that need no device
 bun test server/test           # the 46 server tests on their own
 bun run bench                  # the five budgets
 ```

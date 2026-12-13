@@ -89,7 +89,7 @@ carries the rule that a release cannot be built from Kotlin nothing compiled.
   `KFILES_DATA` and `KFILES_PORT`, which the server does not read, so it had been running
   against the default directory on the default port.
 - **Everything checkable without CI is one command**: `bash scripts/verify-local.sh`,
-  eighteen checks in about 76 seconds. It covers typecheck, the server's 46 integration
+  nineteen checks in about 70 seconds. It covers typecheck, the server's 46 integration
   tests, the bundle budget, a resuming upload, the accessibility audit on every screen in
   both designs, the design-token contract, keyboard behaviour, table formatting, the
   sign-in limit, and route and setting documentation. `KF_DEEP=1` adds a sweep that
@@ -103,8 +103,11 @@ carries the rule that a release cannot be built from Kotlin nothing compiled.
   `assembleRelease`, which shrinks with R8, and signs the result with the project's own
   key instead of the Android debug key. The key is not in this repository: four
   repository secrets hold it, the workflow writes the keystore outside the checkout,
-  signs, then reads the certificate back out of the APK with `keytool -printcert
-  -jarfile` and fails the job if it is not `CN=KFiles`.
+  signs, then reads the certificate out of the APK with `apksigner verify --print-certs` and
+  fails the job unless its SHA-256 matches `android/signing-key-sha256.txt`. The first
+  version of that check used `keytool -printcert -jarfile`, which reads only the old v1 JAR
+  signature and would have rejected a correctly signed APK, and it matched the subject name,
+  which proves some key called KFiles rather than this key.
 - **A build with no keystore still compiles.** `app/build.gradle.kts` reads
   `KF_KEYSTORE_FILE`, `KF_KEYSTORE_PASSWORD`, `KF_KEY_ALIAS` and `KF_KEY_PASSWORD`; with
   none of them set the release variant is unsigned (`app-release-unsigned.apk`) rather
@@ -112,6 +115,17 @@ carries the rule that a release cannot be built from Kotlin nothing compiled.
 - **Updates must keep the same signature.** An APK signed with a different key cannot
   install over this one; replacing the key means uninstalling first, which takes the
   app's local database with it. Back the key up outside GitHub.
+- **The signed APK is a different app from the debug alphas.** Debug builds carry
+  `applicationIdSuffix = ".debug"`, so every alpha so far installed as
+  `com.kokofiles.app.debug`. This one is `com.kokofiles.app`. It does not upgrade the debug
+  copy, does not inherit its database or its pairing, and can be installed beside it: expect
+  a fresh start and one new pairing. Uninstall the debug copy once you are happy.
+- **versionCode now rises across every release shape.** It used to be the trailing number,
+  which made `0.1.0-alpha.14` into 14 and the first stable `0.1.0` into 1, a downgrade
+  Android refuses. It is now `major*10,000,000 + minor*100,000 + patch*1,000 + stage`, with
+  the stage ranked alpha, beta, rc, final, so this release is 100114 and `0.1.0` will be
+  100999. `scripts/android-version-code-test.sh` checks the ordering and `verify-local.sh`
+  runs it.
 
 ## Documentation
 
@@ -139,13 +153,13 @@ carries the rule that a release cannot be built from Kotlin nothing compiled.
 ## What was measured locally
 
 ```sh
-bash scripts/verify-local.sh   # 18 of 18
+bash scripts/verify-local.sh   # 19 of 19
 bun run bench                  # 4 of 5 budgets
 ```
 
 Measured 2026-12-12 on the machine the release was prepared on, not on a device:
 
-- verify-local: 18 checks, all passing (typecheck, 46 server tests, bundle 49.3 KB js /
+- verify-local: 19 checks, all passing (typecheck, 46 server tests, bundle 49.3 KB js /
   17.0 KB css against the 120 KB budget, resuming upload, a11y on eight screen-and-design
   combinations, token-key parity, keyboard, table formatting, sign-in limit, route and
   setting documentation).
