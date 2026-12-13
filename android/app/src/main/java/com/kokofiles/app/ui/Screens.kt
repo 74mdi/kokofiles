@@ -417,10 +417,20 @@ fun FilesScreen(
             Column(Modifier.weight(1f)) {
                 // One line, ellipsized: a long folder name used to wrap mid-word under
                 // the header buttons ("emptyfolde / r"), which read as a broken header.
-                Text(
-                    if (path == "/") "Files" else path.trimEnd('/').substringAfterLast('/'),
-                    style = kfDisplay(24), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
+                // The chevron before the title is the way back out of a folder, on the
+                // title's own line, so nothing has to sit stranded underneath it.
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (path != "/") {
+                        KfIconBtn(
+                            R.drawable.kf_chevron, "Back to the folder above", size = 14,
+                        ) { path = path.trimEnd('/').substringBeforeLast('/').ifEmpty { "/" } }
+                        Spacer(Modifier.width(4.dp))
+                    }
+                    Text(
+                        if (path == "/") "Files" else path.trimEnd('/').substringAfterLast('/'),
+                        style = kfDisplay(24), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 // The site shows a crumb trail only inside a folder, and hides it at the root.
                 if (path != "/") {
                     // The crumb trail is the way back, so it stops at the parent: the
@@ -428,6 +438,11 @@ fun FilesScreen(
                     // there both duplicated the name and clipped it ("emptyfolde")
                     // against the header buttons.
                     val parents = path.trim('/').split('/').filter { it.isNotEmpty() }.dropLast(1)
+                    // One level down there is no parent to show, and a lone "/" under the
+                    // title read as stranded, so the trail is drawn only when it has
+                    // something in it. The chevron on the title line is the way out of
+                    // every folder.
+                    if (parents.isEmpty()) return@Column
                     Row(
                         Modifier.padding(top = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1400,7 +1415,7 @@ fun TransfersScreen(prefs: Prefs, onMessage: (String) -> Unit) {
     }
 
     if (folderOpen) {
-        AlertDialog(
+        KfAlertDialog(
             onDismissRequest = { folderOpen = false },
             title = { Text("Backup folder", style = kfDisplay(17)) },
             text = {
@@ -1411,15 +1426,15 @@ fun TransfersScreen(prefs: Prefs, onMessage: (String) -> Unit) {
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
+                KfBtn("Save") {
                     val next = folderDraft.trim().ifBlank { "/Camera Roll" }
                     prefs.cameraFolder = if (next.startsWith("/")) next else "/$next"
                     folderOpen = false
                     tick++
                     onMessage("Backup folder is now ${prefs.cameraFolder}")
-                }) { Text("Save") }
+                }
             },
-            dismissButton = { TextButton(onClick = { folderOpen = false }) { Text("Cancel") } },
+            dismissButton = { KfBtn("Cancel") { folderOpen = false } },
         )
     }
 }
@@ -1629,21 +1644,21 @@ fun SharesScreen(api: Api) {
     }
 
     revoke?.let { share ->
-        AlertDialog(
+        KfAlertDialog(
             onDismissRequest = { revoke = null },
             title = { Text("Revoke link", style = kfDisplay(17)) },
             text = { Text("Anyone holding this link loses access immediately.", style = kfText()) },
             confirmButton = {
-                TextButton(onClick = {
+                KfBtn("Revoke", danger = true) {
                     revoke = null
                     scope.attempt({ notice = "Could not revoke the link: $it" }) {
                         api.revokeShare(share.id)
                         notice = "Link revoked"
                         reload()
                     }
-                }) { Text("Revoke", color = tokens.danger) }
+                }
             },
-            dismissButton = { TextButton(onClick = { revoke = null }) { Text("Cancel") } },
+            dismissButton = { KfBtn("Cancel") { revoke = null } },
         )
     }
 }
@@ -1895,7 +1910,7 @@ fun WebhooksScreen(api: Api) {
         var folder by remember { mutableStateOf("/bot-uploads") }
         var maxMb by remember { mutableStateOf("") }
         var hours by remember { mutableStateOf("") }
-        AlertDialog(
+        KfAlertDialog(
             onDismissRequest = { newTokenOpen = false },
             title = { Text("New inbound token", style = kfDisplay(17)) },
             text = {
@@ -1911,7 +1926,7 @@ fun WebhooksScreen(api: Api) {
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
+                KfBtn("Create") {
                     val tokenName = name.trim().ifBlank { "bot" }
                     val path = folder.trim().ifBlank { "/bot-uploads" }
                     val cap = (maxMb.trim().toLongOrNull() ?: 0L) * 1024L * 1024L
@@ -1928,14 +1943,14 @@ fun WebhooksScreen(api: Api) {
                             }
                             .onFailure { notice = it.message ?: "Could not create the token" }
                     }
-                }) { Text("Create") }
+                }
             },
-            dismissButton = { TextButton(onClick = { newTokenOpen = false }) { Text("Cancel") } },
+            dismissButton = { KfBtn("Cancel") { newTokenOpen = false } },
         )
     }
 
     createdCurl?.let { curl ->
-        AlertDialog(
+        KfAlertDialog(
             onDismissRequest = { createdCurl = null },
             title = { Text("Token created", style = kfDisplay(17)) },
             text = {
@@ -1948,7 +1963,7 @@ fun WebhooksScreen(api: Api) {
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { createdCurl = null }) { Text("Done") } },
+            confirmButton = { KfBtn("Done", primary = true) { createdCurl = null } },
         )
     }
 
@@ -1956,7 +1971,7 @@ fun WebhooksScreen(api: Api) {
         val curl = token.curl
             .replace("\$KFILES_URL", api.baseUrl.trimEnd('/'))
             .replace("<token>", "\u2026the token you saved\u2026")
-        AlertDialog(
+        KfAlertDialog(
             onDismissRequest = { curlFor = null },
             title = { Text(token.name + " \u00b7 curl", style = kfDisplay(17)) },
             text = {
@@ -1969,12 +1984,12 @@ fun WebhooksScreen(api: Api) {
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { curlFor = null }) { Text("Close") } },
+            confirmButton = { KfBtn("Close", primary = true) { curlFor = null } },
         )
     }
 
     logFor?.let { token ->
-        AlertDialog(
+        KfAlertDialog(
             onDismissRequest = { logFor = null },
             title = { Text(token.name + " \u00b7 hits", style = kfDisplay(17)) },
             text = {
@@ -1992,12 +2007,12 @@ fun WebhooksScreen(api: Api) {
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { logFor = null }) { Text("Close") } },
+            confirmButton = { KfBtn("Close", primary = true) { logFor = null } },
         )
     }
 
     deliveriesFor?.let { endpoint ->
-        AlertDialog(
+        KfAlertDialog(
             onDismissRequest = { deliveriesFor = null },
             title = { Text(endpoint.name + " \u00b7 deliveries", style = kfDisplay(17)) },
             text = {
@@ -2016,7 +2031,7 @@ fun WebhooksScreen(api: Api) {
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { deliveriesFor = null }) { Text("Close") } },
+            confirmButton = { KfBtn("Close", primary = true) { deliveriesFor = null } },
         )
     }
 
@@ -2024,7 +2039,7 @@ fun WebhooksScreen(api: Api) {
         var name by remember { mutableStateOf("") }
         var url by remember { mutableStateOf("") }
         var events by remember { mutableStateOf("*") }
-        AlertDialog(
+        KfAlertDialog(
             onDismissRequest = { newEndpointOpen = false },
             title = { Text("New endpoint", style = kfDisplay(17)) },
             text = {
@@ -2042,7 +2057,7 @@ fun WebhooksScreen(api: Api) {
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
+                KfBtn("Add") {
                     val endpointName = name.trim().ifBlank { "endpoint" }
                     val endpointUrl = url.trim()
                     val eventList = events.trim()
@@ -2059,14 +2074,14 @@ fun WebhooksScreen(api: Api) {
                                 .onFailure { notice = it.message ?: "Could not add the endpoint" }
                         }
                     }
-                }) { Text("Add") }
+                }
             },
-            dismissButton = { TextButton(onClick = { newEndpointOpen = false }) { Text("Cancel") } },
+            dismissButton = { KfBtn("Cancel") { newEndpointOpen = false } },
         )
     }
 
     createdSecret?.let { secret ->
-        AlertDialog(
+        KfAlertDialog(
             onDismissRequest = { createdSecret = null },
             title = { Text("Endpoint added", style = kfDisplay(17)) },
             text = {
@@ -2079,45 +2094,45 @@ fun WebhooksScreen(api: Api) {
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { createdSecret = null }) { Text("Done") } },
+            confirmButton = { KfBtn("Done", primary = true) { createdSecret = null } },
         )
     }
 
     confirmToken?.let { token ->
-        AlertDialog(
+        KfAlertDialog(
             onDismissRequest = { confirmToken = null },
             title = { Text("Delete token", style = kfDisplay(17)) },
             text = { Text("Any bot still using ${token.prefix}\u2026 will get 404.", style = kfText()) },
             confirmButton = {
-                TextButton(onClick = {
+                KfBtn("Delete", danger = true) {
                     confirmToken = null
                     scope.attempt({ notice = "Could not delete the token: $it" }) {
                         api.deleteWebhookToken(token.id)
                         notice = "Token deleted"
                         reload()
                     }
-                }) { Text("Delete", color = tokens.danger) }
+                }
             },
-            dismissButton = { TextButton(onClick = { confirmToken = null }) { Text("Cancel") } },
+            dismissButton = { KfBtn("Cancel") { confirmToken = null } },
         )
     }
 
     confirmEndpoint?.let { endpoint ->
-        AlertDialog(
+        KfAlertDialog(
             onDismissRequest = { confirmEndpoint = null },
             title = { Text("Delete endpoint", style = kfDisplay(17)) },
             text = { Text("Deliveries to this URL stop now.", style = kfText()) },
             confirmButton = {
-                TextButton(onClick = {
+                KfBtn("Delete", danger = true) {
                     confirmEndpoint = null
                     scope.attempt({ notice = "Could not delete the endpoint: $it" }) {
                         api.deleteEndpoint(endpoint.id)
                         notice = "Endpoint deleted"
                         reload()
                     }
-                }) { Text("Delete", color = tokens.danger) }
+                }
             },
-            dismissButton = { TextButton(onClick = { confirmEndpoint = null }) { Text("Cancel") } },
+            dismissButton = { KfBtn("Cancel") { confirmEndpoint = null } },
         )
     }
 }
@@ -2377,7 +2392,7 @@ fun SettingsScreen(
         // this is a small set of accents plus a hex field, and it stores the same
         // value the site stores, so a colour set on one client shows on the other.
         val swatches = listOf("#18181B", "#1C1917", "#B42318", "#1B6B33", "#1D4ED8", "#8A5300", "#6D28D9", "#0E7490")
-        AlertDialog(
+        KfAlertDialog(
             onDismissRequest = { accentOpen = false },
             title = { Text("Accent", style = kfDisplay(17)) },
             text = {
@@ -2407,7 +2422,7 @@ fun SettingsScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
+                KfBtn("Use colour") {
                     val chosen = hex.trim()
                     accentOpen = false
                     if (chosen.isBlank() || parseAccent(chosen) != null) {
@@ -2416,9 +2431,9 @@ fun SettingsScreen(
                     } else {
                         notice = "That is not a six-digit colour"
                     }
-                }) { Text("Use colour") }
+                }
             },
-            dismissButton = { TextButton(onClick = { accentOpen = false }) { Text("Cancel") } },
+            dismissButton = { KfBtn("Cancel") { accentOpen = false } },
         )
     }
 }

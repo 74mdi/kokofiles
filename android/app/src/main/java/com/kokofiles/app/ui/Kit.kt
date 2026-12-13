@@ -272,6 +272,46 @@ fun KfDialog(
     }
 }
 
+/** The same frame as [KfDialog], with Material's AlertDialog call shape.
+ *
+ * The screens that still call AlertDialog keep their arguments and get the app's
+ * geometry: the token surface, one page gutter, and an action row that ends on the same
+ * edge as the fields above it. Material's own dialog put its buttons inside the field
+ * edge and painted a lavender surface.
+ */
+@Composable
+fun KfAlertDialog(
+    onDismissRequest: () -> Unit,
+    title: @Composable () -> Unit,
+    text: @Composable () -> Unit,
+    confirmButton: @Composable () -> Unit,
+    dismissButton: (@Composable () -> Unit)? = null,
+) {
+    val t = LocalTokens.current
+    val shape = RoundedCornerShape(t.radiusLg.dp)
+    Dialog(onDismissRequest = onDismissRequest) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(t.surface)
+                .border(1.dp, t.line, shape)
+                .padding(KFilesDimens.page),
+        ) {
+            title()
+            Box(Modifier.fillMaxWidth().padding(top = 12.dp)) { text() }
+            Row(
+                Modifier.fillMaxWidth().padding(top = KFilesDimens.page),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                dismissButton?.invoke()
+                confirmButton()
+            }
+        }
+    }
+}
+
 /** .kf-input: 34dp tall, 10dp side padding, 13px text. */
 @Composable
 fun KfInput(
