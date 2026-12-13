@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -413,6 +414,12 @@ fun FilesScreen(
     ) {
         item(key = "head") {
         if (!plain) KfLabel("Workspace", modifier = Modifier.padding(bottom = 4.dp))
+        // On a phone the two header buttons leave the title about 190px, which turned a
+        // folder name into "empty..." even though the screen had room for it. Under 480dp
+        // the actions move to their own line, right-aligned on the same gutter as the
+        // sort box, and the title gets the full width. Above it they sit beside it.
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val narrow = maxWidth < 480.dp
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
                 // One line, ellipsized: a long folder name used to wrap mid-word under
@@ -463,10 +470,22 @@ fun FilesScreen(
                     }
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!narrow) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    KfBtn("Folder", iconRes = R.drawable.kf_plus) { newFolderOpen = true }
+                    KfBtn(uploadLabel, primary = true, iconRes = R.drawable.kf_upload, onClick = onPickUpload)
+                }
+            }
+        }
+        if (narrow) {
+            Row(
+                Modifier.fillMaxWidth().padding(top = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            ) {
                 KfBtn("Folder", iconRes = R.drawable.kf_plus) { newFolderOpen = true }
                 KfBtn(uploadLabel, primary = true, iconRes = R.drawable.kf_upload, onClick = onPickUpload)
             }
+        }
         }
 
         }
@@ -486,6 +505,15 @@ fun FilesScreen(
                 modifier = Modifier.weight(1f), imeAction = ImeAction.Search,
                 onIme = { scope.launch { refresh() } },
             )
+            // The view toggle belongs with the sort box, not alone on the row below it:
+            // both change how the list is shown. Zip keeps the row under them, where a
+            // single batch action reads as a decision rather than a wrap.
+            KfIconBtn(
+                if (gridView) R.drawable.kf_list else R.drawable.kf_grid,
+                if (gridView) "Switch to list" else "Switch to grid",
+                size = 16,
+                bordered = true,
+            ) { gridView = !gridView }
             Box {
                 KfSelect(sortLabel(sort)) { sortOpen = true }
                 // The menu takes the button's width and the app's row height, and marks
@@ -541,12 +569,6 @@ fun FilesScreen(
                     if (zipId != null) save("folder.zip", api.folderZipBytes(zipId)) else notice = "Nothing to zip here"
                 }
             }
-            KfIconBtn(
-                if (gridView) R.drawable.kf_list else R.drawable.kf_grid,
-                if (gridView) "Switch to list" else "Switch to grid",
-                size = 16,
-                bordered = true,
-            ) { gridView = !gridView }
         }
 
         }
