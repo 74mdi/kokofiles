@@ -1441,7 +1441,7 @@ fun TransfersScreen(prefs: Prefs, onMessage: (String) -> Unit) {
                 }
             },
             confirmButton = {
-                KfBtn("Save") {
+                KfBtn("Save", primary = true) {
                     val next = folderDraft.trim().ifBlank { "/Camera Roll" }
                     prefs.cameraFolder = if (next.startsWith("/")) next else "/$next"
                     folderOpen = false
@@ -1664,7 +1664,7 @@ fun SharesScreen(api: Api) {
             title = { Text("Revoke link", style = kfDisplay(17)) },
             text = { Text("Anyone holding this link loses access immediately.", style = kfText()) },
             confirmButton = {
-                KfBtn("Revoke", danger = true) {
+                KfBtn("Revoke", danger = true, primary = true) {
                     revoke = null
                     scope.attempt({ notice = "Could not revoke the link: $it" }) {
                         api.revokeShare(share.id)
@@ -1943,7 +1943,7 @@ fun WebhooksScreen(api: Api) {
                 }
             },
             confirmButton = {
-                KfBtn("Create") {
+                KfBtn("Create", primary = true) {
                     val tokenName = name.trim().ifBlank { "bot" }
                     val path = folder.trim().ifBlank { "/bot-uploads" }
                     val cap = (maxMb.trim().toLongOrNull() ?: 0L) * 1024L * 1024L
@@ -2074,7 +2074,7 @@ fun WebhooksScreen(api: Api) {
                 }
             },
             confirmButton = {
-                KfBtn("Add") {
+                KfBtn("Add", primary = true) {
                     val endpointName = name.trim().ifBlank { "endpoint" }
                     val endpointUrl = url.trim()
                     val eventList = events.trim()
@@ -2121,7 +2121,7 @@ fun WebhooksScreen(api: Api) {
             title = { Text("Delete token", style = kfDisplay(17)) },
             text = { Text("Any bot still using ${token.prefix}\u2026 will get 404.", style = kfText()) },
             confirmButton = {
-                KfBtn("Delete", danger = true) {
+                KfBtn("Delete", danger = true, primary = true) {
                     confirmToken = null
                     scope.attempt({ notice = "Could not delete the token: $it" }) {
                         api.deleteWebhookToken(token.id)
@@ -2140,7 +2140,7 @@ fun WebhooksScreen(api: Api) {
             title = { Text("Delete endpoint", style = kfDisplay(17)) },
             text = { Text("Deliveries to this URL stop now.", style = kfText()) },
             confirmButton = {
-                KfBtn("Delete", danger = true) {
+                KfBtn("Delete", danger = true, primary = true) {
                     confirmEndpoint = null
                     scope.attempt({ notice = "Could not delete the endpoint: $it" }) {
                         api.deleteEndpoint(endpoint.id)
@@ -2414,24 +2414,32 @@ fun SettingsScreen(
             title = { Text("Accent", style = kfDisplay(17)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        for (swatch in swatches.take(4)) {
-                            Box(
-                                Modifier.size(32.dp).clip(RoundedCornerShape(tokens.radius.dp))
-                                    .background(parseAccent(swatch) ?: tokens.accent)
-                                    .border(1.dp, tokens.line, RoundedCornerShape(tokens.radius.dp))
-                                    .clickable { hex = swatch },
-                            )
-                        }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        for (swatch in swatches.drop(4)) {
-                            Box(
-                                Modifier.size(32.dp).clip(RoundedCornerShape(tokens.radius.dp))
-                                    .background(parseAccent(swatch) ?: tokens.accent)
-                                    .border(1.dp, tokens.line, RoundedCornerShape(tokens.radius.dp))
-                                    .clickable { hex = swatch },
-                            )
+                    // Eight swatches with nothing saying which one is the accent in use left
+                    // a person reading the hex to find out. The one that matches the field
+                    // carries a 2dp ring in the foreground colour and the app's check glyph.
+                    for (row in listOf(swatches.take(4), swatches.drop(4))) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            for (swatch in row) {
+                                val inUse = hex.trim().equals(swatch, ignoreCase = true)
+                                Box(
+                                    Modifier.size(32.dp).clip(RoundedCornerShape(tokens.radius.dp))
+                                        .background(parseAccent(swatch) ?: tokens.accent)
+                                        .border(
+                                            if (inUse) 2.dp else 1.dp,
+                                            if (inUse) tokens.fg else tokens.line,
+                                            RoundedCornerShape(tokens.radius.dp),
+                                        )
+                                        .clickable { hex = swatch },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (inUse) {
+                                        Icon(
+                                            painterResource(R.drawable.kf_check), contentDescription = "Accent in use",
+                                            tint = tokens.surface, modifier = Modifier.size(14.dp),
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                     KfLabel("Hex")
@@ -2439,7 +2447,7 @@ fun SettingsScreen(
                 }
             },
             confirmButton = {
-                KfBtn("Use colour") {
+                KfBtn("Use colour", primary = true) {
                     val chosen = hex.trim()
                     accentOpen = false
                     if (chosen.isBlank() || parseAccent(chosen) != null) {

@@ -161,17 +161,31 @@ fun KfBtn(
 ) {
     val t = LocalTokens.current
     val shape = RoundedCornerShape(t.radius.dp)
+    // One rule for a confirm: it is filled. The fill is the accent, or the danger colour
+    // when the action destroys something, so a dialog's two buttons are never the same
+    // outlined white shape with the reader left to guess which one commits.
     val fg = when {
+        primary && danger -> t.surface
         primary -> t.accentFg
         danger -> t.danger
         else -> t.fg
+    }
+    val fill = when {
+        primary && danger -> t.danger
+        primary -> t.accent
+        else -> t.surface
+    }
+    val edge = when {
+        primary && danger -> t.danger
+        primary -> t.accent
+        else -> t.line
     }
     Row(
         modifier
             .height(34.dp)
             .clip(shape)
-            .background(if (primary) t.accent else t.surface)
-            .border(1.dp, if (primary) t.accent else t.line, shape)
+            .background(fill)
+            .border(1.dp, edge, shape)
             .clickable { onClick() }
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
