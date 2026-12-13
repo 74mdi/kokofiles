@@ -62,6 +62,41 @@ Passive FTP has to advertise an address the client can reach, so set your host's
 KFILES_PASV_HOST=192.168.1.20 docker compose up -d
 ```
 
+## The published image
+
+Each release publishes the image to GitHub's own registry, so there is nothing to build:
+
+```sh
+docker pull ghcr.io/74mdi/kokofiles:0.1.0-alpha.14
+```
+
+Every tag gets the version it was cut from, without the `v`, and also `latest`. Pin the
+version: `latest` follows whichever release was published last, and while KFiles is in
+alpha that is a prerelease.
+
+Run it the way compose runs it:
+
+```sh
+mkdir -p data
+docker run -d --name kfiles --restart unless-stopped \
+  -p 8787:8787 -p 2121:2121 -p 30000-30100:30000-30100 \
+  -e KFILES_FTP_PASV_HOST=192.168.1.20 \
+  -v kfiles-data:/data \
+  -v "$PWD/kfiles.config.toml:/config/kfiles.config.toml:ro" \
+  ghcr.io/74mdi/kokofiles:0.1.0-alpha.14
+```
+
+Or keep this directory's compose file and point it at the published image instead of
+building from source:
+
+```sh
+KOKOFILES_IMAGE=ghcr.io/74mdi/kokofiles:0.1.0-alpha.14 docker compose up -d --no-build
+```
+
+The image is the same one `docker compose up --build` produces: it runs as uid 1000 and
+writes only to `/data`. If you use a host directory instead of the named volume,
+`sudo chown -R 1000:1000 data` first.
+
 ## Without Docker
 
 ```sh

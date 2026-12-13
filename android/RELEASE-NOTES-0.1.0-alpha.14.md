@@ -57,6 +57,13 @@ carries the rule that a release cannot be built from Kotlin nothing compiled.
 - **A multipart upload keeps its filename.** `curl -F "file=@report.pdf"` used to
   store the file as `upload-<timestamp>.bin` and throw the part's name away. The form
   part's filename is used unless `?name=` or `X-Filename` says otherwise.
+- **A second request on the same upload no longer corrupts it.** Chunks sent in parallel
+  each merged their number into the upload row they had read before streaming, so one of
+  them was dropped, the server reported a chunk missing that it had on disk, and the
+  upload could never finish. The merge now re-reads the row after the last await. And a
+  repeated `finish`, which is what a phone sends when it loses the first response, now
+  claims the upload with a compare-and-swap: the second call is answered with
+  `409 in_progress` or `200 {already:true}`, and one upload commits one file.
 
 ## Tests and the release path
 
@@ -87,7 +94,8 @@ carries the rule that a release cannot be built from Kotlin nothing compiled.
   both designs, the design-token contract, keyboard behaviour, table formatting, the
   sign-in limit, and route and setting documentation. `KF_DEEP=1` adds a sweep that
   presses Enter and Space on every control on every screen.
-- **The server's integration suite is 46 tests**, run by that command.
+- **The server's integration suite is 48 tests**, run by that command, two of them for
+  the parallel-chunk and repeated-finish races above.
 
 ## Documentation
 
@@ -110,7 +118,7 @@ carries the rule that a release cannot be built from Kotlin nothing compiled.
 - **The container and the documented no-Docker command run the same `--smol` mode the
   bench measures**, and the Dockerfile exposes the passive FTP range the config uses
   (30000-30100) rather than one nothing listens on.
-- **README says 46 server tests**, which is what `bun test` prints.
+- **README says 48 server tests**, which is what `bun test` prints.
 
 ## What was measured locally
 
@@ -143,8 +151,13 @@ Measured 2026-12-12 on the machine the release was prepared on, not on a device:
   produced. It is required and it is not satisfied, so this release cannot be cut until
   Actions runs again and a capture run comes back green with sixteen tests, no skips and
   the scale numbers present.
-- **The Docker image has not been built or run** anywhere, because there is no Docker on
-  the machine that prepared this release. The command inside it was run by hand.
+- **The Docker image is published by the release workflow, and that has not run.** The
+  tag builds the existing `Dockerfile`, pushes `ghcr.io/74mdi/kokofiles:0.1.0-alpha.14`
+  and `:latest`, then pulls the image back, starts it, waits for the healthcheck and reads
+  a file back through it before the job passes. None of that has been exercised: there is
+  no Docker on the machine that prepared this release, so the workflow is parsed and
+  reviewed rather than run, and no image exists in the registry yet. Until Actions runs,
+  `docker pull ghcr.io/74mdi/kokofiles:latest` returns not found.
 - **The Android app has not been run on a physical phone**, and since the billing block it
   has not run on an emulator either.
 - The idle RSS budget is still the number it was: 42.9 MB against a 40 MB budget, with a

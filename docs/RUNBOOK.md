@@ -47,6 +47,14 @@ debug key: sideload only, not for the Play Store. Update
 `android/RELEASE-NOTES-0.1.0-alpha.1.md` or add a new notes file and point the
 workflow at it, so the release body describes that build.
 
+The same run publishes the container image to `ghcr.io/74mdi/kokofiles`, under the
+version without its `v` and under `latest`. It signs in to the registry with the
+workflow's own `GITHUB_TOKEN` and `packages: write`, so there is no registry account and
+no extra secret. After pushing, the job pulls the image back, starts it, waits for the
+healthcheck, and uploads and reads back a file through it, so a tag whose image does not
+run fails the run instead of leaving a broken tag in the registry. That pull line is what
+`docs/SELF-HOST.md` prints.
+
 The full keyboard sweep is opt-in because it presses every control on every screen:
 
 ```sh

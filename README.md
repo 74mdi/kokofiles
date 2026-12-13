@@ -37,7 +37,8 @@ bench/     bun run bench: RSS under load, resume, dedup
 
 Working today: uploads that resume and are integrity-checked, dedup, sharing,
 trash, webhook tokens and signed outbound events, FTP, QR pairing, export-all and
-backup-all, the Docker image, and the Android app building in CI.
+backup-all, the Docker image (published to `ghcr.io/74mdi/kokofiles` on every
+release), and the Android app building in CI.
 
 Measured, not estimated: 48 server tests green, `bun run bench` for the runtime
 budgets, Lighthouse 12 on the login page (performance 100, accessibility 100, best

@@ -3,7 +3,9 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    image: kokofiles:local
+    # Built from this directory by default. Set KOKOFILES_IMAGE to run the published
+    # image instead: KOKOFILES_IMAGE=ghcr.io/74mdi/kokofiles:latest docker compose up -d --no-build
+    image: ${KOKOFILES_IMAGE:-kokofiles:local}
     container_name: kfiles
     restart: unless-stopped
     stop_grace_period: 30s
