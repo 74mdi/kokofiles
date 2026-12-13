@@ -190,19 +190,23 @@ jobs:
           curl -sSfL -o /tmp/flatpak-cargo-generator.py \
             https://raw.githubusercontent.com/flatpak/flatpak-builder-tools/master/cargo/flatpak-cargo-generator.py
           python3 /tmp/flatpak-cargo-generator.py desktop/Cargo.lock \
-            -o desktop/packaging/flatpak/cargo-sources.json
-          python3 -c "import json;d=json.load(open('desktop/packaging/flatpak/cargo-sources.json'));print(len(d),'sources')"
+            -o desktop/cargo-sources.json
+          python3 -c "import json;d=json.load(open('desktop/cargo-sources.json'));print(len(d),'sources')"
 
       - name: build the flatpak
         run: |
           set -e
-          cd desktop/packaging/flatpak
-          # --sandbox is the honest part: the build gets no network, so a crate that is
-          # not in cargo-sources.json fails here rather than quietly downloading.
-          sudo flatpak-builder --system --sandbox --force-clean --repo=repo --state-dir=state build-dir io.github.kfiles.KFiles.yml
-          version=$(sed -n 's/^version = "\(.*\)"/\1/p' ../../Cargo.toml)
-          sudo flatpak build-bundle repo "../../dist/KFiles-${version}-x86_64.flatpak" io.github.kfiles.KFiles
-          ls -l ../../dist/*.flatpak
+          mkdir -p desktop/dist
+          # --sandbox is the honest part: the build gets no network, so a crate that
+          # is not in cargo-sources.json fails here rather than quietly downloading.
+          # The manifest sits at the top of the desktop tree so its source is inside
+          # its own directory, which --sandbox requires.
+          sudo flatpak-builder --system --sandbox --force-clean \
+            --repo=/tmp/flatpak-repo --state-dir=/tmp/flatpak-state /tmp/flatpak-build \
+            desktop/io.github.kfiles.KFiles.yml
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' desktop/Cargo.toml)
+          sudo flatpak build-bundle /tmp/flatpak-repo "desktop/dist/KFiles-${version}-x86_64.flatpak" io.github.kfiles.KFiles
+          ls -l desktop/dist/*.flatpak
 
       - uses: actions/upload-artifact@v4
         with:

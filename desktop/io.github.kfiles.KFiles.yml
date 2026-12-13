@@ -33,8 +33,14 @@ modules:
       - install -Dm644 packaging/kfiles-desktop.desktop /app/share/applications/io.github.kfiles.KFiles.desktop
       - install -Dm644 packaging/icons/kfiles-desktop-512.png /app/share/icons/hicolor/512x512/apps/io.github.kfiles.KFiles.png
     sources:
-      # Relative to this manifest, so ../.. is the desktop tree: the module's build
-      # directory is that tree, which is why the commands above are relative to it.
+      # The manifest sits at the top of the desktop tree so its source is inside its
+      # own directory: flatpak-builder with --sandbox refuses a source outside it.
+      # The build artefacts are skipped, or the source would contain the build.
       - type: dir
-        path: ../..
+        path: .
+        skip:
+          - target
+          - dist
+          - AppDir
+          - packaging/flatpak
       - cargo-sources.json
