@@ -1,0 +1,124 @@
+// Settings: the design picker, the appearance rows, storage, export and the
+// danger zone. The rows are the web client's `.kf-setting-row`: a label column and
+// a control column, which is also the structure Trove gives them.
+
+import { Theme } from "theme.slint";
+import { State, Logic } from "state.slint";
+import { Btn, Card, Label, MonoText, BodyText, Icon, Segmented } from "components.slint";
+
+component SettingRow inherits Rectangle {
+    in property <string> title;
+    in property <string> hint;
+    background: transparent;
+    height: Math.max(56px, column.preferred-height + 24px);
+    Rectangle { y: parent.height - 1px; height: 1px; width: 100%; background: Theme.line; }
+    column := HorizontalLayout {
+        spacing: 24px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 2px;
+            Text { text: root.title; font-family: Theme.font-ui; font-size: 13px; color: Theme.fg; }
+            Text { text: root.hint; font-family: Theme.font-ui; font-size: 12px; color: Theme.muted; wrap: word-wrap; }
+        }
+        @children
+    }
+}
+
+export component SettingsPage inherits Rectangle {
+    background: Theme.bg;
+    // Settings is taller than the window, so the page scrolls as a whole.
+    Flickable {
+        content-width: self.width;
+        VerticalLayout {
+        padding-left: 32px; padding-right: 32px; padding-top: 24px; padding-bottom: 24px;
+        spacing: 8px;
+        VerticalLayout {
+            spacing: 2px;
+            Text { text: "Settings"; font-family: Theme.font-display; font-size: 24px; color: Theme.fg; }
+            Label { text: "APPEARANCE, STORAGE, BACKUPS, AND THE DANGER ZONE"; }
+        }
+        Rectangle { height: 8px; background: transparent; }
+        Label { text: "DESIGN"; }
+        HorizontalLayout {
+            spacing: 8px;
+            for design in State.designs : Rectangle {
+                horizontal-stretch: 1;
+                height: 64px;
+                border-width: 1px;
+                border-color: Theme.design-id == design.id ? Theme.fg : Theme.line;
+                border-radius: Theme.radius-lg;
+                background: Theme.surface;
+                VerticalLayout {
+                    padding: 12px;
+                    spacing: 2px;
+                    Text { text: design.name; font-family: Theme.font-display; font-size: 15px; color: Theme.fg; }
+                    Text { text: design.blurb; font-family: Theme.font-ui; font-size: 12px; color: Theme.muted; overflow: elide; }
+                }
+                TouchArea { mouse-cursor: pointer; clicked => { Logic.set-design(design.id); } }
+            }
+        }
+        SettingRow { title: "Theme"; hint: "Follows the system unless you pick one.";
+            Segmented { options: ["light", "dark", "system"]; value: State.theme; picked(v) => { Logic.set-theme(v); } }
+        }
+        SettingRow { title: "Neutral scale"; hint: "One scale for the whole palette.";
+            Segmented { options: ["zinc", "stone", "neutral", "slate"]; value: State.scale; picked(v) => { Logic.set-scale(v); } }
+        }
+        SettingRow { title: "Accent"; hint: "Used only for selection, focus and active indicators.";
+            HorizontalLayout {
+                spacing: 6px;
+                Row2 := Btn { text: State.accent-label; clicked => { Logic.set-accent(); } }
+                if (State.accent != "") : Btn { text: "Reset"; quiet: true; clicked => { Logic.clear-accent(); } }
+            }
+        }
+        SettingRow { title: "Density"; hint: "Comfortable on web, compact for long lists.";
+            Segmented { options: ["comfortable", "compact"]; value: State.density; picked(v) => { Logic.set-density(v); } }
+        }
+        SettingRow { title: "Motion"; hint: "Reduce turns off the stagger and the route transitions.";
+            Segmented { options: ["auto", "reduce"]; value: State.motion; picked(v) => { Logic.set-motion(v); } }
+        }
+        Rectangle { height: 8px; background: transparent; }
+        Label { text: "STORAGE"; }
+        Card {
+            height: 72px;
+            HorizontalLayout {
+                padding: 16px;
+                spacing: 24px;
+                for stat in State.storage-stats : VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 2px;
+                    Label { text: stat.label; }
+                    MonoText { text: stat.value; font-size: 15px; color: Theme.fg; }
+                }
+            }
+        }
+        Rectangle { height: 8px; background: transparent; }
+        Label { text: "BY TYPE"; }
+        Card {
+            for stat in State.type-stats : Rectangle {
+                height: 26px;
+                HorizontalLayout {
+                    padding-left: 12px; padding-right: 12px;
+                    spacing: 12px;
+                    MonoText { text: stat.label; horizontal-stretch: 1; }
+                    MonoText { text: stat.value; horizontal-alignment: right; }
+                }
+            }
+        }
+        Rectangle { height: 8px; background: transparent; }
+        Label { text: "EXPORT AND BACKUP"; }
+        SettingRow { title: "Export all"; hint: "A zip of the metadata index: every file record as JSON and CSV."; }
+        SettingRow { title: "Backup all files"; hint: "Every stored file in one streaming zip, saved to your Downloads folder."; }
+        Rectangle { height: 8px; background: transparent; }
+        Label { text: "DANGER ZONE"; }
+        SettingRow { title: "Empty trash"; hint: "Deletes everything in the trash for good."; }
+        SettingRow { title: "Sign out"; hint: "Ends this session. Paired devices keep their own tokens."; }
+        HorizontalLayout {
+            spacing: 8px;
+            Btn { text: "Export all"; clicked => { Logic.export-all(); } }
+            Btn { text: "Backup all files"; clicked => { Logic.backup-all(); } }
+            Btn { text: "Empty trash"; danger: true; clicked => { Logic.empty-trash(); } }
+            Btn { text: "Sign out"; clicked => { Logic.sign-out(); } }
+        }
+        }
+    }
+}

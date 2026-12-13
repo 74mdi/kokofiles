@@ -1,0 +1,290 @@
+// Shares, Webhooks, Connect phone, Trash and Settings.
+//
+// Each one is the same shape the web client gives these screens: a header with the
+// title, a one-line label under it, the action on the right, then a card of rows.
+// Everything is drawn by Slint from the same tokens as the Files screen.
+
+import { Theme } from "theme.slint";
+import { State, Logic, View } from "state.slint";
+import { Btn, Card, Label, MonoText, BodyText, Badge, Icon, EmptyState } from "components.slint";
+
+component PageHeader inherits Rectangle {
+    in property <string> title;
+    in property <string> label;
+    in property <string> action;
+    in property <image> action-icon;
+    in property <bool> has-action: false;
+    callback acted;
+    height: 56px;
+    background: transparent;
+    HorizontalLayout {
+        spacing: 8px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 2px;
+            Text { text: root.title; font-family: Theme.font-display; font-size: 24px; color: Theme.fg; }
+            Label { text: root.label; }
+        }
+        if (root.has-action) : Btn { text: root.action; icon: root.action-icon; has-icon: true; primary: true; clicked => { root.acted(); } }
+    }
+}
+
+component RowAction inherits Rectangle {
+    in property <string> text;
+    in property <bool> danger: false;
+    callback clicked;
+    width: label.preferred-width + 24px;
+    height: 28px;
+    border-width: 1px;
+    border-color: touch.has-hover ? Theme.muted : Theme.line;
+    border-radius: Theme.radius;
+    background: touch.has-hover ? Theme.surface2 : transparent;
+    label := Text {
+        text: root.text;
+        font-family: Theme.font-ui;
+        font-size: 12px;
+        color: root.danger ? Theme.danger : Theme.fg;
+        vertical-alignment: center;
+        horizontal-alignment: center;
+        width: 100%;
+        height: 100%;
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+export component SharesPage inherits Rectangle {
+    background: Theme.bg;
+    VerticalLayout {
+        padding-left: 32px; padding-right: 32px; padding-top: 24px; padding-bottom: 24px;
+        spacing: 12px;
+        alignment: start;
+        PageHeader {
+            title: "Shares";
+            label: "LINKS ANYONE CAN OPEN, WITH OPTIONAL EXPIRY AND PASSWORD";
+            action: "New link";
+            action-icon: @image-url("../assets/icons/plus.svg");
+            has-action: true;
+            acted => { Logic.new-share(); }
+        }
+        if (State.shares.length == 0) : EmptyState {
+            title: "No share links";
+            detail: "Pick a file and create a link that expires when you say.";
+            height: 180px;
+        }
+        if (State.shares.length > 0) : Card {
+            vertical-stretch: 1;
+            for share[index] in State.shares : Rectangle {
+                height: Theme.row-height + 12px;
+                HorizontalLayout {
+                    padding-left: 12px; padding-right: 12px;
+                    spacing: 12px;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 1px;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text { text: share.name; font-family: Theme.font-ui; font-size: 13px; color: Theme.fg; overflow: elide; }
+                            if (share.password) : Badge { text: "password"; }
+                        }
+                        MonoText { text: share.url; font-size: 11px; overflow: elide; }
+                    }
+                    MonoText { text: share.expires; width: 110px; horizontal-alignment: right; }
+                    MonoText { text: "\{share.downloads}"; width: 60px; horizontal-alignment: right; }
+                    RowAction { text: "Copy"; clicked => { Logic.copy-text(share.url); } }
+                    RowAction { text: "Revoke"; danger: true; clicked => { Logic.revoke-share(index); } }
+                }
+                Rectangle { y: parent.height - 1px; height: 1px; width: 100%; background: Theme.line; }
+            }
+        }
+    }
+}
+
+export component WebhooksPage inherits Rectangle {
+    background: Theme.bg;
+    VerticalLayout {
+        padding-left: 32px; padding-right: 32px; padding-top: 24px; padding-bottom: 24px;
+        spacing: 10px;
+        alignment: start;
+        PageHeader {
+            title: "Webhooks";
+            label: "BOT UPLOADS IN, SIGNED EVENTS OUT";
+            action: "New token";
+            action-icon: @image-url("../assets/icons/plus.svg");
+            has-action: true;
+            acted => { Logic.new-token(); }
+        }
+        Label { text: "INBOUND TOKENS"; }
+        Card {
+            for token[index] in State.tokens : Rectangle {
+                height: Theme.row-height;
+                HorizontalLayout {
+                    padding-left: 12px; padding-right: 12px;
+                    spacing: 12px;
+                    Icon { source: @image-url("../assets/icons/webhook.svg"); size: 16px; tint: token.enabled ? Theme.fg : Theme.muted; vertical-alignment: center; }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 0px;
+                        Text { text: token.name; font-family: Theme.font-ui; font-size: 13px; color: Theme.fg; }
+                        MonoText { text: token.detail; font-size: 11px; overflow: elide; }
+                    }
+                    MonoText { text: token.path; width: 120px; horizontal-alignment: right; }
+                    RowAction { text: "Log"; clicked => { Logic.token-log(index); } }
+                    RowAction { text: token.enabled ? "Pause" : "Resume"; clicked => { Logic.toggle-token(index); } }
+                    RowAction { text: "Delete"; danger: true; clicked => { Logic.delete-token(index); } }
+                }
+                Rectangle { y: parent.height - 1px; height: 1px; width: 100%; background: Theme.line; }
+            }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            Label { text: "OUTBOUND ENDPOINTS"; horizontal-stretch: 1; }
+            Btn { text: "New endpoint"; clicked => { Logic.new-endpoint(); } }
+        }
+        Card {
+            for endpoint[index] in State.endpoints : Rectangle {
+                height: Theme.row-height;
+                HorizontalLayout {
+                    padding-left: 12px; padding-right: 12px;
+                    spacing: 12px;
+                    Icon { source: @image-url("../assets/icons/share.svg"); size: 16px; tint: Theme.muted; vertical-alignment: center; }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 0px;
+                        Text { text: endpoint.name; font-family: Theme.font-ui; font-size: 13px; color: Theme.fg; }
+                        MonoText { text: endpoint.url; font-size: 11px; overflow: elide; }
+                    }
+                    RowAction { text: "Log"; clicked => { Logic.endpoint-log(index); } }
+                    RowAction { text: "Test"; clicked => { Logic.test-endpoint(index); } }
+                    RowAction { text: "Delete"; danger: true; clicked => { Logic.delete-endpoint(index); } }
+                }
+                Rectangle { y: parent.height - 1px; height: 1px; width: 100%; background: Theme.line; }
+            }
+        }
+    }
+}
+
+export component ConnectPage inherits Rectangle {
+    background: Theme.bg;
+    VerticalLayout {
+        padding-left: 32px; padding-right: 32px; padding-top: 24px; padding-bottom: 24px;
+        spacing: 12px;
+        alignment: start;
+        PageHeader {
+            title: "Connect phone";
+            label: "SCAN ONCE. THE APP KEEPS A DEVICE TOKEN, NOT YOUR PASSWORD";
+            action: "New code";
+            action-icon: @image-url("../assets/icons/qr.svg");
+            has-action: true;
+            acted => { Logic.new-pair-code(); }
+        }
+        HorizontalLayout {
+            spacing: 24px;
+            alignment: start;
+            Card {
+                width: 280px;
+                vertical-stretch: 0;
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 8px;
+                    Label { text: "PAIRING CODE"; }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text {
+                            text: State.pair-code;
+                            font-family: Theme.font-mono;
+                            font-size: 24px;
+                            letter-spacing: 4px;
+                            color: Theme.fg;
+                            horizontal-stretch: 1;
+                        }
+                        Btn { square: true; quiet: true; icon: @image-url("../assets/icons/copy.svg"); has-icon: true; clicked => { Logic.copy-text(State.pair-code); } }
+                    }
+                    MonoText { text: State.pair-expiry; font-size: 11px; }
+                    MonoText { text: State.pair-url; font-size: 10px; overflow: elide; }
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                vertical-stretch: 0;
+                alignment: start;
+                spacing: 8px;
+                BodyText { text: "In the KFiles app: Connect → Scan QR. The code works once and expires in five minutes."; wrap: word-wrap; }
+                MonoText { text: "server fingerprint \{State.fingerprint}"; font-size: 11px; overflow: elide; }
+                Btn { text: "Refresh devices"; clicked => { Logic.refresh-devices(); } }
+            }
+        }
+        Label { text: "PAIRED DEVICES"; }
+        Card {
+            vertical-stretch: 1;
+            if (State.devices.length == 0) : EmptyState {
+                title: "No devices paired";
+                detail: "Open KFiles on the phone, choose Connect, and scan the code.";
+                height: 140px;
+            }
+            for device[index] in State.devices : Rectangle {
+                height: Theme.row-height;
+                HorizontalLayout {
+                    padding-left: 12px; padding-right: 12px;
+                    spacing: 12px;
+                    Icon { source: @image-url("../assets/icons/phone.svg"); size: 16px; tint: Theme.muted; vertical-alignment: center; }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 0px;
+                        Text { text: device.name; font-family: Theme.font-ui; font-size: 13px; color: Theme.fg; }
+                        MonoText { text: device.detail; font-size: 11px; overflow: elide; }
+                    }
+                    if (device.revoked) : Badge { text: "revoked"; }
+                    if (!device.revoked) : RowAction { text: "Revoke"; danger: true; clicked => { Logic.revoke-device(index); } }
+                }
+                Rectangle { y: parent.height - 1px; height: 1px; width: 100%; background: Theme.line; }
+            }
+        }
+    }
+}
+
+export component TrashPage inherits Rectangle {
+    background: Theme.bg;
+    VerticalLayout {
+        padding-left: 32px; padding-right: 32px; padding-top: 24px; padding-bottom: 24px;
+        spacing: 12px;
+        alignment: start;
+        PageHeader {
+            title: "Trash";
+            label: "DELETED FILES STAY A WHILE, THEN THE SERVER CLEARS THEM";
+            action: "Empty trash";
+            action-icon: @image-url("../assets/icons/trash.svg");
+            has-action: State.trash.length > 0;
+            acted => { Logic.empty-trash(); }
+        }
+        if (State.trash.length == 0) : EmptyState {
+            title: "Trash is empty";
+            detail: "Deleted files land here first.";
+            height: 180px;
+        }
+        if (State.trash.length > 0) : Card {
+            vertical-stretch: 0;
+            for item[index] in State.trash : Rectangle {
+                height: Theme.row-height;
+                HorizontalLayout {
+                    padding-left: 12px; padding-right: 12px;
+                    spacing: 12px;
+                    Icon {
+                        source: item.is-folder ? @image-url("../assets/icons/folder.svg") : @image-url("../assets/icons/file.svg");
+                        size: 16px; tint: Theme.muted; vertical-alignment: center;
+                    }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 0px;
+                        Text { text: item.name; font-family: Theme.font-ui; font-size: 13px; color: Theme.fg; overflow: elide; }
+                        MonoText { text: item.detail; font-size: 11px; }
+                    }
+                    MonoText { text: item.deleted; width: 110px; horizontal-alignment: right; }
+                    RowAction { text: "Restore"; clicked => { Logic.restore-item(index); } }
+                    RowAction { text: "Delete"; danger: true; clicked => { Logic.purge-item(index); } }
+                }
+                Rectangle { y: parent.height - 1px; height: 1px; width: 100%; background: Theme.line; }
+            }
+        }
+        MonoText { text: State.trash-note; font-size: 11px; }
+    }
+}
