@@ -152,7 +152,12 @@ fun KFilesRoot(prefs: Prefs) {
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
-            val name = uri.lastPathSegment?.substringAfterLast('/') ?: "upload.bin"
+            // The last path segment of a document URI is "msf:1000000028", not a
+            // filename: a picked file was stored on the server under that string, and
+            // the transfer row and the snackbar said it too. The display name is what
+            // the picker showed the person, so it is what the row, the snackbar and the
+            // server get.
+            val name = displayName(context, uri)
             val cache = File(context.cacheDir, name)
             scope.launch {
                 // Copying out of the picker's stream is disk work, so it happens in the
@@ -192,7 +197,7 @@ fun KFilesRoot(prefs: Prefs) {
         val uris = ShareIntake.take()
         for (uri in uris) {
             try {
-                val name = sharedName(context, uri)
+                val name = displayName(context, uri)
                 val cache = File(context.cacheDir, name)
                 context.contentResolver.openInputStream(uri)?.use { input -> cache.outputStream().use { input.copyTo(it) } }
                 Log.i("KFiles", "shared upload: $name (${cache.length()} bytes) to /")
@@ -308,7 +313,7 @@ fun KFilesRoot(prefs: Prefs) {
 }
 
 /** The name the sharing app gives the file, which a content:// URI does not carry. */
-private fun sharedName(context: android.content.Context, uri: Uri): String {
+private fun displayName(context: android.content.Context, uri: Uri): String {
     runCatching {
         context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
             val index = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
