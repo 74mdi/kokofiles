@@ -102,6 +102,13 @@ installed, and it does not inherit that app's database or its pairing: installin
 fresh start that has to pair again. The two can sit side by side, which is what makes the
 first signed release safe to try.
 
+**A CI debug build cannot install over the previous one.** Every CI run generates its own
+debug keystore, so two debug APKs from two runs are signed with two different debug keys and
+`adb install -r` refuses the second with `INSTALL_FAILED_UPDATE_INCOMPATIBLE: signatures do not
+match`. Installing a fresh debug build therefore means `adb uninstall com.kokofiles.app.debug`
+first, which also throws away the app's database and its pairing, so the device has to pair
+again. Do not read the refusal as a broken APK; it is two debug keys disagreeing.
+
 **The first signed APK has to be installed and opened before anyone is pointed at it.**
 A green workflow proves the APK carries the release key; it proves nothing about whether
 the app runs. The release variant shrinks with R8, which has never been exercised on a

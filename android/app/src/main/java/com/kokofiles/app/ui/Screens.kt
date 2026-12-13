@@ -1588,9 +1588,14 @@ fun SharesScreen(api: Api) {
                             // character, and a badge at the end of the state line cut the
                             // state text in half.
                             Row(verticalAlignment = Alignment.CenterVertically) {
+                                // The row's job is to identify the link, and the part that
+                                // identifies it is the path and the slug: "http://127.0.0.1:8787/s..."
+                                // tells a reader nothing about which share this is. So the row
+                                // prints the part that survives a narrow row, and the whole URL
+                                // is still what Copy link and Open link use.
                                 Text(
-                                    url, style = kfMono11(), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
+                                    "\u2026/s/" + share.slug, style = kfMono11(), maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                                 )
                                 if (share.password) {
                                     Spacer(Modifier.width(8.dp))
