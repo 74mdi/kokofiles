@@ -485,28 +485,42 @@ fun FilesScreen(
 
         item(key = "toolbar") {
         Spacer(Modifier.height(12.dp))
-        // The site's toolbar wraps at phone width: search and the 132dp sort box on
-        // the first line, the Zip button under them. There is no view toggle here:
-        // the app has one view, so the button would switch nothing.
+        // Two filled rows, nothing alone with dead space beside it: the search field with
+        // the view toggle attached to its right end, then the batch action and the sort
+        // box together on the row under it.
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            KfInput(
-                query, { query = it }, "Search this folder",
-                modifier = Modifier.weight(1f), imeAction = ImeAction.Search,
-                onIme = { scope.launch { refresh() } },
-            )
-            // The view toggle belongs with the sort box, not alone on the row below it:
-            // both change how the list is shown. Zip keeps the row under them, where a
-            // single batch action reads as a decision rather than a wrap.
-            KfIconBtn(
-                if (gridView) R.drawable.kf_list else R.drawable.kf_grid,
-                if (gridView) "Switch to list" else "Switch to grid",
-                size = 16,
-                bordered = true,
-            ) { gridView = !gridView }
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                KfInput(
+                    query, { query = it }, "Search this folder",
+                    modifier = Modifier.weight(1f), imeAction = ImeAction.Search,
+                    onIme = { scope.launch { refresh() } },
+                )
+                KfIconBtn(
+                    if (gridView) R.drawable.kf_list else R.drawable.kf_grid,
+                    if (gridView) "Switch to list" else "Switch to grid",
+                    size = 16,
+                    bordered = true,
+                ) { gridView = !gridView }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        // Second row: the batch action at the left gutter and the sort box at the right,
+        // so both rows are filled end to end and no control sits alone with dead space.
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            KfBtn("Zip", iconRes = R.drawable.kf_download) {
+                scope.launch {
+                    val zipId = folders.firstOrNull { path == "/" }?.id
+                    if (zipId != null) save("folder.zip", api.folderZipBytes(zipId)) else notice = "Nothing to zip here"
+                }
+            }
             Box {
                 KfSelect(sortLabel(sort)) { sortOpen = true }
                 // The menu takes the button's width and the app's row height, and marks
@@ -546,24 +560,6 @@ fun FilesScreen(
                 }
             }
         }
-        Spacer(Modifier.height(8.dp))
-        // Two controls on their own line read as an accident when both are hard
-        // against the left gutter. The batch action keeps the left edge and the view
-        // toggle takes the right one, on the same gutter as the sort box above, so
-        // the line reads as a toolbar rather than as a wrapped row.
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            KfBtn("Zip", iconRes = R.drawable.kf_download) {
-                scope.launch {
-                    val zipId = folders.firstOrNull { path == "/" }?.id
-                    if (zipId != null) save("folder.zip", api.folderZipBytes(zipId)) else notice = "Nothing to zip here"
-                }
-            }
-        }
-
         }
 
         item(key = "selection") {
@@ -666,10 +662,14 @@ fun FilesScreen(
 
         if (!loading && files.isEmpty() && folders.isEmpty()) {
             item(key = "empty") {
+            // No button here. The header's Upload is on screen at the same moment, does
+            // the same thing, and is in the same place on every folder: two identical
+            // primary buttons 200px apart is the duplicate removed from Shares and
+            // Webhooks. The line under the title already says what to do.
             KfEmpty(
                 if (query.isNotBlank()) "No matches here" else "This folder is empty",
                 if (query.isNotBlank()) "Nothing in this folder matches \u201c$query\u201d." else "Upload files or create a webhook for your bots.",
-            ) { KfBtn("Upload files", primary = true, iconRes = R.drawable.kf_upload, onClick = onPickUpload) }
+            )
             }
         } else if (files.isNotEmpty() || folders.isNotEmpty()) {
             // No column header on a phone: the site hides it below md and gives the
