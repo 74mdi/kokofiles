@@ -721,7 +721,11 @@ private fun transferState(task: UploadTask): String = when (task.phase) {
     UploadPhase.Running ->
         humanSize(task.moved) + " / " + humanSize(task.total) + " \u00b7 " + clockLabel(task.elapsedMs)
     UploadPhase.Done ->
-        humanSize(task.total) + " uploaded in " + clockLabel(task.elapsedMs)
+        humanSize(task.total) + " uploaded in " + clockLabel(task.elapsedMs) +
+            // A resumed upload did not send the bytes the server already had, so the
+            // end state says how much was already there instead of implying the whole
+            // file travelled in that time.
+            (if (task.alreadyThere > 0L) " \u00b7 " + humanSize(task.alreadyThere) + " was already there" else "")
     UploadPhase.Cancelled ->
         "Cancelled at " + humanSize(task.moved) + " of " + humanSize(task.total) + " \u00b7 the server keeps what arrived"
     UploadPhase.Failed ->

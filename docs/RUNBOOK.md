@@ -102,6 +102,18 @@ installed, and it does not inherit that app's database or its pairing: installin
 fresh start that has to pair again. The two can sit side by side, which is what makes the
 first signed release safe to try.
 
+**To watch an upload, slow the link, not the app.** 20 MB over the emulator's loopback
+finishes in a fraction of a second, which is too fast to see a progress row. `tc` has no
+`tbf` qdisc on this kernel's loopback (`RTNETLINK answers: No such file or directory`), so the
+throttle is a relay: a small Bun server that listens on 8789, forwards to the server on 8787,
+and holds each 4 MiB chunk `PUT` for 1.6 s, with `adb reverse tcp:8787 tcp:8789` so the app
+keeps its pairing and nothing in the app knows the link is slow. Measured both ways with a
+4 MiB PUT: 1.63 s through the relay against 0.0004 s straight at the server.
+
+Changing that mapping is not enough on its own. The app holds a pooled keep-alive connection to
+the old mapping, so the first upload after the switch goes straight through at full speed and
+the row reads "00:00". Force-stop the app after changing the mapping, then upload.
+
 **A CI debug build cannot install over the previous one.** Every CI run generates its own
 debug keystore, so two debug APKs from two runs are signed with two different debug keys and
 `adb install -r` refuses the second with `INSTALL_FAILED_UPDATE_INCOMPATIBLE: signatures do not

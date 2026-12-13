@@ -35,6 +35,8 @@ data class UploadTask(
     val elapsedMs: Long = 0L,
     val phase: UploadPhase = UploadPhase.Running,
     val error: String? = null,
+    /** Bytes the server already had when this attempt started, on a resumed upload. */
+    val alreadyThere: Long = 0L,
 ) {
     val fraction: Float
         get() = if (total <= 0L) 0f else (moved.toDouble() / total).coerceIn(0.0, 1.0).toFloat()
@@ -71,13 +73,26 @@ object Uploads {
         val started = System.currentTimeMillis()
         upsert(UploadTask(id = id, name = file.name, total = total))
         jobs[id] = scope.launch {
+            var alreadyThere = 0L
+            var first = true
             try {
                 api.uploadFile(file, remotePath) { fraction ->
                     val moved = (fraction * total).toLong().coerceIn(0L, total)
-                    upsert(UploadTask(id, file.name, total, moved, System.currentTimeMillis() - started))
+                    // The first step of a resumed upload is the server's own count of
+                    // what it already holds, which is why it can be more than one chunk.
+                    if (first) { alreadyThere = moved; first = false }
+                    upsert(
+                        UploadTask(
+                            id, file.name, total, moved, System.currentTimeMillis() - started,
+                            UploadPhase.Running, null, alreadyThere,
+                        ),
+                    )
                 }
                 upsert(
-                    UploadTask(id, file.name, total, total, System.currentTimeMillis() - started, UploadPhase.Done),
+                    UploadTask(
+                        id, file.name, total, total, System.currentTimeMillis() - started,
+                        UploadPhase.Done, null, alreadyThere,
+                    ),
                 )
                 _landed.value += 1
                 onLanded(file.name)
