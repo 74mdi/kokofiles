@@ -1,0 +1,83 @@
+// The token layer, drawn from the same `/api/design.json` the web client reads.
+//
+// Every value here is written by the host from the design the server serves, so a
+// third design needs no Slint change at all. The defaults are Ink light, which is
+// what the window paints for the moment before the payload lands (the same job the
+// fallback block in web/src/app.css does).
+//
+// The four families the Android app bundles are bundled here too, and for the same
+// reason: chrome that depends on a font download is a failure mode, not a feature.
+import "../assets/fonts/space-grotesk-400.ttf";
+import "../assets/fonts/space-grotesk-600.ttf";
+import "../assets/fonts/ibm-plex-mono-400.ttf";
+import "../assets/fonts/ibm-plex-mono-500.ttf";
+import "../assets/fonts/instrument-sans-400.ttf";
+import "../assets/fonts/instrument-sans-600.ttf";
+import "../assets/fonts/alata-400.ttf";
+import { Palette } from "std-widgets.slint";
+
+export global Theme {
+    // Which design is on, and the one structural fact a token cannot carry: whether
+    // the design has a sheet of its own with different structure.
+    in-out property <string> design-id: "ink";
+    in-out property <bool> trove: false;
+    in-out property <bool> dark: false;
+    // "system" resolves against what the desktop reports, the way the web client
+    // resolves it against prefers-color-scheme.
+    out property <bool> system-dark: Palette.color-scheme == ColorScheme.dark;
+
+    in-out property <brush> bg: #FAFAF9;
+    in-out property <brush> fg: #1C1917;
+    in-out property <brush> muted: #78716C;
+    in-out property <brush> line: #E7E5E4;
+    in-out property <brush> surface: #FFFFFF;
+    in-out property <brush> surface2: #F5F5F4;
+    in-out property <brush> surface3: #E7E5E4;
+    in-out property <brush> accent: #1C1917;
+    in-out property <brush> accent-fg: #FAFAF9;
+    in-out property <brush> focus: #1C1917;
+    in-out property <brush> danger: #B42318;
+    in-out property <brush> success: #1B6B33;
+    in-out property <brush> warning: #8A5300;
+
+    in-out property <string> font-ui: "Space Grotesk";
+    in-out property <string> font-display: "Space Grotesk";
+    in-out property <string> font-mono: "IBM Plex Mono";
+
+    in-out property <length> radius: 4px;
+    in-out property <length> radius-sm: 2px;
+    in-out property <length> radius-lg: 6px;
+
+    // Type scale, straight from the design's `typography.scale`.
+    in-out property <length> fs-display: 36px;
+    in-out property <length> fs-headline: 28px;
+    in-out property <length> fs-title: 18px;
+    in-out property <length> fs-body: 14px;
+    in-out property <length> fs-small: 12px;
+    in-out property <length> fs-label: 11px;
+
+    // Density.
+    in-out property <length> row-height: 44px;
+    in-out property <length> row-pad: 12px;
+    in-out property <bool> compact: false;
+
+    // Motion, collapsed to what Slint animates: a duration and the one curve.
+    in-out property <int> dur-fast: 120;
+    in-out property <int> dur: 180;
+    in-out property <bool> reduce-motion: false;
+
+    in-out property <length> rail-width: 220px;
+    in-out property <length> btn-height: 34px;
+
+    // A hairline is one device-independent pixel, which is what the web's 1px border
+    // is at any zoom.
+    out property <length> hairline: 1px;
+
+    public pure function fast() -> duration {
+        return Theme.reduce-motion ? 0ms : Theme.dur-fast * 1ms;
+    }
+
+    public pure function normal() -> duration {
+        return Theme.reduce-motion ? 0ms : Theme.dur * 1ms;
+    }
+}
