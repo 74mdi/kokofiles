@@ -441,8 +441,43 @@ STATUS=$?
 # hardcode com.kokofiles.app, which is not installed in this job, and every run then
 # reported that the scale test "left no numbers behind" while all sixteen tests passed.
 adb shell "run-as $PKG cat files/scale-result.txt" 2>/dev/null | tr -d '\r' > "$OUT/scale-result.txt" || true
+# connectedAndroidTest uninstalls the app when it finishes, so the private file above
+# is gone by the time this reads it and the copy comes back empty on a green run. The
+# test also prints the same lines with println, which Android writes to logcat, and
+# logcat outlives the uninstall: read them from there before giving up on the numbers.
+if ! grep -q '^seeded=' "$OUT/scale-result.txt" 2>/dev/null; then
+  adb logcat -d -v brief 2>/dev/null > "$OUT/logcat.txt" || true
+  python3 - "$OUT/logcat.txt" > "$OUT/scale-from-logcat.txt" <<'PY2'
+import sys
+lines = []
+try:
+    with open(sys.argv[1], encoding="utf-8", errors="replace") as fh:
+        lines = fh.read().splitlines()
+except OSError:
+    pass
+start = None
+for i, line in enumerate(lines):
+    if "SCALE RESULT" in line:
+        start = i
+if start is not None:
+    for line in lines[start:start + 12]:
+        if "): " in line:
+            line = line.split("): ", 1)[1]
+        print(line)
+PY2
+  if grep -q '^seeded=' "$OUT/scale-from-logcat.txt" 2>/dev/null; then
+    cp "$OUT/scale-from-logcat.txt" "$OUT/scale-result.txt"
+    echo "(the app is uninstalled by the test run, so the numbers came from logcat)"
+  fi
+fi
 echo "--- scale test numbers"
 cat "$OUT/scale-result.txt" 2>/dev/null || echo "(the scale test left no numbers behind)"
+if ! grep -q '^seeded=' "$OUT/scale-result.txt" 2>/dev/null; then
+  echo "--- why the numbers are missing"
+  echo "package installed after the run: $(adb shell pm list packages 2>/dev/null | grep -c "$PKG" || true)"
+  echo "logcat lines captured: $(wc -l < "$OUT/logcat.txt" 2>/dev/null || echo 0)"
+  echo "SCALE RESULT lines in logcat: $(grep -c 'SCALE RESULT' "$OUT/logcat.txt" 2>/dev/null || true)"
+fi
 
 python3 - "$PWD/android/app/build/outputs/androidTest-results" "$OUT/scale-result.txt" <<'PY'
 import glob, os, sys
