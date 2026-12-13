@@ -36,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.kokofiles.app.ShareIntake
+import com.kokofiles.app.Uploads
 import com.kokofiles.app.data.Api
 import com.kokofiles.app.data.Prefs
 import com.kokofiles.app.work.CameraBackupWorker
@@ -151,16 +152,32 @@ fun KFilesRoot(prefs: Prefs) {
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
+            // The last path segment of a document URI is "msf:1000000028", not a
+            // filename: a picked file was stored on the server under that string, and
+            // the transfer row and the snackbar said it too. The display name is what
+            // the picker showed the person, so it is what the row, the snackbar and the
+            // server get.
+            val name = displayName(context, uri)
+            val cache = File(context.cacheDir, name)
             scope.launch {
-                try {
-                    val name = uri.lastPathSegment?.substringAfterLast('/') ?: "upload.bin"
-                    val cache = File(context.cacheDir, name)
-                    context.contentResolver.openInputStream(uri)?.use { input -> cache.outputStream().use { input.copyTo(it) } }
-                    api.uploadFile(cache, "/") { }
-                    snackbar.showSnackbar("Uploaded $name")
+                // Copying out of the picker's stream is disk work, so it happens in the
+                // coroutine; the transfer row takes over from the moment the bytes start
+                // moving and reports what the server has acknowledged.
+                val copied = runCatching {
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        cache.outputStream().use { input.copyTo(it) }
+                    }
+                    cache.length()
+                }
+                if (copied.isFailure) {
+                    snackbar.showSnackbar(copied.exceptionOrNull()?.message ?: "Could not read that file")
+                    return@launch
+                }
+                Uploads.start(scope, api, cache, "/") { uploaded ->
+                    // The row already said "uploaded"; the snackbar is the app's own
+                    // channel for it, and showSnackbar suspends, so it is launched.
+                    scope.launch { snackbar.showSnackbar("Uploaded $uploaded") }
                     cache.delete()
-                } catch (e: Exception) {
-                    snackbar.showSnackbar(e.message ?: "Upload failed")
                 }
             }
         }
@@ -180,14 +197,15 @@ fun KFilesRoot(prefs: Prefs) {
         val uris = ShareIntake.take()
         for (uri in uris) {
             try {
-                val name = sharedName(context, uri)
+                val name = displayName(context, uri)
                 val cache = File(context.cacheDir, name)
                 context.contentResolver.openInputStream(uri)?.use { input -> cache.outputStream().use { input.copyTo(it) } }
                 Log.i("KFiles", "shared upload: $name (${cache.length()} bytes) to /")
-                api.uploadFile(cache, "/") { }
-                cache.delete()
-                Log.i("KFiles", "shared upload done: $name")
-                snackbar.showSnackbar("Uploaded $name to /")
+                Uploads.start(scope, api, cache, "/") { uploaded ->
+                    cache.delete()
+                    Log.i("KFiles", "shared upload done: $uploaded")
+                    scope.launch { snackbar.showSnackbar("Uploaded $uploaded to /") }
+                }
             } catch (e: Exception) {
                 // The snackbar is the only trace a user sees; the log is what a test
                 // or a bug report can read when the snackbar has gone.
@@ -295,7 +313,7 @@ fun KFilesRoot(prefs: Prefs) {
 }
 
 /** The name the sharing app gives the file, which a content:// URI does not carry. */
-private fun sharedName(context: android.content.Context, uri: Uri): String {
+private fun displayName(context: android.content.Context, uri: Uri): String {
     runCatching {
         context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
             val index = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)

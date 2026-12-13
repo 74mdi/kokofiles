@@ -98,6 +98,7 @@ import com.kokofiles.app.data.WebhookTokenDto
 import androidx.activity.compose.rememberLauncherForActivityResult
 import com.kokofiles.app.work.CameraBackupWorker
 import com.kokofiles.app.R
+import com.kokofiles.app.Uploads
 import com.kokofiles.app.ui.theme.Eyebrow
 import com.kokofiles.app.ui.theme.LocalTokens
 import com.kokofiles.app.ui.theme.designsFromJson
@@ -128,18 +129,6 @@ private fun CoroutineScope.attempt(onError: (String) -> Unit, block: suspend () 
             onError(e.message ?: "That did not work")
         }
     }
-}
-
-private fun humanSize(bytes: Long): String {
-    if (bytes < 1024) return "$bytes B"
-    val units = listOf("KB", "MB", "GB", "TB")
-    var value = bytes / 1024.0
-    var i = 0
-    while (value >= 1024 && i < units.lastIndex) { value /= 1024; i++ }
-    // The site prints one decimal below 10 and none above it ("87.9 KB", "234 KB"),
-    // and two clients that round the same file differently look like a bug.
-    return if (value < 10) String.format(Locale.US, "%.1f %s", value, units[i])
-    else String.format(Locale.US, "%.0f %s", value, units[i])
 }
 
 @Composable
@@ -366,6 +355,10 @@ fun FilesScreen(
     var shareFor by remember { mutableStateOf<FileDto?>(null) }
     var moveOpen by remember { mutableStateOf(false) }
     val motion = motionEnabled(prefs.reducedMotion)
+    // Uploads in flight are state rather than a callback: the row has to survive
+    // recomposition and show the bytes the server has acknowledged.
+    val uploads by Uploads.tasks.collectAsState()
+    val landed by Uploads.landed.collectAsState()
 
     suspend fun refresh() {
         loading = true
@@ -384,6 +377,9 @@ fun FilesScreen(
     }
 
     LaunchedEffect(path, sort) { refresh() }
+    // A finished upload changes the listing, so the list reloads itself instead of
+    // waiting for a tab switch that may never come.
+    LaunchedEffect(landed) { if (landed > 0) refresh() }
 
     // Transient notices go to the app's snackbar, the same one an upload reports in.
     // As a grey line between the toolbar and the list they had no container, no
@@ -481,6 +477,22 @@ fun FilesScreen(
         }
         }
 
+        }
+
+        // Where the person started it: the transfer sits at the top of the list it
+        // will land in, not in a banner over another screen.
+        if (uploads.isNotEmpty()) {
+            item(key = "uploads") {
+                Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (task in uploads) {
+                        KfTransferRow(
+                            task,
+                            onCancel = { Uploads.cancel(task.id) },
+                            onDismiss = { Uploads.dismiss(task.id) },
+                        )
+                    }
+                }
+            }
         }
 
         item(key = "toolbar") {
@@ -1568,18 +1580,41 @@ fun SharesScreen(api: Api) {
                     KfRow(last = index == shares.lastIndex) {
                         Column(Modifier.weight(1f)) {
                             Text(share.name.ifBlank { share.slug }, style = kfText(), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(url, style = kfMono11(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            // The badge rides the URL line, which is the line that is the
+                            // link and the only one that already ellipsizes: the name keeps
+                            // its full width and the state line keeps all 316px it needs at
+                            // 360 wide. Three icons on the right take a third of the row, so
+                            // a badge on the name line cost a 15-character name its last
+                            // character, and a badge at the end of the state line cut the
+                            // state text in half.
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                // The row's job is to identify the link, and the part that
+                                // identifies it is the path and the slug: "http://127.0.0.1:8787/s..."
+                                // tells a reader nothing about which share this is. So the row
+                                // prints the part that survives a narrow row, and the whole URL
+                                // is still what Copy link and Open link use.
+                                Text(
+                                    "\u2026/s/" + share.slug, style = kfMono11(), maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                                )
+                                if (share.password) {
+                                    Spacer(Modifier.width(8.dp))
+                                    KfBadge("password")
+                                }
+                            }
                             // The site gives these two their own columns; a phone has no
                             // room for columns, so they share one mono line.
+                            // A password used to be the last word of this line, and at
+                            // 360 wide the row clipped it away: the row said nothing, so a
+                            // protected link and an open one looked identical on the device
+                            // that made it. It is a badge at the end of the line now, the way
+                            // the site marks it, where it cannot be pushed out of the row by
+                            // a long name or a long URL.
                             Text(
                                 (if (share.revoked) "revoked"
                                 else if (share.expiresAt != null) timeUntil(share.expiresAt)
                                 else "no expiry") +
-                                    " \u00b7 " + share.downloads + " download" + (if (share.downloads == 1) "" else "s") +
-                                    // The site shows a password badge on the row; the phone
-                                    // showed nothing, so a protected link and an open one
-                                    // looked the same on the device that made it.
-                                    (if (share.password) " \u00b7 password" else ""),
+                                    " \u00b7 " + share.downloads + " download" + (if (share.downloads == 1) "" else "s"),
                                 style = kfMono11(), maxLines = 1,
                             )
                         }
@@ -1692,6 +1727,12 @@ fun TrashScreen(api: Api) {
     var retentionDays by remember { mutableStateOf(0) }
     var loaded by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
+    // Two destructive actions on this screen used to fire on the first tap, with no
+    // question: emptying the whole trash and deleting one item for good. Every other
+    // destructive action in the app goes through the filled danger confirm, and a
+    // button that cannot be undone deserves the same one.
+    var confirmEmpty by remember { mutableStateOf(false) }
+    var confirmPurge by remember { mutableStateOf<FileDto?>(null) }
 
     suspend fun reload() {
         runCatching {
@@ -1723,11 +1764,7 @@ fun TrashScreen(api: Api) {
             }
             if (files.isNotEmpty() || folders.isNotEmpty()) {
                 KfBtn("Empty trash", danger = true, iconRes = R.drawable.kf_trash) {
-                    scope.attempt({ notice = "Could not empty the trash: $it" }) {
-                        api.emptyTrash()
-                        notice = "Trash emptied"
-                        reload()
-                    }
+                    confirmEmpty = true
                 }
             }
         }
@@ -1771,11 +1808,7 @@ fun TrashScreen(api: Api) {
                             }
                         }
                         KfBtn("Delete", danger = true, small = true) {
-                            scope.attempt({ notice = "Could not delete the file: $it" }) {
-                                api.purge(file.id)
-                                notice = "Deleted ${file.name} for good"
-                                reload()
-                            }
+                            confirmPurge = file
                         }
                     }
                 }
@@ -1791,6 +1824,56 @@ fun TrashScreen(api: Api) {
                 style = kfMono11(), modifier = Modifier.padding(top = 16.dp),
             )
         }
+    }
+
+    if (confirmEmpty) {
+        val count = files.size + folders.size
+        val items = "$count item" + (if (count == 1) "" else "s")
+        KfAlertDialog(
+            onDismissRequest = { confirmEmpty = false },
+            title = { Text("Empty the trash", style = kfDisplay(17)) },
+            text = {
+                Text(
+                    "Delete $items for good? They are removed from the server, not moved anywhere else.",
+                    style = kfText(),
+                )
+            },
+            confirmButton = {
+                KfBtn("Delete $items", danger = true, primary = true) {
+                    confirmEmpty = false
+                    scope.attempt({ notice = "Could not empty the trash: $it" }) {
+                        api.emptyTrash()
+                        notice = "Trash emptied"
+                        reload()
+                    }
+                }
+            },
+            dismissButton = { KfBtn("Cancel") { confirmEmpty = false } },
+        )
+    }
+
+    confirmPurge?.let { doomed ->
+        KfAlertDialog(
+            onDismissRequest = { confirmPurge = null },
+            title = { Text("Delete for good", style = kfDisplay(17)) },
+            text = {
+                Text(
+                    "Delete \u201c" + doomed.name + "\u201d for good? The trash is the last place it exists.",
+                    style = kfText(),
+                )
+            },
+            confirmButton = {
+                KfBtn("Delete for good", danger = true, primary = true) {
+                    confirmPurge = null
+                    scope.attempt({ notice = "Could not delete the file: $it" }) {
+                        api.purge(doomed.id)
+                        notice = "Deleted ${doomed.name} for good"
+                        reload()
+                    }
+                }
+            },
+            dismissButton = { KfBtn("Cancel") { confirmPurge = null } },
+        )
     }
 }
 

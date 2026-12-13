@@ -54,6 +54,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kokofiles.app.UploadPhase
+import com.kokofiles.app.UploadTask
 import com.kokofiles.app.ui.theme.KFilesDimens
 import com.kokofiles.app.ui.theme.LocalTokens
 
@@ -677,11 +679,115 @@ fun KfCardRow(first: Boolean, last: Boolean, content: @Composable RowScope.() ->
             },
     ) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = t.rowHeight.dp).padding(horizontal = t.rowPad.dp),
+            // Vertical padding as well as horizontal: a row whose content is three
+            // lines tall (a share's name, its URL and its state) used to grow to
+            // exactly its text, so the card's edge cut the last line in half. One-line
+            // rows are still the design's rowHeight, because that minimum wins.
+            Modifier.fillMaxWidth().heightIn(min = t.rowHeight.dp)
+                .padding(horizontal = t.rowPad.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(t.rowPad.dp),
             content = content,
         )
         if (!last) Divider(color = t.line)
+    }
+}
+
+/**
+ * Sizes the way the site prints them: one decimal below ten, none above it
+ * ("87.9 KB", "234 KB"). Two clients that round the same file differently look
+ * like a bug, so this lives next to the primitives that draw them.
+ */
+internal fun humanSize(bytes: Long): String {
+    if (bytes < 1024) return "$bytes B"
+    val units = listOf("KB", "MB", "GB", "TB")
+    var value = bytes / 1024.0
+    var i = 0
+    while (value >= 1024 && i < units.lastIndex) { value /= 1024; i++ }
+    return if (value < 10) String.format(java.util.Locale.US, "%.1f %s", value, units[i])
+    else String.format(java.util.Locale.US, "%.0f %s", value, units[i])
+}
+
+private fun clockLabel(ms: Long): String {
+    val total = (ms / 1000L).coerceAtLeast(0L)
+    return String.format(java.util.Locale.US, "%02d:%02d", total / 60, total % 60)
+}
+
+private fun speedLabel(bytesPerSecond: Double): String =
+    if (bytesPerSecond <= 0.0) "" else humanSize(bytesPerSecond.toLong()) + "/s"
+
+/** The mono line under the bar: how far, how long, and what happened at the end. */
+private fun transferState(task: UploadTask): String = when (task.phase) {
+    UploadPhase.Running ->
+        humanSize(task.moved) + " / " + humanSize(task.total) + " \u00b7 " + clockLabel(task.elapsedMs)
+    UploadPhase.Done ->
+        humanSize(task.total) + " uploaded in " + clockLabel(task.elapsedMs)
+    UploadPhase.Cancelled ->
+        "Cancelled at " + humanSize(task.moved) + " of " + humanSize(task.total) + " \u00b7 the server keeps what arrived"
+    UploadPhase.Failed ->
+        "Failed at " + humanSize(task.moved) + " of " + humanSize(task.total) + " \u00b7 " + (task.error ?: "unknown error")
+}
+
+/**
+ * An upload, drawn where the person started it: the file's name, a bar, the bytes
+ * the server has acknowledged, the speed, and a way out while it runs. The bar is
+ * the accent, which the design reserves for an active indicator; the track is the
+ * same hairline every row uses, so it reads as part of the list rather than a
+ * floating banner.
+ */
+@Composable
+fun KfTransferRow(task: UploadTask, onCancel: () -> Unit, onDismiss: () -> Unit) {
+    val t = LocalTokens.current
+    val shape = RoundedCornerShape(t.radiusLg.dp)
+    val barColor = if (task.phase == UploadPhase.Failed) t.danger else t.accent
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(t.surface)
+            .border(1.dp, t.line, shape)
+            .padding(14.dp)
+            .semantics {
+                contentDescription = when (task.phase) {
+                    UploadPhase.Running -> "Uploading ${task.name}, ${(task.fraction * 100).toInt()} percent"
+                    UploadPhase.Done -> "Uploaded ${task.name}"
+                    UploadPhase.Cancelled -> "Upload of ${task.name} cancelled"
+                    UploadPhase.Failed -> "Upload of ${task.name} failed"
+                }
+            },
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                task.name, style = kfText(), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (task.phase == UploadPhase.Running && task.bytesPerSecond > 0.0) {
+                Text(
+                    speedLabel(task.bytesPerSecond), style = kfMono11(), color = t.muted,
+                    modifier = Modifier.padding(start = 8.dp),
+                )
+            }
+        }
+        Box(Modifier.fillMaxWidth().padding(top = 8.dp).height(3.dp).clip(RoundedCornerShape(2.dp)).background(t.line)) {
+            if (task.fraction > 0f) {
+                Box(Modifier.fillMaxWidth(task.fraction).height(3.dp).background(barColor))
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(top = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                transferState(task), style = kfMono11(),
+                color = if (task.phase == UploadPhase.Failed) t.danger else t.muted,
+                maxLines = 2, modifier = Modifier.weight(1f),
+            )
+            if (task.phase == UploadPhase.Running) {
+                KfBtn("Cancel", small = true, onClick = onCancel)
+            } else {
+                KfBtn("Dismiss", small = true, onClick = onDismiss)
+            }
+        }
     }
 }
