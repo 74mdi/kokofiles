@@ -97,6 +97,17 @@ Verified on Linux, against a real server started from this repo:
 
 Not verified, and not to be described as working until it is:
 
+- **the row buttons sit 9-10 px above the centre line in the two-line cards** (Shares,
+  Trash, Webhooks, Connect devices). The row's text is centred and the buttons are not:
+  Shares icons at y 137-147 in a row at 124-179, Files icons at 161-166 in a row at
+  150-193, with the modified column at 171-176 in that same row. Six fixes were tried and
+  measured, none moved a pixel: a nested action layout with `height: 100%` and
+  `vertical-stretch`, the buttons as direct children of the row layout, an explicit row
+  height on the layout, `Btn`'s inner layout at button height, `IconButton` and
+  `RowAction` rebuilt as Rectangles placed by `y: (parent.height - 34px) / 2`, and an
+  explicit `cell-height` property. A child of a row layout is placed on the row's top
+  edge at its own preferred height, and only `Text` stretches to the row. A known defect,
+  not a tested one;
 - clicking through the picker and the upload button in a running window (no pointer on
   this machine; the transfer underneath is the code proved above);
 - scrolling the settings page;
