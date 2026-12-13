@@ -281,6 +281,40 @@ Startup (ports, uid, data dir), FTP binds, webhook delivery failures with the
 endpoint id, and job loop errors. File contents, tokens and passwords are never
 logged.
 
+## The desktop client
+
+`desktop/` is the native client: Rust and Slint, no webview. It talks to the same server
+over the same API, so a server upgrade is an API question, not a desktop one.
+
+```sh
+cd desktop
+cargo build --release
+cargo test
+```
+
+**Building it.** Linux needs fontconfig's development files (`libfontconfig1-dev` on
+Debian, `fontconfig-devel` on Fedora), which Slint's text stack links against. Without
+them the build stops in `fontique`; `RUST_FONTCONFIG_DLOPEN=1` is the way round a machine
+that has the runtime library but not the headers. Windows builds from the same source with
+the MSVC toolchain. The Windows build has never been run, so treat it as unproven.
+
+**Checking a change without a display.** `cargo run -- --screenshot /tmp/shots` walks the
+six screens, waits for each one to load against the server it is pointed at, and writes a
+PNG per screen plus the sheets. Read the PNGs rather than trusting that it compiled: the
+layout rules Slint applies are not the ones the browser applies, and a panel that compiles
+can still sit 8 px off its column. `cargo run -- --upload FILE --path /dir` sends one file
+through the same chunked path the window uses, which is how the upload is proved on a box
+with no pointer.
+
+**The look is data.** `desktop/src/theme.rs` writes `/api/design.json` into the Slint
+`Theme` global. If a design looks wrong on the desktop but right on the web, the tokens
+are not the problem; check that the client is reading the design the settings row says it
+is. Adding a design needs no desktop change.
+
+**Icons.** `python3 scripts/gen-desktop-icons.py` regenerates `desktop/assets/icons/` from
+`web/src/ui.ts`. Run it whenever an icon changes in the web client; `--check` fails on a
+stale file.
+
 ## Pushing
 
 Every push goes through `bash scripts/safe-push.sh master:main`. It refuses a dirty
