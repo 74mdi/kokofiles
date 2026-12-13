@@ -845,7 +845,11 @@ fun FilesScreen(
             onDismiss = { confirmDelete = null },
             actions = {
                 KfBtn("Cancel") { confirmDelete = null }
-                KfBtn("Move to trash", danger = true) {
+                // The committing button of a dialog is the filled one, here in the danger
+                // colour. It was the only confirm in the app still drawn as an outlined
+                // white button, because this dialog uses KfDialog's action slot rather
+                // than the confirmButton slot the others use.
+                KfBtn("Move to trash", danger = true, primary = true) {
                     confirmDelete = null
                     scope.attempt({ notice = "Could not move it to the trash: $it" }) {
                         api.deleteFile(id)
