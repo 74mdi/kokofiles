@@ -66,13 +66,21 @@ so a reader who is not signed in to ghcr.io is refused until it is switched to p
 Packages, the package, Package settings, Change visibility. That is a one-time setting and
 the workflow cannot make it.
 
+**The first signed APK has to be installed and opened before anyone is pointed at it.**
+A green workflow proves the APK carries the release key; it proves nothing about whether
+the app runs. The release variant shrinks with R8, which has never been exercised on a
+device, and the instrumented tests cover the debug variant. Install the first one, open it,
+sign in to a server, and only then treat the artifact as shippable.
+
 Two consequences worth knowing before the first signed release: an APK signed with a
 different key cannot upgrade over one signed with this key, so replacing the key means
 users uninstall first and lose the app's local database; and losing the key entirely means
 every future release is a new app to Android. Keep a copy outside GitHub.
 
 The same run publishes the container image to `ghcr.io/74mdi/kokofiles`, under the
-version without its `v` and under `latest`. It signs in to the registry with the
+version without its `v`, and under `latest` only when that version is not a prerelease:
+`latest` should mean the newest real release, not the newest alpha, so an alpha tag is
+published on its version alone. It signs in to the registry with the
 workflow's own `GITHUB_TOKEN` and `packages: write`, so there is no registry account and
 no extra secret. After pushing, the job pulls the image back, starts it, waits for the
 healthcheck, and uploads and reads back a file through it, so a tag whose image does not

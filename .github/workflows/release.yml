@@ -148,7 +148,8 @@ jobs:
   # The image people pull. Same gate as the APK: it is built only from a commit whose
   # android tree has compiled, so one tag publishes both artifacts from the same record.
   # GitHub's registry takes the workflow's own token, so there is no registry account and
-  # no extra secret. Two tags: the release version without the `v`, and `latest`.
+  # no extra secret. Tags: the release version without the `v`, plus `latest` only when that
+  # version is not a prerelease. A `latest` that silently means alpha is worse than none.
   container:
     name: publish the container image to ghcr.io
     needs: android-tree-compiled
@@ -169,13 +170,20 @@ jobs:
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "image=$image" >> "$GITHUB_OUTPUT"
+          # Every version so far is a prerelease, and its version tag is the one to pin.
+          # `latest` is pushed only for a version with no prerelease suffix, so it always
+          # means the newest real release; until one exists it is not pushed at all.
+          tags="$image:$version"
+          case "$version" in
+            *-*) echo "not pushing latest: $version is a prerelease" ;;
+            *) tags="$tags"$'\n'"$image:latest" ;;
+          esac
           {
             echo "tags<<EOF"
-            echo "$image:$version"
-            echo "$image:latest"
+            printf '%s\n' "$tags"
             echo "EOF"
           } >> "$GITHUB_OUTPUT"
-          echo "publishing $image:$version and $image:latest"
+          echo "publishing:"; printf '%s\n' "$tags" | sed 's/^/  /'
 
       - uses: docker/setup-buildx-action@v4
 

@@ -70,9 +70,10 @@ Each release publishes the image to GitHub's own registry, so there is nothing t
 docker pull ghcr.io/74mdi/kokofiles:0.1.0-alpha.14
 ```
 
-Every tag gets the version it was cut from, without the `v`, and also `latest`. Pin the
-version: `latest` follows whichever release was published last, and while KFiles is in
-alpha that is a prerelease.
+Every tag gets the version it was cut from, without the `v`. `latest` is published only
+for a version that is not a prerelease, so it means the newest real release and never an
+alpha; while every release is an alpha, no `latest` exists and the version tag is the one
+to pin.
 
 A newly published package starts **private** even on a public repository, so the first
 pull by someone who is not signed in to ghcr.io gets `denied`. The owner fixes that once,
