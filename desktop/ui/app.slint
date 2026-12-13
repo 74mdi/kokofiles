@@ -257,8 +257,47 @@ component FilesPage inherits Rectangle {
 
         if (State.cap-notice != "") : MonoText { text: State.cap-notice; font-size: 11px; }
 
+        // Grid: the same rows, drawn as cards. Folders and files both, because a
+        // folder is the only way into a folder and a files-only grid hid them.
+        if (State.grid) : Flickable {
+            vertical-stretch: 1;
+            content-width: self.width;
+            GridLayout {
+                spacing: 12px;
+                for row[index] in State.rows : Rectangle {
+                    row: Math.floor(index / 4);
+                    col: Math.mod(index, 4);
+                    height: 136px;
+                    border-width: 1px;
+                    border-color: cell.has-hover ? Theme.muted : Theme.line;
+                    border-radius: Theme.radius-lg;
+                    background: Theme.surface;
+                    clip: true;
+                    VerticalLayout {
+                        spacing: 0px;
+                        Rectangle {
+                            height: 88px;
+                            background: Theme.surface2;
+                            Icon {
+                                source: row.is-folder ? @image-url("../assets/icons/folder.svg") : @image-url("../assets/icons/file.svg");
+                                size: 22px;
+                                tint: Theme.muted;
+                            }
+                        }
+                        VerticalLayout {
+                            padding: 8px;
+                            spacing: 1px;
+                            Text { text: row.name; font-family: Theme.font-ui; font-size: 12px; color: Theme.fg; overflow: elide; }
+                            MonoText { text: row.size; font-size: 11px; }
+                        }
+                    }
+                    cell := TouchArea { mouse-cursor: pointer; clicked => { Logic.open-row(index); } }
+                }
+            }
+        }
+
         // The table: head, then rows.
-        Card {
+        if (!State.grid) : Card {
             vertical-stretch: 1;
             Rectangle {
                 height: 32px;
@@ -290,6 +329,7 @@ component FilesPage inherits Rectangle {
                         Icon {
                             source: row.is-folder ? @image-url("../assets/icons/folder.svg") : @image-url("../assets/icons/file.svg");
                             size: 16px;
+                            width: 24px;
                             tint: Theme.muted;
                             vertical-alignment: center;
                         }
