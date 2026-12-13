@@ -61,6 +61,11 @@ three, runs `gradle assembleRelease`, then reads the certificate back out of the
 `keytool -printcert -jarfile` and fails if it is not `CN=KFiles`. It deletes the keystore
 afterwards. Nothing is written into the tree, and no log prints a password.
 
+The first push also creates the package **private**, whatever the repository's visibility,
+so a reader who is not signed in to ghcr.io is refused until it is switched to public in
+Packages, the package, Package settings, Change visibility. That is a one-time setting and
+the workflow cannot make it.
+
 Two consequences worth knowing before the first signed release: an APK signed with a
 different key cannot upgrade over one signed with this key, so replacing the key means
 users uninstall first and lose the app's local database; and losing the key entirely means

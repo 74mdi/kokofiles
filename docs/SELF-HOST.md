@@ -74,6 +74,12 @@ Every tag gets the version it was cut from, without the `v`, and also `latest`. 
 version: `latest` follows whichever release was published last, and while KFiles is in
 alpha that is a prerelease.
 
+A newly published package starts **private** even on a public repository, so the first
+pull by someone who is not signed in to ghcr.io gets `denied`. The owner fixes that once,
+in the package's settings on GitHub (Packages, the package, Package settings, Change
+visibility, Public). Until then, pulling needs a token:
+`echo $GITHUB_TOKEN | docker login ghcr.io -u <username> --password-stdin`.
+
 Run it the way compose runs it:
 
 ```sh
