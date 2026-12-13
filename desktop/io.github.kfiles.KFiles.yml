@@ -25,7 +25,7 @@ modules:
     # relative to it. Pointing the source at the repository root instead put the
     # tree one level down and the build stopped at "cd: desktop: No such file".
     build-commands:
-      # The freedesktop rust extension ships 1.89 and Slint 1.19 asks for 1.95, so the
+      # The freedesktop rust extension ships 1.89 and Slint 1.19 asks for 1.95 and parlance for 1.96, so the
       # toolchain comes in as a source like anything else: fetched once by
       # flatpak-builder, installed here, and the build itself stays offline.
       # flatpak-builder unpacks an archive source itself, and where the tree lands
@@ -53,6 +53,6 @@ modules:
           - AppDir
           - packaging/flatpak
       - type: archive
-        url: https://static.rust-lang.org/dist/rust-1.95.0-x86_64-unknown-linux-gnu.tar.gz
-        sha256: a47ac940abd12399d59ad15c877e7113fa35f2b9ec7e6a8a045d4fd8b9741dea
+        url: https://static.rust-lang.org/dist/rust-1.96.0-x86_64-unknown-linux-gnu.tar.gz
+        sha256: c1130e4f7976f230766ab062b105b1fb050d6a78177db2246a5878fd6a589680
       - cargo-sources.json
