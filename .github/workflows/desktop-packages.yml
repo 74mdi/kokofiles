@@ -197,9 +197,11 @@ jobs:
         run: |
           set -e
           cd desktop/packaging/flatpak
-          flatpak-builder --system --force-clean --repo=repo --state-dir=state build-dir io.github.kfiles.KFiles.yml
+          # --sandbox is the honest part: the build gets no network, so a crate that is
+          # not in cargo-sources.json fails here rather than quietly downloading.
+          sudo flatpak-builder --system --sandbox --force-clean --repo=repo --state-dir=state build-dir io.github.kfiles.KFiles.yml
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' ../../Cargo.toml)
-          flatpak build-bundle repo "../../dist/KFiles-${version}-x86_64.flatpak" io.github.kfiles.KFiles
+          sudo flatpak build-bundle repo "../../dist/KFiles-${version}-x86_64.flatpak" io.github.kfiles.KFiles
           ls -l ../../dist/*.flatpak
 
       - uses: actions/upload-artifact@v4
