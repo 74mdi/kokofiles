@@ -98,6 +98,7 @@ import com.kokofiles.app.data.WebhookTokenDto
 import androidx.activity.compose.rememberLauncherForActivityResult
 import com.kokofiles.app.work.CameraBackupWorker
 import com.kokofiles.app.R
+import com.kokofiles.app.Uploads
 import com.kokofiles.app.ui.theme.Eyebrow
 import com.kokofiles.app.ui.theme.LocalTokens
 import com.kokofiles.app.ui.theme.designsFromJson
@@ -128,18 +129,6 @@ private fun CoroutineScope.attempt(onError: (String) -> Unit, block: suspend () 
             onError(e.message ?: "That did not work")
         }
     }
-}
-
-private fun humanSize(bytes: Long): String {
-    if (bytes < 1024) return "$bytes B"
-    val units = listOf("KB", "MB", "GB", "TB")
-    var value = bytes / 1024.0
-    var i = 0
-    while (value >= 1024 && i < units.lastIndex) { value /= 1024; i++ }
-    // The site prints one decimal below 10 and none above it ("87.9 KB", "234 KB"),
-    // and two clients that round the same file differently look like a bug.
-    return if (value < 10) String.format(Locale.US, "%.1f %s", value, units[i])
-    else String.format(Locale.US, "%.0f %s", value, units[i])
 }
 
 @Composable
@@ -366,6 +355,10 @@ fun FilesScreen(
     var shareFor by remember { mutableStateOf<FileDto?>(null) }
     var moveOpen by remember { mutableStateOf(false) }
     val motion = motionEnabled(prefs.reducedMotion)
+    // Uploads in flight are state rather than a callback: the row has to survive
+    // recomposition and show the bytes the server has acknowledged.
+    val uploads by Uploads.tasks.collectAsState()
+    val landed by Uploads.landed.collectAsState()
 
     suspend fun refresh() {
         loading = true
@@ -384,6 +377,9 @@ fun FilesScreen(
     }
 
     LaunchedEffect(path, sort) { refresh() }
+    // A finished upload changes the listing, so the list reloads itself instead of
+    // waiting for a tab switch that may never come.
+    LaunchedEffect(landed) { if (landed > 0) refresh() }
 
     // Transient notices go to the app's snackbar, the same one an upload reports in.
     // As a grey line between the toolbar and the list they had no container, no
@@ -481,6 +477,22 @@ fun FilesScreen(
         }
         }
 
+        }
+
+        // Where the person started it: the transfer sits at the top of the list it
+        // will land in, not in a banner over another screen.
+        if (uploads.isNotEmpty()) {
+            item(key = "uploads") {
+                Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (task in uploads) {
+                        KfTransferRow(
+                            task,
+                            onCancel = { Uploads.cancel(task.id) },
+                            onDismiss = { Uploads.dismiss(task.id) },
+                        )
+                    }
+                }
+            }
         }
 
         item(key = "toolbar") {

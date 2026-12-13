@@ -36,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.kokofiles.app.ShareIntake
+import com.kokofiles.app.Uploads
 import com.kokofiles.app.data.Api
 import com.kokofiles.app.data.Prefs
 import com.kokofiles.app.work.CameraBackupWorker
@@ -151,16 +152,25 @@ fun KFilesRoot(prefs: Prefs) {
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
+            val name = uri.lastPathSegment?.substringAfterLast('/') ?: "upload.bin"
+            val cache = File(context.cacheDir, name)
             scope.launch {
-                try {
-                    val name = uri.lastPathSegment?.substringAfterLast('/') ?: "upload.bin"
-                    val cache = File(context.cacheDir, name)
-                    context.contentResolver.openInputStream(uri)?.use { input -> cache.outputStream().use { input.copyTo(it) } }
-                    api.uploadFile(cache, "/") { }
-                    snackbar.showSnackbar("Uploaded $name")
+                // Copying out of the picker's stream is disk work, so it happens in the
+                // coroutine; the transfer row takes over from the moment the bytes start
+                // moving and reports what the server has acknowledged.
+                val copied = runCatching {
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        cache.outputStream().use { input.copyTo(it) }
+                    }
+                    cache.length()
+                }
+                if (copied.isFailure) {
+                    snackbar.showSnackbar(copied.exceptionOrNull()?.message ?: "Could not read that file")
+                    return@launch
+                }
+                Uploads.start(scope, api, cache, "/") { uploaded ->
+                    snackbar.showSnackbar("Uploaded $uploaded")
                     cache.delete()
-                } catch (e: Exception) {
-                    snackbar.showSnackbar(e.message ?: "Upload failed")
                 }
             }
         }
@@ -184,10 +194,11 @@ fun KFilesRoot(prefs: Prefs) {
                 val cache = File(context.cacheDir, name)
                 context.contentResolver.openInputStream(uri)?.use { input -> cache.outputStream().use { input.copyTo(it) } }
                 Log.i("KFiles", "shared upload: $name (${cache.length()} bytes) to /")
-                api.uploadFile(cache, "/") { }
-                cache.delete()
-                Log.i("KFiles", "shared upload done: $name")
-                snackbar.showSnackbar("Uploaded $name to /")
+                Uploads.start(scope, api, cache, "/") { uploaded ->
+                    cache.delete()
+                    Log.i("KFiles", "shared upload done: $uploaded")
+                    snackbar.showSnackbar("Uploaded $uploaded to /")
+                }
             } catch (e: Exception) {
                 // The snackbar is the only trace a user sees; the log is what a test
                 // or a bug report can read when the snackbar has gone.
