@@ -1,0 +1,80 @@
+# The desktop client, compiled where it can be compiled honestly.
+#
+# The machine this client was built on is Linux with no Windows toolchain, so "it
+# should build on Windows" was the only thing anyone could say about the Windows
+# half. A windows-latest runner answers it instead of guessing. The Linux job is
+# where clippy gets to run to completion: on a one-core sandbox it needs longer
+# than one command is allowed to take.
+
+name: desktop
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "desktop/**"
+      - "scripts/gen-desktop-icons.py"
+      - ".github/workflows/desktop.yml"
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: Linux: format, clippy, tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Slint's text stack links against fontconfig, so the runner needs its
+      # development files. Without them the build stops in fontique.
+      - name: fontconfig development files
+        run: sudo apt-get update && sudo apt-get install -y libfontconfig1-dev
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop
+
+      - name: the icons still match the web client's icon map
+        run: python3 scripts/gen-desktop-icons.py --check
+
+      - name: formatting
+        working-directory: desktop
+        run: cargo fmt --check
+
+      - name: clippy, warnings are errors
+        working-directory: desktop
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: tests
+        working-directory: desktop
+        run: cargo test
+
+  windows:
+    name: Windows: build and tests
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop
+
+      - name: build
+        working-directory: desktop
+        run: cargo build
+
+      - name: tests
+        working-directory: desktop
+        run: cargo test

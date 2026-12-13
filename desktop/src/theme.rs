@@ -62,9 +62,10 @@ fn family(stack: &str) -> &'static str {
         "Instrument Sans"
     } else if lower.contains("alata") {
         "Alata"
-    } else if lower.contains("ibm plex mono") || lower.contains("source code pro") {
-        "IBM Plex Mono"
-    } else if lower.contains("monospace") {
+    } else if lower.contains("ibm plex mono")
+        || lower.contains("source code pro")
+        || lower.contains("monospace")
+    {
         "IBM Plex Mono"
     } else if lower.contains("sans-serif") {
         // Before the serif test, because "sans-serif" contains "serif" and a face

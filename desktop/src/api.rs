@@ -10,7 +10,10 @@ use std::time::Duration;
 
 use crate::format::encode;
 
+/// `status` and `code` are kept even where only the message is shown: a caller that
+/// wants to branch on 401 or on `chunk_hash` should not have to parse the text.
 #[derive(Debug, Clone)]
+#[allow(dead_code)]
 pub struct ApiError {
     pub status: u16,
     pub code: String,

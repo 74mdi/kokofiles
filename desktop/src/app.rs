@@ -92,7 +92,7 @@ fn toast(ui: &AppWindow, ctx: &Arc<Ctx>, message: &str, bad: bool) {
     state.set_toast_visible(true);
     let _ = ctx;
     let weak = ui.as_weak();
-    let mut timer = slint::Timer::default();
+    let timer = slint::Timer::default();
     timer.start(
         slint::TimerMode::SingleShot,
         std::time::Duration::from_millis(2600),
@@ -226,9 +226,8 @@ fn apply_listing(ui: &AppWindow, ctx: &Arc<Ctx>, listing: &Listing) {
     state.set_title(
         listing
             .path
-            .split('/')
-            .filter(|s| !s.is_empty())
-            .next_back()
+            .rsplit('/')
+            .find(|segment| !segment.is_empty())
             .unwrap_or("Files")
             .to_string()
             .into(),
@@ -361,7 +360,6 @@ fn wire(ui: &AppWindow, ctx: &Arc<Ctx>) {
             state.set_busy(true);
             state.set_loading_text("Signing in…".into());
             state.set_error("".into());
-            let api = ctx.api.clone();
             let ctx2 = ctx.clone();
             spawn(
                 &ui,
@@ -449,7 +447,6 @@ fn wire(ui: &AppWindow, ctx: &Arc<Ctx>) {
 
     {
         let ui = ui.clone_strong();
-        let ctx = ctx.clone();
         logic.on_set_grid(move |grid| {
             ui.global::<State>().set_grid(grid);
         });
@@ -533,7 +530,6 @@ fn wire(ui: &AppWindow, ctx: &Arc<Ctx>) {
         let ui = ui.clone_strong();
         let ctx = ctx.clone();
         logic.on_set_design(move |design| {
-            let state = ui.global::<State>();
             let api = ctx.api.clone();
             let ctx2 = ctx.clone();
             spawn(
@@ -633,7 +629,7 @@ fn capture(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
     let weak = ui.as_weak();
     let ctx = ctx.clone();
     let index = std::rc::Rc::new(std::cell::Cell::new(0usize));
-    let mut timer = slint::Timer::default();
+    let timer = slint::Timer::default();
     timer.start(slint::TimerMode::Repeated, std::time::Duration::from_millis(1200), move || {
         let Some(ui) = weak.upgrade() else { return };
         let n = index.get();
