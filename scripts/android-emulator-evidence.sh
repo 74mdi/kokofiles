@@ -436,7 +436,11 @@ STATUS=$?
 # What the scale test measured, as numbers rather than as a green tick. Pulled before
 # the gate rather than after it: the gate requires these numbers, because a run that
 # passes its tests but cannot say what it measured is a green tick and nothing more.
-adb shell "run-as com.kokofiles.app cat files/scale-result.txt" 2>/dev/null | tr -d '\r' > "$OUT/scale-result.txt" || true
+# The instrumented tests run the debug variant, whose application id carries the
+# `.debug` suffix, so this has to read $PKG rather than the release id: it used to
+# hardcode com.kokofiles.app, which is not installed in this job, and every run then
+# reported that the scale test "left no numbers behind" while all sixteen tests passed.
+adb shell "run-as $PKG cat files/scale-result.txt" 2>/dev/null | tr -d '\r' > "$OUT/scale-result.txt" || true
 echo "--- scale test numbers"
 cat "$OUT/scale-result.txt" 2>/dev/null || echo "(the scale test left no numbers behind)"
 
