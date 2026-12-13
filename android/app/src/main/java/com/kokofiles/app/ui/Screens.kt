@@ -326,7 +326,7 @@ fun ConnectScreen(prefs: Prefs, onPaired: () -> Unit) {
 }
 
 @Composable
-fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: String) {
+fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: String, onMessage: (String) -> Unit) {
     val tokens = LocalTokens.current
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
@@ -376,6 +376,17 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
     }
 
     LaunchedEffect(path, sort) { refresh() }
+
+    // Transient notices go to the app's snackbar, the same one an upload reports in.
+    // As a grey line between the toolbar and the list they had no container, no
+    // dismissal and no relation to the bar that already reports uploads, so "Created
+    // emptyfolder" read as stray text on the page.
+    LaunchedEffect(notice) {
+        notice?.let { message ->
+            onMessage(message)
+            notice = null
+        }
+    }
 
     fun save(name: String, bytes: ByteArray) {
         scope.launch {
@@ -454,9 +465,39 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
             )
             Box {
                 KfSelect(sortLabel(sort)) { sortOpen = true }
-                DropdownMenu(expanded = sortOpen, onDismissRequest = { sortOpen = false }) {
+                // The menu takes the button's width and the app's row height, and marks
+                // the sort in use. Material's item is 48dp tall against the 44dp rows
+                // everywhere else, and the menu hung 38px short of the button's right
+                // edge with nothing saying which sort was on.
+                DropdownMenu(
+                    expanded = sortOpen,
+                    onDismissRequest = { sortOpen = false },
+                    modifier = Modifier.width(132.dp),
+                ) {
                     for ((key, label) in listOf("name" to "Name", "size" to "Size", "date" to "Modified", "type" to "Type")) {
-                        DropdownMenuItem(text = { Text(label) }, onClick = { sortOpen = false; sort = key })
+                        val current = key == sort
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(tokens.rowHeight.dp)
+                                .clickable { sortOpen = false; sort = key }
+                                .padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                label,
+                                style = kfText(),
+                                color = if (current) tokens.fg else tokens.muted,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                            )
+                            if (current) {
+                                Icon(
+                                    painterResource(R.drawable.kf_check), contentDescription = "Sorted by $label",
+                                    tint = tokens.fg, modifier = Modifier.size(12.dp),
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -543,7 +584,6 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
             )
         }
         error?.let { Text(it, color = tokens.danger, style = kfText(), modifier = Modifier.padding(top = 8.dp)) }
-        notice?.let { Text(it, style = kfText(), color = tokens.muted, modifier = Modifier.padding(top = 8.dp)) }
 
         }
 
@@ -734,17 +774,12 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
     }
 
     if (newFolderOpen) {
-        AlertDialog(
-            onDismissRequest = { newFolderOpen = false },
-            title = { Text("New folder", style = kfDisplay(17)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    KfLabel("Folder name")
-                    KfInput(newFolderName, { newFolderName = it }, "Folder name", modifier = Modifier.fillMaxWidth())
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
+        KfDialog(
+            "New folder",
+            onDismiss = { newFolderOpen = false },
+            actions = {
+                KfBtn("Cancel") { newFolderOpen = false }
+                KfBtn("Create", primary = true) {
                     val name = newFolderName.trim()
                     newFolderOpen = false
                     newFolderName = ""
@@ -755,62 +790,46 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
                             refresh()
                         }
                     }
-                }) { Text("Create") }
+                }
             },
-            dismissButton = { TextButton(onClick = { newFolderOpen = false }) { Text("Cancel") } },
-        )
+        ) {
+            KfLabel("Folder name")
+            KfInput(newFolderName, { newFolderName = it }, "Folder name", modifier = Modifier.fillMaxWidth())
+        }
     }
 
     confirmDelete?.let { key ->
         val isFolder = key.startsWith("folder:")
         val id = if (isFolder) key.removePrefix("folder:") else key
         val label = if (isFolder) folders.firstOrNull { it.id == id }?.name else files.firstOrNull { it.id == id }?.name
-        AlertDialog(
-            onDismissRequest = { confirmDelete = null },
-            title = { Text(if (isFolder) "Move folder to trash" else "Move to trash", style = kfDisplay(17)) },
-            text = { Text(if (isFolder) "Move \u201c${label ?: "this folder"}\u201d and everything in it to the trash?" else "Move \u201c${label ?: "this file"}\u201d to the trash?", style = kfText()) },
-            confirmButton = {
-                TextButton(onClick = {
+        KfDialog(
+            if (isFolder) "Move folder to trash" else "Move to trash",
+            onDismiss = { confirmDelete = null },
+            actions = {
+                KfBtn("Cancel") { confirmDelete = null }
+                KfBtn("Move to trash", danger = true) {
                     confirmDelete = null
                     scope.attempt({ notice = "Could not move it to the trash: $it" }) {
                         api.deleteFile(id)
                         notice = "Moved to the trash"
                         refresh()
                     }
-                }) { Text("Move to trash", color = tokens.danger) }
+                }
             },
-            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Cancel") } },
-        )
+        ) {
+            Text(if (isFolder) "Move \u201c${label ?: "this folder"}\u201d and everything in it to the trash?" else "Move \u201c${label ?: "this file"}\u201d to the trash?", style = kfText())
+        }
     }
 
     // The site's row menu: rename, copy the link, make a share link, or trash it.
     actions?.let { file ->
         var name by remember(file.id) { mutableStateOf(file.name) }
-        AlertDialog(
-            onDismissRequest = { actions = null },
-            title = { Text(file.name, style = kfDisplay(17)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    KfLabel("Rename")
-                    KfInput(name, { name = it }, "File name", modifier = Modifier.fillMaxWidth())
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        KfBtn("Copy link", iconRes = R.drawable.kf_copy) {
-                            clipboard.setText(AnnotatedString(api.baseUrl.trimEnd('/') + "/api/files/" + file.id))
-                            notice = "Link copied"
-                        }
-                        KfBtn("Share link", iconRes = R.drawable.kf_share) {
-                            actions = null
-                            shareFor = file
-                        }
-                    }
-                    KfBtn("Move to trash", danger = true, iconRes = R.drawable.kf_trash) {
-                        actions = null
-                        confirmDelete = file.id
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
+        KfDialog(
+            file.name,
+            onDismiss = { actions = null },
+            actions = {
+                KfBtn("Cancel") { actions = null }
+                KfBtn("Save name", primary = true) {
                     val renamed = name.trim()
                     actions = null
                     if (renamed.isNotEmpty() && renamed != file.name) {
@@ -820,10 +839,29 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
                             refresh()
                         }
                     }
-                }) { Text("Save name") }
+                }
             },
-            dismissButton = { TextButton(onClick = { actions = null }) { Text("Cancel") } },
-        )
+        ) {
+            KfLabel("Rename")
+            KfInput(name, { name = it }, "File name", modifier = Modifier.fillMaxWidth())
+            // The two link actions split the width evenly and the destructive one takes
+            // a line of its own: side by side at their text widths they came out 204 and
+            // 210 wide, which read as two unrelated buttons.
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                KfBtn("Copy link", modifier = Modifier.weight(1f), iconRes = R.drawable.kf_copy, center = true) {
+                    clipboard.setText(AnnotatedString(api.baseUrl.trimEnd('/') + "/api/files/" + file.id))
+                    notice = "Link copied"
+                }
+                KfBtn("Share link", modifier = Modifier.weight(1f), iconRes = R.drawable.kf_share, center = true) {
+                    actions = null
+                    shareFor = file
+                }
+            }
+            KfBtn("Move to trash", modifier = Modifier.fillMaxWidth(), danger = true, iconRes = R.drawable.kf_trash, center = true) {
+                actions = null
+                confirmDelete = file.id
+            }
+        }
     }
 
     // Share one file from here: the same expiry and optional password the Shares
@@ -834,29 +872,12 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
         var password by remember(file.id) { mutableStateOf("") }
         var expiryOpen by remember(file.id) { mutableStateOf(false) }
         var made by remember(file.id) { mutableStateOf<String?>(null) }
-        AlertDialog(
-            onDismissRequest = { shareFor = null },
-            title = { Text("Share link", style = kfDisplay(17)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    KfLabel("Expires")
-                    Box {
-                        KfSelect(expiryLabel(hours), width = 180) { expiryOpen = true }
-                        DropdownMenu(expanded = expiryOpen, onDismissRequest = { expiryOpen = false }) {
-                            for ((value, label) in listOf(
-                                "0" to "No expiry", "1" to "1 hour", "24" to "1 day", "168" to "7 days", "720" to "30 days",
-                            )) {
-                                DropdownMenuItem(text = { Text(label) }, onClick = { expiryOpen = false; hours = value })
-                            }
-                        }
-                    }
-                    KfLabel("Password")
-                    KfInput(password, { password = it }, "Optional password", modifier = Modifier.fillMaxWidth())
-                    made?.let { url -> Text(url, style = kfMono11()) }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
+        KfDialog(
+            "Share link",
+            onDismiss = { shareFor = null },
+            actions = {
+                KfBtn("Close") { shareFor = null }
+                KfBtn("Create link", primary = true) {
                     scope.launch {
                         runCatching {
                             api.createShare(file.id, hours.toIntOrNull()?.takeIf { it > 0 }, password.ifBlank { null })
@@ -867,25 +888,36 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
                             notice = it.message ?: "Could not create the link"
                         }
                     }
-                }) { Text("Create link") }
+                }
             },
-            dismissButton = { TextButton(onClick = { shareFor = null }) { Text("Close") } },
-        )
+        ) {
+            KfLabel("Expires")
+            Box {
+                // Full width like the other two fields: as a 180dp box between two
+                // full-width ones it was the narrow one of three widths on the sheet.
+                KfSelect(expiryLabel(hours), fill = true) { expiryOpen = true }
+                DropdownMenu(expanded = expiryOpen, onDismissRequest = { expiryOpen = false }) {
+                    for ((value, label) in listOf(
+                        "0" to "No expiry", "1" to "1 hour", "24" to "1 day", "168" to "7 days", "720" to "30 days",
+                    )) {
+                        DropdownMenuItem(text = { Text(label) }, onClick = { expiryOpen = false; hours = value })
+                    }
+                }
+            }
+            KfLabel("Password")
+            KfInput(password, { password = it }, "Optional password", modifier = Modifier.fillMaxWidth())
+            made?.let { url -> Text(url, style = kfMono11()) }
+        }
     }
 
     if (moveOpen) {
         var target by remember { mutableStateOf("/") }
-        AlertDialog(
-            onDismissRequest = { moveOpen = false },
-            title = { Text("Move files", style = kfDisplay(17)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    KfLabel("Destination folder")
-                    KfInput(target, { target = it }, "/photos/2026", modifier = Modifier.fillMaxWidth())
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
+        KfDialog(
+            "Move files",
+            onDismiss = { moveOpen = false },
+            actions = {
+                KfBtn("Cancel") { moveOpen = false }
+                KfBtn("Move", primary = true) {
                     val ids = selected.filter { !it.startsWith("folder:") }
                     val destination = target.trim().ifBlank { "/" }
                     moveOpen = false
@@ -898,47 +930,45 @@ fun FilesScreen(api: Api, prefs: Prefs, onPickUpload: () -> Unit, uploadLabel: S
                             }
                             .onFailure { notice = it.message ?: "Could not move" }
                     }
-                }) { Text("Move") }
+                }
             },
-            dismissButton = { TextButton(onClick = { moveOpen = false }) { Text("Cancel") } },
-        )
+        ) {
+            KfLabel("Destination folder")
+            KfInput(target, { target = it }, "/photos/2026", modifier = Modifier.fillMaxWidth())
+        }
     }
 
     details?.let { file ->
-        AlertDialog(
-            onDismissRequest = { details = null },
-            title = { Text(file.name, style = kfDisplay(17)) },
-            text = {
-                // The site's sheet lists these six, with both times absolute. The app
-                // had four rows, one of them relative, so the same file read
-                // differently on the two clients.
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Size " + humanSize(file.size), style = kfText())
-                    Text("Type " + file.mime, style = kfText())
-                    Text("Path " + file.path, style = kfText())
-                    Text("Created " + absoluteTime(file.createdAt), style = kfText())
-                    Text("Modified " + absoluteTime(file.updatedAt), style = kfText())
-                    if (file.sha256.isNotBlank()) Text("sha256 " + file.sha256, style = kfMono11())
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
+        KfDialog(
+            file.name,
+            onDismiss = { details = null },
+            actions = {
+                KfBtn("Close") { details = null }
+                KfBtn("Share link", primary = true) {
                     val f = file
                     details = null
                     shareFor = f
-                }) { Text("Share link") }
+                }
             },
-            dismissButton = { TextButton(onClick = { details = null }) { Text("Close") } },
-        )
+        ) {
+            // The site's sheet lists these six, with both times absolute. The app
+            // had four rows, one of them relative, so the same file read
+            // differently on the two clients.
+            Text("Size " + humanSize(file.size), style = kfText())
+            Text("Type " + file.mime, style = kfText())
+            Text("Path " + file.path, style = kfText())
+            Text("Created " + absoluteTime(file.createdAt), style = kfText())
+            Text("Modified " + absoluteTime(file.updatedAt), style = kfText())
+            if (file.sha256.isNotBlank()) Text("sha256 " + file.sha256, style = kfMono11())
+        }
     }
 
     shareLink?.let { link ->
-        AlertDialog(
-            onDismissRequest = { shareLink = null },
-            title = { Text("Shared link", style = kfDisplay(17)) },
-            text = { Text(link, style = kfMono11()) },
-            confirmButton = { TextButton(onClick = { shareLink = null }) { Text("Done") } },
-        )
+        KfDialog(
+            "Shared link",
+            onDismiss = { shareLink = null },
+            actions = { KfBtn("Done", primary = true) { shareLink = null } },
+        ) { Text(link, style = kfMono11()) }
     }
 }
 
@@ -1530,43 +1560,12 @@ fun SharesScreen(api: Api) {
     }
 
     if (newOpen) {
-        AlertDialog(
-            onDismissRequest = { newOpen = false },
-            title = { Text("New share link", style = kfDisplay(17)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    KfLabel("File")
-                    Box {
-                        KfSelect(
-                            pickable.firstOrNull { it.id == chosen }?.name ?: "Pick a file",
-                            width = 240,
-                        ) { fileOpen = true }
-                        DropdownMenu(expanded = fileOpen, onDismissRequest = { fileOpen = false }) {
-                            for (file in pickable.take(20)) {
-                                DropdownMenuItem(
-                                    text = { Text(file.name + " \u00b7 " + humanSize(file.size)) },
-                                    onClick = { fileOpen = false; chosen = file.id },
-                                )
-                            }
-                        }
-                    }
-                    KfLabel("Expires")
-                    Box {
-                        KfSelect(expiryLabel(expiry), width = 180) { expiryOpen = true }
-                        DropdownMenu(expanded = expiryOpen, onDismissRequest = { expiryOpen = false }) {
-                            for ((value, label) in listOf(
-                                "0" to "No expiry", "24" to "1 day", "168" to "7 days", "720" to "30 days",
-                            )) {
-                                DropdownMenuItem(text = { Text(label) }, onClick = { expiryOpen = false; expiry = value })
-                            }
-                        }
-                    }
-                    KfLabel("Password")
-                    KfInput(password, { password = it }, "Optional password", modifier = Modifier.fillMaxWidth())
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
+        KfDialog(
+            "New share link",
+            onDismiss = { newOpen = false },
+            actions = {
+                KfBtn("Cancel") { newOpen = false }
+                KfBtn("Create", primary = true) {
                     val fileId = chosen
                     val hours = expiry.toIntOrNull()?.takeIf { it > 0 }
                     val pass = password.ifBlank { null }
@@ -1585,10 +1584,40 @@ fun SharesScreen(api: Api) {
                                 .onFailure { notice = it.message ?: "Could not create the link" }
                         }
                     }
-                }) { Text("Create") }
+                }
             },
-            dismissButton = { TextButton(onClick = { newOpen = false }) { Text("Cancel") } },
-        )
+        ) {
+                    KfLabel("File")
+                    Box {
+                        // Every field on this sheet fills the width. They used to be
+                        // 240, 180 and full, so one form had three right edges.
+                        KfSelect(
+                            pickable.firstOrNull { it.id == chosen }?.name ?: "Pick a file",
+                            fill = true,
+                        ) { fileOpen = true }
+                        DropdownMenu(expanded = fileOpen, onDismissRequest = { fileOpen = false }) {
+                            for (file in pickable.take(20)) {
+                                DropdownMenuItem(
+                                    text = { Text(file.name + " \u00b7 " + humanSize(file.size)) },
+                                    onClick = { fileOpen = false; chosen = file.id },
+                                )
+                            }
+                        }
+                    }
+                    KfLabel("Expires")
+                    Box {
+                        KfSelect(expiryLabel(expiry), fill = true) { expiryOpen = true }
+                        DropdownMenu(expanded = expiryOpen, onDismissRequest = { expiryOpen = false }) {
+                            for ((value, label) in listOf(
+                                "0" to "No expiry", "24" to "1 day", "168" to "7 days", "720" to "30 days",
+                            )) {
+                                DropdownMenuItem(text = { Text(label) }, onClick = { expiryOpen = false; expiry = value })
+                            }
+                        }
+                    }
+                    KfLabel("Password")
+                    KfInput(password, { password = it }, "Optional password", modifier = Modifier.fillMaxWidth())
+        }
     }
 
     revoke?.let { share ->

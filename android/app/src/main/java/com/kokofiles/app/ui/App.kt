@@ -260,7 +260,12 @@ fun KFilesRoot(prefs: Prefs) {
                     },
                     label = "screen",
                 ) { current -> when (current) {
-                    Tab.Files -> FilesScreen(api, prefs, onPickUpload = { picker.launch(arrayOf("*/*")) }, uploadLabel = "Upload")
+                    Tab.Files -> FilesScreen(
+                        api, prefs,
+                        onPickUpload = { picker.launch(arrayOf("*/*")) },
+                        uploadLabel = "Upload",
+                        onMessage = { message -> scope.launch { snackbar.showSnackbar(message) } },
+                    )
                     Tab.Backups -> TransfersScreen(prefs) { message -> scope.launch { snackbar.showSnackbar(message) } }
                     Tab.Shares -> SharesScreen(api)
                     Tab.Webhooks -> WebhooksScreen(api)

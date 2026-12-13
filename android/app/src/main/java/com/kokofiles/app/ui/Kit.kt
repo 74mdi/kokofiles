@@ -23,6 +23,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Divider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
@@ -220,6 +223,54 @@ fun KfIconBtn(
     }
 }
 
+/** The app's own dialog frame.
+ *
+ * Material's AlertDialog lays its own 24dp padding around the content and then puts
+ * the buttons on a row inset from it, so one form ended on three different edges:
+ * measured on the device, the fields stopped at 631px, the buttons at 606px, and the
+ * sheet itself at 679px. It also gives each field the width its content wants, which
+ * is how one form came out with 479, 359 and 543px fields.
+ *
+ * This is the app's frame instead, built from the same tokens as the screens: one
+ * page gutter, fields that fill it so they share one width, and an action row that
+ * ends on the same edge as the fields.
+ */
+@Composable
+fun KfDialog(
+    title: String,
+    onDismiss: () -> Unit,
+    actions: @Composable RowScope.() -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val t = LocalTokens.current
+    val shape = RoundedCornerShape(t.radiusLg.dp)
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = true)) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(t.surface)
+                .border(1.dp, t.line, shape)
+                .padding(KFilesDimens.page),
+        ) {
+            Text(title, style = kfDisplay(17), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Box(Modifier.padding(top = 12.dp)) {
+                Column(
+                    Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    content = content,
+                )
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(top = KFilesDimens.page),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically,
+                content = actions,
+            )
+        }
+    }
+}
+
 /** .kf-input: 34dp tall, 10dp side padding, 13px text. */
 @Composable
 fun KfInput(
@@ -262,14 +313,25 @@ fun KfInput(
     }
 }
 
-/** .kf-select: a 34dp bordered box showing the current choice and a chevron. */
+/** .kf-select: a 34dp bordered box showing the current choice and a chevron.
+ *
+ * `fill` makes it take the width of its column instead of its own 132dp, which is
+ * what a form needs: three selects at 240, 180 and full width gave one sheet three
+ * right edges.
+ */
 @Composable
-fun KfSelect(label: String, modifier: Modifier = Modifier, width: Int = 132, onClick: () -> Unit) {
+fun KfSelect(
+    label: String,
+    modifier: Modifier = Modifier,
+    width: Int = 132,
+    fill: Boolean = false,
+    onClick: () -> Unit,
+) {
     val t = LocalTokens.current
     val shape = RoundedCornerShape(t.radius.dp)
     Row(
         modifier
-            .width(width.dp)
+            .then(if (fill) Modifier.fillMaxWidth() else Modifier.width(width.dp))
             .height(34.dp)
             .clip(shape)
             .background(t.surface)
