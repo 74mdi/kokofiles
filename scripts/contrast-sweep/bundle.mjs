@@ -79,6 +79,15 @@ ws.close();
 // The budget in docs/ACCEPTANCE.md is 120 KiB for a cold first visit, and a measurement that
 // cannot fail is a note, not a budget. Overridable for a deliberate experiment.
 const budget = Number(process.env.BUNDLE_BUDGET_BYTES ?? 120 * 1024);
+// A page that failed to load is a very small page. Without this, a server answering 500, a
+// redirect to the sign-in screen, or a dist that was never built measures as a few hundred
+// bytes and reports "within budget" - the most comfortable kind of wrong answer.
+const jsRows = rows.filter((r) => r.kind === "js");
+if (jsRows.length === 0 || total < 10_000) {
+  console.log(`  nothing to measure: ${rows.length} responses, ${jsRows.length} of them javascript, ${total} bytes`);
+  console.log("  this is not a first visit to the app; refusing to report a budget verdict");
+  process.exit(2);
+}
 const verdict = total <= budget ? "within" : "OVER";
 console.log(`  budget ${(budget / 1024).toFixed(0)} KiB: ${verdict} by ${Math.abs(total - budget)} bytes`);
 if (total > budget) process.exitCode = 1;
