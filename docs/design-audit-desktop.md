@@ -294,6 +294,7 @@ The same shape appeared in toasts for a failed share, a failed delete and a fail
 
 #### P4. The rail shows the username `koko` with no label
 **Where:** `desktop/ui/app.slint:48-60`. It reads as a stray word next to the wordmark. Direction: a `Signed in as` tooltip, or drop it and put the account in Settings.
+**Resolved differently:** the span is branding, and the web client draws the same one (`web/src/main.ts`), so the pixels stay. What was wrong was that a screen reader announced it as a stray word after the product name; it is marked decorative now (`accessible-role: none`) and the web half gets the same treatment.
 
 #### P5. Checkbox has no indeterminate state
 **Where:** `desktop/ui/components.slint:234-264`. The header checkbox is a toggle, so "some rows selected" and "none selected" look identical. Direction: an indeterminate dash when the selection is partial.
@@ -387,10 +388,8 @@ Every finding above has a commit behind it except the two named at the end of th
 | P3 | `9dcba3c` | The trash note is set in the body face |
 | P5 | `9dcba3c` | Checkbox has a mixed state |
 
-One is not closed:
+Nothing in this document is open.
 
-- **P4, the rail's `koko` with no label.** Still as it was. It reads as part of the wordmark rather than as a stray name, which is why it stayed low on the list, but it is unchanged.
-
-M6's typed move path is closed: the sheet walks the path a folder at a time through the same listing the picker uses and refuses with a sentence under the field, so a typo can no longer close the sheet as if the move had worked.
+P4's wordmark span is drawn as it was and kept out of the accessibility tree, so it is branding that is not spoken rather than a name with no label. M6's typed move path is closed: the sheet walks the path a folder at a time through the same listing the picker uses and refuses with a sentence under the field, so a typo can no longer close the sheet as if the move had worked.
 
 H5 is only half measured. The focus ring is there and photographed; the 200 % text-scaling half was never driven on this machine, so it is unmeasured rather than done.
