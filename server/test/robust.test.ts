@@ -125,7 +125,7 @@ describe("read-only data directory", () => {
       const before = await s.client.call("GET", "/api/files?path=/");
       const res = await s.client.call("POST", "/api/files/raw?path=/&name=readonly.txt", bytesOf("no room"));
       expect([500, 507]).toContain(res.status);
-      expect(["read_only", "no_space", "internal"]).toContain(res.json.error);
+      expect(["read_only", "no_space"]).toContain(res.json.error);
       const after = await s.client.call("GET", "/api/files?path=/");
       expect(after.json.files.length).toBe(before.json.files.length);
       const leftovers = readdirSync(s.dirs.tmp).filter((n) => n.startsWith("raw-"));

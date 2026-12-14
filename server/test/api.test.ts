@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { startTestServer, bytesOf, type Client } from "./helpers.ts";
+import { startTestServer, bytesOf, zipEntryNames, type Client } from "./helpers.ts";
 
 let s: Awaited<ReturnType<typeof startTestServer>>;
 let c: Client;
@@ -110,8 +110,7 @@ describe("files and folders", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("application/zip");
     const buf = new Uint8Array(await res.arrayBuffer());
-    expect(buf[0]).toBe(0x50);
-    expect(buf[1]).toBe(0x4b);
+    expect(zipEntryNames(buf)).toEqual(["photos/hello.txt"]);
   });
 });
 
@@ -202,9 +201,11 @@ describe("settings and backup", () => {
   test("export-all is a zip with the index", async () => {
     const res = await c.raw("/api/settings/export-all");
     expect(res.status).toBe(200);
-    const buf = new Uint8Array(await res.arrayBuffer());
-    expect(buf[0]).toBe(0x50);
-    expect(buf[1]).toBe(0x4b);
+    const names = zipEntryNames(new Uint8Array(await res.arrayBuffer()));
+    expect(names).toContain("index.json");
+    expect(names).toContain("files.csv");
+    expect(names).toContain("folders.csv");
+    expect(names).toContain("shares.csv");
   });
 
   test("backup-all estimates and streams", async () => {
@@ -212,8 +213,8 @@ describe("settings and backup", () => {
     expect(est.json.files).toBeGreaterThan(0);
     const res = await c.raw("/api/backup/all");
     expect(res.status).toBe(200);
-    const buf = new Uint8Array(await res.arrayBuffer());
-    expect(buf[0]).toBe(0x50);
+    // the bytes, under the path each file lives at, not just a header
+    expect(zipEntryNames(new Uint8Array(await res.arrayBuffer()))).toContain("photos/hello.txt");
   });
 });
 
