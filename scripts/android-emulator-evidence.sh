@@ -294,6 +294,21 @@ tap_label "Files" || true
 sleep 2
 capture "1-files" "Name"
 
+# The selection bar is a state no other capture reaches, and it is where the one label
+# that changed lives: "Move to trash" now sits next to "Move to". A longer label in a
+# crowded bar is exactly what a large font scale breaks, so it is shot at 1.0 and 2.0.
+select_bar_shot() {
+  local name=$1
+  if tap_desc "Select budget-2026.csv"; then
+    sleep 1
+    capture "$name" "Move to trash"
+    tap_desc "Select budget-2026.csv" >/dev/null 2>&1 || true
+    sleep 1
+  else
+    echo "could not select a row, $name was not captured"
+  fi
+}
+
 # The bar is Files, Shares, Connect, Trash, Settings. Webhooks and Backups are
 # reached from Settings, so the same two functions capture them in both designs.
 # Every screen the bar carries, in both designs. The set is symmetric on purpose:
@@ -320,6 +335,7 @@ shoot_tabs() {
         adb shell input keyevent 4 >/dev/null 2>&1 || true
         sleep 1
       fi
+      select_bar_shot "${prefix}selection"
       if tap_desc "Switch to grid"; then
         sleep 2
         capture "${prefix}files-grid" "$want"
@@ -490,7 +506,25 @@ print(next((f['id'] for f in files if f.get('name')=='$name'), ''))" 2>/dev/null
 }
 
 # before the tab sweep: a share has to be uploaded, and the shot proves it landed
+# A second share, with a password, so the Shares screen has two rows: the divider
+# between them and the password badge are the two things that row item was about, and
+# one share could never show either.
 if share_test; then
+  cookie=$(curl -s -i -X POST -H 'content-type: application/json' -d '{"password":"benchpass"}' \
+    http://127.0.0.1:8787/api/auth/login | awk 'tolower($1)=="set-cookie:"{print $2}' | cut -d';' -f1)
+  second_id=$(curl -s -b "$cookie" "http://127.0.0.1:8787/api/files?path=/" \
+    | python3 -c "import json,sys
+try: payload=json.load(sys.stdin)
+except Exception: payload=[]
+rows = payload.get('files', payload) if isinstance(payload, dict) else payload
+print(next((f['id'] for f in rows if f.get('name')=='budget-2026.csv'), ''))" 2>/dev/null)
+  if [ -n "$second_id" ]; then
+    curl -s -b "$cookie" -X POST -H 'content-type: application/json' \
+      -d "{\"file_id\":\"$second_id\",\"password\":\"bench\"}" http://127.0.0.1:8787/api/shares > /dev/null \
+      && echo "a second share (password protected) was created for the Shares screen"
+  else
+    echo "could not find budget-2026.csv, so the Shares screen keeps one row"
+  fi
   tap_label "Shares" >/dev/null 2>&1 || true
   sleep 2
   tap_label "Files" >/dev/null 2>&1 || true
@@ -500,6 +534,23 @@ fi
 resume_test || true
 
 shoot_tabs ""
+
+# The same bar at 200% text. The scale is put back immediately: every capture after this
+# one is a 1.0 capture, and a forgotten font scale would quietly re-label them all.
+adb shell settings put system font_scale 2.0 >/dev/null 2>&1 || true
+sleep 2
+adb shell am force-stop "$PKG" >/dev/null 2>&1 || true
+adb shell am start -W -n "$PKG/com.kokofiles.app.MainActivity" >/dev/null 2>&1 || true
+sleep 4
+tap_label "Files" >/dev/null 2>&1 || true
+sleep 2
+select_bar_shot "font200-selection"
+adb shell settings put system font_scale 1.0 >/dev/null 2>&1 || true
+sleep 2
+adb shell am force-stop "$PKG" >/dev/null 2>&1 || true
+adb shell am start -W -n "$PKG/com.kokofiles.app.MainActivity" >/dev/null 2>&1 || true
+sleep 4
+
 # Back from a primary tab lands on Files, which is where the app opens; back from a
 # screen that lives behind Settings lands on Settings. "Upload" is only on Files and
 # "Design" is only on Settings, so each assertion names one screen.
