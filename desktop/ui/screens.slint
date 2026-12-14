@@ -428,11 +428,19 @@ component PairCard inherits Card {
         if (root.narrow) : VerticalLayout {
             spacing: 8px;
             alignment: start;
+            // The web sets the code at 24 px with 0.18em tracking and lets its card be
+            // the full column, which at a 320 px viewport is 256 px wide because the web
+            // hides its rail there. This client keeps a 56 px rail at every width, so the
+            // column is 200 and the code has 168: 24 px type needs about 184 and lost its
+            // last glyph off the card's edge. The web's own rule for a narrow box is "a
+            // smaller code rather than a horizontal scrollbar", and a code someone reads
+            // off the screen to type into a phone must not need scrolling, so the narrow
+            // card sets it at 20 px with 2 px tracking, which fits with room to spare.
             Text {
                 text: State.pair-code;
                 font-family: Theme.font-mono;
-                font-size: 24px;
-                letter-spacing: 4px;
+                font-size: 20px;
+                letter-spacing: 2px;
                 color: Theme.fg;
                 horizontal-stretch: 1;
             }
