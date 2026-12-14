@@ -230,3 +230,25 @@ Four defects, all fixed and photographed.
 `/login` while already signed in was one line in `web/src/main.ts`, "You are signed in.", on an
 otherwise empty page: the nav was the only way out of it, and nothing said where to go. It
 now carries an "Open files" button. `docs/design-audit-shots-web/login-signed-in-360.png`
+
+## Files and Settings at both widths
+
+**Files at 360.** The search box was squeezed to 120 px while the sort select kept a fixed
+132 px, so the field cut its own placeholder to "Search this fol", and Zip wrapped alone onto
+a third line. On a phone, finding the file is what that row is for, so search takes a
+full-width row below `md` and the sort, view and Zip controls share the next one. At 1440 the
+row is unchanged. `docs/design-audit-shots-web/files-360-toolbar-before.png` and
+`files-360-toolbar-after.png`.
+
+**Settings at both widths.** Already clean and no fix needed: every section stacks at 360
+with its description intact (Design, Theme, Neutral scale, Accent, Density, Motion, Storage,
+Export and backup, Danger zone), the storage figures reflow to 2x2, and at 1440 the same
+sections sit in one column with their controls on the right. `settings-360-storage.png` is the
+360 state.
+
+**Counts written like form fields.** The screens said "1 file(s)", "1 item(s)", "0 folders",
+and a trash footer that read "1 file and 0 folders". One helper now writes counts as
+sentences, `countOf(n, one, many?)` in `web/src/ui.ts`, and the seven sites that built them by
+hand use it: the settings trash note and backup confirmation, the selection bar, the upload
+toast, the move toast and its failure sentence, and the trash footer, which drops the empty
+half instead of saying zero. Pinned in `web/test/messages.test.ts`.

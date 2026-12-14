@@ -150,3 +150,5 @@ The phone notes live in the release body; these belong beside them.
 - Web: Connect says "Making a code…" and, if the pairing request fails, says so in the code box instead of leaving it blank.
 - Web: a file in the trash shows when it was deleted on a phone, where the Deleted column is hidden.
 - Web: opening /login while signed in offers a way to the files instead of a bare sentence on an empty page.
+- Web: on a phone the Files search box gets its own row instead of being cut to "Search this fol".
+- Web: counts read as sentences ("1 file", "2 files") instead of "1 file(s)" and "0 folders".

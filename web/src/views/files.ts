@@ -4,7 +4,7 @@ import { copyAndSay, refreshChrome, nav } from "../main.ts";
 import { store } from "../state.ts";
 import { uploads, type UploadItem } from "../upload.ts";
 import {
-  absoluteTime, confirmDialog, copyText, emptyState, failureNotice, formatBytes, h, icon, personMessage, prefersReducedMotion, relativeTime, relativeTimeCompact, sheet, staggerIn, toast,
+  absoluteTime, confirmDialog, copyText, countOf, emptyState, failureNotice, formatBytes, h, icon, personMessage, prefersReducedMotion, relativeTime, relativeTimeCompact, sheet, staggerIn, toast,
 } from "../ui.ts";
 import { gsap } from "gsap";
 
@@ -76,7 +76,7 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
 
   // toolbar
   const searchInput = h("input", {
-    class: "kf-input", type: "search", placeholder: "Search this folder", value: query, "aria-label": "Search files",
+    class: "kf-input w-full", type: "search", placeholder: "Search this folder", value: query, "aria-label": "Search files",
     onKeydown: (e: KeyboardEvent) => { if (e.key === "Enter") void nav(`/files${path === "/" ? "" : path}?q=${encodeURIComponent(searchInput.value)}`); },
   }) as HTMLInputElement;
 
@@ -93,7 +93,10 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
   }, icon(viewState.mode === "list" ? "grid" : "list"));
 
   const toolbar = h("div", { class: "flex flex-wrap items-center gap-2 mb-3" },
-    h("div", { class: "flex-1 min-w-[120px]" }, searchInput),
+    // At 360 the search box was squeezed to 120px and its placeholder cut to "Search this
+    // fol", while the sort select kept a fixed 132px. On a phone, finding the file is the
+    // first thing the row is for, so search takes its own full-width row below md.
+    h("div", { class: "w-full md:flex-1 md:min-w-[120px]" }, searchInput),
     sortSelect, modeButton,
     h("a", { class: "kf-btn", href: api.folderZipUrl(listing.folder.id), download: "" }, icon("download", 14), "Zip"),
   );
@@ -179,7 +182,7 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
         }, "Move to…"),
         h("button", { class: "kf-btn kf-btn-danger", onClick: async () => {
           const what = [
-            fileIds.length ? `${fileIds.length} file(s)` : "",
+            fileIds.length ? countOf(fileIds.length, "file") : "",
             folderIds.length ? `${folderIds.length} folder(s) and everything in them` : "",
           ].filter(Boolean).join(" and ");
           if (!(await confirmDialog("Move to trash", `Move ${what} to the trash?`, "Move to trash"))) return;
@@ -362,7 +365,7 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
     e.preventDefault();
     delete drop.dataset.active;
     const files = Array.from(e.dataTransfer?.files ?? []);
-    if (files.length) { uploads.enqueue(files, path); toast(`Uploading ${files.length} file(s)`); }
+    if (files.length) { uploads.enqueue(files, path); toast(`Uploading ${countOf(files.length, "file")}`); }
   };
   outlet.addEventListener("dragover", onDragOver);
   outlet.addEventListener("dragleave", onDragLeave);
@@ -592,9 +595,9 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
           try {
             await api.batch(ids, "move", target.value.trim() || "/");
             close();
-            toast(`Moved ${ids.length} file(s)`);
+            toast(`Moved ${countOf(ids.length, "file")}`);
             await refresh();
-          } catch (err) { failureNotice(err, `Could not move ${ids.length} file(s)`, () => api.batch(ids, "move", target.value.trim() || "/")); }
+          } catch (err) { failureNotice(err, `Could not move ${countOf(ids.length, "file")}`, () => api.batch(ids, "move", target.value.trim() || "/")); }
         } },
       ],
     });
