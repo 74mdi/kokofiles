@@ -323,6 +323,16 @@ shoot_tabs() {
     tap_label "$label" || echo "could not tap $label"
     sleep 2
     capture "$prefix$name" "$want"
+    # A tap can land while the app is coming back from a lost foreground, which is how
+    # trove-shares ended up as a photograph of Files. One retry, with the tap repeated,
+    # turns that into a real capture instead of a screen that reads as missing.
+    if [ -f "$OUT/$prefix$name-unverified.png" ]; then
+      echo "$prefix$name: retrying the tap, the first one did not land"
+      tap_label "$label" >/dev/null 2>&1 || true
+      sleep 2
+      rm -f "$OUT/$prefix$name-unverified.png"
+      capture "$prefix$name" "$want"
+    fi
     # Files has two views; the grid is the one that used to exist only on the site.
     if [ "$name" = "files" ]; then
       # A long file name is ellipsised in the row, so the only way to know the app can
