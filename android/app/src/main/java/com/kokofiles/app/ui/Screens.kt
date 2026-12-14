@@ -109,6 +109,9 @@ import com.kokofiles.app.Uploads
 import com.kokofiles.app.ui.theme.Eyebrow
 import com.kokofiles.app.ui.theme.LocalTokens
 import com.kokofiles.app.ui.theme.designsFromJson
+import com.kokofiles.app.ui.theme.tokensFor
+import com.kokofiles.app.ui.theme.KFilesTokens
+import androidx.compose.foundation.isSystemInDarkTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -1671,6 +1674,83 @@ private fun BackupSwitchRow(name: String, hint: String, checked: Boolean, onChan
     if (tokens.rowRules) Divider(color = tokens.line)
 }
 
+/**
+ * One row, one button and one badge drawn with another design's tokens.
+ *
+ * It answers the question the picker could not: what does the other design look like.
+ * Everything here is a specimen, so nothing takes a click, and the row's content is a
+ * sample file rather than anything from the server.
+ */
+@Composable
+private fun DesignSpecimen(tokens: KFilesTokens, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val shape = RoundedCornerShape(tokens.radius.dp)
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(tokens.radiusLg.dp))
+            .background(tokens.bg)
+            .border(1.dp, tokens.line, RoundedCornerShape(tokens.radiusLg.dp))
+            .padding(horizontal = tokens.space3.dp, vertical = tokens.space2.dp),
+        verticalArrangement = Arrangement.spacedBy(tokens.space2.dp),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().height(tokens.rowHeight.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(tokens.space2.dp),
+        ) {
+            Box(
+                Modifier.size(14.dp).clip(shape).border(1.dp, tokens.lineStrong, shape),
+            )
+            Column(Modifier.weight(1f)) {
+                Text(
+                    context.getString(R.string.settings_design_sample_file),
+                    style = TextStyle(fontFamily = tokens.ui, fontSize = 13.sp),
+                    color = tokens.fg,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    context.getString(R.string.settings_design_sample_meta),
+                    style = TextStyle(fontFamily = tokens.mono, fontSize = 10.sp),
+                    color = tokens.muted,
+                    maxLines = 1,
+                )
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(tokens.space2.dp)) {
+            Box(
+                Modifier
+                    .height(30.dp)
+                    .clip(shape)
+                    .background(tokens.accent)
+                    .padding(horizontal = tokens.space3.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    context.getString(R.string.settings_design_sample_action),
+                    style = TextStyle(fontFamily = tokens.ui, fontSize = 12.sp),
+                    color = tokens.accentFg,
+                    maxLines = 1,
+                )
+            }
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .border(1.dp, tokens.lineStrong, RoundedCornerShape(999.dp))
+                    .padding(horizontal = tokens.space2.dp, vertical = 1.dp),
+            ) {
+                Text(
+                    context.getString(R.string.settings_design_sample_badge),
+                    style = TextStyle(fontFamily = tokens.mono, fontSize = 9.sp),
+                    color = tokens.muted,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun BackupFolderRow(folder: String, onEdit: () -> Unit) {
     val tokens = LocalTokens.current
@@ -2528,6 +2608,13 @@ fun SettingsScreen(
 
         // ---- design ----
         val designs = remember(prefs.designsCache) { designsFromJson(prefs.designsCache) }
+        // The same rule KFilesTheme uses, so a specimen is drawn in the light or dark
+        // palette the app is actually in.
+        val dark = when (prefs.theme) {
+            "dark" -> true
+            "light" -> false
+            else -> isSystemInDarkTheme()
+        }
         Text(context.getString(R.string.settings_design), style = kfDisplay(17), modifier = Modifier.padding(bottom = tokens.space3.dp))
         // Whatever the server sends, in the order it sends it. The list used to be two
         // names written here, which meant a design that arrived as tokens alone could
@@ -2551,6 +2638,21 @@ fun SettingsScreen(
                     if (active) KfBadge(context.getString(R.string.settings_in_use))
                 }
                 Text(dto.blurb ?: "", style = TextStyle(fontFamily = tokens.ui, fontSize = 12.sp), color = tokens.muted, modifier = Modifier.padding(top = tokens.space1.dp))
+                // A design is a thing you look at, and this card used to ask a person to
+                // read two paragraphs and then walk the whole app to see the difference.
+                // The specimen below is drawn with the other design's own tokens: its
+                // type, its radii, its accent. Nothing in it is pressable.
+                DesignSpecimen(
+                    tokens = tokensFor(
+                        design = id,
+                        dark = dark,
+                        density = prefs.density,
+                        scale = prefs.scale,
+                        accent = prefs.accent,
+                        designs = designs,
+                    ),
+                    modifier = Modifier.padding(top = tokens.space3.dp),
+                )
             }
         }
         KfSettingRow(context.getString(R.string.settings_theme), context.getString(R.string.settings_theme_hint)) {
