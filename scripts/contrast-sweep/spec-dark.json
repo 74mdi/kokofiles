@@ -1,0 +1,94 @@
+[
+ {
+  "name": "zz-setup-dark",
+  "path": "/settings",
+  "width": 1440,
+  "height": 900,
+  "wait": 2500,
+  "script": "[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Dark').click()"
+ },
+ {
+  "name": "dark-files-390",
+  "path": "/files",
+  "width": 390,
+  "height": 1500,
+  "wait": 3000
+ },
+ {
+  "name": "dark-files-1440",
+  "path": "/files",
+  "width": 1440,
+  "height": 1500,
+  "wait": 3000
+ },
+ {
+  "name": "dark-settings-390",
+  "path": "/settings",
+  "width": 390,
+  "height": 1500,
+  "wait": 3000
+ },
+ {
+  "name": "dark-settings-1440",
+  "path": "/settings",
+  "width": 1440,
+  "height": 1500,
+  "wait": 3000
+ },
+ {
+  "name": "dark-shares-390",
+  "path": "/shares",
+  "width": 390,
+  "height": 1500,
+  "wait": 3000
+ },
+ {
+  "name": "dark-shares-1440",
+  "path": "/shares",
+  "width": 1440,
+  "height": 1500,
+  "wait": 3000
+ },
+ {
+  "name": "dark-webhooks-390",
+  "path": "/webhooks",
+  "width": 390,
+  "height": 1500,
+  "wait": 3000
+ },
+ {
+  "name": "dark-webhooks-1440",
+  "path": "/webhooks",
+  "width": 1440,
+  "height": 1500,
+  "wait": 3000
+ },
+ {
+  "name": "dark-trash-390",
+  "path": "/trash",
+  "width": 390,
+  "height": 1500,
+  "wait": 3000
+ },
+ {
+  "name": "dark-trash-1440",
+  "path": "/trash",
+  "width": 1440,
+  "height": 1500,
+  "wait": 3000
+ },
+ {
+  "name": "dark-connect-390",
+  "path": "/connect",
+  "width": 390,
+  "height": 1500,
+  "wait": 3000
+ },
+ {
+  "name": "dark-connect-1440",
+  "path": "/connect",
+  "width": 1440,
+  "height": 1500,
+  "wait": 3000
+ }
+]

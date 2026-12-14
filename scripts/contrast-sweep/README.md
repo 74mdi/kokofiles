@@ -34,8 +34,10 @@ bash scripts/contrast-sweep/run.sh capture scripts/contrast-sweep/spec-zoom.json
   overflow (`scrollWidth - innerWidth`) and the widest element, how the six phone tabs
   rendered (labels shown, hidden, truncated, named), the counts a state check needs
   (sheets, notices, toasts, rows) and the computed colours behind each probed element.
-- `spec-contrast.json`, `spec-nav.json`, `spec-zoom.json` are the page sets the audit
-  quotes. Add a page by adding an object: `{ "name", "path", "width", "height", "zoom" }`,
+- `spec-contrast.json`, `spec-nav.json`, `spec-zoom.json` and `spec-dark.json` are the page
+  sets the audit quotes. The dark one starts with a setup page that presses the app's own
+  Dark button, because writing `data-theme` by hand is undone by the next appearance pass;
+  its first item is that setup and is not part of the result. Add a page by adding an object: `{ "name", "path", "width", "height", "zoom" }`,
   plus `"script"` to run JavaScript in the page first or `"focusSelector"`/`"keys"` in
   capture mode to put a real focus ring on the screen.
 

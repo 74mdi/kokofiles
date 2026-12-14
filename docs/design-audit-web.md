@@ -405,8 +405,9 @@ same act the same.
 
 ## 6. What could not be checked
 
-- **Dark theme.** Every screenshot here is light. The same measurements need a second
-  pass with `theme: dark`, and the muted greys are different values there.
+- **Dark theme.** Every screenshot here is light. The measurements were repeated in dark
+  afterwards (section 8) and are clean, but the screenshots in this document are still the
+  light ones.
 - **A real screen reader.** No AT is installed in this environment, so "the label is
   announced" is inferred from the accessible names the repo's own audit collects, not
   heard.
@@ -447,6 +448,17 @@ every width. Re-run it with:
 bash scripts/contrast-sweep/run.sh contrast scripts/contrast-sweep/spec-contrast.json /tmp/measure
 ```
 
-What is still open is what section 6 says could not be checked here: the dark themes were
-not audited, the safe-area inset cannot be seen in this emulated phone, and nothing in this
-document was measured on a real device.
+The dark theme is now measured the same way, on the same six screens at both widths, with
+the theme set through the app's own control rather than by writing an attribute, so what
+was measured is what the client renders:
+`bash scripts/contrast-sweep/run.sh contrast scripts/contrast-sweep/spec-dark.json /tmp/dark`
+gives **367 pieces of text measured, 0 under 4.5:1, worst 6.79:1**. It found nothing to
+fix, which is the answer worth having rather than a missing one.
+
+One caveat for anyone re-running these: the route transition fades the page in, so a
+screenshot taken too early measures ghosted text. The first dark run reported eight
+failures on Connect at 390 px, all at 1.36:1, which was the fade caught mid-animation; the
+shipped specs wait three seconds on a page, and the same page then measures clean.
+
+What is still open is what section 6 says: the safe-area inset cannot be seen in this
+emulated phone, and nothing in this document was measured on a real device.
