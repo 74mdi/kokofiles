@@ -61,6 +61,12 @@ export function formatBytes(n: number): string {
   return `${v.toFixed(v < 10 ? 1 : 0)} ${units[i]}`;
 }
 
+/** A count that reads as a sentence: "1 chunk", "3 chunks". The web client has the same
+ *  helper; a server sentence that says "chunk(s)" is a form field talking to a person. */
+export function countOf(n: number, one: string, many?: string): string {
+  return `${n} ${n === 1 ? one : many ?? `${one}s`}`;
+}
+
 export function csvEscape(v: unknown): string {
   const s = v === null || v === undefined ? "" : String(v);
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;

@@ -3,7 +3,7 @@ import type { App, Ctx } from "../types.ts";
 import { HttpError, requireUser } from "./auth.ts";
 import { ensureFolder, fileJson, type FolderRow, readJsonBody } from "./common.ts";
 import { ingestFile } from "../storage/ingest.ts";
-import { errorResponse, jsonResponse, newHasher, normalisePath, now, parseJsonColumn, safeName, sha256Hex, uid } from "../util.ts";
+import { countOf, errorResponse, jsonResponse, newHasher, normalisePath, now, parseJsonColumn, safeName, sha256Hex, uid } from "../util.ts";
 import { mkdirSync, existsSync, renameSync, rmSync, statSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
@@ -169,7 +169,7 @@ export function registerUploadRoutes(app: App): void {
     const received = receivedParts(upload);
     const missing: number[] = [];
     for (let i = 0; i < upload.chunk_count; i++) if (!received.has(i)) missing.push(i);
-    if (missing.length) throw new HttpError(409, "incomplete", `Upload still missing ${missing.length} chunk(s).`, { missing });
+    if (missing.length) throw new HttpError(409, "incomplete", `Upload still missing ${countOf(missing.length, "chunk")}.`, { missing });
 
     const folder = db.query<FolderRow, [string]>("SELECT * FROM folders WHERE id = ?").get(upload.folder_id)!;
     const assembled = join(app.dirs.tmp, `${upload.id}.full`);

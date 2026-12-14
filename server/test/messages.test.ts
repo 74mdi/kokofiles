@@ -55,6 +55,13 @@ describe("the sentences the server sends", () => {
     expect(leaks.map((m) => `${m.where}: ${m.message}`)).toEqual([]);
   });
 
+  test("none of them is a form field talking", () => {
+    // "Upload still missing 2 chunk(s)." is the server's version of "1 item(s)": the
+    // plural is the writer's job, not the reader's.
+    const formish = all.filter((m) => /\(s\)/.test(m.message) || /\bitem\(s\)/i.test(m.message));
+    expect(formish.map((m) => `${m.where}: ${m.message}`)).toEqual([]);
+  });
+
   test("the sentences a person actually meets are in the list", () => {
     const text = all.map((m) => m.message).join("\n");
     for (const phrase of [
