@@ -358,6 +358,8 @@
     <string name="files_more_about">More about %1$s</string>
     <string name="files_folder_type">folder</string>
     <string name="files_tap_to_upload">Tap to upload to </string>
+    <!-- At the root the path is "/", and "Tap to upload to /" is not a sentence. -->
+    <string name="files_tap_to_upload_root">Tap to upload here</string>
     <string name="files_chunks_note">4 MiB chunks \u00b7 resumes after a reload</string>
     <string name="files_share_note">Or share files to KFiles from any app</string>
     <string name="files_new_folder">New folder</string>

@@ -888,7 +888,11 @@ fun FilesScreen(
         // names the thing that really is a drop on Android: sharing a file to
         // KFiles from another app lands in the root folder.
         KfDropZone(
-            context.getString(R.string.files_tap_to_upload),
+            if (path == "/") {
+                context.getString(R.string.files_tap_to_upload_root)
+            } else {
+                context.getString(R.string.files_tap_to_upload) + path
+            },
             // One line, because at 360 wide the site's longer sentence wraps to two and
             // the share note would then push the zone's last line below the fold. The
             // zone is three lines tall here, the same as the site's, and the test is
