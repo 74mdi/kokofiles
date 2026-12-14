@@ -471,6 +471,7 @@ object KfMotion {
 /** emptyState: 64dp of air, a 16px display title, one muted line, an action. */
 @Composable
 fun KfEmpty(title: String, detail: String, action: (@Composable () -> Unit)? = null) {
+    val t = LocalTokens.current
     Column(
         Modifier.fillMaxWidth().padding(vertical = 64.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -620,6 +621,7 @@ fun KfBadge(text: String, dot: Color? = null, color: Color? = null) {
 /** The site's segmented control: the choice in use is the filled one. */
 @Composable
 fun KfSegmented(options: List<Pair<String, String>>, current: String, onPick: (String) -> Unit) {
+    val t = LocalTokens.current
     Row(horizontalArrangement = Arrangement.spacedBy(t.space1.dp)) {
         for ((value, label) in options) {
             KfBtn(label, primary = value == current, small = true) { onPick(value) }
