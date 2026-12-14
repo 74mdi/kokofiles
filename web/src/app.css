@@ -300,6 +300,39 @@ body {
   max-width: 62ch;
 }
 
+/* The selection bar floats over the list on a phone, so picking rows does not shove the
+   list down under your thumb. The page leaves room for it while it is there. */
+@media (max-width: 767px) {
+  .kf-selbar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: calc(56px + env(safe-area-inset-bottom));
+    z-index: 30;
+    padding: 0 12px;
+    margin-bottom: 0;
+  }
+  .kf-selbar .kf-card {
+    box-shadow: 0 -2px 12px rgb(0 0 0 / 8%);
+    gap: 6px;
+  }
+  /* The spacer that pushes the buttons right on a wide bar only forces a second line
+     here: the count and the three actions fit across a phone if they pack. */
+  .kf-selbar .kf-card > .flex-1 {
+    display: none;
+  }
+  /* Three actions and a count across 342 px: the buttons give up their wide padding
+     before the bar gives up a line. */
+  .kf-selbar .kf-btn {
+    padding-left: 9px;
+    padding-right: 9px;
+    gap: 5px;
+  }
+  .kf-selecting {
+    padding-bottom: calc(11rem + env(safe-area-inset-bottom));
+  }
+}
+
 /* A page whose job is reading one label and setting one control keeps them together. */
 .kf-page-measure {
   max-width: 880px;

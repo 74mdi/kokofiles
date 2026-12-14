@@ -67,6 +67,9 @@ The phone notes live in the release body; these belong beside them.
   use, because nothing can be dragged onto a page, and its second line described chunk
   sizes and hashing. The box is gone below 768px, and where it stays it says what a person
   needs to know: a large upload carries on where it stopped if the connection drops.
+- On a phone, selecting files pushed the whole list down by 90px because the selection bar
+  took a row of its own. It now floats above the navigation, so the rows you are tapping
+  stay where they are.
 - Folder rows ended in a bare trash button while file rows ended in a menu, so one list
   offered two rules. A folder row now ends in a menu too, with Open, Download as zip and
   Move to trash, which is what its two loose icons did between them.

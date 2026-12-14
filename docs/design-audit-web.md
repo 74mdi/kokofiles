@@ -326,6 +326,12 @@ labelled links at every width. `zoom200-files.png`, `zoom200-shares.png`,
 ~90 px. The actions now match the selection (H3), so what is left here is the reflow, not
 a dead button. `files-selected-390.png`.
 
+**Fixed** in `web: the selection bar floats instead of pushing the list down`. Below 768 px
+the bar is fixed above the navigation, and the page grows its bottom padding while a
+selection exists so the last row can still be scrolled clear of it. Selecting rows no
+longer moves the list by 90 px under the thumb that is tapping them; at 768 and above
+nothing changed, because there the bar has a column to sit in.
+
 **M5. The accent control has no verb.** It reads `Custom ▮ design default` — a word, a
 swatch and a state, with nothing saying that clicking opens a colour picker or that
 "design default" is the reset. `settings-1440.png`.

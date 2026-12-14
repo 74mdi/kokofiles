@@ -31,7 +31,9 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
 
   const selection = new Set<string>();
   const content = h("div");
-  const selectionBar = h("div", { class: "mb-3" });
+  // On a phone the bar floats above the navigation instead of taking a row out of the
+  // list: selecting three files used to push every row down by 90 px.
+  const selectionBar = h("div", { class: "kf-selbar mb-3" });
 
   const refresh = async (): Promise<void> => {
     await filesView(outlet, ctx, path);
@@ -134,6 +136,7 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
 
   function renderSelection(): void {
     selectionBar.replaceChildren();
+    outlet.classList.toggle("kf-selecting", selection.size > 0);
     if (selection.size === 0) return;
     const fileIds = [...selection].filter((s) => !s.startsWith("folder:"));
     const folderIds = [...selection].filter((s) => s.startsWith("folder:")).map((s) => s.slice("folder:".length));
