@@ -36,6 +36,10 @@ pub struct Options {
     /// photograph what the sheet says. The button is disabled, but Enter in the field
     /// reaches submit, so the refusal has to be visible rather than silent.
     pub refuse_probe: Option<PathBuf>,
+    /// `--move-probe DIR`: type a folder that does not exist into the move sheet and
+    /// photograph the refusal, then move the file into one that does and photograph
+    /// that. The sheet used to submit whatever was typed.
+    pub move_probe: Option<PathBuf>,
     /// Start a real upload and capture the window while it runs, so the progress the
     /// code computes can be seen rather than assumed.
     pub upload_probe: Option<(PathBuf, PathBuf)>,
@@ -503,6 +507,9 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     if let Some(dir) = opts.select_probe.clone() {
         select_probe(&ui, dir);
     }
+    if let Some(dir) = opts.move_probe.clone() {
+        move_probe(&ui, dir);
+    }
     if let Some(dir) = opts.refuse_probe.clone() {
         refuse_probe(&ui, dir);
     }
@@ -880,6 +887,76 @@ fn refuse_probe(ui: &AppWindow, dir: PathBuf) {
             step.set(n + 1);
         },
     );
+}
+
+/// Type a folder that does not exist into the move sheet and photograph the refusal,
+/// then move the file into a folder that does exist and photograph that. The sheet used
+/// to submit whatever was typed, so this is the check and its other half.
+fn move_probe(ui: &AppWindow, dir: PathBuf) {
+    let _ = std::fs::create_dir_all(&dir);
+    let weak = ui.as_weak();
+    let step = std::cell::Cell::new(0usize);
+    let timer = std::rc::Rc::new(slint::Timer::default());
+    let stopper = timer.clone();
+    timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(800),
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let n = step.get();
+            match n {
+                // Row 1 is the first file: a folder cannot be moved into itself.
+                0 => ui.global::<Logic>().invoke_toggle_row(1),
+                1 => ui.global::<Logic>().invoke_move_selection(),
+                2 => {
+                    move_probe_path(&ui, "photos/2026");
+                    ui.global::<Logic>().invoke_sheet_submit();
+                }
+                3 => shot(&ui, &dir, "sheet-move-refused"),
+                // A path that names a file rather than a folder: the other way a typed
+                // destination can be wrong, and the other sentence the check can say.
+                4 => {
+                    move_probe_path(&ui, "coast.jpg");
+                    ui.global::<Logic>().invoke_sheet_submit();
+                }
+                5 => shot(&ui, &dir, "sheet-move-into-file"),
+                6 => {
+                    move_probe_path(&ui, "photos");
+                    ui.global::<Logic>().invoke_sheet_submit();
+                }
+                7 => {
+                    shot(&ui, &dir, "sheet-move-done");
+                    stopper.stop();
+                    slint::quit_event_loop().ok();
+                }
+                _ => {}
+            }
+            step.set(n + 1);
+        },
+    );
+}
+
+fn move_probe_path(ui: &AppWindow, value: &str) {
+    ui.global::<State>()
+        .set_fields(ModelRc::new(VecModel::from(vec![crate::FormField {
+            key: "path".into(),
+            label: "DESTINATION FOLDER".into(),
+            value: value.into(),
+            placeholder: "/photos/2026".into(),
+            kind: "text".into(),
+            options: ModelRc::new(VecModel::from(Vec::<slint::SharedString>::new())),
+            error: "".into(),
+        }])));
+}
+
+fn shot(ui: &AppWindow, dir: &std::path::Path, name: &str) {
+    if let Ok(buffer) = ui.window().take_snapshot() {
+        if let Some(image) =
+            image::RgbaImage::from_raw(buffer.width(), buffer.height(), buffer.as_bytes().to_vec())
+        {
+            let _ = image.save(dir.join(format!("{}.png", name)));
+        }
+    }
 }
 
 /// Select one row and photograph the header, which used to draw the same unchecked box
@@ -1601,6 +1678,52 @@ fn form_field(
 }
 
 /// Put a sentence under a field rather than letting the sheet fail silently.
+/// The folder a typed path names, or a sentence saying why it does not name one.
+///
+/// The picker validates by navigating, so it can only ever hand back a folder that
+/// exists. A typed path went to the server unchecked, which meant a typo moved the
+/// selection into nothing and the sheet closed as if it had worked. This walks the
+/// path one folder at a time through the same listing the picker uses, so a typed path
+/// and a picked path end up in the same place. A relative path is resolved from the
+/// folder the person is looking at.
+fn resolve_folder(api: &Api, from: &str, typed: &str) -> Result<String, String> {
+    let typed = typed.trim();
+    if typed.is_empty() || typed == "/" {
+        return Ok("/".to_string());
+    }
+    let mut current = if typed.starts_with('/') {
+        String::new()
+    } else {
+        from.trim_end_matches('/').to_string()
+    };
+    for segment in typed.split('/').filter(|part| !part.is_empty()) {
+        let here = if current.is_empty() {
+            "/".to_string()
+        } else {
+            current.clone()
+        };
+        let listing = api
+            .list(&here, "", "name", "asc")
+            .map_err(|err| format!("Could not look in {}: {}", here, err))?;
+        if listing.folders.iter().any(|folder| folder.name == segment) {
+            current = format!("{}/{}", current, segment);
+            continue;
+        }
+        if listing.files.iter().any(|file| file.name == segment) {
+            return Err(format!("{} is a file, not a folder.", segment));
+        }
+        return Err(format!(
+            "There is no folder called {} in {}.",
+            segment, here
+        ));
+    }
+    Ok(if current.is_empty() {
+        "/".to_string()
+    } else {
+        current
+    })
+}
+
 fn refuse(ui: &AppWindow, key: &str, why: &str) {
     let state = ui.global::<State>();
     let mut fields: Vec<crate::FormField> = state.get_fields().iter().collect();
@@ -1923,7 +2046,21 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
         refuse(ui, "name", "A folder name cannot contain a slash.");
         return;
     }
-    let dest = field_value(ui, "path");
+    // A typed destination is checked before anything moves. The sheet used to hand the
+    // server whatever had been typed, so a typo closed the sheet as if the move had
+    // worked and the files went nowhere. An empty field still means the root, which is
+    // what the placeholder says.
+    let dest = if kind == crate::SheetKind::Move {
+        match resolve_folder(&api, &path, &field_value(ui, "path")) {
+            Ok(found) => found,
+            Err(why) => {
+                refuse(ui, "path", &why);
+                return;
+            }
+        }
+    } else {
+        field_value(ui, "path")
+    };
     let password = field_value(ui, "password");
     let expires = field_value(ui, "expires");
     let url = field_value(ui, "url");

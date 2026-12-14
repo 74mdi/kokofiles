@@ -379,7 +379,7 @@ Every finding above has a commit behind it except the two named at the end of th
 | M3 | `adebfdb` | Webhook token state is a dot plus a word |
 | M4 | `adebfdb` | The design switch lives in Settings; the rail links to it |
 | M5 | `adebfdb` | The rail's storage block is the way into Settings |
-| M6 | `22a19db`, `00126ed` | A sheet refuses a nameless folder or rename, and the field says why |
+| M6 | `22a19db`, `00126ed`, the commit that checks a typed move path | A sheet refuses a nameless folder or rename, and a typed move path that names no folder, with the field saying why |
 | M7 | `c2fde4c` | Grid cards get a checkbox and an actions button |
 | M8 | the commit that adds grid previews | Grid cards show the server's preview, with the glyph as the fallback |
 | P1 | `762bda9` | Sort directions are spelled out |
@@ -387,9 +387,10 @@ Every finding above has a commit behind it except the two named at the end of th
 | P3 | `9dcba3c` | The trash note is set in the body face |
 | P5 | `9dcba3c` | Checkbox has a mixed state |
 
-Two are not closed:
+One is not closed:
 
-- **M6, the typed move path.** A path typed into the move sheet is submitted as typed. Checking it needs the picker's own rules, and the picker validates by navigating; that is its own change.
 - **P4, the rail's `koko` with no label.** Still as it was. It reads as part of the wordmark rather than as a stray name, which is why it stayed low on the list, but it is unchanged.
+
+M6's typed move path is closed: the sheet walks the path a folder at a time through the same listing the picker uses and refuses with a sentence under the field, so a typo can no longer close the sheet as if the move had worked.
 
 H5 is only half measured. The focus ring is there and photographed; the 200 % text-scaling half was never driven on this machine, so it is unmeasured rather than done.
