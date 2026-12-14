@@ -1,4 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { statSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { startTestServer, sha256, type Client } from "./helpers.ts";
 
 let s: Awaited<ReturnType<typeof startTestServer>>;
@@ -219,5 +221,27 @@ describe("resumable uploads", () => {
     expect(b.status).toBe(201);
     expect(b.json.file.name).toBe("twin-b.bin");
     expect(b.json.file.id).not.toBe(first.id);
+  });
+});
+
+describe("dedup", () => {
+  test("a stored blob that lost bytes is replaced, not trusted", async () => {
+    const data = blob(64 * 1024, 11);
+    const sha = sha256(data);
+    const first = await c.raw("/api/files/raw?path=%2F&name=repair.bin", { method: "POST", body: data });
+    expect(first.status).toBe(201);
+    const blobPath = join(s.app.dirs.files, sha.slice(0, 2), sha.slice(2, 4), sha);
+    expect(statSync(blobPath).size).toBe(data.length);
+
+    // A crash or a full disk can leave the blob short under the right name. Dedup keys on
+    // the name, so the next upload of the same bytes is the only thing that can notice.
+    writeFileSync(blobPath, data.slice(0, 4096));
+    const second = await c.raw("/api/files/raw?path=%2F&name=repair-2.bin", { method: "POST", body: data });
+    expect(second.status).toBe(201);
+    expect(statSync(blobPath).size).toBe(data.length);
+
+    const body = (await second.json()) as { file: { id: string } };
+    const got = await c.raw(`/api/files/${body.file.id}?inline=1`);
+    expect((await got.arrayBuffer()).byteLength).toBe(data.length);
   });
 });

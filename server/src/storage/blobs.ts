@@ -18,8 +18,17 @@ export class BlobStore {
     const dest = this.blobPath(sha);
     const size = statSync(tmpPath).size;
     if (existsSync(dest)) {
-      rmSync(tmpPath, { force: true });
-      return { deduped: true, size };
+      // The name is the sha of the bytes, so two files with that name should be the same
+      // bytes. They are not if a crash, a full disk or a killed process left the blob short
+      // under the right name: trusting the name then hands every reader of that file a
+      // truncated copy for good, and the upload that could have repaired it is thrown away.
+      // The temp file is already verified against this sha, so the length is the check.
+      const stored = statSync(dest).size;
+      if (stored === size) {
+        rmSync(tmpPath, { force: true });
+        return { deduped: true, size };
+      }
+      console.error(`[kfiles] stored blob ${sha} is ${stored} bytes, expected ${size}: replacing it with the verified upload`);
     }
     try {
       mkdirSync(dirname(dest), { recursive: true });
