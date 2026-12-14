@@ -20,6 +20,8 @@ export type UploadItem = {
   savedBytes?: number;
   uploadId?: string;
   resumed?: boolean;
+  /** Something the person should know about this transfer, in their words. */
+  notice?: string;
 };
 
 type Listener = (items: UploadItem[]) => void;
@@ -128,7 +130,10 @@ export class Uploads {
           } else {
             uploadId = undefined;
           }
-        } catch {
+        } catch (err) {
+          // The lookup failed, so this transfer starts at the first chunk. Say so: an
+          // upload that silently begins again reads as lost progress.
+          item.notice = `could not read the upload's progress (${err instanceof Error ? err.message : String(err)}); sending from the start`;
           uploadId = undefined;
         }
       }

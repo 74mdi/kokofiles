@@ -114,6 +114,7 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
                 : item.state === "error" ? item.error ?? "failed"
                 : item.state === "done" ? (item.deduped ? "done · deduped" : "done")
                 : `${formatBytes(item.sent)} / ${formatBytes(item.size)}${item.resumed ? " · resumed" : ""}`),
+            item.notice ? h("p", { class: "kf-mono text-[11px]", style: "color: var(--kf-danger)" }, item.notice) : null,
           ),
           h("div", { class: "kf-progress mt-1" }, h("span", { style: `width:${pct}%` })),
         );
@@ -378,7 +379,13 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
     else if (file.mime.startsWith("text/") || file.mime === "application/json") {
       const pre = h("pre", { class: "kf-mono text-[12px] p-3 overflow-auto", style: "background: var(--kf-surface-2); border-radius: var(--kf-radius); max-height: 60vh" }, "Loading…");
       body.append(pre);
-      void fetch(api.downloadUrl(file.id, true)).then((r) => r.text()).then((text) => { pre.textContent = text.slice(0, 200_000); });
+      void fetch(api.downloadUrl(file.id, true))
+        .then((r) => {
+          if (!r.ok) throw new Error(`the server answered ${r.status}`);
+          return r.text();
+        })
+        .then((text) => { pre.textContent = text.slice(0, 200_000); })
+        .catch((err) => { pre.textContent = `This file could not be read: ${err instanceof Error ? err.message : String(err)}.`; });
     } else {
       body.append(h("p", { class: "text-[13px]", style: "color: var(--kf-muted)" }, "No preview for this type. Download it instead."));
     }
