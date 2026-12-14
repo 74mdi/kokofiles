@@ -1350,7 +1350,9 @@ const KNOWN_LAYOUT: &[(&str, &str, &str)] = &[
 /// reporting regression has to fail here rather than read as a clean page. The numbers
 /// are today's counts with a small margin, so they can only be raised deliberately.
 const COVERAGE_FLOOR: &[(&str, usize)] = &[
-    ("files", 26),
+    // 23 at the narrow widths: the per-row Download button is folded into the row menu
+    // there, as the web folds its row actions, so each row reports one control fewer.
+    ("files", 22),
     ("files-grid", 26),
     ("shares", 11),
     ("webhooks", 10),

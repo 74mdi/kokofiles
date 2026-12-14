@@ -497,9 +497,15 @@ component FilesPage inherits Rectangle {
         table-box := Rectangle {
             vertical-stretch: 1;
             background: transparent;
-        if (!State.grid && State.rows.length > 0) : Card {
-            // Pinned to the top of its box: a Rectangle's children would otherwise sit
-            // centred in it, which floated the table into the middle of the page.
+        // The card gets a box of its own, pinned to the top of table-box: an `if` centres
+        // what it holds, so setting y on the card alone left the table at the bottom of a
+        // tall window, with 250 px of page above it and the rows under the fold.
+        if (!State.grid && State.rows.length > 0) : Rectangle {
+            y: 0px;
+            width: 100%;
+            height: table-box.height;
+            background: transparent;
+        Card {
             y: 0px;
             width: 100%;
             height: Math.min(32px + State.rows.length * Theme.row-height, table-box.height);
@@ -552,18 +558,42 @@ component FilesPage inherits Rectangle {
                             column: 24px;
                             tint: Theme.muted;
                         }
-                        Text {
-                            text: row.name;
-                            font-family: Theme.font-ui;
-                            font-size: 13px;
-                            color: Theme.fg;
-                            overflow: elide;
-                            vertical-alignment: center;
+                        // The name and, at the narrow layout, the size and date under it:
+                        // the web puts them on a second line there and hides its size and
+                        // modified columns (`kf-mono text-[11px] md:hidden`). Without the
+                        // second line the row said nothing about the file at all once the
+                        // columns went.
+                        VerticalLayout {
                             horizontal-stretch: 1;
+                            vertical-stretch: 1;
+                            alignment: center;
+                            spacing: 0px;
+                            Text {
+                                text: row.name;
+                                font-family: Theme.font-ui;
+                                font-size: 13px;
+                                color: Theme.fg;
+                                overflow: elide;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                            }
+                            if (Theme.compact-table) : MonoText {
+                                text: row.size + " \u{00b7} " + row.modified;
+                                font-size: 11px;
+                                horizontal-stretch: 1;
+                                // Without this the line sets the row's minimum width -
+                                // "12.4 MB · 2 h ago" is wider than the 12 px the name
+                                // column had - and the actions were pushed past the
+                                // window edge.
+                                overflow: elide;
+                            }
                         }
                         if (!Theme.compact-table) : MonoText { text: row.size; width: 96px; horizontal-alignment: right; }
                         if (!Theme.compact-table) : MonoText { text: row.modified; width: 112px; horizontal-alignment: right; }
-                        IconButton { label: "Download"; icon: @image-url("../assets/icons/download.svg"); clicked => { Logic.download-row(index); } }
+                        // Folded into the menu at the narrow layout, as the web does: two
+                        // 34 px buttons plus their gaps left the name column 12 px in a
+                        // 200 px page, so every row read "...".
+                        if (!Theme.compact-table) : IconButton { label: "Download"; icon: @image-url("../assets/icons/download.svg"); clicked => { Logic.download-row(index); } }
                         IconButton { label: "More actions"; icon: @image-url("../assets/icons/more.svg"); clicked => { Logic.open-row(index); } }
                     }
                     touch := TouchArea {
@@ -574,6 +604,7 @@ component FilesPage inherits Rectangle {
                     Rectangle { y: parent.height - 1px; height: 1px; width: 100%; background: Theme.line; }
                 }
             }
+        }
         }
         }
 
