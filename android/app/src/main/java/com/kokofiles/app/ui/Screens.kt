@@ -1779,7 +1779,7 @@ fun SharesScreen(api: Api) {
                                     when {
                                         share.revoked -> context.getString(R.string.shares_revoked)
                                         share.expiresAt != null -> timeUntil(share.expiresAt)
-                                        else -> context.getString(R.string.shares_no_expiry)
+                                        else -> context.getString(R.string.shares_no_expiry_row)
                                     },
                                     share.downloads,
                                 ),

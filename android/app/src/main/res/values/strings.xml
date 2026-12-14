@@ -113,6 +113,9 @@
     <string name="shares_password_badge">password</string>
     <string name="shares_revoked">revoked</string>
     <string name="shares_no_expiry">No expiry</string>
+    <!-- The row said it in lower case and the picker says it in capitals: two strings,
+         because they were two strings before the move and one of them is asserted. -->
+    <string name="shares_no_expiry_row">no expiry</string>
     <plurals name="shares_state_line">
         <item quantity="one">%1$s \u00b7 %2$d download</item>
         <item quantity="other">%1$s \u00b7 %2$d downloads</item>
