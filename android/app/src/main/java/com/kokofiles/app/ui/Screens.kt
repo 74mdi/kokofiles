@@ -76,6 +76,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -601,13 +603,20 @@ fun FilesScreen(
         ) {
             Column {
                 Spacer(Modifier.height(12.dp))
+                // The label for the undo is read here, where a composable can be read;
+                // the button's own lambda is not composable context.
+                val trashLabel = pluralStringResource(
+                    R.plurals.moved_to_trash,
+                    selected.count { !it.startsWith("folder:") },
+                    selected.count { !it.startsWith("folder:") },
+                )
                 KfCard {
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    KfLabel("${selected.size} selected")
+                    KfLabel(pluralStringResource(R.plurals.selected_count, selected.size, selected.size))
                     Spacer(Modifier.weight(1f))
                     KfBtn("Share", iconRes = R.drawable.kf_share) {
                         shareFor = files.firstOrNull { it.id in selected }
@@ -619,10 +628,7 @@ fun FilesScreen(
                             api.batch(ids, "delete")
                             selected = emptySet()
                             refresh()
-                            val count = ids.size
-                            onUndoable(
-                                if (count == 1) "1 file moved to the trash" else "$count files moved to the trash",
-                            ) {
+                            onUndoable(trashLabel) {
                                 scope.launch {
                                     for (id in ids) runCatching { api.restore(id) }
                                     refresh()
@@ -1888,7 +1894,12 @@ fun TrashScreen(api: Api) {
         // is what this line used to do.
         if (files.isNotEmpty() || folders.isNotEmpty()) {
             Text(
-                "${files.size} file${if (files.size == 1) "" else "s"} and ${folders.size} folder${if (folders.size == 1) "" else "s"} in the trash \u00b7 cleared $retentionDays days after deletion",
+                stringResource(
+                    R.string.trash_summary,
+                    pluralStringResource(R.plurals.trash_files, files.size, files.size),
+                    pluralStringResource(R.plurals.trash_folders, folders.size, folders.size),
+                    pluralStringResource(R.plurals.retention_days, retentionDays, retentionDays),
+                ),
                 style = kfMono11(), modifier = Modifier.padding(top = 16.dp),
             )
         }
@@ -2471,8 +2482,12 @@ fun SettingsScreen(
         if (trashBytes > 0) {
             Spacer(Modifier.height(8.dp))
             Text(
-                "On disk includes " + humanSize(trashBytes) + " held by " + (stats?.storage?.trashFiles ?: 0) +
-                    " item(s) in the trash, freed when the retention runs out or you empty it.",
+                "On disk includes " + humanSize(trashBytes) + " held by " +
+                    pluralStringResource(
+                        R.plurals.trash_total,
+                        stats?.storage?.trashFiles ?: 0,
+                        stats?.storage?.trashFiles ?: 0,
+                    ),
                 style = if (tokens.statusMono) kfMono11() else kfText(), color = tokens.muted,
             )
         }
