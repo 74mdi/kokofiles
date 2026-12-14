@@ -235,13 +235,20 @@ component FilesPage inherits Rectangle {
         padding-top: 24px;
         padding-bottom: 24px;
         spacing: 0px;
+        // The page's layout has to fill the page: a Rectangle centres a child smaller
+        // than itself, and this layout's preferred height is its content's, so on a tall
+        // window the whole page floated down - at 320x700 the table box began at y 435
+        // with 240 px of empty page over it. `alignment: start` was tried and is wrong:
+        // it stops the leftover being handed to the table box at all, and the table
+        // disappeared.
+        width: 100%;
+        height: 100%;
 
         // Header: title, breadcrumb, and the two actions.
         HorizontalLayout {
             spacing: 8px;
             VerticalLayout {
                 spacing: 2px;
-                vertical-stretch: 1;
                 horizontal-stretch: 1;
                 Text { text: State.title; font-family: Theme.font-display; font-size: 24px; color: Theme.fg; }
                 if (State.crumbs.length > 1) : HorizontalLayout {
@@ -323,6 +330,12 @@ component FilesPage inherits Rectangle {
         if (State.win-w <= 400px) : VerticalLayout {
             spacing: 8px;
             alignment: start;
+            // Hug its two rows. This was the bug behind the table sitting low on the
+            // Files page: a nested layout is handed the page's leftover height, so this
+            // block grew to 315 px on a 700 px window and pushed the table down with it.
+            // At 320x700 the card began at y 435 with the toolbar 250 px above it; with
+            // the stretch pinned it begins at y 211, right under the toolbar.
+            vertical-stretch: 0;
             Field {
                 placeholder: "Search this folder";
                 text: State.query;
@@ -500,12 +513,9 @@ component FilesPage inherits Rectangle {
         // The card gets a box of its own, pinned to the top of table-box: an `if` centres
         // what it holds, so setting y on the card alone left the table at the bottom of a
         // tall window, with 250 px of page above it and the rows under the fold.
-        if (!State.grid && State.rows.length > 0) : Rectangle {
-            y: 0px;
-            width: 100%;
-            height: table-box.height;
-            background: transparent;
-        Card {
+        if (!State.grid && State.rows.length > 0) : Card {
+            // Pinned to the top of its box: a Rectangle's children would otherwise sit
+            // centred in it, which floated the table into the middle of the page.
             y: 0px;
             width: 100%;
             height: Math.min(32px + State.rows.length * Theme.row-height, table-box.height);
@@ -577,14 +587,16 @@ component FilesPage inherits Rectangle {
                                 vertical-alignment: center;
                                 horizontal-stretch: 1;
                             }
+                            // Size earns the line; the date only when the column is
+                            // wide enough to hold both. At 200 px "48 MB \u00b7 2 h ago"
+                            // was truncated to "48 MB \u00b7...", which says nothing the
+                            // size does not.
                             if (Theme.compact-table) : MonoText {
-                                text: row.size + " \u{00b7} " + row.modified;
+                                text: State.win-w > 400px ? row.size + " \u{00b7} " + row.modified : row.size;
                                 font-size: 11px;
                                 horizontal-stretch: 1;
-                                // Without this the line sets the row's minimum width -
-                                // "12.4 MB · 2 h ago" is wider than the 12 px the name
-                                // column had - and the actions were pushed past the
-                                // window edge.
+                                // Without this the line sets the row's minimum width and
+                                // the actions were pushed past the window edge.
                                 overflow: elide;
                             }
                         }
@@ -604,7 +616,6 @@ component FilesPage inherits Rectangle {
                     Rectangle { y: parent.height - 1px; height: 1px; width: 100%; background: Theme.line; }
                 }
             }
-        }
         }
         }
 
