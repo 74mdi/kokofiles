@@ -1,4 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { startTestServer, bytesOf } from "./helpers.ts";
 
 let s: Awaited<ReturnType<typeof startTestServer>>;
@@ -197,6 +199,29 @@ describe("FTP over Bun.listen", () => {
       await narrow.stop();
       for (const h of held) h.stop(true);
     }
+  });
+
+  test("RETR refuses a blob that lost bytes instead of sending a short file", async () => {
+    const ftp = await FtpClient.connect(s.ftp!.server.port);
+    await ftp.reply();
+    await ftp.cmd("USER kfiles");
+    await ftp.cmd("PASS testpass123");
+
+    const payload = new Uint8Array(32 * 1024);
+    for (let i = 0; i < payload.length; i++) payload[i] = (i * 13 + 5) % 251;
+    await ftp.stor("ftp-damaged.bin", payload);
+
+    // shorten the stored blob the way a crash or a full disk would
+    const sha = Bun.CryptoHasher.hash("sha256", payload, "hex");
+    const blob = join(s.app.dirs.files, sha.slice(0, 2), sha.slice(2, 4), sha);
+    writeFileSync(blob, payload.slice(0, 1024));
+
+    await ftp.pasv();
+    const refused = await ftp.cmd("RETR ftp-damaged.bin");
+    expect(refused.startsWith("550")).toBe(true);
+    expect(refused).toContain("damaged on the server");
+    expect(refused).toContain("1024");
+    expect(refused).toContain(String(payload.length));
   });
 
   test("MKD, STOR, SIZE, RETR, LIST and DELE round-trip a real file", async () => {

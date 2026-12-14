@@ -2,6 +2,7 @@
 import type { App } from "../types.ts";
 import { HttpError } from "./auth.ts";
 import { normalisePath, now, safeName, uid } from "../util.ts";
+import { statSync } from "node:fs";
 
 export type FolderRow = { id: string; user_id: string; parent_id: string | null; name: string; path: string; created_at: number; updated_at: number; deleted_at: number | null };
 export type FileRow = {
@@ -58,6 +59,24 @@ export async function readJsonBody<T extends object>(req: Request): Promise<Part
     throw new HttpError(400, "bad_json", "The request body must be a JSON object.");
   }
   return parsed as Partial<T>;
+}
+
+/** The blob a file row points at, checked against the length the row claims.
+ *
+ *  A blob whose length is wrong is not a missing file: the file is right there and the server
+ *  cannot read it correctly. Saying "not found" would send someone looking for something that
+ *  exists, so this answers 500 with both numbers, which is the honest description of a
+ *  storage fault rather than a request fault. Every read path goes through here.
+ */
+export function intactBlobPath(app: App, file: { sha256: string; size: number; name: string }): string {
+  const blob = app.blobs.blobPath(file.sha256);
+  const stat = statSync(blob, { throwIfNoEntry: false });
+  if (!stat) throw new HttpError(410, "gone", "The stored bytes for this file are missing.");
+  if (stat.size !== file.size) {
+    throw new HttpError(500, "damaged",
+      `The stored copy of ${file.name} is damaged on the server: it holds ${stat.size} bytes and the file record expects ${file.size}.`);
+  }
+  return blob;
 }
 
 export function getFile(app: App, userId: string, id: string): FileRow {

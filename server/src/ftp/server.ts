@@ -6,7 +6,7 @@ import { createFolder, folderByPath } from "../http/common.ts";
 import { HttpError } from "../http/auth.ts";
 import { ingestFile } from "../storage/ingest.ts";
 import { mimeFor, newHasher, normalisePath, now, safeName } from "../util.ts";
-import { existsSync, mkdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 type CtrlState = {
@@ -251,6 +251,16 @@ export function startFtp(app: App) {
         const file = findFile(userId, target);
         if (!file) { reply(sock, "550 No such file"); return; }
         if (!st.dataP) { reply(sock, "425 Use PASV first"); return; }
+        // FTP is the one surface with no HTTP error to lean on, so it says the same thing in a
+        // 550 rather than streaming whatever length the blob happens to be.
+        const stored = statSync(app.blobs.blobPath(file.sha256), { throwIfNoEntry: false });
+        if (!stored || stored.size !== file.size) {
+          closePasv(st);
+          reply(sock, stored
+            ? `550 The stored copy of ${file.name} is damaged on the server: it holds ${stored.size} bytes and the file record expects ${file.size}`
+            : "550 The stored bytes for this file are missing");
+          return;
+        }
         reply(sock, "150 Opening BINARY mode data connection");
         const conn = await st.dataP;
         let sent = 0;

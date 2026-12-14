@@ -2,12 +2,12 @@
 import type { App, Ctx } from "../types.ts";
 import { getJsonSetting, setJsonSetting } from "../db.ts";
 import { HttpError, requireUser } from "./auth.ts";
-import { errorResponse, jsonResponse, now, parseJsonColumn, toCsv, uid } from "../util.ts";
+import { countOf, errorResponse, jsonResponse, now, parseJsonColumn, toCsv, uid } from "../util.ts";
 import { zipStream, type ZipEntry } from "../zip.ts";
 import { DESIGNS } from "../design.ts";
 import { storageSummary } from "./authroutes.ts";
-import { readJsonBody, type FileRow } from "./common.ts";
-import { existsSync } from "node:fs";
+import { intactBlobPath, readJsonBody, type FileRow } from "./common.ts";
+import { existsSync, statSync } from "node:fs";
 
 export type Settings = {
   design: string;
@@ -132,9 +132,12 @@ export function registerSettingsRoutes(app: App): void {
       `SELECT f.*, d.path AS folder_path FROM files f JOIN folders d ON d.id = f.folder_id
        WHERE f.user_id = ? AND f.deleted_at IS NULL ORDER BY d.path, f.name`,
     ).all(user.id);
+    // Nothing is left out silently: a damaged blob fails the export and names the file, while
+    // a blob that is gone leaves its row out of the archive and says so in the log.
+    for (const r of rows) if (statSync(app.blobs.blobPath(r.sha256), { throwIfNoEntry: false })) intactBlobPath(app, r);
     const present = rows.filter((r) => existsSync(app.blobs.blobPath(r.sha256)));
     const missing = rows.length - present.length;
-    if (missing > 0) console.warn(`[kfiles] backup-all skipped ${missing} file(s) whose stored bytes are missing`);
+    if (missing > 0) console.warn(`[kfiles] backup-all left out ${countOf(missing, "file")} whose stored bytes are missing`);
     const entries: ZipEntry[] = present.map((r) => ({
       name: (r.folder_path === "/" ? "" : r.folder_path.slice(1) + "/") + r.name,
       size: r.size, mtime: r.created_at, compress: false,

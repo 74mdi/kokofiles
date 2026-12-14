@@ -1,7 +1,7 @@
 // Files and folders: listing, search, download with Range, rename/move, trash, batch, zip, thumbs.
 import type { App, Ctx } from "../types.ts";
 import { HttpError, requireUser } from "./auth.ts";
-import { breadcrumbs, createFolder, ensureFolder, fileJson, folderByPath, folderJson, getFile, readJsonBody, uniqueName, type FileRow, type FolderRow } from "./common.ts";
+import { breadcrumbs, createFolder, ensureFolder, fileJson, folderByPath, folderJson, getFile, intactBlobPath, readJsonBody, uniqueName, type FileRow, type FolderRow } from "./common.ts";
 import { errorResponse, jsonResponse, mimeFor, normalisePath, now, safeName } from "../util.ts";
 import { rmSync, existsSync } from "node:fs";
 import { thumbFor } from "../thumbs.ts";
@@ -103,8 +103,7 @@ export function registerFileRoutes(app: App): void {
   function download(ctx: Ctx): Response | Promise<Response> {
     const user = requireUser(ctx.user);
     const file = getFile(app, user.id, ctx.params.id);
-    const blob = app.blobs.blobPath(file.sha256);
-    if (!existsSync(blob)) throw new HttpError(410, "gone", "The stored bytes for this file are missing.");
+    const blob = intactBlobPath(app, file);
     const etag = `"${file.sha256}"`;
     const inline = ctx.url.searchParams.get("inline") === "1";
     const disposition = `${inline ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(file.name)}`;
@@ -279,7 +278,10 @@ export function registerFileRoutes(app: App): void {
        WHERE f.user_id = ? AND f.deleted_at IS NULL AND (d.path = ? OR d.path LIKE ?) ORDER BY d.path, f.name`,
     ).all(user.id, folder.path, folder.path === "/" ? "%" : `${folder.path}/%`);
     const base = folder.path === "/" ? "" : folder.path.slice(1) + "/";
-    const entries = rows.filter((r) => existsSync(app.blobs.blobPath(r.sha256))).map((r) => ({
+    // A zip that quietly leaves out a file whose bytes are damaged is a lie about what was
+    // downloaded; the request fails and names the file instead.
+    for (const r of rows) intactBlobPath(app, r);
+    const entries = rows.map((r) => ({
       name: (r.folder_path === "/" ? "" : r.folder_path.slice(1) + "/") + r.name,
       size: r.size,
       mtime: r.created_at,

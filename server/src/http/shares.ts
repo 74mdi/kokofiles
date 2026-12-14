@@ -1,7 +1,7 @@
 // Share links: create with expiry and optional password, revoke, and the public read side.
 import type { App, Ctx } from "../types.ts";
 import { HttpError, requireUser } from "./auth.ts";
-import { getFile, readJsonBody } from "./common.ts";
+import { getFile, intactBlobPath, readJsonBody } from "./common.ts";
 import { errorResponse, jsonResponse, now, uid } from "../util.ts";
 import { existsSync } from "node:fs";
 
@@ -66,8 +66,7 @@ export function registerShareRoutes(app: App): void {
           file: { name: file.name, size: file.size, mime: file.mime },
         });
       }
-      const blob = app.blobs.blobPath(file.sha256);
-      if (!existsSync(blob)) return errorResponse(410, "gone", "The stored bytes for this file are missing.");
+      const blob = intactBlobPath(app, file);
       db.query("UPDATE shares SET downloads = downloads + 1 WHERE id = ?").run(share.id);
       return new Response(Bun.file(blob), {
         headers: {

@@ -5,7 +5,7 @@ import { countOf, now, uid } from "./util.ts";
 import { zipToFile, type ZipEntry } from "./zip.ts";
 import { existsSync, mkdirSync, readdirSync, statSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import type { FileRow } from "./http/common.ts";
+import { intactBlobPath, type FileRow } from "./http/common.ts";
 
 export function startJobs(app: App) {
   const db = app.db;
@@ -16,6 +16,8 @@ export function startJobs(app: App) {
   // housekeeping below writes zips and deletes blobs, and two overlapping passes would do
   // both twice. One flag, because there is one timer.
   let running = false;
+  // path -> the damaged length already reported, so a known-bad blob logs once, not forever.
+  const damaged = new Map<string, number>();
   const timer = setInterval(() => { void tick(); }, 5000);
   void tick();
 
@@ -55,6 +57,23 @@ export function startJobs(app: App) {
     }
     if (removed) console.log(`[kfiles] blob GC removed ${countOf(removed, "unreferenced blob")}`);
 
+    // Nothing else in the server would notice a blob that lost bytes: every read path checks
+    // the length now, but only when someone reads that file. One stat per blob, and a line
+    // the first time a path is seen at a given length, so a known-damaged file does not fill
+    // the log every five minutes.
+    const expected = new Map(db.query<{ sha256: string; size: number }, []>("SELECT sha256, size FROM files").all().map((r) => [r.sha256, r.size]));
+    for (const path of walk(app.dirs.files)) {
+      const sha = path.slice(path.lastIndexOf("/") + 1);
+      if (sha.length !== 64) continue;
+      const want = expected.get(sha);
+      if (want === undefined) continue;
+      const got = statSync(path).size;
+      if (got === want) { damaged.delete(path); continue; }
+      if (damaged.get(path) === got) continue;
+      damaged.set(path, got);
+      console.error(`[kfiles] damaged blob ${path}: ${got} bytes stored, the file record expects ${want}`);
+    }
+
     await scheduledBackup(t);
     db.query("INSERT INTO jobs(key, last_run) VALUES('housekeeping', ?) ON CONFLICT(key) DO UPDATE SET last_run = excluded.last_run").run(t);
   }
@@ -75,6 +94,9 @@ export function startJobs(app: App) {
     mkdirSync(dest, { recursive: true });
     const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
     const out = join(dest, `kfiles-backup-${stamp}.zip`);
+    // A backup that carries a damaged file without saying so is worse than one that refuses
+    // and names it: this is the copy someone reaches for when the original is gone.
+    for (const r of picked) intactBlobPath(app, r);
     const entries: ZipEntry[] = picked.map((r) => ({
       name: (r.folder_path === "/" ? "" : r.folder_path.slice(1) + "/") + r.name,
       size: r.size, mtime: r.created_at, compress: false,
