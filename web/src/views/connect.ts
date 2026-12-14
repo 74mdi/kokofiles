@@ -25,6 +25,9 @@ export async function connectView(outlet: HTMLElement): Promise<void> {
   function expiryLine(expiresAt: number): HTMLElement {
     const el = h("p", { class: "kf-mono text-[11px] mt-2", style: "color: var(--kf-muted)" });
     const paint = () => {
+      // The view is replaced without a teardown hook, so the countdown stops itself
+      // once its line is off the page instead of ticking into a detached node.
+      if (!el.isConnected) { clearInterval(tick); return; }
       const left = expiresAt - Date.now() / 1000;
       el.textContent = left > 0 ? `expires in ${countdown(expiresAt)}` : "expired, make a new code";
     };

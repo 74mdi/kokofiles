@@ -20,8 +20,17 @@ export async function assertSafeTarget(url: string, allowPrivate: boolean): Prom
   if (host.includes(":")) {
     if (host === "::1" || host.startsWith("fc") || host.startsWith("fd") || host.startsWith("fe80")) throw new Error("private address blocked");
   }
+  // A resolver that never answers must not hold the delivery job open: every delivery
+  // resolves its target first, and the job runs on a timer.
   const { lookup } = await import("node:dns/promises");
-  const addrs = await lookup(host, { all: true }).catch(() => [] as { address: string; family: number }[]);
+  const timer = setTimeout(() => {}, 5000);
+  timer.unref?.();
+  const addrs = await Promise.race([
+    lookup(host, { all: true }).catch(() => [] as { address: string; family: number }[]),
+    new Promise<never>((_, reject) => {
+      setTimeout(() => reject(new Error("the host did not resolve in 5 s")), 5000).unref?.();
+    }),
+  ]).finally(() => clearTimeout(timer));
   for (const a of addrs) {
     if (a.family === 4 && PRIVATE_V4.some((re) => re.test(a.address))) throw new Error("host resolves to a private address");
     if (a.family === 6 && (a.address === "::1" || a.address.startsWith("fc") || a.address.startsWith("fd") || a.address.startsWith("fe80"))) throw new Error("host resolves to a private address");
