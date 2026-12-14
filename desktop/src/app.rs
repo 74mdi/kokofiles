@@ -1448,6 +1448,8 @@ fn capture(
     // those rects are stale the moment the window is resized. Start from empty: a
     // control that never reports again shows up as a low count on the screen's line.
     rects.borrow_mut().clear();
+    // Said once, not once per screen.
+    let floors_noted = std::cell::Cell::new(false);
     let views = [
         crate::slint_generatedAppWindow::View::Files,
         crate::slint_generatedAppWindow::View::Shares,
@@ -1572,8 +1574,25 @@ fn capture(
                         // being checked, whatever its problem count says.
                         // The longest matching key wins, so files-grid is not held to
                         // the files floor.
+                        // The floors are counts measured at the narrow widths, where every
+                        // control on a screen is inside the window and therefore laid out.
+                        // At 1280 the same screens report fewer - Settings 15 of 20,
+                        // Files-grid 11 of 26 - because a control outside the viewport is
+                        // never evaluated and so never reports, and a floor measured there
+                        // would encode that blindness as the expected number. So they are
+                        // applied where they were measured and the run says where they were
+                        // not, rather than being quietly absent.
+                        let floors_apply = state.get_win_w() <= 700.0;
+                        if !floors_apply && !floors_noted.get() {
+                            floors_noted.set(true);
+                            eprintln!(
+                                "  note: coverage floors are measured at the narrow widths; not applied at {:.0} px",
+                                state.get_win_w()
+                            );
+                        }
                         if let Some((screen, floor)) = COVERAGE_FLOOR
                             .iter()
+                            .filter(|_| floors_apply)
                             .filter(|(screen, _)| name.starts_with(screen))
                             .max_by_key(|(screen, _)| screen.len())
                         {
