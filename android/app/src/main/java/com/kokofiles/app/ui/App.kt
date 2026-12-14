@@ -48,6 +48,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalContext
 import com.kokofiles.app.ShareIntake
+import com.kokofiles.app.UploadQueue
 import com.kokofiles.app.Uploads
 import com.kokofiles.app.data.Api
 import com.kokofiles.app.data.reason
@@ -217,6 +218,9 @@ fun KFilesRoot(prefs: Prefs) {
     // An upload ends out of sight of the person who started it, in a snackbar they may
     // not be looking at. The tick is what tells a pocket that the bytes arrived.
     val haptics = LocalHapticFeedback.current
+    // The unfinished uploads, on disk. Read once and re-enqueued below, so a restart
+    // picks up what the drop zone promised it would.
+    val uploadQueue = remember { com.kokofiles.app.UploadQueue(context) }
     val api = remember(paired, prefs.serverUrl, prefs.token) { Api(prefs.serverUrl, prefs.token) }
     // Read here, above the callbacks that use them: a snackbar's text is a composable
     // read, and the picker's result and the share intent are not composable context.
@@ -233,7 +237,7 @@ fun KFilesRoot(prefs: Prefs) {
             // the picker showed the person, so it is what the row, the snackbar and the
             // server get.
             val name = displayName(context, uri)
-            val cache = File(context.cacheDir, name)
+            val cache = File(uploadQueue.inbox(), name)
             scope.launch {
                 // Copying out of the picker's stream is disk work, so it happens in the
                 // coroutine; the transfer row takes over from the moment the bytes start
@@ -248,13 +252,34 @@ fun KFilesRoot(prefs: Prefs) {
                     snackbar.showSnackbar(couldNotReadFile.format(reason(copied.exceptionOrNull() ?: IllegalStateException())))
                     return@launch
                 }
+                uploadQueue.add(UploadQueue.Entry(cache.name, cache.absolutePath, "/", cache.length()))
                 Uploads.start(scope, api, cache, "/") { uploaded ->
                     // The row already said "uploaded"; the snackbar is the app's own
                     // channel for it, and showSnackbar suspends, so it is launched.
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    uploadQueue.remove(cache.name)
                     scope.launch { snackbar.showSnackbar("Uploaded $uploaded") }
                     cache.delete()
                 }
+            }
+        }
+    }
+
+    // The queue the last process left behind. A file that is still there is re-enqueued
+    // and the server is asked what it already holds, which is the resume the drop zone
+    // promises; a task whose bytes are gone is dropped rather than retried forever.
+    LaunchedEffect(paired) {
+        if (!paired) return@LaunchedEffect
+        for (entry in uploadQueue.all()) {
+            val file = File(entry.path)
+            if (!file.exists()) {
+                uploadQueue.remove(entry.name)
+                continue
+            }
+            Uploads.start(scope, api, file, entry.remotePath) { uploaded ->
+                uploadQueue.remove(entry.name)
+                file.delete()
+                scope.launch { snackbar.showSnackbar("Uploaded $uploaded") }
             }
         }
     }
@@ -274,11 +299,13 @@ fun KFilesRoot(prefs: Prefs) {
         for (uri in uris) {
             try {
                 val name = displayName(context, uri)
-                val cache = File(context.cacheDir, name)
+                val cache = File(uploadQueue.inbox(), name)
                 context.contentResolver.openInputStream(uri)?.use { input -> cache.outputStream().use { input.copyTo(it) } }
                 Log.i("KFiles", "shared upload: $name (${cache.length()} bytes) to /")
+                uploadQueue.add(UploadQueue.Entry(cache.name, cache.absolutePath, "/", cache.length()))
                 Uploads.start(scope, api, cache, "/") { uploaded ->
                     cache.delete()
+                    uploadQueue.remove(cache.name)
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                     Log.i("KFiles", "shared upload done: $uploaded")
                     scope.launch { snackbar.showSnackbar("Uploaded $uploaded to /") }
