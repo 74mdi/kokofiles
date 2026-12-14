@@ -8,7 +8,7 @@ export async function sharesView(outlet: HTMLElement): Promise<void> {
 
   const render = () => {
     outlet.replaceChildren(
-      h("header", { class: "mb-5 flex items-start justify-between gap-4" },
+      h("header", { class: "mb-5 flex flex-wrap items-start justify-between gap-x-4 gap-y-2" },
         h("div", {},
           h("p", { class: "kf-eyebrow mb-1 trove-only" }, "Sharing"),
         h("h1", { class: "kf-display text-[24px]" }, "Shares"),

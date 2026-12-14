@@ -32,7 +32,7 @@ export async function webhooksView(outlet: HTMLElement): Promise<void> {
 
   function section(title: string, detail: string, action: Node, body: Node): HTMLElement {
     return h("section", { class: "mb-8" },
-      h("div", { class: "flex items-start justify-between gap-4 mb-3" },
+      h("div", { class: "flex flex-wrap items-start justify-between gap-x-4 gap-y-2 mb-3" },
         h("div", {},
           h("h2", { class: "kf-display text-[17px]" }, title),
           h("p", { class: "text-[12px] mt-0.5", style: "color: var(--kf-muted)" }, detail),

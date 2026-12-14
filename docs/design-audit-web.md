@@ -242,6 +242,19 @@ file names and the six nav labels are clipped, and a horizontal scrollbar appear
 is lost when text is resized, which is what WCAG 1.4.4 asks about.
 `files-390-zoom200.png` against `files-320.png`.
 
+**Fixed** in `web: at 200 % zoom the page reflows instead of running off the edge`. The
+harness now reports horizontal overflow (`scrollWidth - innerWidth`) and the widest
+element on the page, so the number is repeatable rather than a scrollbar seen in a shot.
+Before, at a 390 px viewport and 200 % zoom (a 195 CSS px layout): Files **79 px** over,
+widest element the header action group ending at 274 px; Shares **18 px** over; Settings
+0 px but its six nav labels each ran past their own item into the next one. After: Files,
+Shares and Settings all **0 px**, and 1440 at 200 % (720 CSS px) and 390 at 100 % are
+still 0. What changed: the page header wraps its title and its actions onto separate lines
+instead of sharing one (`views/files.ts`, `shares.ts`, `trash.ts`, `webhooks.ts`), the
+Folder/Upload group wraps its own buttons, the search field asks for 120 px instead of
+180, and `.kf-mobile-link span` is clipped to its own item so a label ellipsizes rather
+than colliding. `zoom200-files.png`, `zoom200-shares.png`.
+
 **M4. The selection bar reflows.** At 390 px it becomes two rows and moves the list down
 ~90 px. The actions now match the selection (H3), so what is left here is the reflow, not
 a dead button. `files-selected-390.png`.

@@ -54,12 +54,12 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
 
   const header = h("header", { class: "mb-5" },
     h("p", { class: "kf-eyebrow mb-1 trove-only" }, "Workspace"),
-    h("div", { class: "flex items-start justify-between gap-4 mb-3" },
+    h("div", { class: "flex flex-wrap items-start justify-between gap-x-4 gap-y-2 mb-3" },
       h("div", {},
         h("h1", { class: "kf-display text-[24px] leading-tight" }, path === "/" ? "Files" : path.split("/").filter(Boolean).pop()!),
         crumbs,
       ),
-      h("div", { class: "flex items-center gap-2" },
+      h("div", { class: "flex flex-wrap items-center gap-2" },
         h("button", { class: "kf-btn", onClick: () => openNewFolder() }, icon("plus", 14), "Folder"),
         h("button", { class: "kf-btn kf-btn-primary", onClick: () => pickFiles() }, icon("upload", 14), "Upload"),
       ),
@@ -85,7 +85,7 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
   }, icon(viewState.mode === "list" ? "grid" : "list"));
 
   const toolbar = h("div", { class: "flex flex-wrap items-center gap-2 mb-3" },
-    h("div", { class: "flex-1 min-w-[180px]" }, searchInput),
+    h("div", { class: "flex-1 min-w-[120px]" }, searchInput),
     sortSelect, modeButton,
     h("a", { class: "kf-btn", href: api.folderZipUrl(listing.folder.id), download: "" }, icon("download", 14), "Zip"),
   );
