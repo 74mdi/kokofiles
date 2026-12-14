@@ -16,6 +16,9 @@ use crate::slint_generatedAppWindow::{AppWindow, DesignItem, FileItem, Logic, St
 pub struct Options {
     pub server: String,
     pub screenshot: Option<PathBuf>,
+    /// Scroll the page this far before the shot, so a tall page can be photographed at
+    /// its bottom and the controls down there can be checked.
+    pub scroll: Option<f32>,
     /// The window size a screenshot is taken at. Most layout defects only show up
     /// when the window is narrow, so the audit runs at two sizes.
     pub size: Option<(f32, f32)>,
@@ -476,6 +479,7 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
                 .into(),
         );
     }
+    let scroll = opts.scroll.unwrap_or(0.0);
     if let Some((w, h)) = opts.size {
         // The window's size is a Slint property, so the capture is drawn at the size
         // that was asked for rather than the compiled default.
@@ -525,7 +529,7 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     initial_load(&ui, &ctx);
 
     if let Some(dir) = opts.screenshot.clone() {
-        capture(&ui, &ctx, dir, rects.clone(), flicks.clone());
+        capture(&ui, &ctx, dir, rects.clone(), flicks.clone(), scroll);
     }
     if let Some(dir) = opts.tab_probe.clone() {
         tab_probe(&ui, dir);
@@ -1287,6 +1291,7 @@ fn capture(
     dir: PathBuf,
     rects: Rects,
     flicks: std::rc::Rc<std::cell::RefCell<Vec<String>>>,
+    scroll: f32,
 ) {
     let _ = std::fs::create_dir_all(&dir);
     // Controls reported themselves while the window was still at its first size, and
@@ -1326,6 +1331,15 @@ fn capture(
                 } else {
                     format!("{:?}", state.get_view()).to_lowercase()
                 };
+                // Every control publishes once for this picture, whether or not it
+                // moved since the last one, and the page is scrolled first when a
+                // bottom shot was asked for: an offset set before there is anything to
+                // scroll is clamped back to zero.
+                let probe = ui.global::<crate::slint_generatedAppWindow::Probe>();
+                probe.set_tick(probe.get_tick() + 1);
+                if scroll > 0.0 {
+                    state.set_probe_scroll(scroll);
+                }
                 if let Ok(buffer) = ui.window().take_snapshot() {
                     if let Some(image) = image::RgbaImage::from_raw(
                         buffer.width(),

@@ -31,6 +31,7 @@ fn main() {
     let mut upload_probe: Option<(PathBuf, PathBuf)> = None;
     let mut resume_probe: Option<PathBuf> = None;
     let mut downloads_probe: Option<PathBuf> = None;
+    let mut scroll: Option<f32> = None;
     let mut remote = String::from("/");
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -60,6 +61,8 @@ fn main() {
             "--path" => remote = args.next().unwrap_or_else(|| "/".into()),
             // The window a screenshot is taken at: most layout defects only show up
             // when the window is narrow, so the audit runs at two sizes.
+            // Review tool: scroll the page before the shot, for the bottom of a tall page.
+            "--scroll" => scroll = args.next().and_then(|v| v.parse::<f32>().ok()),
             "--size" => {
                 if let Some(value) = args.next() {
                     let mut parts = value.split('x');
@@ -120,6 +123,7 @@ fn main() {
     if let Err(err) = app::run(app::Options {
         server,
         screenshot,
+        scroll,
         size,
         tab_probe,
         menu_probe,

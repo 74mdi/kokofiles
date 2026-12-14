@@ -322,6 +322,7 @@ component FilesPage inherits Rectangle {
             // vertical content to scroll, so every row past the first screen was
             // unreachable rather than merely off-screen.
             content-height: max(self.height, grid.preferred-height);
+            viewport-y: State.probe-scroll;
             // Same self-report as the Settings page.
             out property <string> flick-at: "\{Probe.tick}:\{self.height / 1px},\{self.content-height / 1px},\{grid.preferred-height / 1px}";
             changed flick-at => { Probe.flick("files-grid|" + self.flick-at); }
@@ -595,6 +596,8 @@ export component AppWindow inherits Window {
     title: "KFiles";
     // The host can pin the window to another size for a layout audit at a narrow
     // width; the defaults are the web client's desktop window.
+    // How far the page is scrolled for a review shot. The capture passes it in, so a
+    // tall page can be photographed at its bottom instead of only at its top.
     in property <length> win-w: 1280px;
     in property <length> win-h: 860px;
     width: root.win-w;
@@ -627,7 +630,7 @@ export component AppWindow inherits Window {
         if (State.view == View.webhooks) : WebhooksPage {}
         if (State.view == View.connect) : ConnectPage {}
         if (State.view == View.trash) : TrashPage {}
-        if (State.view == View.settings) : SettingsPage {}
+        if (State.view == View.settings) : SettingsPage { scroll: State.probe-scroll; }
     }
 
     // Instantiated always and hidden, rather than created on demand: a focus scope
