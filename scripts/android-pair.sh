@@ -24,13 +24,33 @@ dump() {
   adb shell cat /sdcard/ui.xml 2>/dev/null > "$UI" || true
 }
 
+# An ANR dialog covers the app and swallows every tap, and Back does not dismiss it:
+# the dialog's own buttons do. This is the "Pixel Launcher isn't responding" screen
+# that failed run 49244998146, where the app had paired fine and the harness gave up
+# on a hung launcher. "Wait" keeps it; if the launcher is the thing that hung,
+# closing it costs nothing, because the app is what the captures need.
+clear_anr() {
+  adb shell dumpsys window 2>/dev/null | grep -q "Application Not Responding" || return 1
+  dump
+  local label xy
+  for label in "Wait" "Close app"; do
+    xy=$(centre_of_text "$label")
+    if [ -n "$xy" ]; then
+      echo "dismissing an ANR dialog with [$label]"
+      adb shell input tap $xy >/dev/null 2>&1 || true
+      sleep 3
+      return 0
+    fi
+  done
+  adb shell input keyevent 4 >/dev/null 2>&1 || true
+  return 0
+}
+
 wait_text() {
   local want=$1 tries=${2:-20} i
   for ((i = 0; i < tries; i++)); do
     # a stuck system dialog covers the app; clear it before looking
-    if adb shell dumpsys window 2>/dev/null | grep -q "Application Not Responding"; then
-      adb shell input keyevent 4 >/dev/null 2>&1 || true
-    fi
+    clear_anr || true
     dump
     if grep -qF "text=\"$want\"" "$UI"; then return 0; fi
     sleep 2
@@ -183,11 +203,15 @@ fill_field() {
 # waiting again turns that from a red run into a few extra seconds.
 if ! wait_text "Connect server" 40; then
   echo "the app was not on the connect screen, restarting it once"
+  clear_anr || true
   adb shell am force-stop "$PKG" >/dev/null 2>&1 || true
   sleep 2
   adb shell am start -W -n "$PKG/com.kokofiles.app.MainActivity" >/dev/null 2>&1 || true
   sleep 4
 fi
+# One more dismissal before the verdict: a dialog that appeared in the last two
+# seconds should not turn this into a red run.
+clear_anr || true
 if ! wait_text "Connect server" 30; then
   echo "the app is not on the connect screen"
   echo "focused window: $(focused_package)"
