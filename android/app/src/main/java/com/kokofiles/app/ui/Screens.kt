@@ -153,6 +153,10 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) {
 fun ConnectScreen(prefs: Prefs, onPaired: () -> Unit) {
     val tokens = LocalTokens.current
     val scope = rememberCoroutineScope()
+    // The words come from res/values/strings.xml. getString, not stringResource,
+    // because the pairing calls below are plain functions and coroutines: they can
+    // capture a context, they cannot call a composable.
+    val context = LocalContext.current
     var server by remember { mutableStateOf(prefs.serverUrl) }
     var code by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
@@ -168,7 +172,7 @@ fun ConnectScreen(prefs: Prefs, onPaired: () -> Unit) {
     suspend fun loadDevices(announce: Boolean = false) {
         val token = prefs.token
         if (token.isNullOrBlank()) {
-            if (announce) status = "This phone is not paired yet"
+            if (announce) status = context.getString(R.string.not_paired_yet)
             return
         }
         runCatching { Api(prefs.serverUrl, token).devices() }
@@ -177,14 +181,16 @@ fun ConnectScreen(prefs: Prefs, onPaired: () -> Unit) {
                 fingerprint = it.fingerprint
                 if (announce) {
                     status = if (it.devices.isEmpty()) {
-                        "Checked just now: no paired devices"
+                        context.getString(R.string.checked_no_devices)
                     } else {
-                        "Checked just now: " + it.devices.size + " paired device" + (if (it.devices.size == 1) "" else "s")
+                        context.resources.getQuantityString(
+                            R.plurals.checked_devices, it.devices.size, it.devices.size,
+                        )
                     }
                 }
             }
             .onFailure { err ->
-                if (announce) status = "Could not refresh: " + (err.message ?: err::class.simpleName)
+                if (announce) status = context.getString(R.string.could_not_refresh, reason(err))
             }
     }
     LaunchedEffect(prefs.token) { loadDevices() }
@@ -200,11 +206,11 @@ fun ConnectScreen(prefs: Prefs, onPaired: () -> Unit) {
                 prefs.serverUrl = serverUrl
                 val claim = Api(serverUrl, null).claim(codeValue, prefs.deviceName)
                 prefs.token = claim.token
-                status = "Paired."
+                status = context.getString(R.string.paired)
                 onPaired()
                 loadDevices()
             } catch (e: Exception) {
-                status = e.message ?: "Could not pair."
+                status = e.message ?: context.getString(R.string.could_not_pair)
             } finally {
                 busy = false
             }
@@ -219,17 +225,23 @@ fun ConnectScreen(prefs: Prefs, onPaired: () -> Unit) {
         // so its own screen takes the code instead and lists the devices this
         // server has paired.
         KfHeading(
-            "Connect server",
-            subtitle = "Paste the code the web client shows. The app keeps a device token, not your password.",
-            eyebrow = "Devices",
+            context.getString(R.string.connect_title),
+            subtitle = context.getString(R.string.connect_subtitle),
+            eyebrow = context.getString(R.string.connect_eyebrow),
         )
 
         KfCard {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                KfLabel("Server URL")
-                KfInput(server, { server = it }, "http://192.168.1.10:8787", modifier = Modifier.fillMaxWidth(), description = "Server URL field")
-                KfLabel("Pairing code")
-                KfInput(code, { code = it }, "The code from Connect phone", modifier = Modifier.fillMaxWidth(), description = "Pairing code field")
+                KfLabel(context.getString(R.string.server_url))
+                KfInput(
+                    server, { server = it }, context.getString(R.string.server_url_hint),
+                    modifier = Modifier.fillMaxWidth(), description = context.getString(R.string.server_url_field),
+                )
+                KfLabel(context.getString(R.string.pairing_code))
+                KfInput(
+                    code, { code = it }, context.getString(R.string.pairing_code_hint),
+                    modifier = Modifier.fillMaxWidth(), description = context.getString(R.string.pairing_code_field),
+                )
                 Spacer(Modifier.height(4.dp))
                 // Three actions used to sit at three different widths across two rows,
                 // with the refresh button orphaned on its own line at its text width.
@@ -237,17 +249,17 @@ fun ConnectScreen(prefs: Prefs, onPaired: () -> Unit) {
                 // the full width under them, which is what the card's rhythm says.
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     KfBtn(
-                        if (busy) "Pairing\u2026" else "Pair this phone",
+                        if (busy) context.getString(R.string.pairing) else context.getString(R.string.pair_this_phone),
                         modifier = Modifier.weight(1f), primary = true, center = true,
                     ) { doPair(server, code) }
                     KfBtn(
-                        "Scan QR",
+                        context.getString(R.string.scan_qr),
                         modifier = Modifier.weight(1f), iconRes = R.drawable.kf_qr, center = true,
                     ) { scanning = true }
                 }
                 if (!prefs.token.isNullOrBlank()) {
                     KfBtn(
-                        "Refresh devices",
+                        context.getString(R.string.refresh_devices),
                         modifier = Modifier.fillMaxWidth(), iconRes = R.drawable.kf_refresh, center = true,
                     ) { scope.launch { loadDevices(announce = true) } }
                 }
@@ -255,31 +267,33 @@ fun ConnectScreen(prefs: Prefs, onPaired: () -> Unit) {
         }
 
         if (status.isNotBlank()) Text(status, style = kfText(), color = tokens.muted, modifier = Modifier.padding(top = 8.dp))
-        if (fingerprint.isNotBlank()) Text("server fingerprint $fingerprint", style = kfMono11(), modifier = Modifier.padding(top = 8.dp))
+        if (fingerprint.isNotBlank()) Text(context.getString(R.string.server_fingerprint, fingerprint), style = kfMono11(), modifier = Modifier.padding(top = 8.dp))
 
         if (devices.isNotEmpty()) {
             Spacer(Modifier.height(28.dp))
-            KfSection("Paired devices", "Revoking one cuts its token immediately.")
+            KfSection(context.getString(R.string.paired_devices), context.getString(R.string.paired_devices_note))
             KfCard {
                 devices.forEachIndexed { index, device ->
                     KfRow(last = index == devices.lastIndex) {
                         Column(Modifier.weight(1f)) {
                             Text(device.name, style = kfText(), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(
-                                device.platform + " \u00b7 paired " + relativeTime(device.lastSeenAt ?: 0L),
+                                context.getString(R.string.device_paired_line, device.platform, relativeTime(device.lastSeenAt ?: 0L)),
                                 style = kfMono11(), maxLines = 1, overflow = TextOverflow.Ellipsis,
                             )
                         }
                         if (device.revokedAt != null) {
-                            KfBadge("revoked")
+                            KfBadge(context.getString(R.string.revoked))
                         } else {
-                            KfBtn("Revoke", danger = true, small = true) {
+                            KfBtn(context.getString(R.string.revoke), danger = true, small = true) {
                                 // A revoked device keeps working until the server says
                                 // otherwise, so a silent failure here would be a phone
                                 // that looks cut off and is not.
-                                scope.attempt({ status = "Could not revoke ${device.name}: $it" }) {
+                                scope.attempt({
+                                    status = context.getString(R.string.could_not_revoke, device.name, it)
+                                }) {
                                     Api(prefs.serverUrl, prefs.token).revokeDevice(device.id)
-                                    status = "${device.name} revoked"
+                                    status = context.getString(R.string.device_revoked, device.name)
                                     loadDevices()
                                 }
                             }
@@ -1801,6 +1815,7 @@ fun SharesScreen(api: Api) {
 fun TrashScreen(api: Api) {
     val tokens = LocalTokens.current
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     var files by remember { mutableStateOf<List<FileDto>>(emptyList()) }
     var folders by remember { mutableStateOf<List<FolderDto>>(emptyList()) }
     var retentionDays by remember { mutableStateOf(0) }
@@ -1829,13 +1844,16 @@ fun TrashScreen(api: Api) {
             .padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 96.dp),
     ) {
         KfHeading(
-            "Trash",
-            subtitle = if (retentionDays > 0) "Deleted files stay $retentionDays days, then the server clears them"
-            else "Deleted files stay here until the server clears them",
-            eyebrow = "Recovery",
+            context.getString(R.string.trash_title),
+            subtitle = if (retentionDays > 0) {
+                context.getString(R.string.trash_subtitle_days, retentionDays)
+            } else {
+                context.getString(R.string.trash_subtitle)
+            },
+            eyebrow = context.getString(R.string.trash_eyebrow),
             actions = {
                 if (files.isNotEmpty() || folders.isNotEmpty()) {
-                    KfBtn("Empty trash", danger = true, iconRes = R.drawable.kf_trash) { confirmEmpty = true }
+                    KfBtn(context.getString(R.string.empty_trash), danger = true, iconRes = R.drawable.kf_trash) { confirmEmpty = true }
                 }
             },
         )
@@ -1844,7 +1862,7 @@ fun TrashScreen(api: Api) {
         }
 
         if (loaded && files.isEmpty() && folders.isEmpty()) {
-            KfEmpty("Trash is empty", "Deleted files land here first.")
+            KfEmpty(context.getString(R.string.trash_empty_title), context.getString(R.string.trash_empty_body))
         } else if (files.isNotEmpty() || folders.isNotEmpty()) {
             KfCard {
                 folders.forEachIndexed { index, folder ->
@@ -1854,12 +1872,12 @@ fun TrashScreen(api: Api) {
                         }
                         Column(Modifier.weight(1f)) {
                             Text(folder.path, style = kfText(), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("folder", style = kfMono11())
+                            Text(context.getString(R.string.folder), style = kfMono11())
                         }
-                        KfBtn("Restore", small = true) {
-                            scope.attempt({ notice = "Could not restore the folder: $it" }) {
+                        KfBtn(context.getString(R.string.restore), small = true) {
+                            scope.attempt({ notice = context.getString(R.string.could_not_restore_folder, it) }) {
                                 api.restore(folder.id)
-                                notice = "Restored ${folder.path}"
+                                notice = context.getString(R.string.restored, folder.path)
                                 reload()
                             }
                         }
@@ -1874,14 +1892,14 @@ fun TrashScreen(api: Api) {
                             Text(file.name, style = kfText(), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(humanSize(file.size), style = kfMono11())
                         }
-                        KfBtn("Restore", small = true) {
-                            scope.attempt({ notice = "Could not restore the file: $it" }) {
+                        KfBtn(context.getString(R.string.restore), small = true) {
+                            scope.attempt({ notice = context.getString(R.string.could_not_restore_file, it) }) {
                                 api.restore(file.id)
-                                notice = "Restored ${file.name}"
+                                notice = context.getString(R.string.restored, file.name)
                                 reload()
                             }
                         }
-                        KfBtn("Delete", danger = true, small = true) {
+                        KfBtn(context.getString(R.string.delete), danger = true, small = true) {
                             confirmPurge = file
                         }
                     }
@@ -1907,51 +1925,51 @@ fun TrashScreen(api: Api) {
 
     if (confirmEmpty) {
         val count = files.size + folders.size
-        val items = "$count item" + (if (count == 1) "" else "s")
+        val items = context.resources.getQuantityString(R.plurals.trash_item_count, count, count)
         KfAlertDialog(
             onDismissRequest = { confirmEmpty = false },
-            title = { Text("Empty the trash", style = kfDisplay(17)) },
+            title = { Text(context.getString(R.string.empty_trash_title), style = kfDisplay(17)) },
             text = {
                 Text(
-                    "Delete $items for good? They are removed from the server, not moved anywhere else.",
+                    context.getString(R.string.empty_trash_body, items),
                     style = kfText(),
                 )
             },
             confirmButton = {
-                KfBtn("Delete $items", danger = true, primary = true) {
+                KfBtn(context.getString(R.string.delete_n, items), danger = true, primary = true) {
                     confirmEmpty = false
-                    scope.attempt({ notice = "Could not empty the trash: $it" }) {
+                    scope.attempt({ notice = context.getString(R.string.could_not_empty_trash, it) }) {
                         api.emptyTrash()
-                        notice = "Trash emptied"
+                        notice = context.getString(R.string.trash_emptied)
                         reload()
                     }
                 }
             },
-            dismissButton = { KfBtn("Cancel") { confirmEmpty = false } },
+            dismissButton = { KfBtn(context.getString(R.string.cancel)) { confirmEmpty = false } },
         )
     }
 
     confirmPurge?.let { doomed ->
         KfAlertDialog(
             onDismissRequest = { confirmPurge = null },
-            title = { Text("Delete for good", style = kfDisplay(17)) },
+            title = { Text(context.getString(R.string.delete_for_good), style = kfDisplay(17)) },
             text = {
                 Text(
-                    "Delete \u201c" + doomed.name + "\u201d for good? The trash is the last place it exists.",
+                    context.getString(R.string.delete_for_good_body, doomed.name),
                     style = kfText(),
                 )
             },
             confirmButton = {
-                KfBtn("Delete for good", danger = true, primary = true) {
+                KfBtn(context.getString(R.string.delete_for_good), danger = true, primary = true) {
                     confirmPurge = null
-                    scope.attempt({ notice = "Could not delete the file: $it" }) {
+                    scope.attempt({ notice = context.getString(R.string.could_not_delete_file, it) }) {
                         api.purge(doomed.id)
-                        notice = "Deleted ${doomed.name} for good"
+                        notice = context.getString(R.string.deleted_for_good, doomed.name)
                         reload()
                     }
                 }
             },
-            dismissButton = { KfBtn("Cancel") { confirmPurge = null } },
+            dismissButton = { KfBtn(context.getString(R.string.cancel)) { confirmPurge = null } },
         )
     }
 }

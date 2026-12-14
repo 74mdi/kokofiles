@@ -41,4 +41,64 @@
     <string name="camera_backup_queued">Camera backup queued</string>
     <string name="could_not_read_file">Could not read that file: %1$s</string>
     <string name="could_not_upload_shared">Could not upload the shared file: %1$s</string>
+    <!-- Connect: pairing this phone with a server. -->
+    <string name="connect_title">Connect server</string>
+    <string name="connect_subtitle">Paste the code the web client shows. The app keeps a device token, not your password.</string>
+    <string name="connect_eyebrow">Devices</string>
+    <string name="not_paired_yet">This phone is not paired yet</string>
+    <string name="checked_no_devices">Checked just now: no paired devices</string>
+    <plurals name="checked_devices">
+        <item quantity="one">Checked just now: %d paired device</item>
+        <item quantity="other">Checked just now: %d paired devices</item>
+    </plurals>
+    <string name="could_not_refresh">Could not refresh: %1$s</string>
+    <string name="paired">Paired.</string>
+    <string name="could_not_pair">Could not pair.</string>
+    <string name="server_url">Server URL</string>
+    <string name="server_url_hint">http://192.168.1.10:8787</string>
+    <string name="server_url_field">Server URL field</string>
+    <string name="pairing_code">Pairing code</string>
+    <string name="pairing_code_hint">The code from Connect phone</string>
+    <string name="pairing_code_field">Pairing code field</string>
+    <string name="pairing">Pairing…</string>
+    <string name="pair_this_phone">Pair this phone</string>
+    <string name="scan_qr">Scan QR</string>
+    <string name="refresh_devices">Refresh devices</string>
+    <string name="server_fingerprint">server fingerprint %1$s</string>
+    <string name="paired_devices">Paired devices</string>
+    <string name="paired_devices_note">Revoking one cuts its token immediately.</string>
+    <string name="device_paired_line">%1$s \u00b7 paired %2$s</string>
+    <string name="revoked">revoked</string>
+    <string name="revoke">Revoke</string>
+    <string name="could_not_revoke">Could not revoke %1$s: %2$s</string>
+    <string name="device_revoked">%1$s revoked</string>
+
+    <!-- Trash: what is waiting to be cleared, and the two actions that cannot be undone. -->
+    <string name="trash_title">Trash</string>
+    <string name="trash_subtitle_days">Deleted files stay %1$d days, then the server clears them</string>
+    <string name="trash_subtitle">Deleted files stay here until the server clears them</string>
+    <string name="trash_eyebrow">Recovery</string>
+    <string name="empty_trash">Empty trash</string>
+    <string name="trash_empty_title">Trash is empty</string>
+    <string name="trash_empty_body">Deleted files land here first.</string>
+    <string name="folder">folder</string>
+    <string name="restore">Restore</string>
+    <string name="delete">Delete</string>
+    <string name="could_not_restore_folder">Could not restore the folder: %1$s</string>
+    <string name="could_not_restore_file">Could not restore the file: %1$s</string>
+    <string name="restored">Restored %1$s</string>
+    <string name="empty_trash_title">Empty the trash</string>
+    <string name="empty_trash_body">Delete %1$s for good? They are removed from the server, not moved anywhere else.</string>
+    <string name="delete_n">Delete %1$s</string>
+    <string name="could_not_empty_trash">Could not empty the trash: %1$s</string>
+    <string name="trash_emptied">Trash emptied</string>
+    <string name="cancel">Cancel</string>
+    <string name="delete_for_good">Delete for good</string>
+    <string name="delete_for_good_body">Delete \u201c%1$s\u201d for good? The trash is the last place it exists.</string>
+    <string name="could_not_delete_file">Could not delete the file: %1$s</string>
+    <string name="deleted_for_good">Deleted %1$s for good</string>
+    <plurals name="trash_item_count">
+        <item quantity="one">%d item</item>
+        <item quantity="other">%d items</item>
+    </plurals>
 </resources>
