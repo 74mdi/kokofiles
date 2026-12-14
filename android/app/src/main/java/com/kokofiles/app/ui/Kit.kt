@@ -198,7 +198,7 @@ fun KfBtn(
             .background(fill)
             .border(1.dp, edge, shape)
             .clickable {
-                if (danger) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                if (danger) haptics.performHapticFeedback(HapticFeedbackType.Reject)
                 onClick()
             }
             .padding(horizontal = t.space3.dp),
