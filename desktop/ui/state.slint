@@ -188,6 +188,10 @@ export global State {
     in-out property <string> sort: "name";
     // The sort menu is open over the page. The keys are a set, so they are shown as one.
     in-out property <bool> sort-menu-open: false;
+    // The search the list on screen was fetched with, which is not the same as what is
+    // typed in the field: an empty folder would otherwise claim "no matches" for a
+    // search nobody has run yet.
+    in-out property <string> applied-query: "";
     in-out property <bool> sort-desc: false;
     in-out property <bool> grid: false;
     in-out property <[Crumb]> crumbs: [];

@@ -26,6 +26,9 @@ pub struct Options {
     /// `--menu-probe DIR`: open the sort menu, photograph it, close it with Escape,
     /// photograph that. Behind a flag no normal launch reaches, like the other probes.
     pub menu_probe: Option<PathBuf>,
+    /// `--search-probe DIR`: run a search that matches nothing and photograph what the
+    /// page says, then photograph the cleared result.
+    pub search_probe: Option<PathBuf>,
     /// Start a real upload and capture the window while it runs, so the progress the
     /// code computes can be seen rather than assumed.
     pub upload_probe: Option<(PathBuf, PathBuf)>,
@@ -319,6 +322,7 @@ fn refresh_files(ui: &AppWindow, ctx: &Arc<Ctx>) {
     let api = ctx.api.clone();
     let path = ctx.path.lock().expect("state").clone();
     let query = ctx.query.lock().expect("state").clone();
+    ui.global::<State>().set_applied_query(query.clone().into());
     let (sort, desc) = ctx.sort.lock().expect("state").clone();
     let dir = if desc { "desc" } else { "asc" };
     let ctx = ctx.clone();
@@ -407,6 +411,9 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     }
     if let Some(dir) = opts.menu_probe.clone() {
         menu_probe(&ui, dir);
+    }
+    if let Some(dir) = opts.search_probe.clone() {
+        search_probe(&ui, dir);
     }
     if let Some((dir, file)) = opts.upload_probe.clone() {
         upload_probe(&ui, &ctx, dir, file);
@@ -736,6 +743,48 @@ fn upload_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf, file: PathBuf) {
 /// Escape on the last two so the capture shows what those keys do. Every frame is
 /// the window's own pixels (`take_snapshot`), the same path `--screenshot` uses, so
 /// the proof does not depend on anything outside the app.
+/// Run a search that matches nothing and photograph the answer, then clear it and
+/// photograph the cleared field. `State.query` is set the way the field sets it.
+fn search_probe(ui: &AppWindow, dir: PathBuf) {
+    let _ = std::fs::create_dir_all(&dir);
+    let weak = ui.as_weak();
+    let step = std::cell::Cell::new(0usize);
+    let timer = std::rc::Rc::new(slint::Timer::default());
+    let stopper = timer.clone();
+    timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(900),
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let n = step.get();
+            let shot = |name: &str| {
+                if let Ok(buffer) = ui.window().take_snapshot() {
+                    if let Some(image) = image::RgbaImage::from_raw(
+                        buffer.width(),
+                        buffer.height(),
+                        buffer.as_bytes().to_vec(),
+                    ) {
+                        let _ = image.save(dir.join(name));
+                    }
+                }
+            };
+            match n {
+                0 => {
+                    ui.global::<State>().set_query("zebra".into());
+                    ui.global::<Logic>().invoke_search("zebra".into());
+                }
+                1 => shot("search-no-results.png"),
+                _ => {
+                    shot("search-cleared.png");
+                    stopper.stop();
+                    slint::quit_event_loop().ok();
+                }
+            }
+            step.set(n + 1);
+        },
+    );
+}
+
 /// Open the sort menu, photograph it, then press Escape and photograph the result.
 /// The menu is drawn over the page, so a screenshot of it has to come from the app
 /// that drew it: a copy of the source would not prove the position or the check mark.

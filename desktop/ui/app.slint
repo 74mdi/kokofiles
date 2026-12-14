@@ -436,7 +436,18 @@ component FilesPage inherits Rectangle {
                 }
             }
         }
-        if (State.rows.length == 0 && State.load-error == "" && !State.list-loading) : EmptyState {
+        // Two different empties, told differently: a folder with nothing in it, and a
+        // search that found nothing. The second used to read "This folder is empty" and
+        // offer to upload into a folder the user was only searching.
+        if (State.rows.length == 0 && State.load-error == "" && !State.list-loading && State.applied-query != "") : EmptyState {
+            vertical-stretch: 1;
+            title: "No matches";
+            detail: "Nothing here matches \"" + State.applied-query + "\".";
+            action: "Clear search";
+            has-action: true;
+            acted => { State.query = ""; Logic.search(""); }
+        }
+        if (State.rows.length == 0 && State.load-error == "" && !State.list-loading && State.applied-query == "") : EmptyState {
             vertical-stretch: 1;
             title: "This folder is empty";
             detail: "Upload files or create a webhook for your bots.";
