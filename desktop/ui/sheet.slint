@@ -8,7 +8,7 @@
 import { Theme } from "theme.slint";
 import { Probe } from "state.slint";
 import { State, Logic, SheetKind } from "state.slint";
-import { Btn, Card, Field, Label, MonoText, Icon, RowIcon, IconButton, Hairline, Check, Segmented } from "components.slint";
+import { Btn, Card, Field, Label, MonoText, Icon, RowIcon, IconButton, Hairline, Check, Segmented, SegmentedStack } from "components.slint";
 import { ListView } from "std-widgets.slint";
 
 export component SheetOverlay inherits Rectangle {
@@ -94,7 +94,15 @@ export component SheetOverlay inherits Rectangle {
                 for field in State.fields : VerticalLayout {
                     spacing: 4px;
                     Label { text: field.label; }
-                    if (field.kind == "options") : Segmented {
+                    // Same rule as the settings rows: a row of options that does not fit
+                    // the column stacks. In the share sheet at 320 the 7 and 30 day
+                    // buttons were laid out 20 and 91 px past the window.
+                    if (field.kind == "options" && State.win-w > 480px) : Segmented {
+                        options: field.options;
+                        value: field.value;
+                        picked(v) => { Logic.field-typed(field.key, v); }
+                    }
+                    if (field.kind == "options" && State.win-w <= 480px) : SegmentedStack {
                         options: field.options;
                         value: field.value;
                         picked(v) => { Logic.field-typed(field.key, v); }
