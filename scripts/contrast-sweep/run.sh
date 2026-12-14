@@ -38,14 +38,49 @@ python3 - <<'PY'
 from PIL import Image
 Image.new("RGB", (1200, 800), (120, 140, 160)).save("/tmp/wa-photo-sunset.jpg", quality=85)
 Image.new("RGB", (900, 600), (80, 90, 70)).save("/tmp/wa-roof-photo.jpg", quality=85)
+
+# Every seeded file is a real file of the type its name claims. The seed used to write
+# /dev/urandom into every .pdf and .txt, so the library held files that were only named
+# like a type: the PDF preview handed Chromium noise and the viewer correctly said it
+# could not load the document, and the text preview showed replacement characters. A
+# preview, a download and the zip are worth testing only against the real thing.
+def write_pdf(path, lines):
+    content = ("BT /F1 12 Tf 18 TL 40 790 Td\n" + "".join("(%s) Tj T*\n" % l for l in lines) + "ET\n").encode("latin-1")
+    objs = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>",
+        b"<< /Length " + str(len(content)).encode() + b" >>\nstream\n" + content + b"endstream",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ]
+    out = bytearray(b"%PDF-1.4\n")
+    offsets = []
+    for i, body in enumerate(objs, 1):
+        offsets.append(len(out))
+        out += str(i).encode() + b" 0 obj\n" + body + b"\nendobj\n"
+    xref = len(out)
+    out += b"xref\n0 " + str(len(objs) + 1).encode() + b"\n0000000000 65535 f \n"
+    for off in offsets:
+        out += ("%010d 00000 n \n" % off).encode()
+    out += b"trailer\n<< /Size " + str(len(objs) + 1).encode() + b" /Root 1 0 R >>\nstartxref\n" + str(xref).encode() + b"\n%%EOF\n"
+    open(path, "wb").write(bytes(out))
+
+write_pdf("/tmp/wa-invoice.pdf", [
+    "Invoice 2026-114", "Koko Studio", "", "Design retainer, November      2 400.00",
+    "Hosting, one year                180.00", "", "Total due                      2 580.00",
+])
+write_pdf("/tmp/wa-contract.pdf", [
+    "Service agreement", "", "1. Scope", "The supplier delivers the work described in schedule A.",
+    "", "2. Term", "Twelve months from the date of signature.", "",
+    "3. Payment", "Thirty days from the date of each invoice.",
+])
+write_pdf("/tmp/wa-long.pdf", ["A file whose name is longer than the card that holds it."])
+open("/tmp/wa-notes.txt", "w").write("Shopping\n- coffee beans\n- olive oil\n- printer paper\n\nCall the plumber about the kitchen tap.\n")
+open("/tmp/wa-inside.txt", "w").write("Everything in this folder belongs to the studio project.\n")
 PY
 put() { # localfile  vpath  name
   curl -s -o /dev/null -b "$C" -X POST "$B/api/files/raw?path=$(printf %s "$2" | jq -sRr @uri)&name=$(printf %s "$3" | jq -sRr @uri)" --data-binary "@$1"
 }
-head -c 60000 /dev/urandom > /tmp/wa-invoice.pdf
-head -c 900 /dev/urandom > /tmp/wa-notes.txt
-head -c 120000 /dev/urandom > /tmp/wa-contract.pdf
-head -c 3000 /dev/urandom > /tmp/wa-long.pdf
 put /tmp/wa-invoice.pdf / "invoice-2026-final-v3-approved.pdf"
 put /tmp/wa-notes.txt / "notes.txt"
 put /tmp/wa-photo-sunset.jpg / "photo-sunset.jpg"
@@ -54,7 +89,6 @@ put /tmp/wa-contract.pdf / "contract-signed.pdf"
 put /tmp/wa-long.pdf / "a-file-with-an-extremely-long-name-that-keeps-going-until-it-has-to-be-truncated-somewhere.pdf"
 curl -s -o /dev/null -b "$C" -X POST -H 'content-type: application/json' -d '{"path":"/","name":"proj"}' "$B/api/folders"
 curl -s -o /dev/null -b "$C" -X POST -H 'content-type: application/json' -d '{"path":"/","name":"empty"}' "$B/api/folders"
-head -c 1200 /dev/urandom > /tmp/wa-inside.txt
 put /tmp/wa-inside.txt /proj "inside.txt"
 
 FID=$(curl -s -b "$C" "$B/api/files?path=/" | jq -r '.files[0].id')

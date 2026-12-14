@@ -480,3 +480,16 @@ shipped specs wait three seconds on a page, and the same page then measures clea
 
 What is still open is what section 6 says: the safe-area inset cannot be seen in this
 emulated phone, and nothing in this document was measured on a real device.
+
+## 9. What the harness puts in the library
+
+The seed behind every screenshot in this document used to write `/dev/urandom` into the
+files it named `.pdf` and `.txt`. That made a PDF preview a test of nothing: Chromium was
+handed 60 KB of noise, refused it, and the sheet showed the browser's own "Failed to load
+PDF document." The headers were already right (`200`, `application/pdf`,
+`content-disposition: inline`), so the failure was the fixture and not the server.
+
+Every seeded file is now a real file of the type its name claims: three one-page PDFs
+written with a correct xref table, two real text files, two real JPGs from Pillow. Sizes
+are small, so the storage total in the footer is smaller than it was in the earlier shots.
+A preview, a download and the zip are now worth testing.
