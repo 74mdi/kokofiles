@@ -75,3 +75,10 @@ for (const row of rows.sort((a, b) => b.transfer - a.transfer)) {
 }
 writeFileSync(join(outdir, "bundle.json"), JSON.stringify({ rows, by, total }, null, 1));
 ws.close();
+
+// The budget in docs/ACCEPTANCE.md is 120 KiB for a cold first visit, and a measurement that
+// cannot fail is a note, not a budget. Overridable for a deliberate experiment.
+const budget = Number(process.env.BUNDLE_BUDGET_BYTES ?? 120 * 1024);
+const verdict = total <= budget ? "within" : "OVER";
+console.log(`  budget ${(budget / 1024).toFixed(0)} KiB: ${verdict} by ${Math.abs(total - budget)} bytes`);
+if (total > budget) process.exitCode = 1;

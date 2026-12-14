@@ -44,6 +44,7 @@ def measure(img, rect, scale):
 
 
 def main(path):
+    total_low = 0
     pages = json.load(open(path))
     for page in pages:
         img = Image.open(page["file"])
@@ -73,7 +74,16 @@ def main(path):
         if low:
             worst = min(low, key=lambda r: r["ratio"])
             print(f"   worst: {worst['ratio']:.2f} on {worst['sel'][:60]}")
+        total_low += len(low)
+
+    # A table nobody has to read is worth more than one somebody might: this exits non-zero
+    # when any measured text is under 4.5:1, so a green step means the number was checked.
+    if total_low:
+        print(f"\n{total_low} piece(s) of text under 4.5:1")
+        return 1
+    print("\n0 pieces of text under 4.5:1")
+    return 0
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    sys.exit(main(sys.argv[1]))
