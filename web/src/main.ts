@@ -1,5 +1,5 @@
 // Shell: rail on desktop, bottom nav on phones, and the route table.
-import { api } from "./api.ts";
+import { api, setUnauthorizedHandler } from "./api.ts";
 import { Router } from "./router.ts";
 import { applyAppearance, loadSession, saveSettings, store } from "./state.ts";
 import { copyText, failureNotice, formatBytes, h, icon, mountNotices, toast } from "./ui.ts";
@@ -120,16 +120,25 @@ export async function boot(): Promise<void> {
   // largest element on the page should not wait on the network. A browser that
   // signed in before waits for the session so the app never flashes in.
   const seenBefore = localStorage.getItem("kf_signed") === "1";
-  if (!seenBefore) {
+  // Read at paint time, not captured above: the 401 that sends us here arrives from inside
+  // the very request this function is waiting on, and two boots can be in flight at once.
+  const showLogin = () => {
     root.replaceChildren();
-    renderLogin(root, () => onSignedIn(root));
+    renderLogin(root, () => onSignedIn(root), loginNotice);
+  };
+
+  if (!seenBefore) {
+    showLogin();
     if (await loadSession()) await bootApp(root);
     return;
   }
 
   if (!(await loadSession())) {
-    root.replaceChildren();
-    renderLogin(root, () => onSignedIn(root));
+    // The browser remembered a session and the server no longer has it: an expired cookie
+    // is the ordinary way here, and landing on a blank sign-in screen with no sentence made
+    // it look like the app had forgotten who they were for no reason.
+    if (seenBefore && !loginNotice) loginNotice = "Your session ended. Sign in again.";
+    showLogin();
     return;
   }
   await bootApp(root);
@@ -137,6 +146,7 @@ export async function boot(): Promise<void> {
 
 async function onSignedIn(root: HTMLElement): Promise<void> {
   localStorage.setItem("kf_signed", "1");
+  loginNotice = "";
   await loadSession();
   await bootApp(root);
   await router.navigate(location.pathname === "/" ? "/files" : location.pathname, { replace: true });
@@ -197,8 +207,38 @@ export function signOut(): void {
   void api.logout().finally(() => {
     store.user = null;
     localStorage.removeItem("kf_signed");
-    void boot();
+    // A session that ends mid-use used to leave the whole shell on screen with every action
+// answering "Sign in first." and no way to sign in again: the 401 hook in api.ts existed and
+// nothing had ever installed it. Once per page, not once per request, because several calls
+// can fail together.
+let sessionEnded = false;
+let loginNotice = "";
+setUnauthorizedHandler(() => {
+  if (sessionEnded) return;
+  sessionEnded = true;
+  store.user = null;
+  localStorage.removeItem("kf_signed");
+  loginNotice = "Your session ended. Sign in again.";
+  void boot();
+});
+
+void boot();
   });
 }
+
+// A session that ends mid-use used to leave the whole shell on screen with every action
+// answering "Sign in first." and no way to sign in again: the 401 hook in api.ts existed and
+// nothing had ever installed it. Once per page, not once per request, because several calls
+// can fail together.
+let sessionEnded = false;
+let loginNotice = "";
+setUnauthorizedHandler(() => {
+  if (sessionEnded) return;
+  sessionEnded = true;
+  store.user = null;
+  localStorage.removeItem("kf_signed");
+  loginNotice = "Your session ended. Sign in again.";
+  void boot();
+});
 
 void boot();

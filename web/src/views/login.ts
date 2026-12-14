@@ -2,7 +2,7 @@
 import { api } from "../api.ts";
 import { h, personMessage } from "../ui.ts";
 
-export function renderLogin(root: HTMLElement, onSuccess: () => void | Promise<void>): void {
+export function renderLogin(root: HTMLElement, onSuccess: () => void | Promise<void>, notice = ""): void {
   const error = h("p", { class: "text-[12px] min-h-[16px]", style: "color: var(--kf-danger)", role: "alert" });
   const username = h("input", { class: "kf-input", name: "username", value: "owner", autocomplete: "username", "aria-label": "Username" }) as HTMLInputElement;
   const password = h("input", { class: "kf-input", name: "password", type: "password", autocomplete: "current-password", "aria-label": "Password", placeholder: "Password" }) as HTMLInputElement;
@@ -39,6 +39,9 @@ export function renderLogin(root: HTMLElement, onSuccess: () => void | Promise<v
           h("h1", { class: "kf-display text-[28px] mb-1" }, "KFiles"),
           h("p", { class: "kf-subtitle" }, "Your files, your server"),
         ),
+        // Why the person is looking at this screen again. A toast would have nowhere to
+        // render: boot() has just replaced the shell it would live in.
+        notice ? h("p", { class: "mb-4 text-[12px] leading-5", style: "color: var(--kf-danger)", role: "status" }, notice) : null,
         form,
         h("p", { class: "mt-6 text-[12px] leading-5", style: "color: var(--kf-muted)" },
           "The first password is written to ", h("code", { class: "kf-mono" }, "data/INITIAL_PASSWORD"), " on the machine running the server."),

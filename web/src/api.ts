@@ -51,7 +51,7 @@ export function setUnauthorizedHandler(fn: () => void) {
  *  wait with no end. Uploads and the assemble step ask for their own budget. */
 const DEFAULT_TIMEOUT_MS = 30_000;
 
-export async function request<T>(path: string, init: RequestInit & { timeoutMs?: number } = {}): Promise<T> {
+export async function request<T>(path: string, init: RequestInit & { timeoutMs?: number; skipUnauthorized?: boolean } = {}): Promise<T> {
   const headers = new Headers(init.headers);
   if (init.body && typeof init.body === "string" && !headers.has("content-type")) {
     headers.set("content-type", "application/json");
@@ -76,7 +76,9 @@ export async function request<T>(path: string, init: RequestInit & { timeoutMs?:
     try { body = JSON.parse(text); } catch { body = text; }
   }
   if (!res.ok) {
-    if (res.status === 401) onUnauthorized?.();
+    // A rejected sign-in is not an ended session: the login form has its own sentence for it,
+    // and bouncing to the login screen the person is already looking at would erase it.
+    if (res.status === 401 && !init.skipUnauthorized) onUnauthorized?.();
     throw new ApiError(res.status, body?.error ?? "error", body?.message ?? `Request failed (${res.status}).`, body);
   }
   return body as T;
@@ -92,7 +94,8 @@ export const api = {
   designJson: () => get<{ version: number; designs: Record<string, any> }>("/api/design.json"),
   authState: () => get<{ signed_in: boolean }>("/api/auth/state"),
   me: () => get<{ user: { id: string; username: string }; settings: Settings; storage: Storage }>("/api/auth/me"),
-  login: (username: string, password: string) => post<{ ok: boolean }>("/api/auth/login", { username, password }),
+  login: (username: string, password: string) =>
+    request<{ ok: boolean }>("/api/auth/login", { method: "POST", body: JSON.stringify({ username, password }), skipUnauthorized: true }),
   logout: () => post<{ ok: boolean }>("/api/auth/logout"),
 
   list: (path: string, params: Record<string, string> = {}) => {
