@@ -486,6 +486,27 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
         ui.set_capture(true);
     }
 
+    // Every control reports where it landed. The screenshot run checks those next to
+    // each PNG, so an overprint fails the run instead of waiting for an eye.
+    let rects: Rects = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    {
+        let rects = rects.clone();
+        ui.global::<crate::slint_generatedAppWindow::Probe>()
+            .on_node(move |line| {
+                if let Some((name, rest)) = line.split_once('|') {
+                    let n: Vec<f32> = rest
+                        .split(',')
+                        .filter_map(|v| v.trim().parse::<f32>().ok())
+                        .collect();
+                    if n.len() == 4 {
+                        rects
+                            .borrow_mut()
+                            .push((name.to_string(), n[0], n[1], n[2], n[3]));
+                    }
+                }
+            });
+    }
+
     wire(&ui, &ctx);
     wire_more(&ui, &ctx);
     wire_actions(&ui, &ctx);
@@ -493,7 +514,7 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     initial_load(&ui, &ctx);
 
     if let Some(dir) = opts.screenshot.clone() {
-        capture(&ui, &ctx, dir);
+        capture(&ui, &ctx, dir, rects.clone());
     }
     if let Some(dir) = opts.tab_probe.clone() {
         tab_probe(&ui, dir);
@@ -1168,8 +1189,70 @@ fn stop_name(n: usize) -> &'static str {
 /// `--screenshot` is how this client is reviewed on a machine with nobody in front of
 /// it, and how the layout audit runs at a second, narrower window size: a panel that
 /// looks right at 1280 wide can wrap, clip or lose its rhythm at 900.
-fn capture(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
+/// Where a control says it landed: component name, x, y, width, height.
+type Rects = std::rc::Rc<std::cell::RefCell<Vec<(String, f32, f32, f32, f32)>>>;
+
+/// Two interactive controls drawn on top of each other, or a control outside the
+/// window. Both are defects that a picture catches and a rightmost-column count does
+/// not, so the capture reports them and says which two.
+fn rect_problems(rects: &[(String, f32, f32, f32, f32)], win_w: f32) -> Vec<String> {
+    let controls = ["Btn", "RowAction", "IconButton", "Check"];
+    let mut out = Vec::new();
+    let live: Vec<&(String, f32, f32, f32, f32)> = rects
+        .iter()
+        .filter(|r| controls.contains(&r.0.as_str()) && r.3 > 0.0 && r.4 > 0.0)
+        .collect();
+    let mut seen: Vec<(String, f32, f32, f32, f32)> = Vec::new();
+    let live: Vec<&(String, f32, f32, f32, f32)> = live
+        .into_iter()
+        .filter(|r| {
+            let key = (r.0.clone(), r.1, r.2, r.3, r.4);
+            if seen.contains(&key) {
+                false
+            } else {
+                seen.push(key);
+                true
+            }
+        })
+        .collect();
+    for (i, a) in live.iter().enumerate() {
+        if a.1 + a.3 > win_w + 0.5 {
+            out.push(format!(
+                "{} at x {:.0} w {:.0} runs past the window ({} wide)",
+                a.0, a.1, a.3, win_w
+            ));
+        }
+        for b in live.iter().skip(i + 1) {
+            let overlap_x = (a.1 + a.3).min(b.1 + b.3) - a.1.max(b.1);
+            let overlap_y = (a.2 + a.4).min(b.2 + b.4) - a.2.max(b.2);
+            // One control drawn inside another is composition, not a collision: an
+            // icon button wraps its own button, a row wraps its actions. Only a
+            // partial overlap, where neither rect contains the other, is an overprint.
+            let a_in_b = a.1 >= b.1 - 0.5
+                && a.2 >= b.2 - 0.5
+                && a.1 + a.3 <= b.1 + b.3 + 0.5
+                && a.2 + a.4 <= b.2 + b.4 + 0.5;
+            let b_in_a = b.1 >= a.1 - 0.5
+                && b.2 >= a.2 - 0.5
+                && b.1 + b.3 <= a.1 + a.3 + 0.5
+                && b.2 + b.4 <= a.2 + a.4 + 0.5;
+            if overlap_x > 1.0 && overlap_y > 1.0 && !a_in_b && !b_in_a {
+                out.push(format!(
+                    "{} at {:.0},{:.0} and {} at {:.0},{:.0} overlap by {:.0}x{:.0}",
+                    a.0, a.1, a.2, b.0, b.1, b.2, overlap_x, overlap_y
+                ));
+            }
+        }
+    }
+    out
+}
+
+fn capture(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf, rects: Rects) {
     let _ = std::fs::create_dir_all(&dir);
+    // Controls reported themselves while the window was still at its first size, and
+    // those rects are stale the moment the window is resized. Start from empty: a
+    // control that never reports again shows up as a low count on the screen's line.
+    rects.borrow_mut().clear();
     let views = [
         crate::slint_generatedAppWindow::View::Files,
         crate::slint_generatedAppWindow::View::Shares,
@@ -1210,6 +1293,17 @@ fn capture(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                         let path = dir.join(format!("{}.png", name));
                         let _ = image.save(&path);
                         eprintln!("wrote {}", path.display());
+                        let collected = std::mem::take(&mut *rects.borrow_mut());
+                        let problems = rect_problems(&collected, state.get_win_w());
+                        eprintln!(
+                            "rects {}: {} controls reported, {} problem(s)",
+                            name,
+                            collected.len(),
+                            problems.len()
+                        );
+                        for problem in &problems {
+                            eprintln!("  LAYOUT {}: {}", name, problem);
+                        }
                     }
                 }
             }

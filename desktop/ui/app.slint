@@ -5,7 +5,7 @@
 // no webview and no native widget anywhere.
 
 import { Theme } from "theme.slint";
-import { State, Logic, View, Tone, SheetKind, FileItem, Crumb, DesignItem, DetailRow, FormField, PickItem, LogItem, ShareItem, DeviceItem, TrashItem, TokenItem, EndpointItem, UploadRow, StatItem } from "state.slint";
+import { State, Logic, Probe, View, Tone, SheetKind, FileItem, Crumb, DesignItem, DetailRow, FormField, PickItem, LogItem, ShareItem, DeviceItem, TrashItem, TokenItem, EndpointItem, UploadRow, StatItem } from "state.slint";
 import { ListView } from "std-widgets.slint";
 import { SharesPage, WebhooksPage, ConnectPage, TrashPage } from "screens.slint";
 import { SettingsPage } from "settings.slint";
@@ -14,7 +14,7 @@ import { SortMenu } from "menu.slint";
 
 // The host reads these, so they have to be public from the entry file: a global or
 // a struct that is only imported is not part of the generated API.
-export { State, Logic }
+export { State, Logic, Probe }
 export { Theme }
 export { FileItem, Crumb, DesignItem, DetailRow, FormField, PickItem, LogItem, ShareItem, DeviceItem, TrashItem, TokenItem, EndpointItem, UploadRow, StatItem, SheetKind, Tone, View }
 import { Btn, Field, Icon, RowIcon, IconButton, Label, DisplayText, BodyText, MonoText, Card, Hairline, Badge, Dot, Progress, Check, EmptyState, LoadError, ListSkeleton } from "components.slint";

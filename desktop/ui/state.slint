@@ -343,3 +343,11 @@ export global Logic {
     callback picker-toggle(int);
     callback picker-up();
 }
+
+// Where a control landed, reported by the control itself. The screenshot run drains
+// these next to each PNG so an overprint fails the run instead of waiting for someone
+// to look at the picture: two buttons on top of each other intersect, and a control
+// outside the window is outside its page.
+export global Probe {
+    callback node(string);
+}

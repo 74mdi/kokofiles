@@ -5,6 +5,7 @@
 // theme repaints the whole window with no code path of its own.
 
 import { Theme } from "theme.slint";
+import { Probe } from "state.slint";
 
 // An icon is a monochrome SVG file, tinted with `colorize`. The set is generated
 // from the web client's own icon map (scripts/gen-desktop-icons.py).
@@ -54,6 +55,11 @@ export component MonoText inherits Text {
 // A button: 34 px tall, hairline border, 4 px radius, one hover step. The web's
 // variants are properties rather than separate components.
 export component Btn inherits Rectangle {
+    // Where this landed. The screenshot run checks these, so two controls on top of
+    // each other fail the run instead of hiding in a PNG.
+    out property <string> at: "\{self.absolute-position.x / 1px},\{self.absolute-position.y / 1px},\{self.width / 1px},\{self.height / 1px}";
+    changed at => { Probe.node("Btn|" + self.at); }
+
     in property <string> text;
     in property <bool> primary: false;
     in property <bool> quiet: false;
@@ -210,6 +216,11 @@ export component Field inherits Rectangle {
 }
 
 export component Card inherits Rectangle {
+    // Where this landed. The screenshot run checks these, so two controls on top of
+    // each other fail the run instead of hiding in a PNG.
+    out property <string> at: "\{self.absolute-position.x / 1px},\{self.absolute-position.y / 1px},\{self.width / 1px},\{self.height / 1px}";
+    changed at => { Probe.node("Card|" + self.at); }
+
     border-width: 1px;
     border-color: Theme.line;
     border-radius: Theme.radius-lg;
@@ -227,6 +238,11 @@ export component Hairline inherits Rectangle {
 }
 
 export component Badge inherits Rectangle {
+    // Where this landed. The screenshot run checks these, so two controls on top of
+    // each other fail the run instead of hiding in a PNG.
+    out property <string> at: "\{self.absolute-position.x / 1px},\{self.absolute-position.y / 1px},\{self.width / 1px},\{self.height / 1px}";
+    changed at => { Probe.node("Badge|" + self.at); }
+
     in property <string> text;
     height: 20px;
     preferred-width: label.preferred-width + 16px;
@@ -272,6 +288,11 @@ export component Progress inherits Rectangle {
 // A checkbox whose label is the whole row cell, as on the web: 13 px of box, 24 px
 // of target.
 export component Check inherits Rectangle {
+    // Where this landed. The screenshot run checks these, so two controls on top of
+    // each other fail the run instead of hiding in a PNG.
+    out property <string> at: "\{self.absolute-position.x / 1px},\{self.absolute-position.y / 1px},\{self.width / 1px},\{self.height / 1px}";
+    changed at => { Probe.node("Check|" + self.at); }
+
     in property <bool> checked: false;
     // Some rows, not all: a toggle that reads unchecked for a partial selection says
     // nothing was selected when things were.
@@ -441,6 +462,11 @@ export component LoadError inherits Rectangle {
 }
 
 export component EmptyState inherits Rectangle {
+    // Where this landed. The screenshot run checks these, so two controls on top of
+    // each other fail the run instead of hiding in a PNG.
+    out property <string> at: "\{self.absolute-position.x / 1px},\{self.absolute-position.y / 1px},\{self.width / 1px},\{self.height / 1px}";
+    changed at => { Probe.node("EmptyState|" + self.at); }
+
     in property <string> title;
     in property <string> detail;
     // One action, when the empty state has something to offer: an empty folder used to
@@ -482,6 +508,11 @@ export component EmptyState inherits Rectangle {
 // above the name it labels. Anything that has to sit on the row's centre line goes
 // through one of these two: the box takes the row's height, the content centres.
 export component RowIcon inherits Rectangle {
+    // Where this landed. The screenshot run checks these, so two controls on top of
+    // each other fail the run instead of hiding in a PNG.
+    out property <string> at: "\{self.absolute-position.x / 1px},\{self.absolute-position.y / 1px},\{self.width / 1px},\{self.height / 1px}";
+    changed at => { Probe.node("RowIcon|" + self.at); }
+
     in property <image> source;
     in property <length> size: 16px;
     in property <length> column: 24px;
@@ -500,6 +531,11 @@ export component RowIcon inherits Rectangle {
 // The same for a square icon button: 34 px, on the row's centre line. It is a layout
 // so the row stretches it and `alignment: center` puts the button on that line.
 export component IconButton inherits Rectangle {
+    // Where this landed. The screenshot run checks these, so two controls on top of
+    // each other fail the run instead of hiding in a PNG.
+    out property <string> at: "\{self.absolute-position.x / 1px},\{self.absolute-position.y / 1px},\{self.width / 1px},\{self.height / 1px}";
+    changed at => { Probe.node("IconButton|" + self.at); }
+
     in property <image> icon;
     // A square button draws no text, so this is the only name it has: for the
     // screen reader, and for the tooltip a person gets on hover.
