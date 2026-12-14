@@ -48,7 +48,7 @@ export component SheetOverlay inherits Rectangle {
                     overflow: elide;
                     vertical-alignment: center;
                 }
-                IconButton { icon: @image-url("../assets/icons/close.svg"); clicked => { Logic.sheet-close(); } }
+                IconButton { label: "Close"; icon: @image-url("../assets/icons/close.svg"); clicked => { Logic.sheet-close(); } }
             }
 
             if (State.sheet-message != "") : Text {

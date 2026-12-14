@@ -42,7 +42,28 @@ component RailLink inherits Rectangle {
             vertical-alignment: center;
         }
     }
-    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    accessible-role: button;
+    accessible-label: root.text;
+    ring := Rectangle {
+        x: -3px;
+        y: -3px;
+        width: parent.width + 6px;
+        height: parent.height + 6px;
+        border-width: 2px;
+        border-color: Theme.focus;
+        border-radius: Theme.radius + 3px;
+        visible: focus.has-focus;
+    }
+    focus := FocusScope {
+        key-pressed(event) => {
+            if (event.text == " " || event.text == "\u{000a}" || event.text == "\u{000d}") {
+                root.clicked();
+                return accept;
+            }
+            return reject;
+        }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); focus.focus(); } }
 }
 
 component Rail inherits Rectangle {
@@ -357,8 +378,8 @@ component FilesPage inherits Rectangle {
                         }
                         MonoText { text: row.size; width: 96px; horizontal-alignment: right; }
                         MonoText { text: row.modified; width: 112px; horizontal-alignment: right; }
-                        IconButton { icon: @image-url("../assets/icons/download.svg"); clicked => { Logic.download-row(index); } }
-                        IconButton { icon: @image-url("../assets/icons/more.svg"); clicked => { Logic.open-row(index); } }
+                        IconButton { label: "Download"; icon: @image-url("../assets/icons/download.svg"); clicked => { Logic.download-row(index); } }
+                        IconButton { label: "More actions"; icon: @image-url("../assets/icons/more.svg"); clicked => { Logic.open-row(index); } }
                     }
                     touch := TouchArea {
                         // The row's own buttons sit above this area, so a click on one

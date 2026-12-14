@@ -65,6 +65,10 @@ export component Btn inherits Rectangle {
     in property <image> icon;
     in property <bool> has-icon: false;
     callback clicked;
+    // A screen reader has only what is declared here: the window paints its own
+    // pixels, so a button with no label is an unlabelled button.
+    accessible-role: button;
+    accessible-label: root.text;
 
     height: Theme.btn-height;
     // `.kf-btn` pads 12 px a side and the inner layout already carries that padding,
@@ -105,10 +109,32 @@ export component Btn inherits Rectangle {
     }
 
     property <bool> hovered: touch.has-hover;
+    // Slint draws nothing for a window like this one, so the ring is drawn here. It
+    // sits outside the button's own bounds, which is why the button does not clip.
+    ring := Rectangle {
+        x: -3px;
+        y: -3px;
+        width: parent.width + 6px;
+        height: parent.height + 6px;
+        border-width: 2px;
+        border-color: Theme.focus;
+        border-radius: Theme.radius + 3px;
+        visible: focus.has-focus;
+    }
+    focus := FocusScope {
+        key-pressed(event) => {
+            if (!root.enabled) { return reject; }
+            if (event.text == " " || event.text == "\u{000a}" || event.text == "\u{000d}") {
+                root.clicked();
+                return accept;
+            }
+            return reject;
+        }
+    }
     touch := TouchArea {
         enabled: root.enabled;
         mouse-cursor: pointer;
-        clicked => { root.clicked(); }
+        clicked => { root.clicked(); focus.focus(); }
     }
 }
 
@@ -255,9 +281,32 @@ export component Check inherits Rectangle {
             tint: Theme.accent-fg;
         }
     }
+    in property <string> label: "Select row";
+    accessible-role: checkbox;
+    accessible-label: root.label;
+    accessible-checked: root.checked;
+    ring := Rectangle {
+        x: (parent.width - 17px) / 2;
+        y: (parent.height - 17px) / 2;
+        width: 17px;
+        height: 17px;
+        border-width: 2px;
+        border-color: Theme.focus;
+        border-radius: Theme.radius-sm + 2px;
+        visible: focus.has-focus;
+    }
+    focus := FocusScope {
+        key-pressed(event) => {
+            if (event.text == " " || event.text == "\u{000a}") {
+                root.toggled(!root.checked);
+                return accept;
+            }
+            return reject;
+        }
+    }
     TouchArea {
         mouse-cursor: pointer;
-        clicked => { root.toggled(!root.checked); }
+        clicked => { root.toggled(!root.checked); focus.focus(); }
     }
 }
 
@@ -344,6 +393,9 @@ export component RowIcon inherits Rectangle {
 // so the row stretches it and `alignment: center` puts the button on that line.
 export component IconButton inherits Rectangle {
     in property <image> icon;
+    // A square button draws no text, so this is the only name it has: for the
+    // screen reader, and for the tooltip a person gets on hover.
+    in property <string> label: "";
     in property <bool> quiet: true;
     in property <bool> enabled: true;
     callback clicked;
@@ -358,6 +410,7 @@ export component IconButton inherits Rectangle {
         y: (parent.height - Theme.btn-height) / 2;
         width: Theme.btn-height;
         height: Theme.btn-height;
+        text: root.label;
         square: true;
         quiet: root.quiet;
         icon: root.icon;

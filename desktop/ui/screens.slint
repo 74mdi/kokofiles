@@ -57,7 +57,28 @@ component RowAction inherits Rectangle {
             height: 100%;
         }
     }
-    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    accessible-role: button;
+    accessible-label: root.text;
+    ring := Rectangle {
+        x: (parent.width - label.preferred-width - 24px) / 2 - 3px;
+        y: (parent.height - Theme.btn-height) / 2 - 3px;
+        width: label.preferred-width + 30px;
+        height: Theme.btn-height + 6px;
+        border-width: 2px;
+        border-color: Theme.focus;
+        border-radius: Theme.radius + 3px;
+        visible: focus.has-focus;
+    }
+    focus := FocusScope {
+        key-pressed(event) => {
+            if (event.text == " " || event.text == "\u{000a}" || event.text == "\u{000d}") {
+                root.clicked();
+                return accept;
+            }
+            return reject;
+        }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); focus.focus(); } }
 }
 
 export component SharesPage inherits Rectangle {
@@ -115,8 +136,8 @@ export component SharesPage inherits Rectangle {
                     }
                     MonoText { text: share.expires; width: 110px; horizontal-alignment: right; }
                     MonoText { text: "\{share.downloads}"; width: 96px; horizontal-alignment: right; }
-                    IconButton { cell-height: Theme.row-height + 12px; icon: @image-url("../assets/icons/copy.svg"); clicked => { Logic.copy-text(share.url); } }
-                    IconButton { cell-height: Theme.row-height + 12px; icon: @image-url("../assets/icons/trash.svg"); clicked => { Logic.revoke-share(index); } }
+                    IconButton { label: "Copy link"; cell-height: Theme.row-height + 12px; icon: @image-url("../assets/icons/copy.svg"); clicked => { Logic.copy-text(share.url); } }
+                    IconButton { label: "Revoke link"; cell-height: Theme.row-height + 12px; icon: @image-url("../assets/icons/trash.svg"); clicked => { Logic.revoke-share(index); } }
                 }
                 Rectangle { y: parent.height - 1px; height: 1px; width: 100%; background: Theme.line; }
             }
@@ -226,7 +247,7 @@ export component ConnectPage inherits Rectangle {
                             color: Theme.fg;
                             horizontal-stretch: 1;
                         }
-                        IconButton { icon: @image-url("../assets/icons/copy.svg"); clicked => { Logic.copy-text(State.pair-code); } }
+                        IconButton { label: "Copy code"; icon: @image-url("../assets/icons/copy.svg"); clicked => { Logic.copy-text(State.pair-code); } }
                     }
                     MonoText { text: State.pair-expiry; font-size: 11px; }
                     MonoText { text: State.pair-url; font-size: 10px; overflow: elide; }
