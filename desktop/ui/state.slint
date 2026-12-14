@@ -234,6 +234,9 @@ export global State {
     in-out property <string> pair-expiry: "";
     in-out property <bool> pair-has-code: false;
     in-out property <string> fingerprint: "";
+    // The same digits grouped so the line can wrap at the spaces. Copy and the
+    // comparison use `fingerprint`; this is only what is drawn.
+    in-out property <string> fingerprint-display: "";
     in-out property <[DeviceItem]> devices: [];
 
     // Trash

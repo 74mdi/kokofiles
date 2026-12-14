@@ -398,7 +398,8 @@ export component SegmentedStack inherits VerticalLayout {
     in property <string> value;
     callback picked(string);
     spacing: 4px;
-    alignment: start;
+    // No alignment: the options fill the column they are in, which reads as deliberate
+    // rather than a narrow column of buttons pushed against the right edge.
     for option[index] in root.options : Btn {
         text: index < root.labels.length ? root.labels[index] : option;
         pressed: option == root.value;

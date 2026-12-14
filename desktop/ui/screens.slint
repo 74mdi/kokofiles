@@ -429,7 +429,10 @@ component PairHelp inherits VerticalLayout {
     BodyText { text: "In the KFiles app: Connect → Scan QR. The code works once and expires in five minutes."; wrap: word-wrap; }
     // The fingerprint is what a person reads out to check they are talking to their own
     // server, so it wraps rather than ending in an ellipsis.
-    MonoText { text: "server fingerprint \{State.fingerprint}"; font-size: 11px; wrap: word-wrap; }
+    // Grouped, not elided: the whole point of this line is that a person reads it out and
+    // compares it against the phone, so it wraps at spaces between the groups instead of
+    // setting the page's minimum width and running off the edge. The digits are unchanged.
+    MonoText { text: "server fingerprint \{State.fingerprint-display}"; font-size: 11px; wrap: word-wrap; }
     if (!Theme.compact-table) : HorizontalLayout {
         spacing: 8px;
         alignment: start;
@@ -462,9 +465,6 @@ export component ConnectPage inherits Rectangle {
             title: "Connect phone";
             label: "SCAN ONCE. THE APP KEEPS A DEVICE TOKEN, NOT YOUR PASSWORD";
         }
-        HorizontalLayout {
-            spacing: 24px;
-            alignment: start;
         // Two columns on a wide window, stacked when the window is narrow: the web
         // stacks the same pair at 767 (web/src/app.css). A 280 px card plus a column of
         // text needs about 600 px, and below that the text column was cut by the window
@@ -480,7 +480,6 @@ export component ConnectPage inherits Rectangle {
             alignment: start;
             PairCard { width: 100%; }
             PairHelp { }
-        }
         }
         Label { text: "PAIRED DEVICES"; }
         Card {

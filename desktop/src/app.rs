@@ -1818,6 +1818,7 @@ fn apply_connect(ui: &AppWindow, qr: &crate::api::PairQr, devices: &[Device], fi
     state.set_pair_expiry(crate::format::time_until(qr.expires_at).into());
     state.set_pair_has_code(!qr.code.is_empty());
     state.set_fingerprint(fingerprint.into());
+    state.set_fingerprint_display(crate::format::grouped_fingerprint(fingerprint).into());
     let rows: Vec<crate::DeviceItem> = devices
         .iter()
         .map(|device| crate::DeviceItem {

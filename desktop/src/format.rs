@@ -122,3 +122,41 @@ mod tests {
         assert_eq!(encode("a-b_c.d~e"), "a-b_c.d~e");
     }
 }
+
+/// A fingerprint with a space after every fourth colon-separated group, so it can wrap
+/// inside a narrow column. The groups and their digits are untouched: a person reads the
+/// same characters off the screen and off the phone.
+pub fn grouped_fingerprint(fingerprint: &str) -> String {
+    let mut out = String::with_capacity(fingerprint.len() + fingerprint.len() / 20 + 1);
+    for (index, group) in fingerprint.split(':').enumerate() {
+        if index > 0 {
+            out.push(':');
+            // A space after every fourth group, so the line can wrap without a single
+            // character of the fingerprint being lost or moved.
+            if index % 4 == 0 {
+                out.push(' ');
+            }
+        }
+        out.push_str(group);
+    }
+    out
+}
+
+#[cfg(test)]
+mod grouped_fingerprint_tests {
+    use super::grouped_fingerprint;
+
+    #[test]
+    fn groups_keep_every_character_and_add_only_spaces() {
+        let raw = "ebcb:b715:8070:df10:a20d:ff3f:79f5:1122:3344:5566";
+        let shown = grouped_fingerprint(raw);
+        assert_eq!(shown, "ebcb:b715:8070:df10: a20d:ff3f:79f5:1122: 3344:5566");
+        assert_eq!(shown.replace(' ', ""), raw);
+    }
+
+    #[test]
+    fn a_short_fingerprint_is_left_alone() {
+        assert_eq!(grouped_fingerprint("ab:cd"), "ab:cd");
+        assert_eq!(grouped_fingerprint(""), "");
+    }
+}
