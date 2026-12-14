@@ -272,6 +272,16 @@ if [ "$got0" != "http://10.0.2.2:8787" ] || [ "$got1" != "$CODE" ]; then
   fill_field 0 "http://10.0.2.2:8787" "Server URL field" || true
   fill_field 1 "$CODE" "Pairing code field" || true
   close_keyboard
+  # Read them back again. adb input text drops characters on a loaded emulator, and a
+  # second dropped character used to go unnoticed: the pairing then failed and the run
+  # read as the app refusing a correct code, when the code on screen was never correct.
+  dump
+  got0=$(field_text 0)
+  got1=$(field_text 1)
+  if [ "$got0" != "http://10.0.2.2:8787" ] || [ "$got1" != "$CODE" ]; then
+    echo "PAIRING SETUP FAILED: the fields hold [$got0] and [$got1] after retyping, so anything below is the harness, not the app"
+    exit 1
+  fi
 fi
 
 xy=$(centre_of_text "Pair this phone")
