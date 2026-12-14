@@ -1421,10 +1421,7 @@ fn rect_problems(rects: &[Rect], win_w: f32, win_h: f32, scrolls: bool) -> Vec<S
             ));
         }
         if !scrolls && a.5 < -0.5 {
-            out.push(format!(
-                "{} at y {:.0} starts above the window",
-                a.3, a.5
-            ));
+            out.push(format!("{} at y {:.0} starts above the window", a.3, a.5));
         }
         for b in live.iter().skip(i + 1) {
             let overlap_x = (a.4 + a.6).min(b.4 + b.6) - a.4.max(b.4);
@@ -3568,8 +3565,12 @@ mod layout_tests {
     #[test]
     fn a_control_below_the_window_is_reported() {
         // The share sheet's Create link at 320x400: y 412, 34 tall, window 400.
-        let problems =
-            rect_problems(&[r("Btn[Create link]", 189.0, 412.0, 95.0, 34.0)], 320.0, 400.0, false);
+        let problems = rect_problems(
+            &[r("Btn[Create link]", 189.0, 412.0, 95.0, 34.0)],
+            320.0,
+            400.0,
+            false,
+        );
         assert_eq!(problems.len(), 1, "{problems:?}");
         assert!(problems[0].contains("past the bottom"), "{problems:?}");
     }
@@ -3577,14 +3578,23 @@ mod layout_tests {
     #[test]
     fn a_scrolling_screen_is_not_asked_to_fit_the_window() {
         // A row of a list that scrolls is below the fold on purpose.
-        let problems =
-            rect_problems(&[r("Btn[Create link]", 189.0, 412.0, 95.0, 34.0)], 320.0, 400.0, true);
+        let problems = rect_problems(
+            &[r("Btn[Create link]", 189.0, 412.0, 95.0, 34.0)],
+            320.0,
+            400.0,
+            true,
+        );
         assert!(problems.is_empty(), "{problems:?}");
     }
 
     #[test]
     fn a_control_above_the_window_is_reported() {
-        let problems = rect_problems(&[r("Btn[Cancel]", 112.0, -20.0, 69.0, 34.0)], 320.0, 400.0, false);
+        let problems = rect_problems(
+            &[r("Btn[Cancel]", 112.0, -20.0, 69.0, 34.0)],
+            320.0,
+            400.0,
+            false,
+        );
         assert_eq!(problems.len(), 1, "{problems:?}");
         assert!(problems[0].contains("above the window"), "{problems:?}");
     }
