@@ -1047,6 +1047,10 @@ if [ "$RESUME_FAIL" = "1" ]; then
   echo "RESUME PROOF FAILED: an upload did not survive a dropped network and a reload"
   STATUS=1
 fi
+if [ -f "$OUT/wrong-code-failed" ]; then
+  echo "PAIRING MESSAGE FAILED: a wrong pairing code drew nothing a person could act on (pair-wrong-code.png)"
+  STATUS=1
+fi
 if [ "$RECT_FAIL" != "0" ]; then
   echo "TEXT SWEEP FAILED: $RECT_FAIL screen(s) at 200% text could not show their own words (rect-findings.txt)"
   STATUS=1

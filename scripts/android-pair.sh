@@ -220,6 +220,36 @@ if ! wait_text "Connect server" 30; then
   adb exec-out screencap -p > "$OUT/pair-not-on-connect.png" || true
   exit 1
 fi
+# A pairing code that is not valid, before the real one. The scan path and the typed
+# path both end in the same function, so what a wrong code says on screen is what a bad
+# scan says too, and that is the half of camera pairing an emulator can actually test.
+# The app has to answer with something a person can act on: a code that is not valid is
+# their mistake to fix, not a silent nothing.
+WRONG_FAIL=0
+fill_field 0 "http://10.0.2.2:8787" "Server URL field"
+fill_field 1 "ZZZZZZZZ" "Pairing code field"
+close_keyboard
+xy=$(centre_of_text "Pair this phone")
+if [ -n "$xy" ]; then
+  adb shell input tap $xy
+  sleep 4
+  adb exec-out screencap -p > "$OUT/pair-wrong-code.png" || true
+  dump
+  wrong=$(grep -o 'text="[^"]*"' "$UI" 2>/dev/null | sed 's/text="//;s/"$//' | grep -iE "code|valid|expired|used|pair" | grep -viE "pair this phone|pairing code field|connect server" | head -1)
+  if [ -n "$wrong" ]; then
+    echo "WRONG CODE: the app said [$wrong] (pair-wrong-code.png)"
+  else
+    echo "WRONG CODE FAIL: the app said nothing a person could act on (pair-wrong-code.png)"
+    echo "visible text: $(grep -o 'text="[^"]*"' "$UI" 2>/dev/null | head -20 | tr '\n' ' ')"
+    WRONG_FAIL=1
+    # A marker rather than an exit: the captures below are still worth taking, and the
+    # evidence script turns this into a red run at the end with its own line.
+    touch "$OUT/wrong-code-failed"
+  fi
+else
+  echo "WRONG CODE SKIPPED: no Pair this phone button"
+fi
+
 fill_field 0 "http://10.0.2.2:8787" "Server URL field"
 fill_field 1 "$CODE" "Pairing code field"
 
