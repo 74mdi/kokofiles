@@ -299,6 +299,16 @@ capture "1-files" "Name"
 # crowded bar is exactly what a large font scale breaks, so it is shot at 1.0 and 2.0.
 select_bar_shot() {
   local name=$1
+  # At 200% text the row can be off the bottom of the screen, and tap_desc then finds
+  # nothing. Scroll until it is there, the way a person would.
+  for i in $(seq 1 6); do
+    adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+    adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-select.xml" || true
+    grep -qF 'Select budget-2026.csv' "$OUT/ui-select.xml" && break
+    adb shell input swipe 540 1200 540 700 250 >/dev/null 2>&1 || true
+    sleep 1
+  done
   if tap_desc "Select budget-2026.csv"; then
     sleep 1
     capture "$name" "Move to trash"
@@ -314,12 +324,25 @@ select_bar_shot() {
 # Every screen the bar carries, in both designs. The set is symmetric on purpose:
 # a beside pair needs the same screen from both designs, and a screen captured in
 # one design only is a hole nobody notices until the comparison.
+# A sheet, a dialog or a folder's own screen can be over the bar, and then the tab's
+# label is simply not in the dump: trove-shares failed twice with "could not tap Shares"
+# for that reason. Back closes the sheet; it is only pressed when the bar is missing.
+ensure_nav_bar() {
+  adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-nav.xml" || true
+  grep -qF 'text="Settings"' "$OUT/ui-nav.xml" && return 0
+  adb shell input keyevent 4 >/dev/null 2>&1 || true
+  sleep 1
+}
+
 shoot_tabs() {
   local prefix=$1
   for pair in "Files:files:Name" "Shares:shares:LINKS ANYONE CAN OPEN" "Connect:connect:Connect server" "Trash:trash:Trash"; do
     label=$(echo "$pair" | cut -d: -f1)
     name=$(echo "$pair" | cut -d: -f2)
     want=$(echo "$pair" | cut -d: -f3)
+    ensure_nav_bar
     tap_label "$label" || echo "could not tap $label"
     sleep 2
     capture "$prefix$name" "$want"
