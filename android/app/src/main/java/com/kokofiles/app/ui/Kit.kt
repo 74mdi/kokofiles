@@ -194,7 +194,10 @@ fun KfBtn(
     val haptics = LocalHapticFeedback.current
     Row(
         modifier
-            .height(34.dp)
+            // A minimum, not a height: at 200% text a fixed 34dp control clips its own
+            // words. This is the defect the design specimen had, in the one place every
+            // screen uses.
+            .heightIn(min = 34.dp)
             .clip(shape)
             .background(fill)
             .border(1.dp, edge, shape)
@@ -364,7 +367,7 @@ fun KfInput(
     val label = description
     Box(
         modifier
-            .height(34.dp)
+            .heightIn(min = 34.dp)
             .clip(shape)
             .background(t.surface)
             .border(1.dp, t.line, shape)
@@ -409,7 +412,7 @@ fun KfSelect(
     Row(
         modifier
             .then(if (fill) Modifier.fillMaxWidth() else Modifier.width(width.dp))
-            .height(34.dp)
+            .heightIn(min = 34.dp)
             .clip(shape)
             .background(t.surface)
             .border(1.dp, t.line, shape)

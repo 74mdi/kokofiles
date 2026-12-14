@@ -616,7 +616,7 @@ fun FilesScreen(
                         Row(
                             Modifier
                                 .fillMaxWidth()
-                                .height(tokens.rowHeight.dp)
+                                .heightIn(min = tokens.rowHeight.dp)
                                 .clickable { sortOpen = false; sort = key }
                                 .padding(horizontal = tokens.space3.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -1380,7 +1380,7 @@ private fun InkRow(
     onDelete: () -> Unit,
 ) {
     val tokens = LocalTokens.current
-    val base = Modifier.fillMaxWidth().height(tokens.rowHeight.dp)
+    val base = Modifier.fillMaxWidth().heightIn(min = tokens.rowHeight.dp)
     Row(
         if (onClick != null) base.clickable { onClick() } else base,
         verticalAlignment = Alignment.CenterVertically,
@@ -1430,7 +1430,7 @@ private fun typeBadge(name: String): String {
 @Composable
 private fun InkLine(name: String, value: String) {
     val tokens = LocalTokens.current
-    Row(Modifier.fillMaxWidth().height(tokens.rowHeight.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = tokens.rowHeight.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(name, modifier = Modifier.weight(1f))
         Text(value, style = MaterialTheme.typography.labelSmall, color = tokens.muted)
     }
@@ -2777,7 +2777,7 @@ fun SettingsScreen(
             // its label, the colour it will set, and the value in use.
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(tokens.space2.dp)) {
                 Row(
-                    Modifier.height(34.dp)
+                    Modifier.heightIn(min = 34.dp)
                         .clip(RoundedCornerShape(tokens.radius.dp))
                         .border(1.dp, tokens.line, RoundedCornerShape(tokens.radius.dp))
                         .clickable { accentOpen = true }
