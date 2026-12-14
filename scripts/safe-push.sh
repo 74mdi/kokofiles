@@ -77,6 +77,17 @@ fi
 BASE=$(git rev-parse --verify --quiet "refs/remotes/origin/main" \
     || git rev-parse --verify --quiet refs/heads/main \
     || fail "cannot find origin/main or a local main to diff against")
+# Say out loud where the branch being pushed stands relative to origin/main. A local
+# main that drifted ahead of origin while commits went out to a side branch is how a
+# commit ends up on a branch nobody chose, and one printed line catches it.
+LOCAL_MAIN=$(git rev-parse --verify --quiet refs/heads/main || echo "none")
+echo "safe-push: origin/main $BASE"
+echo "safe-push: local main  $LOCAL_MAIN"
+if [ "$LOCAL_MAIN" = "$BASE" ]; then
+  echo "safe-push: local main and origin/main are the same commit"
+else
+  echo "safe-push: local main is NOT origin/main; this push sends $LOCAL_REF, not local main"
+fi
 if ! git diff --quiet "$BASE" "$LOCAL_REF" -- android/ ; then
   # --verify, because a local branch that does not exist makes rev-parse echo the
   # argument back: "master:android" then reads as a tree hash and the guard refuses a
