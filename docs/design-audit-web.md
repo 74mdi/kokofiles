@@ -425,6 +425,22 @@ stays the only action.
    reason when the selection holds no files, and Trash acts on folders as well as files.
    H2 is done too: a sentence is set as a sentence (`.kf-subtitle`), and the tracked mono
    label is back to being a label.
-5. **H4 and H5, width and the drop zone.** A max reading width at expanded sizes, and the
-   drop zone only where a drag exists, with the chunk note moved to the docs.
-6. The rest: M1–M6, then P1–P2.
+5. **H4 and H5, width and the drop zone.** Done: settings is capped at an 880 px measure,
+   and the drop zone is drawn only above 768 px with a sentence a person can use.
+6. The rest: M1–M6, then P1–P2. Done, each with the finding marked fixed above.
+
+## 8. Where it ended
+
+Every finding in section 4 is fixed, and the fixes were measured the same way the findings
+were. The closing sweep covers seven pages at 390 and 1440, Files at 320 and 768, and Files
+at a 195 CSS px layout (390 at 200 % zoom): **455 pieces of text measured, 0 under 4.5:1,
+worst 6.57:1**, no page with horizontal overflow, and six labelled navigation links at
+every width. Re-run it with:
+
+```bash
+bash scripts/contrast-sweep/run.sh contrast scripts/contrast-sweep/spec-contrast.json /tmp/measure
+```
+
+What is still open is what section 6 says could not be checked here: the dark themes were
+not audited, the safe-area inset cannot be seen in this emulated phone, and nothing in this
+document was measured on a real device.
