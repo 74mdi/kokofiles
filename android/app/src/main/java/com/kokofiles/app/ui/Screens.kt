@@ -706,8 +706,10 @@ fun FilesScreen(
                                 KfLabel(context.getString(R.string.files_pinned))
                             }
                             Spacer(Modifier.height(8.dp))
+                            // The path is not printed here: the card sits directly above the
+                            // folder's own row, and "/bot-uploads" under "bot-uploads" was the
+                            // second half of the duplicate the audit found.
                             Text(folder.name, style = kfText(), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(folder.path, style = kfMono11(), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                     if (chunk.size == 1) Spacer(Modifier.weight(1f))
@@ -743,9 +745,13 @@ fun FilesScreen(
             // No column header on a phone: the site hides it below md and gives the
             // width to the name. The rows still read as one card, drawn by the rows
             // themselves so the list can stay lazy.
-            val total = folders.size + files.size
+            // The first four folders are the pinned strip in Trove. Drawing them again
+            // as rows made one screen show "bot-uploads" twice with the same tap target.
+            val pinnedIds = if (tokens.pinned) folders.take(4).map { it.id }.toSet() else emptySet()
+            val listedFolders = folders.filterNot { it.id in pinnedIds }
+            val total = listedFolders.size + files.size
             if (!gridView) {
-            folders.forEachIndexed { index, folder ->
+            listedFolders.forEachIndexed { index, folder ->
                 val key = "folder:${folder.id}"
                 item(key = key) {
                 StaggerIn(index, motion) {
@@ -771,7 +777,7 @@ fun FilesScreen(
                 }
             }
             files.forEachIndexed { index, file ->
-                val position = folders.size + index
+                val position = listedFolders.size + index
                 item(key = "file:${file.id}") {
                 StaggerIn(position, motion) {
                 KfCardRow(first = position == 0, last = position == total - 1) {
