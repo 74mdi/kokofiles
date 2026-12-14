@@ -37,6 +37,10 @@ data class KFilesTokens(
     val fg: Color,
     val muted: Color,
     val line: Color,
+    // Boundaries that carry meaning: the outline of a checkbox you are meant to hit,
+    // the edge between two rows. `line` measures 1.2:1 in both appearances, which is
+    // fine for decoration and invisible for a control.
+    val lineStrong: Color,
     val surface: Color,
     val surface2: Color,
     val accent: Color,
@@ -77,14 +81,14 @@ private val InkLight = KFilesTokens(
     id = "ink",
     sheet = "",
     name = "Ink",
-    blurb = "Strict monochrome, Space Grotesk, hairlines, compact rows.", bg = Color(0xFFFAFAF9), fg = Color(0xFF1C1917), muted = Color(0xFF78716C), line = Color(0xFFE7E5E4),
+    blurb = "Strict monochrome, Space Grotesk, hairlines, compact rows.", bg = Color(0xFFFAFAF9), fg = Color(0xFF1C1917), muted = Color(0xFF78716C), line = Color(0xFFE7E5E4), lineStrong = Color(0xFF8A817C),
     surface = Color(0xFFFFFFFF), surface2 = Color(0xFFF5F5F4), accent = Color(0xFF1C1917), accentFg = Color(0xFFFAFAF9),
     danger = Color(0xFFB42318), success = Color(0xFF1B6B33), radius = 4, radiusLg = 6, rowHeight = 44, rowPad = 12,
     display = Fonts.SpaceGrotesk, ui = Fonts.SpaceGrotesk, mono = Fonts.PlexMono,
 )
 
 private val InkDark = InkLight.copy(
-    bg = Color(0xFF0C0A09), fg = Color(0xFFFAFAF9), muted = Color(0xFFA8A29E), line = Color(0xFF292524),
+    bg = Color(0xFF0C0A09), fg = Color(0xFFFAFAF9), muted = Color(0xFFA8A29E), line = Color(0xFF292524), lineStrong = Color(0xFF6B615C),
     surface = Color(0xFF141211), surface2 = Color(0xFF1C1917), accent = Color(0xFFFAFAF9), accentFg = Color(0xFF0C0A09),
     danger = Color(0xFFFF8A80), success = Color(0xFF7DD99A),
 )
@@ -93,14 +97,14 @@ private val TroveLight = KFilesTokens(
     id = "trove",
     sheet = "trove",
     name = "Trove",
-    blurb = "Ink and paper, Alata and Instrument Sans, tonal surfaces, softer radii.", bg = Color(0xFFFAFAFA), fg = Color(0xFF111113), muted = Color(0xFF52525B), line = Color(0xFFE4E4E7),
+    blurb = "Ink and paper, Alata and Instrument Sans, tonal surfaces, softer radii.", bg = Color(0xFFFAFAFA), fg = Color(0xFF111113), muted = Color(0xFF52525B), line = Color(0xFFE4E4E7), lineStrong = Color(0xFF8A817C),
     surface = Color(0xFFFFFFFF), surface2 = Color(0xFFF4F4F5), accent = Color(0xFF18181B), accentFg = Color(0xFFFFFFFF),
     danger = Color(0xFFBA1A1A), success = Color(0xFF146C2E), radius = 6, radiusLg = 10, rowHeight = 48, rowPad = 12,
     display = Fonts.Alata, ui = Fonts.InstrumentSans, mono = Fonts.PlexMono,
 )
 
 private val TroveDark = TroveLight.copy(
-    bg = Color(0xFF0F0F10), fg = Color(0xFFF4F4F5), muted = Color(0xFFA1A1AA), line = Color(0xFF27272A),
+    bg = Color(0xFF0F0F10), fg = Color(0xFFF4F4F5), muted = Color(0xFFA1A1AA), line = Color(0xFF27272A), lineStrong = Color(0xFF78716C),
     surface = Color(0xFF18181B), surface2 = Color(0xFF222225), accent = Color(0xFFF4F4F5), accentFg = Color(0xFF111113),
     danger = Color(0xFFFFB4AB), success = Color(0xFF7DD99A),
 )

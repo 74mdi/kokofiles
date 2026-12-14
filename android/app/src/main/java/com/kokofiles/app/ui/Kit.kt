@@ -3,6 +3,7 @@ package com.kokofiles.app.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,6 +47,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -224,19 +226,25 @@ fun KfIconBtn(
     tint: Color? = null,
     size: Int = 14,
     bordered: Boolean = false,
+    touch: Int = 48,
     onClick: (() -> Unit)? = null,
 ) {
     val t = LocalTokens.current
     val shape = RoundedCornerShape(t.radius.dp)
-    Box(
-        modifier
-            .size(34.dp)
-            .clip(shape)
-            .let { if (bordered) it.background(t.surface).border(1.dp, t.line, shape) else it }
-            .let { if (onClick != null) it.clickable { onClick() } else it },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(painterResource(iconRes), contentDescription = description, tint = tint ?: t.muted, modifier = Modifier.size(size.dp))
+    // The drawn button stays 34dp. The target around it is 48dp, because 34dp is not
+    // something a thumb can be asked to hit. A call site that sits inside a 34dp
+    // control row (the toolbar) passes touch = 34 and keeps that row's height.
+    Box(modifier.size(touch.dp), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier
+                .size(34.dp)
+                .clip(shape)
+                .let { if (bordered) it.background(t.surface).border(1.dp, t.line, shape) else it }
+                .let { if (onClick != null) it.clickable { onClick() } else it },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(painterResource(iconRes), contentDescription = description, tint = tint ?: t.muted, modifier = Modifier.size(size.dp))
+        }
     }
 }
 
@@ -534,27 +542,37 @@ fun KfHeading(title: String, subtitle: String? = null, eyebrow: String? = null, 
     }
 }
 
-/** The row checkbox: a 16dp box, the site's size, not Material's 48dp touch target. */
+/** The row checkbox: the site's 16dp box, drawn inside a 48dp target. */
 @Composable
 fun KfCheck(checked: Boolean, description: String, onChange: (Boolean) -> Unit) {
     val t = LocalTokens.current
     val shape = RoundedCornerShape(2.dp)
+    // 16dp is the site's size and it stays the drawn size. The thing a thumb has to
+    // hit is 48dp, and that number is the one that decides whether selecting a file
+    // works at all.
     Box(
         Modifier
-            .size(16.dp)
-            .clip(shape)
-            .background(if (checked) t.accent else t.surface)
-            .border(1.dp, if (checked) t.accent else t.line, shape)
-            .clickable { onChange(!checked) },
+            .size(48.dp)
+            .toggleable(value = checked, role = Role.Checkbox, onValueChange = onChange)
+            .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
-        if (checked) {
-            Icon(
-                painterResource(com.kokofiles.app.R.drawable.kf_check),
-                contentDescription = description,
-                tint = t.accentFg,
-                modifier = Modifier.size(10.dp),
-            )
+        Box(
+            Modifier
+                .size(16.dp)
+                .clip(shape)
+                .background(if (checked) t.accent else t.surface)
+                .border(1.dp, if (checked) t.accent else t.lineStrong, shape),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (checked) {
+                Icon(
+                    painterResource(com.kokofiles.app.R.drawable.kf_check),
+                    contentDescription = null,
+                    tint = t.accentFg,
+                    modifier = Modifier.size(10.dp),
+                )
+            }
         }
     }
 }
@@ -565,10 +583,12 @@ fun KfBadge(text: String, dot: Color? = null, color: Color? = null) {
     val t = LocalTokens.current
     Row(
         Modifier
-            .height(20.dp)
+            // heightIn, not height: a pill has to be as tall as the word inside it,
+            // and at 200% a fixed 20dp let "password" draw outside its own border.
+            .heightIn(min = 20.dp)
             .clip(RoundedCornerShape(999.dp))
-            .border(1.dp, t.line, RoundedCornerShape(999.dp))
-            .padding(horizontal = 8.dp),
+            .border(1.dp, t.lineStrong, RoundedCornerShape(999.dp))
+            .padding(horizontal = 8.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
