@@ -113,26 +113,39 @@ component Rail inherits Rectangle {
             alignment: end;
             spacing: 12px;
             Rectangle { height: 1px; background: Theme.line; }
-            VerticalLayout {
-                spacing: 3px;
-                // A heading with nothing under it is a third way of saying "the fetch
-                // failed" without saying it. The rail says it once, quietly.
-                Label { text: "STORAGE"; }
-                if (State.storage-summary != "") : MonoText { text: State.storage-summary; font-size: 12px; color: Theme.fg; }
-                if (State.storage-summary == "") : MonoText { text: "Storage unavailable"; font-size: 11px; }
-                if (State.dedup-saved != "") : MonoText { text: State.dedup-saved; font-size: 11px; }
-                if (Theme.trove) : Progress { pct: State.stored-pct; }
-                if (Theme.trove) : MonoText { text: State.storage-detail; font-size: 10px; }
+            // The figures are the rail's, but changing anything about them is Settings'
+            // job: the whole block is the way in, which is what someone reaching for a
+            // number they can see expects. It used to be a dead label.
+            storage-link := Rectangle {
+                border-radius: Theme.radius;
+                background: storage-touch.has-hover ? Theme.surface2 : transparent;
+                animate background { duration: Theme.fast(); }
+                VerticalLayout {
+                    spacing: 3px;
+                    padding: 6px;
+                    // A heading with nothing under it is a third way of saying "the fetch
+                    // failed" without saying it. The rail says it once, quietly.
+                    Label { text: "STORAGE"; }
+                    if (State.storage-summary != "") : MonoText { text: State.storage-summary; font-size: 12px; color: Theme.fg; }
+                    if (State.storage-summary == "") : MonoText { text: "Storage unavailable"; font-size: 11px; }
+                    if (State.dedup-saved != "") : MonoText { text: State.dedup-saved; font-size: 11px; }
+                    if (Theme.trove) : Progress { pct: State.stored-pct; }
+                    if (Theme.trove) : MonoText { text: State.storage-detail; font-size: 10px; }
+                }
+                storage-touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { Logic.navigate(View.settings); }
+                }
             }
             Rectangle { height: 1px; background: Theme.line; }
-            VerticalLayout {
-                spacing: 4px;
-                Label { text: "DESIGN"; }
-                HorizontalLayout {
-                    spacing: 4px;
-                    Btn { text: "Ink"; pressed: Theme.design-id == "ink"; horizontal-stretch: 1; clicked => { Logic.set-design("ink"); } }
-                    Btn { text: "Trove"; pressed: Theme.design-id == "trove"; horizontal-stretch: 1; clicked => { Logic.set-design("trove"); } }
-                }
+            // One control per setting: the design is chosen in Settings, where each one
+            // is described, and the rail keeps a way in rather than a second copy of the
+            // switch with no label on it.
+            RailLink {
+                text: "Design";
+                icon: @image-url("../assets/icons/grid.svg");
+                current: State.view == View.settings;
+                clicked => { Logic.navigate(View.settings); }
             }
         }
     }

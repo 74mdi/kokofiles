@@ -6,7 +6,7 @@
 
 import { Theme } from "theme.slint";
 import { State, Logic, View } from "state.slint";
-import { Btn, Card, Label, MonoText, BodyText, Badge, Icon, RowIcon, IconButton, EmptyState, LoadError, ListSkeleton } from "components.slint";
+import { Btn, Card, Label, MonoText, BodyText, Badge, Dot, Icon, RowIcon, IconButton, EmptyState, LoadError, ListSkeleton } from "components.slint";
 
 component PageHeader inherits Rectangle {
     in property <string> title;
@@ -186,7 +186,21 @@ export component WebhooksPage inherits Rectangle {
                         alignment: center;
                         spacing: 0px;
                         Text { text: token.name; font-family: Theme.font-ui; font-size: 13px; color: Theme.fg; }
-                        MonoText { text: token.detail; font-size: 11px; overflow: elide; }
+                        // Whether a token is live decides whether a bot can upload at all,
+                        // so it gets a dot and a colour rather than one word inside the
+                        // meta line at 11 px.
+                        HorizontalLayout {
+                            spacing: 6px;
+                            alignment: start;
+                            Dot { dot-color: token.enabled ? Theme.success : Theme.muted; }
+                            MonoText {
+                                text: token.detail;
+                                font-size: 11px;
+                                color: token.enabled ? Theme.fg : Theme.muted;
+                                overflow: elide;
+                                horizontal-stretch: 1;
+                            }
+                        }
                     }
                     MonoText { text: token.path; width: 120px; horizontal-alignment: right; }
                     RowAction { text: "Log"; clicked => { Logic.token-log(index); } }
