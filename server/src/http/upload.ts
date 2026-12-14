@@ -35,6 +35,24 @@ export function registerUploadRoutes(app: App): void {
       const folder = ensureFolder(app, user.id, normalisePath(body.path ?? "/"));
       const chunkSize = Math.min(Math.max(Number(body.chunk_size) || app.cfg.storage.chunk_size, 256 * 1024), 64 * 1024 * 1024);
       const chunkCount = Math.max(1, Math.ceil(body.size / chunkSize));
+      // An upload with the same name, size and hash in the same folder is the same
+      // bytes. Handing back the open one is what makes a resumed upload resume after a
+      // reload: the client asks where to start and gets the chunks the server already
+      // holds, instead of a fresh id and a re-send from zero. Content is identified by
+      // its sha256, so reusing the row cannot mix two different files.
+      const open = db.query<UploadRow, [string, number, string, string]>(
+        "SELECT * FROM uploads WHERE user_id = ? AND folder_id = ? AND name = ? AND size = ? AND sha256 = ? AND status = 'open' ORDER BY created_at DESC LIMIT 1",
+      ).get(user.id, folder.id, safeName(body.name), body.size, body.sha256);
+      if (open) {
+        return jsonResponse({
+          id: open.id,
+          chunk_size: open.chunk_size,
+          chunk_count: open.chunk_count,
+          received: parseJsonColumn<number[]>(open.received, [], `uploads.received (${open.id})`),
+          path: folder.path,
+          resumed: true,
+        });
+      }
       const id = uid();
       const t = now();
       db.query(
