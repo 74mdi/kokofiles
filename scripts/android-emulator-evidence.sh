@@ -285,7 +285,9 @@ rect_check() {
     return 1
   fi
   RECT_CHECKED=$((RECT_CHECKED + 1))
-  if python3 scripts/android-rect-check.py "$OUT/ui-$name.xml" "$w" "$h" "$name" "--expect=$LABELS" ${must:+--require=$must} | tee -a "$OUT/rect-findings.txt"; then
+  # Quoted: unquoted, "LINKS ANYONE CAN OPEN" split into four arguments and the checker
+  # was told to require the single word "LINKS", which failed every Shares screen.
+  if python3 scripts/android-rect-check.py "$OUT/ui-$name.xml" "$w" "$h" "$name" "--expect=$LABELS" "${must:+--require=$must}" | tee -a "$OUT/rect-findings.txt"; then
     return 0
   fi
   RECT_FAIL=$((RECT_FAIL + 1))
