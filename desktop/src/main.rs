@@ -22,6 +22,7 @@ fn main() {
     let mut screenshot: Option<PathBuf> = None;
     let mut upload: Option<PathBuf> = None;
     let mut size: Option<(f32, f32)> = None;
+    let mut tab_probe: Option<PathBuf> = None;
     let mut remote = String::from("/");
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -29,6 +30,8 @@ fn main() {
             "--server" => server = args.next().unwrap_or_default(),
             "--screenshot" => screenshot = args.next().map(PathBuf::from),
             "--upload" => upload = args.next().map(PathBuf::from),
+            // Review tool: walk the focus chain and capture every stop.
+            "--tab-probe" => tab_probe = args.next().map(PathBuf::from),
             "--path" => remote = args.next().unwrap_or_else(|| "/".into()),
             // The window a screenshot is taken at: most layout defects only show up
             // when the window is narrow, so the audit runs at two sizes.
@@ -67,6 +70,7 @@ fn main() {
         server,
         screenshot,
         size,
+        tab_probe,
     }) {
         eprintln!("kfiles-desktop: {}", err);
         std::process::exit(1);

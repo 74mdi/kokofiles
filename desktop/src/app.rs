@@ -19,6 +19,10 @@ pub struct Options {
     /// The window size a screenshot is taken at. Most layout defects only show up
     /// when the window is narrow, so the audit runs at two sizes.
     pub size: Option<(f32, f32)>,
+    /// Walk the keyboard focus and capture a frame at every stop. A review tool, not
+    /// a feature: it exists so "there is a tab order" can be looked at instead of
+    /// believed.
+    pub tab_probe: Option<PathBuf>,
 }
 
 struct Ctx {
@@ -357,6 +361,9 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     if let Some(dir) = opts.screenshot.clone() {
         capture(&ui, &ctx, dir);
     }
+    if let Some(dir) = opts.tab_probe.clone() {
+        tab_probe(&ui, dir);
+    }
 
     ui.run()
 }
@@ -626,6 +633,71 @@ fn initial_load(ui: &AppWindow, ctx: &Arc<Ctx>) {
             }
         },
     );
+}
+
+/// Walk the focus chain and capture a frame at every stop, then press Enter and
+/// Escape on the last two so the capture shows what those keys do. Every frame is
+/// the window's own pixels (`take_snapshot`), the same path `--screenshot` uses, so
+/// the proof does not depend on anything outside the app.
+fn tab_probe(ui: &AppWindow, dir: PathBuf) {
+    let _ = std::fs::create_dir_all(&dir);
+    let weak = ui.as_weak();
+    let index = std::cell::Cell::new(0usize);
+    // Tab stops, then a sheet opened by the app itself, then Escape on it.
+    const STOPS: usize = 23;
+    // Rc so the closure can stop the timer it runs on; a plain move would take the
+    // timer out of the scope that started it.
+    let timer = std::rc::Rc::new(slint::Timer::default());
+    let stopper = timer.clone();
+    timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(700),
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let n = index.get();
+            if let Ok(buffer) = ui.window().take_snapshot() {
+                if let Some(image) = image::RgbaImage::from_raw(
+                    buffer.width(),
+                    buffer.height(),
+                    buffer.as_bytes().to_vec(),
+                ) {
+                    let _ = image.save(dir.join(format!("{:02}-{}.png", n, stop_name(n))));
+                }
+            }
+            index.set(n + 1);
+            if n + 1 >= STOPS {
+                stopper.stop();
+                slint::quit_event_loop().ok();
+                return;
+            }
+            // Two proofs at the end, both through the app's own paths: a sheet is
+            // opened by calling the same callback the New link button calls, and then
+            // Escape is dispatched at it.
+            if n + 1 == STOPS - 2 {
+                ui.global::<Logic>().invoke_new_share();
+                return;
+            }
+            if n + 1 == STOPS - 1 {
+                ui.window()
+                    .dispatch_event(slint::platform::WindowEvent::KeyPressed {
+                        text: "\u{001b}".into(),
+                    });
+                return;
+            }
+            ui.window()
+                .dispatch_event(slint::platform::WindowEvent::KeyPressed { text: "\t".into() });
+        },
+    );
+}
+
+fn stop_name(n: usize) -> &'static str {
+    match n {
+        0 => "no-focus",
+        20 => "sheet-open",
+        21 => "sheet-escaped",
+        22 => "after-escape",
+        _ => "tab",
+    }
 }
 
 /// Render every screen to a PNG. `--screenshot` is how this client is checked on a

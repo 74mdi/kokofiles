@@ -15,6 +15,24 @@ export component SheetOverlay inherits Rectangle {
     height: 100%;
     background: transparent;
 
+    // Escape closes what it opened. The scope takes focus when a sheet appears, or
+    // the key would go to whatever was focused behind the scrim and do nothing.
+    in property <bool> open: State.sheet != SheetKind.none;
+    changed open => {
+        if (self.open) {
+            sheet-focus.focus();
+        }
+    }
+    sheet-focus := FocusScope {
+        key-pressed(event) => {
+            if (event.text == "\u{001b}") {
+                Logic.sheet-close();
+                return accept;
+            }
+            return reject;
+        }
+    }
+
     // The scrim: the page behind stays visible but dimmed, the way `color-mix`
     // does it on the web.
     Rectangle {
