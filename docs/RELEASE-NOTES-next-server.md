@@ -70,6 +70,9 @@ The phone notes live in the release body; these belong beside them.
 - On a phone, selecting files pushed the whole list down by 90px because the selection bar
   took a row of its own. It now floats above the navigation, so the rows you are tapping
   stay where they are.
+- A file's action menu had no way to move that one file to the trash, so a file could only
+  be deleted by selecting it first, while a folder could be deleted from its own menu. Both
+  menus now end with Move to trash.
 - Folder rows ended in a bare trash button while file rows ended in a menu, so one list
   offered two rules. A folder row now ends in a menu too, with Open, Download as zip and
   Move to trash, which is what its two loose icons did between them.

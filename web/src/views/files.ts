@@ -462,6 +462,15 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
           h("a", { class: "kf-btn", href: api.downloadUrl(file.id), download: file.name }, icon("download", 14), "Download"),
           h("button", { class: "kf-btn", onClick: async () => { await copyAndSay(location.origin + api.downloadUrl(file.id), "Link copied"); } }, icon("copy", 14), "Copy link"),
           h("button", { class: "kf-btn", onClick: () => openShare(file) }, icon("share", 14), "Share link"),
+          // The folder menu has had this since M1; a file could only be trashed by
+          // selecting it first, which made the two menus look alike and act differently.
+          h("button", { class: "kf-btn kf-btn-danger", onClick: async () => {
+            close();
+            if (!(await confirmDialog("Move file to trash", `Move “${file.name}” to the trash?`, "Move to trash"))) return;
+            await api.batch([file.id], "delete");
+            toast("Moved to trash");
+            await refresh();
+          } }, icon("trash", 14), "Move to trash"),
         ),
       ),
       actions: [

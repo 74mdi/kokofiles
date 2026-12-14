@@ -377,6 +377,12 @@ alternative to the primary action on a screen that cannot create a webhook. It n
 "Upload a file to fill it. Bots can fill it too, from Webhooks." and the Upload button
 stays the only action.
 
+One more thing came out of checking the destructive treatment for consistency: a file's
+menu had Preview, Download, Copy link and Share link but no way to trash the file, while
+the folder menu added in M1 does. A file could only be trashed by selecting it first. The
+file menu now ends with **Move to trash** in the same tone, so the two menus that look the
+same act the same.
+
 ## 5. What is already good
 
 - **Hit targets.** At 390 px every interactive element is at least 44 px on the short
