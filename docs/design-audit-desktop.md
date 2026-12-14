@@ -352,3 +352,37 @@ short one.
 - **Drag and drop onto the window**, and the row detail sheet's behaviour after a click.
 - **Anything on Windows.** The build is green in CI; nothing visual has been looked at on
   that platform.
+
+## 9. What changed since
+
+Every finding above has a commit behind it except the two named at the end of this section. Listed here so the document can be read as a record of what was wrong rather than a list of what is still wrong.
+
+| Finding | Commit | What it was |
+| --- | --- | --- |
+| C1 | `3b9f441` | Focusable controls, focus ring, Enter/Space, Escape to the top sheet, Tab in visual order |
+| C2 | `3b9f441` | Accessible name and role on every control |
+| C3 | `82e1221` | The upload strip draws the progress the host already computed |
+| H1 | `984c425`, `99f4ac6` | A failed load leaves a card that stays, with a `Details` line for the runtime's string |
+| H2 | `f7f88c9` | A skeleton while a list loads |
+| H3 | `762bda9` | A sort menu with named directions instead of a cycling button |
+| H4 | `f491665`, `69740c7` | A no-results state that names the query, and an `EmptyState` that fills the space it is given |
+| H5 | `54c9cc1` | A focus ring on every focused control, 2 px offset |
+| H6 | `99f4ac6` | Failures are sentences; the runtime string moves behind `Details` |
+| M1 | `f1110ef` | The table card hugs its rows |
+| M2 | `3562739` | The two row icon buttons sit on the row's centre line |
+| M3 | `adebfdb` | Webhook token state is a dot plus a word |
+| M4 | `adebfdb` | The design switch lives in Settings; the rail links to it |
+| M5 | `adebfdb` | The rail's storage block is the way into Settings |
+| M6 | `22a19db`, `00126ed` | A sheet refuses a nameless folder or rename, and the field says why |
+| M7 | `c2fde4c` | Grid cards get a checkbox and an actions button |
+| P1 | `762bda9` | Sort directions are spelled out |
+| P2 | `9dcba3c` | The accent button reads `Design default` |
+| P3 | `9dcba3c` | The trash note is set in the body face |
+| P5 | `9dcba3c` | Checkbox has a mixed state |
+
+Two are not closed:
+
+- **M6, the typed move path.** A path typed into the move sheet is submitted as typed. Checking it needs the picker's own rules, and the picker validates by navigating; that is its own change.
+- **P4, the rail's `koko` with no label.** Still as it was. It reads as part of the wordmark rather than as a stray name, which is why it stayed low on the list, but it is unchanged.
+
+H5 is only half measured. The focus ring is there and photographed; the 200 % text-scaling half was never driven on this machine, so it is unmeasured rather than done.
