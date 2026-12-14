@@ -409,7 +409,12 @@ component FilesPage inherits Rectangle {
                     padding-left: 12px;
                     padding-right: 12px;
                     spacing: 12px;
-                    Check { checked: false; toggled(v) => { Logic.select-all(v); } }
+                    Check {
+                        checked: State.selected-count > 0 && State.selected-count >= State.rows.length;
+                        mixed: State.selected-count > 0 && State.selected-count < State.rows.length;
+                        label: "Select all rows";
+                        toggled(v) => { Logic.select-all(v); }
+                    }
                     Rectangle { width: 24px; background: transparent; }
                     Label { text: "NAME"; height: 32px; horizontal-stretch: 1; }
                     Label { text: "SIZE"; height: 32px; width: 96px; horizontal-alignment: right; }

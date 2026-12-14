@@ -25,6 +25,7 @@ fn main() {
     let mut tab_probe: Option<PathBuf> = None;
     let mut menu_probe: Option<PathBuf> = None;
     let mut search_probe: Option<PathBuf> = None;
+    let mut select_probe: Option<PathBuf> = None;
     let mut upload_probe: Option<(PathBuf, PathBuf)> = None;
     let mut remote = String::from("/");
     let mut args = std::env::args().skip(1);
@@ -37,6 +38,7 @@ fn main() {
             "--tab-probe" => tab_probe = args.next().map(PathBuf::from),
             "--menu-probe" => menu_probe = args.next().map(PathBuf::from),
             "--search-probe" => search_probe = args.next().map(PathBuf::from),
+            "--select-probe" => select_probe = args.next().map(PathBuf::from),
             // Review tool: upload a file and capture the window while it runs.
             "--upload-probe" => {
                 let dir = args.next().map(PathBuf::from);
@@ -86,6 +88,7 @@ fn main() {
         tab_probe,
         menu_probe,
         search_probe,
+        select_probe,
         upload_probe,
     }) {
         eprintln!("kfiles-desktop: {}", err);

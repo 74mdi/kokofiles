@@ -270,6 +270,9 @@ export component Progress inherits Rectangle {
 // of target.
 export component Check inherits Rectangle {
     in property <bool> checked: false;
+    // Some rows, not all: a toggle that reads unchecked for a partial selection says
+    // nothing was selected when things were.
+    in property <bool> mixed: false;
     callback toggled(bool);
     width: 24px;
     // No fixed height: a layout pins a fixed-height child to the top of the row, which
@@ -291,10 +294,18 @@ export component Check inherits Rectangle {
             y: 0px;
             tint: Theme.accent-fg;
         }
+        if root.mixed && !root.checked : Rectangle {
+            x: 3px;
+            y: (parent.height - 2px) / 2;
+            width: 7px;
+            height: 2px;
+            border-radius: 1px;
+            background: Theme.accent;
+        }
     }
     in property <string> label: "Select row";
     accessible-role: checkbox;
-    accessible-label: root.label;
+    accessible-label: root.mixed ? root.label + ", partly selected" : root.label;
     accessible-checked: root.checked;
     ring := Rectangle {
         x: (parent.width - 15px) / 2;
