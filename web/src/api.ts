@@ -47,12 +47,29 @@ export function setUnauthorizedHandler(fn: () => void) {
   onUnauthorized = fn;
 }
 
-export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+/** Long enough for a slow phone, short enough that a dead server is a message and not a
+ *  wait with no end. Uploads and the assemble step ask for their own budget. */
+const DEFAULT_TIMEOUT_MS = 30_000;
+
+export async function request<T>(path: string, init: RequestInit & { timeoutMs?: number } = {}): Promise<T> {
   const headers = new Headers(init.headers);
   if (init.body && typeof init.body === "string" && !headers.has("content-type")) {
     headers.set("content-type", "application/json");
   }
-  const res = await fetch(path, { ...init, headers, credentials: "same-origin" });
+  const { timeoutMs = DEFAULT_TIMEOUT_MS, signal, ...rest } = init;
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      ...rest, headers, credentials: "same-origin",
+      signal: signal ?? AbortSignal.timeout(timeoutMs),
+    });
+  } catch (err) {
+    const name = err instanceof Error ? err.name : "";
+    if (name === "TimeoutError" || name === "AbortError") {
+      throw new ApiError(0, "timeout", `The server did not answer within ${Math.round(timeoutMs / 1000)} s. Check the connection and try again.`);
+    }
+    throw new ApiError(0, "offline", "The server could not be reached. Check the connection and try again.");
+  }
   const text = await res.text();
   let body: any = null;
   if (text) {
@@ -126,8 +143,12 @@ export const api = {
 
   initUpload: (body: { path: string; name: string; size: number; sha256: string; chunk_size: number }) => post<{ id: string; chunk_size: number; chunk_count: number }>("/api/upload/init", body),
   uploadState: (id: string) => get<{ id: string; received: number[]; missing: number[]; chunk_size: number; chunk_count: number; status: string }>(`/api/upload/${id}/state`),
-  putChunk: (id: string, n: number, chunk: Blob, hash: string) => request<{ ok: boolean }>(`/api/upload/${id}/${n}`, { method: "PUT", body: chunk, headers: { "x-chunk-sha256": hash } }),
-  finishUpload: (id: string) => post<{ file: FileRow; deduped: boolean; saved_bytes: number }>(`/api/upload/${id}/finish`),
+  // A 4 MiB chunk on a slow uplink, and the finish that assembles the whole file
+  // server-side, both outlast a plain JSON call by design.
+  putChunk: (id: string, n: number, chunk: Blob, hash: string) =>
+    request<{ ok: boolean }>(`/api/upload/${id}/${n}`, { method: "PUT", body: chunk, headers: { "x-chunk-sha256": hash }, timeoutMs: 5 * 60_000 }),
+  finishUpload: (id: string) =>
+    request<{ file: FileRow; deduped: boolean; saved_bytes: number }>(`/api/upload/${id}/finish`, { method: "POST", timeoutMs: 5 * 60_000 }),
 };
 
 export type Storage = { files: number; logical_bytes: number; stored_bytes: number; saved_bytes: number; blobs: number; trash_files?: number; trash_bytes?: number };

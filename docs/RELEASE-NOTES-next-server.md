@@ -34,6 +34,10 @@ The phone notes live in the release body; these belong beside them.
 - A host that never resolved held webhook delivery open indefinitely. Resolution
   now gives up after five seconds and the delivery is retried.
 - The pairing code's countdown kept running after you left the screen. It stops.
+- A request the server never answered left the screen waiting with no end. Every call
+  now gives up after thirty seconds, five minutes for an upload chunk and for the
+  step that assembles a finished upload, and says the server did not answer in time
+  so you can try again.
 
 ## Changed
 
