@@ -182,6 +182,7 @@ PY
 wait_text() {
   local want=$1 tries=${2:-20} i
   for ((i = 0; i < tries; i++)); do
+    if [ $((i % 5)) -eq 0 ]; then clear_anr >/dev/null 2>&1 || true; fi
     adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
     adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
     adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-wait.xml" || true
@@ -193,11 +194,61 @@ wait_text() {
   return 1
 }
 
+# A system ANR dialog ("Pixel Launcher isn't responding") covers the app and swallows
+# every tap, and Back does not dismiss it. Run 49247690244 photographed the launcher
+# under three Trove names because of it, which read as three missing screens. The
+# dialog's own buttons are the way out.
+clear_anr() {
+  adb shell dumpsys window 2>/dev/null | grep -q "Application Not Responding" || return 1
+  local label xy
+  for label in "Wait" "Close app"; do
+    adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+    adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-anr.xml" || true
+    xy=$(python3 - "$OUT/ui-anr.xml" "$label" <<'PYANR'
+import re, sys
+xml = open(sys.argv[1]).read()
+for tag in re.findall(r'<node[^>]*>', xml):
+    m = re.search(r'text="([^"]*)"', tag)
+    if not m or m.group(1).strip() != sys.argv[2]:
+        continue
+    b = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', tag)
+    if b:
+        x1, y1, x2, y2 = map(int, b.groups())
+        print((x1 + x2) // 2, (y1 + y2) // 2)
+    break
+PYANR
+)
+    if [ -n "$xy" ]; then
+      echo "dismissing an ANR dialog with [$label]"
+      adb shell input tap $xy >/dev/null 2>&1 || true
+      sleep 3
+      return 0
+    fi
+  done
+  return 0
+}
+
+# Which app has the foreground. A capture of the launcher under a screen's name is a
+# claim that screen was photographed, so the app has to be in front before one is taken.
+focused_is_app() {
+  adb shell dumpsys window 2>/dev/null | grep -m1 "mCurrentFocus" | grep -q "$PKG"
+}
+
 # A screenshot is only written under its real name when the screen it is meant to
 # show is on screen. Otherwise it is kept and reported as unverified, because a
 # mislabeled screenshot is worse than a missing one.
 capture() {
   local name=$1 want=$2
+  clear_anr || true
+  if ! focused_is_app; then
+    # The app lost the foreground: bring it back rather than photograph whatever
+    # replaced it. A cold start is cheap next to a screenshot that lies.
+    echo "$name: the app is not in front, bringing it back"
+    adb shell am start -W -n "$PKG/com.kokofiles.app.MainActivity" >/dev/null 2>&1 || true
+    sleep 3
+    clear_anr || true
+  fi
   if wait_text "$want" 15; then
     sleep 1
     adb exec-out screencap -p > "$OUT/$name.png"
