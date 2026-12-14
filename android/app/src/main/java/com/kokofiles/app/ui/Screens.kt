@@ -278,7 +278,7 @@ fun ConnectScreen(prefs: Prefs, onPaired: () -> Unit) {
                         Column(Modifier.weight(1f)) {
                             Text(device.name, style = kfText(), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(
-                                context.getString(R.string.device_paired_line, device.platform, relativeTime(context, device.lastSeenAt ?: 0L)),
+                                context.getString(R.string.device_paired_line, device.platform, relativeTime(device.lastSeenAt ?: 0L)),
                                 style = kfMono11(), maxLines = 1, overflow = TextOverflow.Ellipsis,
                             )
                         }
@@ -1236,7 +1236,7 @@ private fun relativeTimeCompact(unix: Long): String {
     }
 }
 
-private fun relativeTime(context: android.content.Context, unix: Long): String {
+private fun relativeTime(unix: Long): String {
     if (unix <= 0) return ""
     val diff = System.currentTimeMillis() / 1000 - unix
     return when {
@@ -1349,28 +1349,6 @@ private fun typeBadge(name: String): String {
     }
 }
 
-private fun dayLabel(unix: Long): String {
-    if (unix <= 0) return ""
-    val then = java.util.Calendar.getInstance().apply { timeInMillis = unix * 1000 }
-    val now = java.util.Calendar.getInstance()
-    val sameYear = then.get(java.util.Calendar.YEAR) == now.get(java.util.Calendar.YEAR)
-    val a = java.util.Calendar.getInstance().apply {
-        timeInMillis = unix * 1000
-        set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
-        set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
-    }
-    val b = java.util.Calendar.getInstance().apply {
-        set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
-        set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
-    }
-    val days = ((b.timeInMillis - a.timeInMillis) / 86_400_000L).toInt()
-    return when {
-        days == 0 -> context.getString(R.string.files_today)
-        days == 1 -> context.getString(R.string.files_yesterday)
-        sameYear -> java.text.SimpleDateFormat("MMM d", java.util.Locale.getDefault()).format(java.util.Date(unix * 1000))
-        else -> java.text.SimpleDateFormat("MMM d, yyyy", java.util.Locale.getDefault()).format(java.util.Date(unix * 1000))
-    }
-}
 
 // Every list screen says what it is when it is empty and offers the one action
 // that fills it.
@@ -2342,7 +2320,7 @@ fun WebhooksScreen(api: Api) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         for (hit in hits.take(20)) {
                             Text(
-                                relativeTime(context, hit.ts) + " \u00b7 " + (hit.filename ?: "\u2014") +
+                                relativeTime(hit.ts) + " \u00b7 " + (hit.filename ?: "\u2014") +
                                     " \u00b7 " + humanSize(hit.bytes) + " \u00b7 " + hit.status + " " + hit.result,
                                 style = kfMono11(), maxLines = 2,
                             )
@@ -2365,7 +2343,7 @@ fun WebhooksScreen(api: Api) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         for (delivery in deliveries.take(20)) {
                             Text(
-                                relativeTime(context, delivery.createdAt) + " \u00b7 " + delivery.type +
+                                relativeTime(delivery.createdAt) + " \u00b7 " + delivery.type +
                                     " \u00b7 \u00d7" + delivery.attempts + " \u00b7 " + delivery.state +
                                     (delivery.lastStatus?.let { " $it" } ?: ""),
                                 style = kfMono11(), maxLines = 2,

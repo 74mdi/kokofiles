@@ -402,9 +402,6 @@
     <!-- The last words that were still written in Kotlin. -->
     <string name="connect_bad_qr">That QR code is not a KFiles pairing code.</string>
     <string name="files_actions">Actions</string>
-    <string name="files_file_type">FILE</string>
-    <string name="files_today">Today</string>
-    <string name="files_yesterday">Yesterday</string>
     <string name="settings_on_disk_trash">On disk includes %1$s held by %2$s</string>
     <string name="qr_scan_title">Scan the pairing code</string>
     <string name="qr_point_camera">Point the camera at the QR code on the web client\'s Connect screen.</string>
