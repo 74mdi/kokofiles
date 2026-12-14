@@ -60,7 +60,11 @@ export component SheetOverlay inherits Rectangle {
         // layout's own would ask for a panel taller than the window.
         height: Math.min(
             head.preferred-height + body.preferred-height + actions.preferred-height + 60px,
-            root.height - 64px
+            // 16 px of margin on each side, which is the web's own: its sheet is
+            // `min(460px, calc(100vw - 32px))`. The 64 px here was 32 a side, and on a
+            // 400 px window that is 16% of the screen spent on nothing: the share sheet's
+            // five expiry options did not fit and had to scroll, with the last one clipped.
+            root.height - 32px
         );
         border-width: 1px;
         border-color: Theme.line;
