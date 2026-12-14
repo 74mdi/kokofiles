@@ -297,7 +297,11 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
   // Its second line used to describe chunk size and hashing, which is the server's
   // business; what a person needs to know is that a broken upload picks up again.
   const drop = h("div", { class: "kf-drop mt-3" },
-    h("p", { class: "text-[13px]" }, "Drop files to upload to ", h("span", { class: "kf-mono" }, path)),
+    // At the top level there is no path to name, and "upload to /" reads like a directory
+    // listing of one slash.
+    h("p", { class: "text-[13px]" },
+      path === "/" ? "Drop files to upload here" : "Drop files to upload to ",
+      path === "/" ? null : h("span", { class: "kf-mono" }, path)),
     h("p", { class: "text-[12px] mt-1" }, "A large upload carries on where it stopped if the connection drops."),
   );
 

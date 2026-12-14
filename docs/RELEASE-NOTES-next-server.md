@@ -67,6 +67,8 @@ The phone notes live in the release body; these belong beside them.
   use, because nothing can be dragged onto a page, and its second line described chunk
   sizes and hashing. The box is gone below 768px, and where it stays it says what a person
   needs to know: a large upload carries on where it stopped if the connection drops.
+- The drop area at the top level read "Drop files to upload to /". It now says "Drop files
+  to upload here", and names the folder everywhere else.
 - Settings spread a label and the control it sets to opposite edges of a wide screen, 850px
   apart with nothing between them. The page is capped at a readable width, so they read as
   one row.

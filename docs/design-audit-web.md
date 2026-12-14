@@ -330,6 +330,14 @@ nothing about the files. `files-1440.png`.
 
 ### Polish
 
+**Fixed** in `web: the top level is called here, not a slash`, with a correction to the
+finding. The slash at the root was not the breadcrumb: the breadcrumb is already hidden
+when there is only one crumb (`views/files.ts:42`, `breadcrumbs.length < 2 ? " hidden"`).
+It was the drop line's path, `Drop files to upload to /`, which is the 13 px `kf-mono` span
+the contrast probe found. At the top level it now reads "Drop files to upload here"; inside
+a folder it still names the folder. On a phone the line is gone with the rest of the drop
+area (H5).
+
 **P1. Files root shows a breadcrumb of one slash.** At the root the breadcrumb renders a
 single "/" at 13 px and 3.68:1. It is the least readable text on the first screen and it
 says nothing. `files-390.png`.
