@@ -305,10 +305,11 @@ fun KFilesRoot(prefs: Prefs) {
         // said 360dp in a 1280x720 window on the device, so the rail never appeared.
         BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 600.dp
-        // The screens behind Settings > More are destinations, not the bottom of
-        // the app: system back returns to Settings instead of closing the app.
-        BackHandler(enabled = paired && (tab == Tab.Webhooks || tab == Tab.Trash || tab == Tab.Connect)) {
-            tab = Tab.Settings
+        // Back follows the bar, not a fixed destination: Webhooks and Backups live
+        // behind Settings, so back returns there; a primary tab returns to Files, which
+        // is where the app opens. Back used to send every one of them to Settings.
+        BackHandler(enabled = paired && tab != Tab.Files) {
+            tab = if (tab == Tab.Webhooks || tab == Tab.Backups) Tab.Settings else Tab.Files
         }
         // The label is read once, from the enum, so the bar and any other place that
         // names a destination cannot drift apart.
