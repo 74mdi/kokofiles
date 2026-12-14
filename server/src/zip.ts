@@ -180,11 +180,10 @@ export function zipStream(entries: ZipEntries): ReadableStream<Uint8Array> {
 }
 
 /** Write an archive to a file (used by scheduled backups). */
-export async function zipToFile(path: string, entries: ZipEntries): Promise<{ bytes: number; entries: number }> {
+export async function zipToFile(path: string, entries: ZipEntries): Promise<{ bytes: number }> {
   const writer = Bun.file(path).writer();
-  let bytes = 0, count = 0;
+  let bytes = 0;
   for await (const chunk of generate(asAsync(entries))) { await writer.write(chunk); bytes += chunk.length; }
   await writer.end();
-  count = -1;
-  return { bytes, entries: count };
+  return { bytes };
 }
