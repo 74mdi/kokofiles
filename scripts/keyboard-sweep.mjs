@@ -84,6 +84,16 @@ let checked = 0;
 for (const page of PAGES) {
   await send("Page.navigate", { url: origin + page });
   await sleep(2000);
+  // The page the sweep thinks it is on, checked rather than assumed. With a rejected
+  // sign-in every screen loads the sign-in form, which has its own controls: the sweep then
+  // pressed six of those and reported "every custom-interactive element answered", having
+  // measured none of the app.
+  const landed = JSON.parse(await ev(`JSON.stringify({ path: location.pathname, app: !!document.querySelector('.kf-app-main') })`) || "{}");
+  if (!landed.app || landed.path !== page) {
+    failures.push(`${page} was never reached (landed on ${landed.path || "?"}, app ${landed.app ? "present" : "absent"})`);
+    console.log(`   NOT REACHED: ${page} landed on ${landed.path}, app ${landed.app ? "present" : "absent"}`);
+    continue;
+  }
   const list = await ev(CANDIDATES) || [];
   const skipped = list.filter((c) => DESTRUCTIVE.test(c.label) || OPENS_PICKER.test(c.label));
   if (skipped.length) console.log(`   not pressed (destructive or opens a picker): ${skipped.map((c) => c.label).slice(0, 6).join(", ")}`);
@@ -148,6 +158,14 @@ for (const page of PAGES) {
 }
 
 console.log(`\npressed ${checked} custom-interactive element(s) across ${PAGES.length} screens`);
+// Nothing pressed is not a pass. A sweep whose pages never rendered - a failed sign-in, a
+// server that is not the app, a selector that stopped matching - found no failures because
+// it found nothing, and used to print "every custom-interactive element answered".
+if (checked === 0) {
+  console.log("NOTHING SWEPT: no custom-interactive element was found on any screen, so this proves nothing");
+  await send("Target.closeTarget", { targetId: t.id }).catch(() => {});
+  process.exit(1);
+}
 if (failures.length) {
   console.log(`NO RESPONSE TO ENTER OR SPACE: ${failures.length}`);
   for (const f of failures) console.log("  " + f);
