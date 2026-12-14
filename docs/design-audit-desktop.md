@@ -275,6 +275,12 @@ The same shape appeared in toasts for a failed share, a failed delete and a fail
 **Why it matters:** The grid is the view people pick to look at files, and it is the view where they can do least. Switching to list to delete a file is a step the user should not have to take.
 **Direction:** A checkbox on hover/focus in the card's corner and the `more` button in the same place, both reusing the list row's callbacks.
 
+#### M8. The grid card's 240 x 88 box held a 22 px glyph, because nothing read the thumbnail flag
+**Where:** `desktop/ui/app.slint` (grid card), `desktop/src/app.rs:275` (`has_thumb`), `desktop/ui/state.slint:51`.
+**What:** Every grid card has an image box above the name. It contained one 22 px outline glyph. The listing sends `thumb: true` for any image or video, the server serves a 320 px JPEG at `/api/files/:id/thumb`, and the web client draws it (`web/src/views/files.ts`). The desktop client set `has-thumb` on the row and **no `.slint` file ever read it**: the field was written and never used, so the box was empty space by construction, not because the fixture had no pictures in it.
+**Why it matters:** This is a parity defect, not a polish item. The user's rule is the same features on every client, and a grid of identical empty boxes is the view people pick to look at files. It also reads as a broken image rather than a missing feature, because the box is sized for a picture.
+**Direction:** Fetch the preview for each card that says it has one, keep it by file id, draw it with the type's glyph as the fallback while it loads and when the server cannot make one (415 for a type with no preview, 503 when ffmpeg fails).
+
 ### Polish
 
 #### P1. "Asc"/"Desc" are the only abbreviated labels in the app
@@ -375,6 +381,7 @@ Every finding above has a commit behind it except the two named at the end of th
 | M5 | `adebfdb` | The rail's storage block is the way into Settings |
 | M6 | `22a19db`, `00126ed` | A sheet refuses a nameless folder or rename, and the field says why |
 | M7 | `c2fde4c` | Grid cards get a checkbox and an actions button |
+| M8 | the commit that adds grid previews | Grid cards show the server's preview, with the glyph as the fallback |
 | P1 | `762bda9` | Sort directions are spelled out |
 | P2 | `9dcba3c` | The accent button reads `Design default` |
 | P3 | `9dcba3c` | The trash note is set in the body face |

@@ -762,6 +762,13 @@ impl Api {
         self.get(&format!("/api/files/{}", encode(id)))
     }
 
+    /// The server's 320 px JPEG preview, made on demand by ffmpeg. A type that has no
+    /// thumbnail answers 415 and a preview that could not be made answers 503; both
+    /// mean the caller draws the type's glyph instead of a picture.
+    pub fn thumb(&self, id: &str) -> Result<Vec<u8>> {
+        self.get(&format!("/api/files/{}/thumb", encode(id)))
+    }
+
     /// Resumable upload: init, chunks with their own hashes, finish. The same
     /// protocol the web client uses (web/src/upload.ts), so a transfer started in
     /// one client can be finished in the other.

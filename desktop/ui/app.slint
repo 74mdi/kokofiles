@@ -332,7 +332,19 @@ component FilesPage inherits Rectangle {
                         Rectangle {
                             height: 88px;
                             background: Theme.surface2;
-                            Icon {
+                            // The box is 240 x 88 and used to hold a 22 px glyph and
+                            // nothing else, because nothing read the `thumb` flag the
+                            // server sends and the web client does. A file the server
+                            // can preview shows the preview; everything else, and a
+                            // preview that has not arrived or could not be made, keeps
+                            // the glyph.
+                            if (row.has-thumb && State.previews.length > index && State.previews[index].width > 0) : Image {
+                                source: State.previews[index];
+                                width: 100%;
+                                height: 100%;
+                                image-fit: cover;
+                            }
+                            if (!(row.has-thumb && State.previews.length > index && State.previews[index].width > 0)) : Icon {
                                 source: row.is-folder ? @image-url("../assets/icons/folder.svg") : @image-url("../assets/icons/file.svg");
                                 size: 22px;
                                 tint: Theme.muted;

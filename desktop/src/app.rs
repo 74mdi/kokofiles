@@ -2,7 +2,7 @@
 // state. Every network call happens on its own thread and lands back on the UI
 // thread through invoke_from_event_loop, so the window never blocks on the server.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
@@ -55,6 +55,9 @@ struct Ctx {
     confirm: Mutex<String>,
     picker_dir: Mutex<PathBuf>,
     picker_picks: Mutex<Vec<PathBuf>>,
+    /// Previews by file id, so a rebuilt row model (a selection, a sort) does not ask
+    /// the server again for a picture it already has.
+    previews: Mutex<HashMap<String, Preview>>,
 }
 
 /// "1 file", "3 files": the count and the noun agree, the way the web client's
@@ -320,9 +323,83 @@ fn apply_listing(ui: &AppWindow, ctx: &Arc<Ctx>, listing: &Listing) {
 
     let rows = build_rows(ctx, listing);
     *ctx.rows.lock().expect("state") = rows.clone();
-    state.set_rows(ModelRc::new(VecModel::from(rows)));
+    set_rows_with_previews(ui, ctx, rows);
     state.set_selected_count(ctx.sel.lock().expect("state").len() as i32);
     state.set_drop_path(listing.path.clone().into());
+}
+
+/// Fetch a preview for every card that says it has one and does not have it yet.
+///
+/// The web client shows a picture in the card and the desktop client showed a 22 px
+/// glyph in a 240 x 88 box, because nothing read the `thumb` flag the listing sends.
+/// Each card asks for its own 320 px JPEG once, on its own thread, and the answer is
+/// cached by file id for the session. A request that fails - 415 for a type with no
+/// preview, 503 when the server could not make one - leaves the row without a picture,
+/// which is the glyph, rather than an empty box.
+/// Put the rows on screen with whatever previews are already known, and start a
+/// fetch for the ones that are not. The fetch lands on the previews model itself.
+fn set_rows_with_previews(ui: &AppWindow, ctx: &Arc<Ctx>, rows: Vec<FileItem>) {
+    let state = ui.global::<State>();
+    let cache = ctx.previews.lock().expect("state");
+    let previews: Vec<slint::Image> = rows
+        .iter()
+        .map(|row| {
+            cache
+                .get(row.id.as_str())
+                .map(preview_image)
+                .unwrap_or_default()
+        })
+        .collect();
+    let wanted: Vec<(usize, String)> = rows
+        .iter()
+        .enumerate()
+        .filter(|(index, row)| row.has_thumb && previews[*index].size().width == 0)
+        .map(|(index, row)| (index, row.id.to_string()))
+        .collect();
+    drop(cache);
+    state.set_rows(ModelRc::new(VecModel::from(rows)));
+    state.set_previews(ModelRc::new(VecModel::from(previews)));
+    load_previews(ui, ctx, wanted);
+}
+
+fn load_previews(ui: &AppWindow, ctx: &Arc<Ctx>, wanted: Vec<(usize, String)>) {
+    for (index, id) in wanted {
+        let api = ctx.api.clone();
+        let ctx = ctx.clone();
+        let weak = ui.as_weak();
+        std::thread::spawn(move || {
+            let Some(pixels) = api.thumb(&id).ok().and_then(|bytes| decode_preview(&bytes)) else {
+                return;
+            };
+            ctx.previews
+                .lock()
+                .expect("state")
+                .insert(id, pixels.clone());
+            let _ = weak.upgrade_in_event_loop(move |ui| {
+                let previews = ui.global::<State>().get_previews();
+                if (index as usize) < previews.row_count() {
+                    previews.set_row_data(index, preview_image(&pixels));
+                }
+            });
+        });
+    }
+}
+
+/// Decoded RGBA pixels and their size. `Send`, unlike a Slint image, so it can cross
+/// the thread that fetched it.
+type Preview = (Vec<u8>, u32, u32);
+
+fn decode_preview(bytes: &[u8]) -> Option<Preview> {
+    let picture = image::load_from_memory(bytes).ok()?.to_rgba8();
+    let (width, height) = picture.dimensions();
+    Some((picture.into_raw(), width, height))
+}
+
+fn preview_image(preview: &Preview) -> slint::Image {
+    let (pixels, width, height) = preview;
+    let mut buffer = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(*width, *height);
+    buffer.make_mut_bytes().copy_from_slice(pixels);
+    slint::Image::from_rgba8(buffer)
 }
 
 fn refresh_files(ui: &AppWindow, ctx: &Arc<Ctx>) {
@@ -374,6 +451,7 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
             std::env::var("HOME").unwrap_or_else(|_| "/".into()),
         )),
         picker_picks: Mutex::new(Vec::new()),
+        previews: Mutex::new(HashMap::new()),
     });
 
     let ui = AppWindow::new()?;
