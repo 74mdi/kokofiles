@@ -285,6 +285,13 @@ list, same weight, different rules. `files-1440.png`.
 `env(safe-area-inset-bottom)`, so on a phone with a home indicator the six 10 px labels
 sit inside the system gesture area.
 
+**Fixed** in `web: the phone bar keeps clear of the home indicator`. The bar carries
+`padding-bottom: env(safe-area-inset-bottom)` and the page's bottom padding grows by the
+same amount, so on a phone with a home indicator the tabs sit above the gesture area
+instead of inside it, and the last row is still reachable. The inset is 0 on a device
+without one, so nothing moves there. Visual check only: the emulated phone in this harness
+reports no inset, which is the one case that cannot be seen here.
+
 **M3. At 200 % zoom the layout overflows instead of reflowing.** On a 390 px viewport at
 200 % (a 195 CSS px layout) the toolbar runs past the right edge, the Upload button, the
 file names and the six nav labels are clipped, and a horizontal scrollbar appears. At

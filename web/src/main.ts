@@ -168,7 +168,7 @@ async function bootApp(root: HTMLElement): Promise<void> {
   root.replaceChildren();
 
   const notices = h("div", { class: "px-5 md:px-8 pt-4 max-w-[1160px]" });
-  const outlet = h("main", { class: "px-5 md:px-8 py-6 pb-24 md:pb-10 max-w-[1160px]" });
+  const outlet = h("main", { class: "kf-app-main px-5 md:px-8 py-6 pb-24 md:pb-10 max-w-[1160px]" });
   const shell = h("div", { class: "min-h-dvh md:ml-[220px]" }, notices, outlet);
   root.append(rail(), shell, mobileNav());
   mountNotices(notices);

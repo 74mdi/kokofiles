@@ -645,8 +645,14 @@ body {
   .kf-rail {
     display: none;
   }
+  /* index.html asks for the whole screen (viewport-fit=cover), so the bar owns the strip
+     the system draws its home indicator in, and the page leaves room for the taller bar. */
   .kf-mobile-nav {
     display: flex;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .kf-app-main {
+    padding-bottom: calc(6rem + env(safe-area-inset-bottom));
   }
 }
 @media (min-width: 901px) {

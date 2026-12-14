@@ -60,6 +60,9 @@ The phone notes live in the release body; these belong beside them.
   Files, Shares, Webhooks, Trash or Settings is under 4.5:1 any more. Below 360px the phone
   tabs keep their icon and drop the word, with the name still there for a screen reader and
   on hover, instead of showing six cut-off words.
+- On a phone with a home indicator the bottom navigation sat inside the system gesture
+  area, so the tabs were partly unusable. The bar now keeps clear of it, and the page
+  leaves room for the taller bar.
 - On a phone the page drew a large dashed "drop files to upload" box that a phone cannot
   use, because nothing can be dragged onto a page, and its second line described chunk
   sizes and hashing. The box is gone below 768px, and where it stays it says what a person
