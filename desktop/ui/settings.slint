@@ -13,7 +13,9 @@ component SettingRow inherits Rectangle {
     height: Math.max(56px, column.preferred-height + 24px);
     Rectangle { y: parent.height - 1px; height: 1px; width: 100%; background: Theme.line; }
     column := HorizontalLayout {
-        spacing: 24px;
+        // 24 px is the web's spacing at full width; in a narrow window it is 12,
+        // because at 24 the last segmented option ended 3 px past the edge.
+        spacing: Theme.compact-table ? 12px : 24px;
         VerticalLayout {
             horizontal-stretch: 1;
             // Centred, not stretched: the hint used to sit on the row's hairline.

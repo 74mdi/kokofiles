@@ -318,7 +318,11 @@ component FilesPage inherits Rectangle {
         if (State.grid && State.rows.length > 0) : Flickable {
             vertical-stretch: 1;
             content-width: self.width;
-            GridLayout {
+            // Same omission Settings had: with only content-width set the grid has no
+            // vertical content to scroll, so every row past the first screen was
+            // unreachable rather than merely off-screen.
+            content-height: max(self.height, grid.preferred-height);
+            grid := GridLayout {
                 spacing: 12px;
                 for row[index] in State.rows : Rectangle {
                     width: root.card-width;

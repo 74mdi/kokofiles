@@ -1207,10 +1207,6 @@ const KNOWN_LAYOUT: &[(&str, &str)] = &[
         "a row's clickable area against a checkbox 24x23 apart; the two rects belong to different rows and the check cannot yet tell which row owns which control",
     ),
     (
-        "settings",
-        "one segmented option's button ends 3 px past the window at 450 (x 396 + 57); the setting row does not stack yet, as the web's does at 640",
-    ),
-    (
         "sheet-",
         "any sheet: its buttons against the page's row controls under it, because the sheet is still laid out at its wide size in a 450 px window",
     ),
