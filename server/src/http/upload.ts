@@ -3,7 +3,7 @@ import type { App, Ctx } from "../types.ts";
 import { HttpError, requireUser } from "./auth.ts";
 import { ensureFolder, fileJson, type FolderRow } from "./common.ts";
 import { ingestFile } from "../storage/ingest.ts";
-import { errorResponse, jsonResponse, newHasher, normalisePath, now, safeName, sha256Hex, uid } from "../util.ts";
+import { errorResponse, jsonResponse, newHasher, normalisePath, now, parseJsonColumn, safeName, sha256Hex, uid } from "../util.ts";
 import { mkdirSync, existsSync, rmSync, statSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
@@ -17,6 +17,8 @@ export function registerUploadRoutes(app: App): void {
   const db = app.db;
 
   const uploadDir = (id: string) => join(app.dirs.tmp, id);
+  const receivedParts = (row: UploadRow) =>
+    new Set<number>(parseJsonColumn<number[]>(row.received, [], `uploads.received (${row.id})`));
 
   function getUpload(ctx: Ctx): UploadRow {
     const row = db.query<UploadRow, [string, string]>("SELECT * FROM uploads WHERE id = ? AND user_id = ?").get(ctx.params.id, requireUser(ctx.user).id);
@@ -81,7 +83,7 @@ export function registerUploadRoutes(app: App): void {
       // which leaves the upload permanently "missing" a chunk it has on disk. Read, merge and
       // write below run with no await between them, so a parallel chunk cannot slip in between.
       const fresh = db.query<{ received: string }, [string]>("SELECT received FROM uploads WHERE id = ?").get(upload.id)!;
-      const received = new Set<number>(JSON.parse(fresh.received) as number[]);
+      const received = receivedParts({ ...upload, received: fresh.received });
       received.add(n);
       db.query("UPDATE uploads SET received = ?, updated_at = ? WHERE id = ?").run(JSON.stringify([...received].sort((a, b) => a - b)), now(), upload.id);
       return jsonResponse({ ok: true, chunk: n, received: received.size, chunk_count: upload.chunk_count });
@@ -90,7 +92,7 @@ export function registerUploadRoutes(app: App): void {
 
   app.router.get("/api/upload/:id/state", (ctx) => {
     const upload = getUpload(ctx);
-    const received = new Set<number>(JSON.parse(upload.received) as number[]);
+    const received = receivedParts(upload);
     const missing: number[] = [];
     for (let i = 0; i < upload.chunk_count; i++) if (!received.has(i)) missing.push(i);
     return jsonResponse({
@@ -129,7 +131,7 @@ export function registerUploadRoutes(app: App): void {
   });
 
   async function finishClaimed(user: { id: string }, upload: UploadRow) {
-    const received = new Set<number>(JSON.parse(upload.received) as number[]);
+    const received = receivedParts(upload);
     const missing: number[] = [];
     for (let i = 0; i < upload.chunk_count; i++) if (!received.has(i)) missing.push(i);
     if (missing.length) throw new HttpError(409, "incomplete", `Upload still missing ${missing.length} chunk(s).`, { missing });

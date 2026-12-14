@@ -3,7 +3,7 @@ import type { App, Ctx } from "../types.ts";
 import { HttpError, requireUser } from "./auth.ts";
 import { ensureFolder, fileJson, type FolderRow } from "./common.ts";
 import { ingestFile } from "../storage/ingest.ts";
-import { errorResponse, jsonResponse, newHasher, normalisePath, now, safeName, sha256Hex, uid } from "../util.ts";
+import { errorResponse, jsonResponse, newHasher, normalisePath, now, parseJsonColumn, safeName, sha256Hex, uid } from "../util.ts";
 import { generateSecret, sign, ID_HEADER, SIGNATURE_HEADER, TIMESTAMP_HEADER } from "../webhooks/sign.ts";
 import { assertSafeTarget, deliverDue } from "../webhooks/dispatch.ts";
 import { rmSync, mkdirSync } from "node:fs";
@@ -129,7 +129,11 @@ export function registerWebhookRoutes(app: App): void {
     const rows = db.query<Record<string, unknown>, [string, string, number]>(
       "SELECT id, event_id, type, state, attempts, last_status, last_error, next_at, created_at, updated_at, payload FROM webhook_deliveries WHERE endpoint_id = ? AND user_id = ? ORDER BY created_at DESC LIMIT ?",
     ).all(ctx.params.id, user.id, 200);
-    return jsonResponse({ deliveries: rows.map((r) => ({ ...r, payload: JSON.parse(String(r.payload)) })) });
+    return jsonResponse({
+      deliveries: rows.map((r) => ({
+        ...r, payload: parseJsonColumn<unknown>(String(r.payload), null, `webhook_deliveries.payload (${String(r.id)})`),
+      })),
+    });
   });
 
   app.router.post("/api/webhooks/endpoints/:id/test", (ctx) => {
@@ -268,5 +272,6 @@ function tokenJson(row: TokenRow & { folder_path?: string }) {
 }
 
 function endpointJson(row: EndpointRow) {
-  return { id: row.id, name: row.name, url: row.url, events: normaliseEvents(JSON.parse(row.events)), enabled: !!row.enabled, created_at: row.created_at };
+  const events = parseJsonColumn<string[]>(row.events, ["*"], `webhook_endpoints.events (${row.id})`);
+  return { id: row.id, name: row.name, url: row.url, events: normaliseEvents(events), enabled: !!row.enabled, created_at: row.created_at };
 }

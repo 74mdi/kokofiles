@@ -66,6 +66,21 @@ export function csvEscape(v: unknown): string {
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
+/**
+ * Read a JSON column the server wrote itself. A row that cannot be parsed is reported
+ * with the record it came from and takes the caller's fallback: one corrupt row is not
+ * a reason to answer 500 for the whole list it sits in.
+ */
+export function parseJsonColumn<T>(raw: string | null | undefined, fallback: T, where: string): T {
+  if (raw === null || raw === undefined || raw === "") return fallback;
+  try {
+    return JSON.parse(raw) as T;
+  } catch (err) {
+    console.warn(`[kfiles] unreadable json in ${where}; using the fallback`, err);
+    return fallback;
+  }
+}
+
 export function toCsv(rows: Record<string, unknown>[]): string {
   if (rows.length === 0) return "";
   const cols = Object.keys(rows[0]);

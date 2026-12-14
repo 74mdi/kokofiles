@@ -2,7 +2,7 @@
 import type { App, Ctx } from "../types.ts";
 import { getJsonSetting, setJsonSetting } from "../db.ts";
 import { HttpError, requireUser } from "./auth.ts";
-import { errorResponse, jsonResponse, now, toCsv, uid } from "../util.ts";
+import { errorResponse, jsonResponse, now, parseJsonColumn, toCsv, uid } from "../util.ts";
 import { zipStream, type ZipEntry } from "../zip.ts";
 import { DESIGNS } from "../design.ts";
 import { storageSummary } from "./authroutes.ts";
@@ -167,7 +167,12 @@ export function registerSettingsRoutes(app: App): void {
     const rows = db.query<{ id: string; type: string; data: string; created_at: number }, [string, number]>(
       "SELECT id, type, data, created_at FROM events WHERE user_id = ? ORDER BY created_at DESC LIMIT ?",
     ).all(user.id, limit);
-    return jsonResponse({ events: rows.map((r) => ({ id: r.id, type: r.type, at: r.created_at, data: JSON.parse(r.data).data })) });
+    return jsonResponse({
+      events: rows.map((r) => ({
+        id: r.id, type: r.type, at: r.created_at,
+        data: parseJsonColumn<{ data?: Record<string, unknown> }>(r.data, {}, `events.data (${r.id})`).data ?? {},
+      })),
+    });
   });
 }
 
