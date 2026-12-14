@@ -262,6 +262,31 @@ mind. So the budget stays at 40 MB and the measurement keeps running: a real reg
 still shows up as a bigger number, and a target moved to 45 to meet the code would pass
 and tell nobody anything. A budget quietly raised is worse than a budget missed.
 
+**Measured again, 2026-12-14**, by booting the same command the bench uses and reading
+`/proc/<pid>/status`, to answer "where does it actually go" rather than assume:
+
+```
+bun floor, Bun.serve and no KFiles code   24.8 MB
+all modules imported, nothing served      32.2 MB
+  of that: design.ts tokens               +1.6
+           util, zip, thumbs              +1.4
+           db.ts (SQLite open + schema)   +0.4
+           app.ts (routes, storage, ...)  +0.3
+full boot, FTP off                        42.0 MB
+full boot, FTP on                         42.0 MB
+full boot, --smol                         42.0 MB
+full boot, request-body cap 100 MB        39.9 MB
+full boot, request-body cap 5 GB          42.0 MB
+```
+
+So the FTP listener and `--smol` cost nothing measurable, and the one lever that moves
+the number at all is the request-body cap: Bun holds memory against `maxRequestBodySize`,
+and "unlimited" (the default, which becomes `Number.MAX_SAFE_INTEGER`) costs about 2 MB
+more than a 100 MB cap. Capping uploads at 100 MB to save 2 MB of idle RSS would trade a
+feature for a number, so it was not done. The rest of the gap between 32.2 MB and 42.0 MB
+is the listener, the prepared statements and the jobs the server starts at boot, none of
+which is one thing to trim.
+
 Last measured on the login page, Lighthouse 12, mobile emulation, 2026-12-12: performance
 100, accessibility 100, best practices 100, SEO 100, FCP 1.3 s, LCP 1.3 s, TBT 60 ms,
 CLS 0. Re-measure after touching the client.
