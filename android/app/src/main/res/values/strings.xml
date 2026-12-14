@@ -411,4 +411,16 @@
     <string name="qr_allow_camera">Allow camera</string>
     <string name="qr_app_settings">App settings</string>
     <string name="qr_camera_off">If you turned the camera off for KFiles, Android will not ask again: the app settings page is where it goes back on.</string>
+    <!-- The upload row: what happened to a transfer, in the row itself. -->
+    <string name="kit_transfer_running">%1$s / %2$s \u00b7 %3$s</string>
+    <string name="kit_transfer_done">%1$s uploaded in %2$s</string>
+    <string name="kit_transfer_already_there"> \u00b7 %1$s was already there</string>
+    <string name="kit_transfer_cancelled">Cancelled at %1$s of %2$s \u00b7 the server keeps what arrived</string>
+    <string name="kit_transfer_failed">Failed at %1$s of %2$s \u00b7 %3$s</string>
+    <string name="kit_unknown_error">unknown error</string>
+    <string name="kit_a11y_uploading">Uploading %1$s, %2$d percent</string>
+    <string name="kit_a11y_uploaded">Uploaded %1$s</string>
+    <string name="kit_a11y_cancelled">Upload of %1$s cancelled</string>
+    <string name="kit_a11y_failed">Upload of %1$s failed</string>
+    <string name="kit_dismiss">Dismiss</string>
 </resources>
