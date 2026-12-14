@@ -280,6 +280,13 @@ connection drops." Measured: at 390 the box is not drawn (was 102 px tall, full 
 download and trash buttons; file rows carry play, download and an overflow menu. Same
 list, same weight, different rules. `files-1440.png`.
 
+**Fixed** in `web: a folder row ends the way a file row ends`. Both rows now finish with
+the action you use most and then a menu: a file row keeps play and download and its ⋮, a
+folder row keeps download-as-zip and gains a ⋮ in place of the bare trash button. The
+menu holds Open, Download as zip and Move to trash, which is what the two loose icons were
+doing between them, so nothing was lost and the last element in the list is now the same
+kind of thing on every row.
+
 **M2. The bottom navigation ignores the safe area.** `index.html` sets
 `viewport-fit=cover` and `main.ts:mobileNav()` puts the bar at `bottom-0` with no
 `env(safe-area-inset-bottom)`, so on a phone with a home indicator the six 10 px labels

@@ -230,13 +230,11 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
       // relative time and nothing behind it.
       h("div", { class: "col-mod kf-mono text-[12px] w-28 text-right hidden md:block", style: "color: var(--kf-muted)", title: absoluteTime(folder.updated_at) }, relativeTime(folder.updated_at)),
       h("div", { class: "col-actions flex items-center gap-1" },
-        h("a", { class: "kf-btn kf-icon-btn kf-btn-quiet", href: api.folderZipUrl(folder.id), download: "", "aria-label": `Download ${folder.name} as zip` }, icon("download", 14)),
-        h("button", { class: "kf-btn kf-icon-btn kf-btn-quiet", "aria-label": `Delete ${folder.name}`, onClick: async () => {
-          if (!(await confirmDialog("Move folder to trash", `Move “${folder.name}” and everything in it to the trash?`, "Move to trash"))) return;
-          await api.trashFolder(folder.id);
-          toast("Folder moved to trash");
-          await refresh();
-        } }, icon("trash", 14)),
+        // The same shape as a file row: the thing you do most, then the menu. A folder
+        // row used to end in a bare trash button while a file row ended in a menu, so the
+        // same list offered two different rules for the same question.
+        h("a", { class: "kf-row-act kf-btn kf-icon-btn kf-btn-quiet", href: api.folderZipUrl(folder.id), download: "", "aria-label": `Download ${folder.name} as zip` }, icon("download", 14)),
+        h("button", { class: "kf-btn kf-icon-btn kf-btn-quiet", "aria-label": `More actions for ${folder.name}`, onClick: (e: Event) => { e.stopPropagation(); openFolderActions(folder); } }, icon("more", 14)),
       ),
     );
   }
@@ -473,6 +471,25 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
           } catch (err) { failureNotice(err, `Could not rename ${file.name}`, () => api.rename(file.id, { name: name.value.trim() || file.name })); }
         } },
       ],
+    });
+  }
+
+  function openFolderActions(folder: FolderRow): void {
+    const trash = async (): Promise<void> => {
+      if (!(await confirmDialog("Move folder to trash", `Move “${folder.name}” and everything in it to the trash?`, "Move to trash"))) return;
+      await api.trashFolder(folder.id);
+      toast("Folder moved to trash");
+      await refresh();
+    };
+    let close = () => {};
+    close = sheet({
+      title: folder.name,
+      body: h("div", { class: "flex flex-wrap gap-2" },
+        h("a", { class: "kf-btn", href: `/files${folder.path}` }, icon("folder", 14), "Open"),
+        h("a", { class: "kf-btn", href: api.folderZipUrl(folder.id), download: "" }, icon("download", 14), "Download as zip"),
+        h("button", { class: "kf-btn kf-btn-danger", onClick: async () => { close(); await trash(); } }, icon("trash", 14), "Move to trash"),
+      ),
+      actions: [{ label: "Close", onClick: () => close() }],
     });
   }
 

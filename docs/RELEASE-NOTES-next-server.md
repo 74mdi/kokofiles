@@ -67,6 +67,9 @@ The phone notes live in the release body; these belong beside them.
   use, because nothing can be dragged onto a page, and its second line described chunk
   sizes and hashing. The box is gone below 768px, and where it stays it says what a person
   needs to know: a large upload carries on where it stopped if the connection drops.
+- Folder rows ended in a bare trash button while file rows ended in a menu, so one list
+  offered two rules. A folder row now ends in a menu too, with Open, Download as zip and
+  Move to trash, which is what its two loose icons did between them.
 - The accent colour row read "Custom <swatch> design default", so nothing said that
   clicking opens a colour picker or that "design default" is what Reset restores. The
   button now says "Choose colour", the state sits beside it, and the reset says what it
