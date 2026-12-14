@@ -48,6 +48,14 @@ data class KFilesTokens(
     val pinned: Boolean = false,
     val statusMono: Boolean = true,
     val rowRules: Boolean = true,
+    // The spacing scale. Screens were picking their own 4, 8, 12, 16, 20 and 24 out of
+    // the air, so a design could tune its radii and its type but not its density.
+    val space1: Int = 4,
+    val space2: Int = 8,
+    val space3: Int = 12,
+    val space4: Int = 16,
+    val space5: Int = 20,
+    val space6: Int = 24,
     val surface: Color,
     val surface2: Color,
     val accent: Color,

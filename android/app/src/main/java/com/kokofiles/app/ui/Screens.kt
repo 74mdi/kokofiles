@@ -1968,7 +1968,7 @@ fun TrashScreen(api: Api) {
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-            .padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 96.dp),
+            .padding(start = tokens.space5.dp, end = tokens.space5.dp, top = tokens.space6.dp, bottom = 96.dp),
     ) {
         KfHeading(
             context.getString(R.string.trash_title),
@@ -1985,7 +1985,7 @@ fun TrashScreen(api: Api) {
             },
         )
         notice?.let {
-            Text(it, style = kfText(), color = tokens.muted, modifier = Modifier.padding(bottom = 8.dp))
+            Text(it, style = kfText(), color = tokens.muted, modifier = Modifier.padding(bottom = tokens.space2.dp))
         }
 
         if (loaded && files.isEmpty() && folders.isEmpty()) {
@@ -1994,8 +1994,8 @@ fun TrashScreen(api: Api) {
             KfCard {
                 folders.forEachIndexed { index, folder ->
                     KfRow(last = index == folders.lastIndex && files.isEmpty()) {
-                        Box(Modifier.width(24.dp), contentAlignment = Alignment.Center) {
-                            Icon(painterResource(R.drawable.kf_folder), contentDescription = null, tint = tokens.muted, modifier = Modifier.size(16.dp))
+                        Box(Modifier.width(tokens.space6.dp), contentAlignment = Alignment.Center) {
+                            Icon(painterResource(R.drawable.kf_folder), contentDescription = null, tint = tokens.muted, modifier = Modifier.size(tokens.space4.dp))
                         }
                         Column(Modifier.weight(1f)) {
                             Text(folder.path, style = kfText(), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -2012,8 +2012,8 @@ fun TrashScreen(api: Api) {
                 }
                 files.forEachIndexed { index, file ->
                     KfRow(last = index == files.lastIndex) {
-                        Box(Modifier.width(24.dp), contentAlignment = Alignment.Center) {
-                            Icon(painterResource(R.drawable.kf_file), contentDescription = null, tint = tokens.muted, modifier = Modifier.size(16.dp))
+                        Box(Modifier.width(tokens.space6.dp), contentAlignment = Alignment.Center) {
+                            Icon(painterResource(R.drawable.kf_file), contentDescription = null, tint = tokens.muted, modifier = Modifier.size(tokens.space4.dp))
                         }
                         Column(Modifier.weight(1f)) {
                             Text(file.name, style = kfText(), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -2045,7 +2045,7 @@ fun TrashScreen(api: Api) {
                     pluralStringResource(R.plurals.trash_folders, folders.size, folders.size),
                     pluralStringResource(R.plurals.retention_days, retentionDays, retentionDays),
                 ),
-                style = kfMono11(), modifier = Modifier.padding(top = 16.dp),
+                style = kfMono11(), modifier = Modifier.padding(top = tokens.space4.dp),
             )
         }
     }
