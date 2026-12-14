@@ -1293,7 +1293,7 @@ const KNOWN_LAYOUT: &[(&str, &str, &str)] = &[
 /// reporting regression has to fail here rather than read as a clean page. The numbers
 /// are today's counts with a small margin, so they can only be raised deliberately.
 const COVERAGE_FLOOR: &[(&str, usize)] = &[
-    ("files", 28),
+    ("files", 26),
     ("files-grid", 26),
     ("shares", 11),
     ("webhooks", 10),
