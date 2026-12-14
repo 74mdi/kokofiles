@@ -1781,8 +1781,12 @@ private fun DesignSpecimen(tokens: KFilesTokens, modifier: Modifier = Modifier) 
                 )
             }
         }
+        // A minimum, not a fixed height. At 200% text the sample row's content is taller
+        // than the row height the design uses at 1.0, and a fixed height let it draw over
+        // the button row underneath: the Ink card showed the sample's metadata line with
+        // the Upload button on top of it.
         Row(
-            Modifier.fillMaxWidth().height(tokens.rowHeight.dp),
+            Modifier.fillMaxWidth().heightIn(min = tokens.rowHeight.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(tokens.space2.dp),
         ) {
@@ -1805,10 +1809,12 @@ private fun DesignSpecimen(tokens: KFilesTokens, modifier: Modifier = Modifier) 
                 )
             }
         }
+        // The same reason as the row above: the button grows with its word at a large
+        // text scale instead of being clipped to a height chosen for 1.0.
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(tokens.space2.dp)) {
             Box(
                 Modifier
-                    .height(30.dp)
+                    .heightIn(min = 30.dp)
                     .clip(shape)
                     .background(tokens.accent)
                     .padding(horizontal = tokens.space3.dp),
@@ -1819,6 +1825,7 @@ private fun DesignSpecimen(tokens: KFilesTokens, modifier: Modifier = Modifier) 
                     style = TextStyle(fontFamily = tokens.ui, fontSize = 12.sp),
                     color = tokens.accentFg,
                     maxLines = 1,
+                    modifier = Modifier.padding(vertical = 6.dp),
                 )
             }
             Box(
