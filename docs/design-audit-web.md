@@ -181,6 +181,16 @@ event can notify a bot.", which at 390 px takes two lines directly under the hea
 is the loudest thing in the top third of the screen. Webhooks and Shares both do this;
 Files and Trash keep it to one short line. `webhooks-390.png`, `shares-390.png`.
 
+**Fixed** in `web: a sentence is set as a sentence`. `.kf-subtitle` is 13 px, sentence
+case, no tracking, muted, capped at 62 characters so it does not run the width of a
+desktop column. Every page subtitle uses it: Webhooks, Shares, Connect, Settings, Trash,
+and the sign-in tagline, plus the storage note under the stat grid, which was a full
+sentence in caps. `.kf-label` is now only used for labels: table headers, field labels,
+"1 selected", "Storage", "Design". At 390 the Webhooks subtitle is one line instead of
+two, and the heading is the largest thing on the screen again.
+`design-audit-shots-web/webhooks-390-subtitle.png` against the old
+`webhooks-390.png`.
+
 **H3. Share does nothing when only folders are selected.**
 `views/files.ts:448-450` builds the id list and returns early when it is empty, and the
 filter before it drops every `folder:` id. So: select a folder, press Share, and there is
@@ -302,6 +312,8 @@ action.
    six seconds; an unhandled rejection becomes a notice, so no handler fails silently.
 4. **H3, Share on a folder.** Done: Share and Move to… are disabled with one visible
    reason when the selection holds no files, and Trash acts on folders as well as files.
+   H2 is done too: a sentence is set as a sentence (`.kf-subtitle`), and the tracked mono
+   label is back to being a label.
 5. **H4 and H5, width and the drop zone.** A max reading width at expanded sizes, and the
    drop zone only where a drag exists, with the chunk note moved to the docs.
 6. The rest: M1–M6, then P1–P2.

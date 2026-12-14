@@ -117,7 +117,7 @@ export async function settingsView(outlet: HTMLElement): Promise<void> {
     h("header", { class: "mb-6" },
       h("p", { class: "kf-eyebrow mb-1 trove-only" }, "System"),
         h("h1", { class: "kf-display text-[24px]" }, "Settings"),
-      h("p", { class: "kf-label" }, "Appearance, storage, backups, and the danger zone"),
+      h("p", { class: "kf-subtitle" }, "Appearance, storage, backups, and the danger zone"),
     ),
 
     h("section", { class: "mb-8" },
@@ -155,7 +155,7 @@ export async function settingsView(outlet: HTMLElement): Promise<void> {
       // The trash holds bytes the disk cannot free yet. Saying so here keeps the
       // On disk figure reconcilable with what the filesystem actually carries.
       (store.storage.trash_bytes ?? 0) > 0
-        ? h("p", { class: "kf-label mt-2" },
+        ? h("p", { class: "kf-subtitle mt-2" },
             `On disk includes ${formatBytes(store.storage.trash_bytes ?? 0)} held by ${store.storage.trash_files ?? 0} item(s) in the trash, freed when the retention runs out or you empty it.`)
         : null,
       stats

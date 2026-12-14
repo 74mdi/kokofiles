@@ -12,7 +12,7 @@ export async function sharesView(outlet: HTMLElement): Promise<void> {
         h("div", {},
           h("p", { class: "kf-eyebrow mb-1 trove-only" }, "Sharing"),
         h("h1", { class: "kf-display text-[24px]" }, "Shares"),
-          h("p", { class: "kf-label" }, "Links anyone can open, with optional expiry and password"),
+          h("p", { class: "kf-subtitle" }, "Links anyone can open, with optional expiry and password"),
         ),
         h("button", { class: "kf-btn kf-btn-primary", onClick: () => openNew() }, icon("plus", 14), "New link"),
       ),

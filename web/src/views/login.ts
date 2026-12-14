@@ -37,7 +37,7 @@ export function renderLogin(root: HTMLElement, onSuccess: () => void | Promise<v
       h("div", { class: "w-full max-w-[360px]" },
         h("div", { class: "mb-8" },
           h("h1", { class: "kf-display text-[28px] mb-1" }, "KFiles"),
-          h("p", { class: "kf-label" }, "Your files, your server"),
+          h("p", { class: "kf-subtitle" }, "Your files, your server"),
         ),
         form,
         h("p", { class: "mt-6 text-[12px] leading-5", style: "color: var(--kf-muted)" },

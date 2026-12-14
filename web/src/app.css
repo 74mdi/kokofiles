@@ -289,6 +289,17 @@ body {
   color: var(--kf-muted);
 }
 
+/* A sentence is set as a sentence. The label treatment above is uppercase mono with wide
+   tracking, which is right for NAME and SIZE and wrong for a page's one line of
+   explanation: at 390 px a sentence in it wraps to three lines and shouts the least
+   important text on the screen. */
+.kf-subtitle {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--kf-muted);
+  max-width: 62ch;
+}
+
 .kf-rule {
   border-top: 1px solid var(--kf-line);
 }

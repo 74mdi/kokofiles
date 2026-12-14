@@ -11,7 +11,7 @@ export async function trashView(outlet: HTMLElement): Promise<void> {
         h("div", {},
           h("p", { class: "kf-eyebrow mb-1 trove-only" }, "Recovery"),
         h("h1", { class: "kf-display text-[24px]" }, "Trash"),
-          h("p", { class: "kf-label" }, `Deleted files stay ${state.retention_days} days, then the server clears them`),
+          h("p", { class: "kf-subtitle" }, `Deleted files stay ${state.retention_days} days, then the server clears them`),
         ),
         state.files.length + state.folders.length > 0
           ? h("button", { class: "kf-btn kf-btn-danger-quiet", onClick: async () => {
