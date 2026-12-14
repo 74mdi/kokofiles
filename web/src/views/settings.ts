@@ -5,11 +5,9 @@ import { applyAppearance, saveSettings, store } from "../state.ts";
 import { confirmDialog, emptyState, formatBytes, h, icon, toast } from "../ui.ts";
 
 export async function settingsView(outlet: HTMLElement): Promise<void> {
-  // The design card's selected state has to come from the same read the page is
-  // drawn from. It used to come from the cached store, so a page loaded just after
-  // a design change made somewhere else rendered the new design and put the ring on
-  // the old card: a person reads that ring as "my setting did not change" and stops
-  // looking. One read, then both the ring and the applied design agree.
+  // The design card's ring and the applied design come from the same read, so a page
+  // loaded after a change made elsewhere cannot show the new design with the ring on
+  // the old card, which reads as "my setting did not change".
   const [stats, fresh] = await Promise.all([
     api.stats().catch(() => null),
     api.settings().catch(() => null),
@@ -46,10 +44,9 @@ export async function settingsView(outlet: HTMLElement): Promise<void> {
     return wrap;
   };
 
-  // A colour input alone is a black square with nothing to read: no label, no
-  // value, and no way to tell it apart from a swatch that failed to load. It now
-  // carries its own label, prints the colour in use, and offers Reset whenever a
-  // custom colour is set, so "design default" is a state you can see and return to.
+  // The colour control carries its own label, prints the colour in use, and offers
+  // Reset whenever a custom colour is set, so "design default" is a state you can see
+  // and return to. A bare colour input is a black square with nothing to read.
   const accentHex = h("span", { class: "kf-mono text-[11px]", style: "color: var(--kf-muted)" },
     store.settings.accent ? store.settings.accent.toUpperCase() : "design default") as HTMLElement;
   const accentSwatch = h("input", {
@@ -61,9 +58,8 @@ export async function settingsView(outlet: HTMLElement): Promise<void> {
       void saveSettings({ accent: value });
     },
   }) as HTMLInputElement;
-  // The swatch reads as a button now, not as a stray square: the colour input sits
-  // invisibly over the whole control, so a click anywhere on it opens the picker,
-  // and the chip inside shows the colour it will set.
+  // The colour input sits invisibly over the whole control, so a click anywhere on it
+  // opens the picker and the chip inside shows the colour it will set.
   const accentInput = h("div", { class: "flex items-center gap-2" },
     h("div", { class: "kf-btn relative overflow-hidden gap-2", role: "presentation" },
       h("span", { class: "kf-mono text-[11px]", style: "color: var(--kf-muted)" }, "Custom"),

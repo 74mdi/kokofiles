@@ -96,10 +96,9 @@ export function applyAppearance(): void {
     root.style.setProperty("--kf-focus", store.settings.accent);
     root.dataset.accent = "custom";
   } else {
-    // Nothing to undo: applyDesignTokens has already put the design's own accent on
-    // the page. Removing the property here deleted that value too, which left the
-    // primary button with no background at all: on a token-only design the Upload
-    // button was white text on a white page, present in the DOM and invisible.
+    // Nothing to undo: applyDesignTokens has already set the design's own accent.
+    // Removing the property here would delete that value too and leave a primary
+    // button with no background, which is white text on a white page.
     delete root.dataset.accent;
   }
   document.body.dataset.design = store.settings.design;

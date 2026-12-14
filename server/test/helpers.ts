@@ -18,12 +18,10 @@ export type Client = {
 export async function startTestServer(opts: { ftpPort?: number; allowPrivateWebhooks?: boolean; pasvMin?: number; pasvMax?: number } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "kfiles-test-"));
   const ftpPort = opts.ftpPort ?? 20000 + Math.floor(Math.random() * 20000);
-  // The passive ports have to belong to this server alone. The default window
-  // (30000-30100) is shared with any dev server on the machine and with any other test
-  // server, and an FTP transfer that cannot find a free passive port dies with "no
-  // passive port free". That is what made one suite run red while the machine was busy
-  // and green immediately after, and it is why this window is random per server and
-  // retried if the listener still cannot bind.
+  // The passive ports have to belong to this server alone: the default window
+  // (30000-30100) is shared with any dev server on the machine and with the other test
+  // servers, and a transfer that cannot find a free passive port fails. Random per
+  // server, retried if the listener still cannot bind.
   const start = (pasvBase: number) => startServer({
     port: 0,
     dataDir: dir,

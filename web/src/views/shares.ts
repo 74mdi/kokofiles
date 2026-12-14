@@ -33,22 +33,19 @@ export async function sharesView(outlet: HTMLElement): Promise<void> {
     const url = `${location.origin}/s/${share.slug}`;
     return h("div", { class: "kf-row" },
       h("div", { class: "flex-1 min-w-0" },
-        // A link with a password is a different thing from one without, and the row used
-        // to look identical either way: the API knew, the screen did not say. The badge
-        // sits outside the truncating name, or the ellipsis eats it.
+        // The badge sits outside the truncating name, or the ellipsis eats it: a link
+        // with a password is a different thing from one without.
         h("div", { class: "flex items-center gap-2 min-w-0" },
           h("p", { class: "truncate text-[13px]" }, share.name),
           share.password ? h("span", { class: "kf-badge shrink-0" }, "password") : null),
         h("p", { class: "kf-mono text-[11px] truncate", style: "color: var(--kf-muted)" }, url),
-        // The two columns below are hidden under md, and a phone has no room for
-        // columns, so on a phone these facts ride on one mono line instead of
-        // disappearing. The app has done this since alpha.8; the site had not.
+        // The two columns below are hidden under md, so on a phone these facts ride on
+        // one mono line instead of disappearing.
         h("p", { class: "kf-mono text-[11px] truncate md:hidden", style: "color: var(--kf-muted)" },
           `${share.revoked ? "revoked" : share.expires_at ? timeUntil(share.expires_at) : "no expiry"} · ${share.downloads} download${share.downloads === 1 ? "" : "s"}`),
       ),
       h("div", { class: "kf-mono text-[12px] w-40 hidden md:block", style: "color: var(--kf-muted)" },
-        // relativeTime answers the past, so a link expiring in three hours printed
-        // "just now left". timeUntil is the one that looks forward.
+        // timeUntil looks forward; relativeTime answers the past.
         share.revoked ? "revoked" : share.expires_at ? timeUntil(share.expires_at) : "no expiry"),
       h("div", { class: "kf-mono text-[12px] w-24 text-right hidden md:block" }, String(share.downloads)),
       h("div", { class: "flex items-center gap-1" },

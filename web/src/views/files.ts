@@ -22,10 +22,9 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
     return;
   }
 
-  // Every refresh (a sort, a search, the view toggle, a delete, a rename) re-enters
-  // this function with the same outlet. It used to append a second copy of the whole
-  // page under the first and add another set of drag listeners to the same element,
-  // so the view toggle showed the list and then the grid below it.
+  // Every refresh re-enters this function with the same outlet, so the previous
+  // render's children and listeners go first: two renders in one outlet show the list
+  // and the grid stacked, each with its own drag listeners.
   const reusable = outlet as HTMLElement & { kfCleanup?: () => void };
   reusable.kfCleanup?.();
   outlet.replaceChildren();
@@ -184,8 +183,7 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
       if ((e.target as HTMLElement).closest("button, a, input")) return;
       openDetails(file);
     });
-    // The row is in the tab order, so a keyboard user lands on it and expects it to
-    // open. Enter and Space did nothing at all before this.
+    // The row is in the tab order, so Enter and Space open it the way a click does.
     row.addEventListener("keydown", (e: KeyboardEvent) => {
       if (e.key !== "Enter" && e.key !== " ") return;
       e.preventDefault();
@@ -220,8 +218,8 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
     );
   }
 
-  // A thumb that fails to load leaves the browser's broken-image mark, and the app
-  // falls back to the file glyph. One helper, so the row and the card cannot drift.
+  // A thumb that fails to load becomes the file glyph, so a row and a card show the
+  // same thing instead of the browser's broken-image mark.
   function thumbOrGlyph(file: FileRow, size: number, className: string): Element {
     if (!file.thumb) return icon("file", size);
     return h("img", {
@@ -232,8 +230,6 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
 
   function gridCard(file: FileRow): HTMLElement {
     const card = h("div", { class: "kf-grid-card", tabindex: "0", "data-file": file.id },
-      // A thumb that fails to load leaves the browser's broken-image mark in the
-      // tile. The app falls back to the file glyph, so the site does too.
       h("div", { class: "kf-thumb" }, thumbOrGlyph(file, 22, "w-full h-full object-cover")),
       h("div", { class: "p-2" },
         h("p", { class: "truncate text-[12px]" }, file.name),
@@ -257,8 +253,8 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
     ...listing.files.map(fileRow),
   );
 
-  // Folders belong in the grid too. They were files-only, so switching to grid hid
-  // every folder and left the breadcrumb as the only way into one.
+  // The grid carries folders as well, so switching to it never hides the only other
+  // way into a folder.
   function folderCard(folder: FolderRow): HTMLElement {
     return h("a", { href: `/files${folder.path}`, class: "kf-grid-card block", "data-folder": folder.id },
       h("div", { class: "kf-thumb" }, icon("folder", 22)),
@@ -292,8 +288,8 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
       )
     : null;
 
-  // A folder bigger than one page of the listing says so. Silence here is how a
-  // file gets lost: the page shows five hundred rows and looks complete.
+  // A folder bigger than one page of the listing says so: five hundred rows that look
+  // complete is how a file gets lost.
   const shownItems = listing.files.length + listing.folders.length;
   const allItems = (listing.total_files ?? shownItems) + (listing.total_folders ?? 0);
   const capNotice = allItems > shownItems
@@ -302,8 +298,7 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
         `Showing the first ${shownItems} of ${allItems} items. Move some into folders to see the rest.`)
     : null;
 
-  // Above the list, not below it: two thousand rows of table put a line at the end
-  // two thousand rows away from the reader, which is the same as not saying it.
+  // The notice sits above the list: below two thousand rows, nobody reads it.
   content.append(...[capNotice, pinned, viewState.mode === "list" ? table : grid].filter(Boolean) as Node[]);
   if (listing.files.length === 0 && listing.folders.length === 0) {
     content.replaceChildren(emptyState(
