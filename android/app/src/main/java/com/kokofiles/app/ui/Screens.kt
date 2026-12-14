@@ -145,7 +145,7 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) {
         text = text.uppercase(),
         style = MaterialTheme.typography.labelSmall,
         color = tokens.muted,
-        modifier = modifier.padding(top = 8.dp, bottom = 4.dp),
+        modifier = modifier.padding(top = tokens.space2.dp, bottom = tokens.space1.dp),
     )
 }
 
@@ -219,7 +219,7 @@ fun ConnectScreen(prefs: Prefs, onPaired: () -> Unit) {
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-            .padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 96.dp),
+            .padding(start = tokens.space5.dp, end = tokens.space5.dp, top = tokens.space6.dp, bottom = 96.dp),
     ) {
         // The site's /connect shows a QR for a phone to scan. This is that phone,
         // so its own screen takes the code instead and lists the devices this
@@ -231,7 +231,7 @@ fun ConnectScreen(prefs: Prefs, onPaired: () -> Unit) {
         )
 
         KfCard {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.padding(tokens.space4.dp), verticalArrangement = Arrangement.spacedBy(tokens.space2.dp)) {
                 KfLabel(context.getString(R.string.server_url))
                 KfInput(
                     server, { server = it }, context.getString(R.string.server_url_hint),
@@ -242,12 +242,12 @@ fun ConnectScreen(prefs: Prefs, onPaired: () -> Unit) {
                     code, { code = it }, context.getString(R.string.pairing_code_hint),
                     modifier = Modifier.fillMaxWidth(), description = context.getString(R.string.pairing_code_field),
                 )
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(tokens.space1.dp))
                 // Three actions used to sit at three different widths across two rows,
                 // with the refresh button orphaned on its own line at its text width.
                 // Now the two pairing actions split the row evenly and the refresh takes
                 // the full width under them, which is what the card's rhythm says.
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(tokens.space2.dp)) {
                     KfBtn(
                         if (busy) context.getString(R.string.pairing) else context.getString(R.string.pair_this_phone),
                         modifier = Modifier.weight(1f), primary = true, center = true,
@@ -266,8 +266,8 @@ fun ConnectScreen(prefs: Prefs, onPaired: () -> Unit) {
             }
         }
 
-        if (status.isNotBlank()) Text(status, style = kfText(), color = tokens.muted, modifier = Modifier.padding(top = 8.dp))
-        if (fingerprint.isNotBlank()) Text(context.getString(R.string.server_fingerprint, fingerprint), style = kfMono11(), modifier = Modifier.padding(top = 8.dp))
+        if (status.isNotBlank()) Text(status, style = kfText(), color = tokens.muted, modifier = Modifier.padding(top = tokens.space2.dp))
+        if (fingerprint.isNotBlank()) Text(context.getString(R.string.server_fingerprint, fingerprint), style = kfMono11(), modifier = Modifier.padding(top = tokens.space2.dp))
 
         if (devices.isNotEmpty()) {
             Spacer(Modifier.height(28.dp))
@@ -310,7 +310,7 @@ fun ConnectScreen(prefs: Prefs, onPaired: () -> Unit) {
             properties = DialogProperties(usePlatformDefaultWidth = false),
         ) {
             Box(
-                Modifier.fillMaxWidth().padding(16.dp)
+                Modifier.fillMaxWidth().padding(tokens.space4.dp)
                     .background(tokens.surface, RoundedCornerShape(tokens.radiusLg.dp))
                     .border(1.dp, tokens.line, RoundedCornerShape(tokens.radiusLg.dp)),
             ) {
@@ -432,11 +432,11 @@ fun FilesScreen(
     // emulator. The heading, the toolbar and the rest are items here, so the rows are
     // the only things recycled.
     LazyColumn(
-        Modifier.fillMaxSize().padding(start = 20.dp, end = 20.dp, top = 24.dp),
+        Modifier.fillMaxSize().padding(start = tokens.space5.dp, end = tokens.space5.dp, top = tokens.space6.dp),
         contentPadding = PaddingValues(bottom = 96.dp),
     ) {
         item(key = "head") {
-        if (tokens.eyebrow) KfLabel(context.getString(R.string.files_workspace), modifier = Modifier.padding(bottom = 4.dp))
+        if (tokens.eyebrow) KfLabel(context.getString(R.string.files_workspace), modifier = Modifier.padding(bottom = tokens.space1.dp))
         // The title takes the full width and the two actions sit on their own line under
         // it, right-aligned on the sort box's gutter. Beside the title they left it about
         // 190px, which turned "emptyfolder" into "empty..." on a screen with room for it.
@@ -452,7 +452,7 @@ fun FilesScreen(
                         KfIconBtn(
                             R.drawable.kf_chevron, context.getString(R.string.files_back_to_parent), size = 14,
                         ) { path = path.trimEnd('/').substringBeforeLast('/').ifEmpty { "/" } }
-                        Spacer(Modifier.width(4.dp))
+                        Spacer(Modifier.width(tokens.space1.dp))
                     }
                     Text(
                         if (path == "/") context.getString(R.string.files_title)
@@ -478,14 +478,14 @@ fun FilesScreen(
                     // row.
                     val trail = if (parents.size <= 2) parents else listOf(parents.first(), "\u2026", parents.last())
                     Row(
-                        Modifier.padding(top = 4.dp),
+                        Modifier.padding(top = tokens.space1.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         Text(
                             context.getString(R.string.files_title),
                             style = kfMono11(), color = tokens.muted,
-                            modifier = Modifier.clickable { path = "/" }.padding(vertical = 4.dp),
+                            modifier = Modifier.clickable { path = "/" }.padding(vertical = tokens.space1.dp),
                         )
                         for ((index, segment) in trail.withIndex()) {
                             Icon(
@@ -493,7 +493,7 @@ fun FilesScreen(
                                 tint = tokens.muted, modifier = Modifier.size(10.dp),
                             )
                             if (segment == "\u2026") {
-                                Text(segment, style = kfMono11(), color = tokens.muted, modifier = Modifier.padding(vertical = 4.dp))
+                                Text(segment, style = kfMono11(), color = tokens.muted, modifier = Modifier.padding(vertical = tokens.space1.dp))
                             } else {
                                 val target = if (index == trail.lastIndex) {
                                     parents.joinToString("/", prefix = "/")
@@ -503,7 +503,7 @@ fun FilesScreen(
                                 Text(
                                     segment,
                                     style = kfMono11(), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.clickable { path = target }.padding(vertical = 4.dp),
+                                    modifier = Modifier.clickable { path = target }.padding(vertical = tokens.space1.dp),
                                 )
                             }
                         }
@@ -512,8 +512,8 @@ fun FilesScreen(
             }
         }
         Row(
-            Modifier.fillMaxWidth().padding(top = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            Modifier.fillMaxWidth().padding(top = tokens.space3.dp),
+            horizontalArrangement = Arrangement.spacedBy(tokens.space2.dp, Alignment.End),
         ) {
             KfBtn(context.getString(R.string.files_new_folder_short), iconRes = R.drawable.kf_plus) { newFolderOpen = true }
             KfBtn(uploadLabel, primary = true, iconRes = R.drawable.kf_upload, onClick = onPickUpload)
@@ -526,7 +526,7 @@ fun FilesScreen(
         // will land in, not in a banner over another screen.
         if (uploads.isNotEmpty()) {
             item(key = "uploads") {
-                Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.padding(top = tokens.space3.dp), verticalArrangement = Arrangement.spacedBy(tokens.space2.dp)) {
                     for (task in uploads) {
                         KfTransferRow(
                             task,
@@ -539,14 +539,14 @@ fun FilesScreen(
         }
 
         item(key = "toolbar") {
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(tokens.space3.dp))
         // Two filled rows, nothing alone with dead space beside it: the search field with
         // the view toggle attached to its right end, then the batch action and the sort
         // box together on the row under it.
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(tokens.space2.dp),
         ) {
             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                 KfInput(
@@ -565,7 +565,7 @@ fun FilesScreen(
                 ) { gridView = !gridView }
             }
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(tokens.space2.dp))
         // Second row: the batch action at the left gutter and the sort box at the right,
         // so both rows are filled end to end and no control sits alone with dead space.
         Row(
@@ -603,7 +603,7 @@ fun FilesScreen(
                                 .fillMaxWidth()
                                 .height(tokens.rowHeight.dp)
                                 .clickable { sortOpen = false; sort = key }
-                                .padding(horizontal = 12.dp),
+                                .padding(horizontal = tokens.space3.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
@@ -618,7 +618,7 @@ fun FilesScreen(
                                 Icon(
                                     painterResource(R.drawable.kf_check),
                                     contentDescription = context.getString(R.string.files_sorted_by, label),
-                                    tint = tokens.fg, modifier = Modifier.size(12.dp),
+                                    tint = tokens.fg, modifier = Modifier.size(tokens.space3.dp),
                                 )
                             }
                         }
@@ -642,7 +642,7 @@ fun FilesScreen(
             exit = if (motion) androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(KfMotion.ExitMs)) else androidx.compose.animation.ExitTransition.None,
         ) {
             Column {
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(tokens.space3.dp))
                 // The label for the undo is read here, where a composable can be read;
                 // the button's own lambda is not composable context.
                 val trashLabel = pluralStringResource(
@@ -652,9 +652,9 @@ fun FilesScreen(
                 )
                 KfCard {
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = tokens.space3.dp, vertical = tokens.space2.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(tokens.space2.dp),
                 ) {
                     KfLabel(pluralStringResource(R.plurals.selected_count, selected.size, selected.size))
                     Spacer(Modifier.weight(1f))
@@ -694,32 +694,32 @@ fun FilesScreen(
         if (allItems > shownItems) {
             Text(
                 context.getString(R.string.files_showing_first, shownItems, allItems),
-                style = kfMono11(), modifier = Modifier.padding(top = 8.dp),
+                style = kfMono11(), modifier = Modifier.padding(top = tokens.space2.dp),
             )
         }
-        error?.let { Text(it, color = tokens.danger, style = kfText(), modifier = Modifier.padding(top = 8.dp)) }
+        error?.let { Text(it, color = tokens.danger, style = kfText(), modifier = Modifier.padding(top = tokens.space2.dp)) }
 
         }
 
         item(key = "pinned") {
         // pinned: the site shows the first four folders as cards, Trove only
         if (tokens.pinned && folders.isNotEmpty()) {
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(tokens.space4.dp))
             for (chunk in folders.take(4).chunked(2)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(tokens.space2.dp), modifier = Modifier.fillMaxWidth()) {
                     for (folder in chunk) {
                         Column(
                             Modifier.weight(1f).clickable { path = folder.path }
                                 .background(tokens.surface, RoundedCornerShape(tokens.radiusLg.dp))
                                 .border(1.dp, tokens.line, RoundedCornerShape(tokens.radiusLg.dp))
-                                .padding(12.dp),
+                                .padding(tokens.space3.dp),
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(painterResource(R.drawable.kf_folder), contentDescription = null, tint = tokens.muted, modifier = Modifier.size(14.dp))
-                                Spacer(Modifier.width(8.dp))
+                                Spacer(Modifier.width(tokens.space2.dp))
                                 KfLabel(context.getString(R.string.files_pinned))
                             }
-                            Spacer(Modifier.height(8.dp))
+                            Spacer(Modifier.height(tokens.space2.dp))
                             // The path is not printed here: the card sits directly above the
                             // folder's own row, and "/bot-uploads" under "bot-uploads" was the
                             // second half of the duplicate the audit found.
@@ -728,16 +728,16 @@ fun FilesScreen(
                     }
                     if (chunk.size == 1) Spacer(Modifier.weight(1f))
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(tokens.space2.dp))
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(tokens.space2.dp))
         }
 
         }
 
         item(key = "loading") {
         if (loading && files.isEmpty() && folders.isEmpty()) {
-            Row(Modifier.fillMaxWidth().padding(20.dp), horizontalArrangement = Arrangement.Center) { CircularProgressIndicator() }
+            Row(Modifier.fillMaxWidth().padding(tokens.space5.dp), horizontalArrangement = Arrangement.Center) { CircularProgressIndicator() }
         }
 
         }
@@ -773,8 +773,8 @@ fun FilesScreen(
                         KfCheck(key in selected, context.getString(R.string.files_select_named, folder.name)) { on ->
                             selected = if (on) selected + key else selected - key
                         }
-                        Box(Modifier.width(24.dp), contentAlignment = Alignment.Center) {
-                            Icon(painterResource(R.drawable.kf_folder), contentDescription = null, tint = tokens.muted, modifier = Modifier.size(16.dp))
+                        Box(Modifier.width(tokens.space6.dp), contentAlignment = Alignment.Center) {
+                            Icon(painterResource(R.drawable.kf_folder), contentDescription = null, tint = tokens.muted, modifier = Modifier.size(tokens.space4.dp))
                         }
                         Text(
                             folder.name, style = kfText(), maxLines = 2, overflow = TextOverflow.Ellipsis,
@@ -798,7 +798,7 @@ fun FilesScreen(
                         KfCheck(file.id in selected, context.getString(R.string.files_select_named, file.name)) { on ->
                             selected = if (on) selected + file.id else selected - file.id
                         }
-                        Box(Modifier.width(24.dp), contentAlignment = Alignment.Center) {
+                        Box(Modifier.width(tokens.space6.dp), contentAlignment = Alignment.Center) {
                             // The site draws the server's thumbnail here when the file has
                             // one. The thumb route needs the same bearer token as every
                             // other call, so the request carries it.
@@ -811,10 +811,10 @@ fun FilesScreen(
                                         .build(),
                                     contentDescription = null,
                                     contentScale = ContentScale.Crop,
-                                    modifier = Modifier.size(24.dp).clip(RoundedCornerShape(2.dp)),
+                                    modifier = Modifier.size(tokens.space6.dp).clip(RoundedCornerShape(2.dp)),
                                 )
                             } else {
-                                Icon(painterResource(R.drawable.kf_file), contentDescription = null, tint = tokens.muted, modifier = Modifier.size(16.dp))
+                                Icon(painterResource(R.drawable.kf_file), contentDescription = null, tint = tokens.muted, modifier = Modifier.size(tokens.space4.dp))
                             }
                         }
                         Column(Modifier.weight(1f).clickable { details = file }) {
@@ -845,7 +845,7 @@ fun FilesScreen(
                         // 12dp between the cards, which is the site's gap-3: at 8dp the
                         // cards came out a shade wider than the site's and the pair
                         // showed it side by side.
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(tokens.space3.dp)) {
                             for (c in 0 until 2) {
                                 val index = r * 2 + c
                                 if (index < cells.size) {
@@ -879,7 +879,7 @@ fun FilesScreen(
         // saying "upload here", so it is drawn only when there is a list.
         if (files.isNotEmpty() || folders.isNotEmpty()) {
         item(key = "drop") {
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(tokens.space3.dp))
         // The site's dashed drop zone, kept as an element and made the phone's
         // version of it: there is nothing to drag on a touch screen, so a tap opens
         // the picker.
@@ -1133,7 +1133,7 @@ fun FilesScreen(
                 Text(context.getString(R.string.files_sha256, file.sha256), style = kfMono11())
             }
 
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(tokens.space1.dp))
             KfBtn(
                 context.getString(R.string.files_download),
                 modifier = Modifier.fillMaxWidth(), iconRes = R.drawable.kf_download, center = true,
@@ -1141,7 +1141,7 @@ fun FilesScreen(
                 details = null
                 scope.launch { save(file.name, api.fileBytes(file.id)) }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(tokens.space2.dp)) {
                 KfBtn(
                     context.getString(R.string.shares_copy_link),
                     modifier = Modifier.weight(1f), iconRes = R.drawable.kf_copy, center = true,
@@ -1337,7 +1337,7 @@ private fun InkRow(
         if (onClick != null) base.clickable { onClick() } else base,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Spacer(Modifier.size(20.dp))
+        Spacer(Modifier.size(tokens.space5.dp))
         Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         Text(type, style = MaterialTheme.typography.labelSmall, color = tokens.muted, modifier = Modifier.width(52.dp))
         Text(meta, style = MaterialTheme.typography.labelSmall, color = tokens.muted)
@@ -1523,7 +1523,7 @@ fun TransfersScreen(prefs: Prefs, onMessage: (String) -> Unit) {
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-            .padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 96.dp),
+            .padding(start = tokens.space5.dp, end = tokens.space5.dp, top = tokens.space6.dp, bottom = 96.dp),
     ) {
         KfHeading(
             context.getString(R.string.backups_title),
@@ -1531,7 +1531,7 @@ fun TransfersScreen(prefs: Prefs, onMessage: (String) -> Unit) {
             eyebrow = context.getString(R.string.backups_eyebrow),
         )
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(tokens.space4.dp))
 
         if (tokens.rowRules) {
             Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1563,7 +1563,7 @@ fun TransfersScreen(prefs: Prefs, onMessage: (String) -> Unit) {
             }
         } else {
             KfCard {
-                Column(Modifier.padding(16.dp)) {
+                Column(Modifier.padding(tokens.space4.dp)) {
                     BackupSwitchRow(
                 context.getString(R.string.backup_camera_name),
                 context.getString(R.string.backup_camera_hint),
@@ -1590,19 +1590,19 @@ fun TransfersScreen(prefs: Prefs, onMessage: (String) -> Unit) {
             }
         }
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(tokens.space4.dp))
         Text(statusLine, style = if (tokens.statusMono) kfMono11() else kfText(), color = tokens.muted)
         lastError?.let {
             Spacer(Modifier.height(6.dp))
             Text(context.getString(R.string.backup_stopped_short, it), style = kfText(), color = tokens.danger)
         }
 
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Spacer(Modifier.height(tokens.space3.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(tokens.space2.dp)) {
             KfBtn(context.getString(R.string.backup_now), primary = true, iconRes = R.drawable.kf_upload) { backUpNow() }
         }
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(tokens.space4.dp))
         // What "already backed up" means is the one thing a user needs in order to
         // trust this screen: it is the server holding those exact bytes, checked by
         // content, not the file's name and not a date. Two sentences: how a photo is
@@ -1619,7 +1619,7 @@ fun TransfersScreen(prefs: Prefs, onMessage: (String) -> Unit) {
             onDismissRequest = { folderOpen = false },
             title = { Text(context.getString(R.string.backup_folder_title), style = kfDisplay(17)) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(tokens.space2.dp)) {
                     KfLabel(context.getString(R.string.backup_server_folder))
                     KfInput(
                         folderDraft, { folderDraft = it }, context.getString(R.string.backup_folder_hint),
@@ -1649,7 +1649,7 @@ private fun BackupSwitchRow(name: String, hint: String, checked: Boolean, onChan
     Row(
         Modifier.fillMaxWidth().padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(tokens.space3.dp),
     ) {
         Column(Modifier.weight(1f)) {
             Text(name, style = kfText())
@@ -1677,7 +1677,7 @@ private fun BackupFolderRow(folder: String, onEdit: () -> Unit) {
         }
         Text(folder, style = kfMono11())
         Spacer(Modifier.width(6.dp))
-        Icon(painterResource(R.drawable.kf_chevron), contentDescription = context.getString(R.string.backup_change_folder), tint = tokens.muted, modifier = Modifier.size(12.dp))
+        Icon(painterResource(R.drawable.kf_chevron), contentDescription = context.getString(R.string.backup_change_folder), tint = tokens.muted, modifier = Modifier.size(tokens.space3.dp))
     }
     if (tokens.rowRules) Divider(color = tokens.line)
 }
@@ -1722,7 +1722,7 @@ fun SharesScreen(api: Api) {
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-            .padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 96.dp),
+            .padding(start = tokens.space5.dp, end = tokens.space5.dp, top = tokens.space6.dp, bottom = 96.dp),
     ) {
         KfHeading(
             context.getString(R.string.shares_title),
@@ -1736,7 +1736,7 @@ fun SharesScreen(api: Api) {
             },
         )
 
-        notice?.let { Text(it, style = kfText(), color = tokens.muted, modifier = Modifier.padding(bottom = 8.dp)) }
+        notice?.let { Text(it, style = kfText(), color = tokens.muted, modifier = Modifier.padding(bottom = tokens.space2.dp)) }
 
         if (loaded && shares.isEmpty()) {
             // No button here: "New link" in the header is the same action, always on
@@ -1756,7 +1756,7 @@ fun SharesScreen(api: Api) {
         if (shares.isNotEmpty()) {
             // The subtitle wraps to two lines at 360 wide and the card used to start
             // flush against it, so the second line's descenders ran under its border.
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(tokens.space3.dp))
             KfCard {
                 shares.forEachIndexed { index, share ->
                     val url = shareUrl(share)
@@ -1807,7 +1807,7 @@ fun SharesScreen(api: Api) {
                         // line it truncated the URL to make room for itself.
                         if (share.password) {
                             KfBadge(context.getString(R.string.shares_password_badge))
-                            Spacer(Modifier.width(8.dp))
+                            Spacer(Modifier.width(tokens.space2.dp))
                         }
                         // Copy stays one tap because it is what a share row is for. Open
                         // and Revoke moved into this row's sheet: three 48dp targets left
@@ -2132,7 +2132,7 @@ fun WebhooksScreen(api: Api) {
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-            .padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 96.dp),
+            .padding(start = tokens.space5.dp, end = tokens.space5.dp, top = tokens.space6.dp, bottom = 96.dp),
     ) {
         KfHeading(
             context.getString(R.string.wh_title),
@@ -2140,7 +2140,7 @@ fun WebhooksScreen(api: Api) {
             eyebrow = context.getString(R.string.wh_eyebrow),
         )
 
-        notice?.let { Text(it, style = kfText(), color = tokens.muted, modifier = Modifier.padding(bottom = 8.dp)) }
+        notice?.let { Text(it, style = kfText(), color = tokens.muted, modifier = Modifier.padding(bottom = tokens.space2.dp)) }
 
         KfSection(
             context.getString(R.string.wh_inbound),
@@ -2258,7 +2258,7 @@ fun WebhooksScreen(api: Api) {
             onDismissRequest = { newTokenOpen = false },
             title = { Text(context.getString(R.string.wh_new_inbound_token), style = kfDisplay(17)) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(tokens.space2.dp)) {
                     KfLabel(context.getString(R.string.wh_name))
                     KfInput(name, { name = it }, context.getString(R.string.wh_name_token_hint), modifier = Modifier.fillMaxWidth())
                     KfLabel(context.getString(R.string.wh_folder))
@@ -2298,7 +2298,7 @@ fun WebhooksScreen(api: Api) {
             onDismissRequest = { createdCurl = null },
             title = { Text(context.getString(R.string.wh_token_created), style = kfDisplay(17)) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(tokens.space2.dp)) {
                     Text(context.getString(R.string.wh_token_once), style = kfText())
                     Text(curl, style = kfMono11())
                     KfBtn(context.getString(R.string.wh_copy_curl), iconRes = R.drawable.kf_copy) {
@@ -2319,7 +2319,7 @@ fun WebhooksScreen(api: Api) {
             onDismissRequest = { curlFor = null },
             title = { Text(token.name + " \u00b7 curl", style = kfDisplay(17)) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(tokens.space2.dp)) {
                     Text(context.getString(R.string.wh_curl_once), style = kfText())
                     Text(curl, style = kfMono11())
                     KfBtn(context.getString(R.string.wh_copy), iconRes = R.drawable.kf_copy) {
@@ -2340,7 +2340,7 @@ fun WebhooksScreen(api: Api) {
                 if (hits.isEmpty()) {
                     Text(context.getString(R.string.wh_no_hits), style = kfText())
                 } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(tokens.space1.dp)) {
                         for (hit in hits.take(20)) {
                             Text(
                                 relativeTime(hit.ts) + " \u00b7 " + (hit.filename ?: "\u2014") +
@@ -2363,7 +2363,7 @@ fun WebhooksScreen(api: Api) {
                 if (deliveries.isEmpty()) {
                     Text(context.getString(R.string.wh_nothing_delivered), style = kfText())
                 } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(tokens.space1.dp)) {
                         for (delivery in deliveries.take(20)) {
                             Text(
                                 relativeTime(delivery.createdAt) + " \u00b7 " + delivery.type +
@@ -2387,7 +2387,7 @@ fun WebhooksScreen(api: Api) {
             onDismissRequest = { newEndpointOpen = false },
             title = { Text(context.getString(R.string.wh_new_endpoint), style = kfDisplay(17)) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(tokens.space2.dp)) {
                     KfLabel(context.getString(R.string.wh_name))
                     KfInput(name, { name = it }, context.getString(R.string.wh_name_endpoint_hint), modifier = Modifier.fillMaxWidth())
                     KfLabel(context.getString(R.string.wh_url))
@@ -2429,7 +2429,7 @@ fun WebhooksScreen(api: Api) {
             onDismissRequest = { createdSecret = null },
             title = { Text(context.getString(R.string.wh_endpoint_added), style = kfDisplay(17)) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(tokens.space2.dp)) {
                     Text(context.getString(R.string.wh_secret_once), style = kfText())
                     Text(secret, style = kfMono11())
                     KfBtn(context.getString(R.string.wh_copy_secret), iconRes = R.drawable.kf_copy) {
@@ -2505,7 +2505,7 @@ fun SettingsScreen(
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-            .padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 96.dp),
+            .padding(start = tokens.space5.dp, end = tokens.space5.dp, top = tokens.space6.dp, bottom = 96.dp),
     ) {
         KfHeading(
             context.getString(R.string.settings_title),
@@ -2513,11 +2513,11 @@ fun SettingsScreen(
             eyebrow = context.getString(R.string.settings_eyebrow),
         )
 
-        notice?.let { Text(it, style = kfText(), color = tokens.muted, modifier = Modifier.padding(bottom = 8.dp)) }
+        notice?.let { Text(it, style = kfText(), color = tokens.muted, modifier = Modifier.padding(bottom = tokens.space2.dp)) }
 
         // ---- design ----
         val designs = remember(prefs.designsCache) { designsFromJson(prefs.designsCache) }
-        Text(context.getString(R.string.settings_design), style = kfDisplay(17), modifier = Modifier.padding(bottom = 12.dp))
+        Text(context.getString(R.string.settings_design), style = kfDisplay(17), modifier = Modifier.padding(bottom = tokens.space3.dp))
         // Whatever the server sends, in the order it sends it. The list used to be two
         // names written here, which meant a design that arrived as tokens alone could
         // never appear on the phone.
@@ -2529,17 +2529,17 @@ fun SettingsScreen(
             // app is actually wearing.
             val shape = RoundedCornerShape(tokens.radiusLg.dp)
             Column(
-                Modifier.padding(bottom = 8.dp).fillMaxWidth().clip(shape)
+                Modifier.padding(bottom = tokens.space2.dp).fillMaxWidth().clip(shape)
                     .background(tokens.surface)
                     .border(if (active) 2.dp else 1.dp, if (active) tokens.fg else tokens.line, shape)
                     .clickable { prefs.design = id; onChanged() }
-                    .padding(16.dp),
+                    .padding(tokens.space4.dp),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(tokens.space2.dp)) {
                     Text(dto.name.ifBlank { id }, style = kfDisplay(15))
                     if (active) KfBadge(context.getString(R.string.settings_in_use))
                 }
-                Text(dto.blurb ?: "", style = TextStyle(fontFamily = tokens.ui, fontSize = 12.sp), color = tokens.muted, modifier = Modifier.padding(top = 4.dp))
+                Text(dto.blurb ?: "", style = TextStyle(fontFamily = tokens.ui, fontSize = 12.sp), color = tokens.muted, modifier = Modifier.padding(top = tokens.space1.dp))
             }
         }
         KfSettingRow(context.getString(R.string.settings_theme), context.getString(R.string.settings_theme_hint)) {
@@ -2567,7 +2567,7 @@ fun SettingsScreen(
             // A bare swatch is a square that does not look pressable and does not say
             // what it is. This is one bordered control, the same shape as the site's:
             // its label, the colour it will set, and the value in use.
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(tokens.space2.dp)) {
                 Row(
                     Modifier.height(34.dp)
                         .clip(RoundedCornerShape(tokens.radius.dp))
@@ -2575,11 +2575,11 @@ fun SettingsScreen(
                         .clickable { accentOpen = true }
                         .padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(tokens.space2.dp),
                 ) {
                     Text(context.getString(R.string.settings_custom), style = kfMono11(), color = tokens.muted)
                     Box(
-                        Modifier.size(16.dp).clip(RoundedCornerShape(tokens.radiusSm.dp))
+                        Modifier.size(tokens.space4.dp).clip(RoundedCornerShape(tokens.radiusSm.dp))
                             .background(parseAccent(prefs.accent) ?: tokens.accent)
                             .border(1.dp, tokens.line, RoundedCornerShape(tokens.radiusSm.dp)),
                     )
@@ -2615,7 +2615,7 @@ fun SettingsScreen(
         Spacer(Modifier.height(28.dp))
 
         // ---- the two screens the bar does not carry ----
-        Text(context.getString(R.string.settings_more), style = kfDisplay(17), modifier = Modifier.padding(bottom = 12.dp))
+        Text(context.getString(R.string.settings_more), style = kfDisplay(17), modifier = Modifier.padding(bottom = tokens.space3.dp))
         KfCard {
             // The row opens as well as the button: on a phone the whole row is the
             // target people aim at, and the button alone is a small hit area.
@@ -2644,9 +2644,9 @@ fun SettingsScreen(
         Spacer(Modifier.height(28.dp))
 
         // ---- storage ----
-        Text(context.getString(R.string.settings_storage), style = kfDisplay(17), modifier = Modifier.padding(bottom = 12.dp))
+        Text(context.getString(R.string.settings_storage), style = kfDisplay(17), modifier = Modifier.padding(bottom = tokens.space3.dp))
         KfCard {
-            Column(Modifier.padding(16.dp)) {
+            Column(Modifier.padding(tokens.space4.dp)) {
                 val storage = stats?.storage
                 for (chunk in listOf(
                     listOf(
@@ -2663,10 +2663,10 @@ fun SettingsScreen(
                             (storage?.savedBytes?.let { humanSize(it) } ?: context.getString(R.string.storage_dash)),
                     ),
                 )) {
-                    Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(bottom = tokens.space3.dp), horizontalArrangement = Arrangement.spacedBy(tokens.space4.dp)) {
                         for ((label, value) in chunk) {
                             Column(Modifier.weight(1f)) {
-                                KfLabel(label, modifier = Modifier.padding(bottom = 4.dp))
+                                KfLabel(label, modifier = Modifier.padding(bottom = tokens.space1.dp))
                                 Text(value, style = TextStyle(fontFamily = tokens.mono, fontSize = 15.sp), color = tokens.fg)
                             }
                         }
@@ -2678,7 +2678,7 @@ fun SettingsScreen(
         // the same figure the same way.
         val trashBytes = stats?.storage?.trashBytes ?: 0
         if (trashBytes > 0) {
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(tokens.space2.dp))
             Text(
                 context.getString(
                     R.string.settings_on_disk_trash,
@@ -2695,12 +2695,12 @@ fun SettingsScreen(
 
         val byType = stats?.byType.orEmpty()
         if (byType.isNotEmpty()) {
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(tokens.space2.dp))
             KfCard {
-                Column(Modifier.padding(16.dp)) {
-                    KfLabel(context.getString(R.string.storage_by_type), modifier = Modifier.padding(bottom = 8.dp))
+                Column(Modifier.padding(tokens.space4.dp)) {
+                    KfLabel(context.getString(R.string.storage_by_type), modifier = Modifier.padding(bottom = tokens.space2.dp))
                     for (type in byType) {
-                        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                        Row(Modifier.fillMaxWidth().padding(vertical = tokens.space1.dp)) {
                             Text(type.mime, style = TextStyle(fontFamily = tokens.mono, fontSize = 12.sp), color = tokens.fg, modifier = Modifier.weight(1f))
                             Text(
                                 type.files.toString() + " \u00b7 " + humanSize(type.bytes),
@@ -2715,7 +2715,7 @@ fun SettingsScreen(
         Spacer(Modifier.height(28.dp))
 
         // ---- export and backup ----
-        Text(context.getString(R.string.settings_export_section), style = kfDisplay(17), modifier = Modifier.padding(bottom = 4.dp))
+        Text(context.getString(R.string.settings_export_section), style = kfDisplay(17), modifier = Modifier.padding(bottom = tokens.space1.dp))
         KfSettingRow(
             context.getString(R.string.settings_export_all),
             context.getString(R.string.settings_export_all_hint),
@@ -2764,7 +2764,7 @@ fun SettingsScreen(
         Spacer(Modifier.height(28.dp))
 
         // ---- danger zone ----
-        Text(context.getString(R.string.settings_danger), style = kfDisplay(17), modifier = Modifier.padding(bottom = 4.dp))
+        Text(context.getString(R.string.settings_danger), style = kfDisplay(17), modifier = Modifier.padding(bottom = tokens.space1.dp))
         KfSettingRow(context.getString(R.string.empty_trash), context.getString(R.string.settings_empty_trash_hint)) {
             KfBtn(context.getString(R.string.empty_trash), danger = true) {
                 scope.launch {
@@ -2780,7 +2780,7 @@ fun SettingsScreen(
         KfSettingRow(context.getString(R.string.settings_camera_backup), context.getString(R.string.settings_camera_backup_hint)) {
             KfBtn(context.getString(R.string.backup_now)) { onBackupNow() }
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(tokens.space3.dp))
         Text(context.getString(R.string.settings_server, prefs.serverUrl), style = kfMono11())
     }
 
@@ -2799,7 +2799,7 @@ fun SettingsScreen(
                     // a person reading the hex to find out. The one that matches the field
                     // carries a 2dp ring in the foreground colour and the app's check glyph.
                     for (row in listOf(swatches.take(4), swatches.drop(4))) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(tokens.space2.dp)) {
                             for (swatch in row) {
                                 val inUse = hex.trim().equals(swatch, ignoreCase = true)
                                 Box(
@@ -2849,7 +2849,7 @@ fun SettingsScreen(
 fun DevicesList(devices: List<DeviceDto>) {
     Column {
         devices.forEach { device ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+            Row(Modifier.fillMaxWidth().padding(vertical = tokens.space2.dp)) {
                 Text(device.name, Modifier.weight(1f))
                 Text(device.platform, style = MaterialTheme.typography.labelSmall, color = LocalTokens.current.muted)
             }
@@ -2902,7 +2902,7 @@ private fun KfGridCard(
                 Icon(painterResource(iconRes), contentDescription = null, tint = t.muted, modifier = Modifier.size(22.dp))
             }
         }
-        Column(Modifier.padding(8.dp)) {
+        Column(Modifier.padding(tokens.space2.dp)) {
             Text(name, style = kfText().copy(fontSize = 12.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(sub, style = kfMono11(), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
