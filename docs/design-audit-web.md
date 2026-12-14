@@ -322,6 +322,15 @@ one still marked, each link carrying the full name in `aria-label` and `title`. 
 labelled links at every width. `zoom200-files.png`, `zoom200-shares.png`,
 `nav-195-before-after.png`.
 
+The zoom measurement was then extended from three screens to all seven, which is where the
+last of it was hiding. At a 195 CSS px layout, Shares, Webhooks, Trash and Settings were
+already clean, and Connect was **99 px over**: a 280 px pairing-code box that could not
+shrink, two button groups that would not wrap, and a fingerprint line that is one long
+token with colons in it and so could not break. Fixed in `web: a phone layout at 200 %
+zoom is 195 px, and four screens still assumed more`: the code box is `max-w-[280px]` with
+the code drawn to fit, the fingerprint wraps, and the button groups wrap. All seven screens
+now report **0 px** of horizontal overflow at that layout.
+
 **M4. The selection bar reflows.** At 390 px it becomes two rows and moves the list down
 ~90 px. The actions now match the selection (H3), so what is left here is the reflow, not
 a dead button. `files-selected-390.png`.

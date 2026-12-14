@@ -8,9 +8,11 @@ export async function connectView(outlet: HTMLElement): Promise<void> {
   let devices: Device[] = [];
   let fingerprint = "";
 
-  const qrBox = h("div", { class: "kf-card kf-qr-box p-4 w-[280px]" });
+  // 280 px is the code's natural size, not a floor: at 200 % zoom the layout is 195 CSS px
+  // wide and a fixed 280 pushed the whole page sideways.
+  const qrBox = h("div", { class: "kf-card kf-qr-box p-4 w-full max-w-[280px]" });
   const deviceList = h("div", { class: "kf-card overflow-hidden" });
-  const fingerprintEl = h("p", { class: "kf-mono text-[11px]", style: "color: var(--kf-muted)" });
+  const fingerprintEl = h("p", { class: "kf-mono text-[11px] break-all", style: "color: var(--kf-muted)" });
 
   async function load(): Promise<void> {
     const res = await api.devices();
@@ -42,7 +44,7 @@ export async function connectView(outlet: HTMLElement): Promise<void> {
     qrBox.replaceChildren(
       h("div", { html: qr.svg, class: "mb-3", "aria-hidden": "true" }),
       h("p", { class: "kf-label mb-1" }, "Pairing code"),
-      h("div", { class: "flex items-center gap-2" },
+      h("div", { class: "flex flex-wrap items-center gap-2" },
         h("p", { class: "kf-mono kf-pair flex-1" }, qr.code),
         h("button", { class: "kf-btn kf-icon-btn", "aria-label": "Copy code", onClick: async () => { await copyAndSay(qr!.code, "Code copied"); } }, icon("copy", 14)),
       ),
@@ -83,10 +85,10 @@ export async function connectView(outlet: HTMLElement): Promise<void> {
     ),
     h("div", { class: "flex flex-wrap gap-6 items-start mb-8" },
       qrBox,
-      h("div", { class: "flex-1 min-w-[260px] space-y-3" },
+      h("div", { class: "flex-1 min-w-0 space-y-3" },
         h("p", { class: "text-[13px] leading-6" }, "In the KFiles app: ", h("span", { class: "kf-mono" }, "Connect"), " → ", h("span", { class: "kf-mono" }, "Scan QR"), ". The code works once and expires in five minutes."),
         fingerprintEl,
-        h("div", { class: "flex gap-2" },
+        h("div", { class: "flex flex-wrap gap-2" },
           h("button", { class: "kf-btn kf-btn-primary", onClick: () => void newCode() }, icon("qr", 14), "New code"),
           h("button", { class: "kf-btn", onClick: () => void load() }, icon("refresh", 14), "Refresh devices"),
         ),

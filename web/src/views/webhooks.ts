@@ -51,7 +51,7 @@ export async function webhooksView(outlet: HTMLElement): Promise<void> {
           `${token.prefix}… → ${token.path}${token.max_bytes ? ` · max ${formatBytes(token.max_bytes)}` : ""}${token.expires_at ? ` · expires ${relativeTime(token.expires_at)}` : ""}`),
       ),
       h("span", { class: "kf-badge" }, h("span", { class: "kf-dot", style: `background: ${token.enabled ? "var(--kf-success)" : "var(--kf-muted)"}` }), token.enabled ? "on" : "off"),
-      h("div", { class: "flex items-center gap-1" },
+      h("div", { class: "flex flex-wrap items-center gap-1" },
         h("button", { class: "kf-btn kf-icon-btn kf-btn-quiet", "aria-label": "Show curl", onClick: () => showCurl(token) }, icon("code", 14)),
         h("button", { class: "kf-btn kf-icon-btn kf-btn-quiet", "aria-label": "Show log", onClick: () => showTokenLog(token) }, icon("list", 14)),
         h("button", { class: "kf-btn kf-icon-btn kf-btn-quiet", "aria-label": token.enabled ? "Disable token" : "Enable token", onClick: async () => {
@@ -75,7 +75,7 @@ export async function webhooksView(outlet: HTMLElement): Promise<void> {
         h("p", { class: "text-[13px] truncate" }, endpoint.name),
         h("p", { class: "kf-mono text-[11px] truncate", style: "color: var(--kf-muted)" }, `${endpoint.url} · ${endpoint.events.join(", ")}`),
       ),
-      h("div", { class: "flex items-center gap-1" },
+      h("div", { class: "flex flex-wrap items-center gap-1" },
         h("button", { class: "kf-btn text-[12px]", onClick: async () => {
           const res = await api.testEndpoint(endpoint.id);
           toast(res.ok ? `Ping delivered (${res.status})` : `Ping failed: ${res.error ?? res.status}`, { tone: res.ok ? "ok" : "bad" });

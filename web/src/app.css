@@ -175,6 +175,15 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* The pairing code is drawn at whatever width the box gives it, so a narrow layout gets a
+   smaller code rather than a horizontal scrollbar. */
+.kf-qr-box svg,
+.kf-qr-box img,
+.kf-qr-box canvas {
+  max-width: 100%;
+  height: auto;
+}
+
 [data-sheet="trove"] .kf-qr-box {
   border-radius: 0;
   border: 1px solid var(--kf-line);

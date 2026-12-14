@@ -52,7 +52,7 @@ export async function trashView(outlet: HTMLElement): Promise<void> {
                   h("p", { class: "kf-mono text-[11px]", style: "color: var(--kf-muted)" }, formatBytes(file.size)),
                 ),
                 h("div", { class: "kf-mono text-[12px] w-[150px] text-right hidden md:block", style: "color: var(--kf-muted)", title: absoluteTime(file.deleted_at) }, relativeTime(file.deleted_at)),
-                h("div", { class: "w-[150px] flex justify-end gap-1" },
+                h("div", { class: "w-auto md:w-[150px] flex flex-wrap justify-end gap-1" },
                   h("button", { class: "kf-btn text-[12px]", onClick: async () => { await api.restore(file.id); toast("Restored"); await refresh(); } }, "Restore"),
                   h("button", { class: "kf-btn kf-btn-danger-quiet text-[12px]", onClick: async () => {
                     if (!(await confirmDialog("Delete forever", `“${file.name}” cannot be recovered.`, "Delete"))) return;

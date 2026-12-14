@@ -91,6 +91,9 @@ The phone notes live in the release body; these belong beside them.
 - Settings spread a label and the control it sets to opposite edges of a wide screen, 850px
   apart with nothing between them. The page is capped at a readable width, so they read as
   one row.
+- Connect pushed the page sideways at 200 % zoom: the pairing code was a fixed 280px box,
+  the fingerprint could not wrap, and two button pairs refused to. The code now shrinks to
+  fit, the fingerprint wraps, and the buttons stack.
 - At 200 % zoom the page ran off the right edge by 79px on Files and 18px on Shares, with
   the header actions, file names and nav labels clipped. Headers and toolbars now wrap,
   and below 360px the phone tabs show their icons with the name kept for a screen reader
