@@ -96,12 +96,22 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
   const transfers = h("div", { class: "mb-3 space-y-2" });
   const unsubscribe = uploads.subscribe((items) => renderTransfers(items.filter((i) => i.path === path)));
 
+  /** "1 of 2 uploaded, 1 failed" rather than "1/2 uploaded", which counted a failure as
+   *  something still on its way. */
+  function uploadSummary(items: UploadItem[]): string {
+    const done = items.filter((i) => i.state === "done").length;
+    const failed = items.filter((i) => i.state === "error").length;
+    if (failed > 0) return `${done} of ${items.length} uploaded, ${failed} failed`;
+    if (done === items.length) return `${done} uploaded`;
+    return `${done} of ${items.length} uploaded`;
+  }
+
   function renderTransfers(items: UploadItem[]): void {
     transfers.replaceChildren();
     if (items.length === 0) return;
     const panel = h("div", { class: "kf-card p-3" },
       h("div", { class: "flex items-center justify-between mb-2" },
-        h("p", { class: "kf-label" }, `${items.filter((i) => i.state === "done").length}/${items.length} uploaded`),
+        h("p", { class: "kf-label" }, uploadSummary(items)),
         h("button", { class: "kf-btn kf-btn-quiet text-[12px]", onClick: () => { uploads.clearFinished(); void refresh(); } }, "Clear done"),
       ),
       ...items.map((item) => {
@@ -303,7 +313,7 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
     h("p", { class: "text-[13px]" },
       path === "/" ? "Drop files to upload here" : "Drop files to upload to ",
       path === "/" ? null : h("span", { class: "kf-mono" }, path)),
-    h("p", { class: "text-[12px] mt-1" }, "A large upload carries on where it stopped if the connection drops."),
+    h("p", { class: "text-[12px] mt-1" }, "If the connection drops, drop the same file here again. It continues from the last chunk the server kept."),
   );
 
   const pinned = listing.folders.length > 0
@@ -576,7 +586,9 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
   // keep the panel in step while uploads run
   const onFinished = uploads.subscribe((items) => {
     if (items.length && items.every((i) => i.state === "done" || i.state === "error")) {
-      void api.me().then((me) => { store.storage = me.storage; refreshChrome(); });
+      // A refresh that fails here is not news: the transfer row already says what went
+      // wrong, and an unhandled rejection would surface the same sentence twice.
+      void api.me().then((me) => { store.storage = me.storage; refreshChrome(); }).catch(() => {});
     }
   });
 

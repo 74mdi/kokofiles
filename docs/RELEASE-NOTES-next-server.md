@@ -41,6 +41,15 @@ The phone notes live in the release body; these belong beside them.
 
 ### Web client
 
+- The drop area said "A large upload carries on where it stopped if the connection drops."
+  It does not carry on by itself: the same file has to be dropped again, and the sentence
+  now says so.
+- One failure could put two identical banners on the screen, one from the handler that saw
+  it and one from the global rejection listener. The same sentence twice is now one notice
+  with one way to dismiss it.
+- A failed upload was counted as a pending one, so the transfers panel read "0/1 uploaded"
+  for a transfer that had already failed. It now says "0 of 1 uploaded, 1 failed", and
+  "2 uploaded" when they are all done.
 - A webhook delivery that failed said only "dead". It now says what happened in a
   sentence, with the exact error from the target behind a "Raw error" disclosure.
 - A dialog's action button greyed out while its work ran and kept its label, so on a slow

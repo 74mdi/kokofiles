@@ -82,3 +82,27 @@ on every control that could be mistaken for one: the toolbar's Zip button downlo
 folder, Refresh devices re-reads the device list, Test delivers a real ping and reports
 its status, Copy link reports whether the clipboard took it, and Export all and Backup all
 files each ask before they start. No further mismatches were found.
+
+## One failure, one notice
+
+The same failure can reach the notice region twice: once from the handler that saw it and
+once from the `unhandledrejection` listener in `web/src/main.ts`. Two identical banners for
+one problem is a second thing to dismiss, not a second piece of information, so `notify()`
+in `web/src/ui.ts` now returns the existing notice when the newest one has the same title
+and tone. A different sentence is still its own notice. Both cases are pinned in
+`web/test/messages.test.ts`.
+
+Two more things were wrong in the same offline state, both found by driving the real client
+with the network cut:
+
+- The drop area said "A large upload carries on where it stopped if the connection
+  drops." That is false in the way that matters: an interrupted transfer needs the same
+  file dropped again before it continues from the last chunk the server kept. It now says
+  exactly that.
+- The transfers panel counted a failure as something still on its way: one failed upload
+  read "0/1 uploaded". It now reads "0 of 1 uploaded, 1 failed", and "2 uploaded" when
+  they are all done.
+
+`docs/design-audit-shots-web/offline-390-before-after.png` and `offline-1440-before-after.png`
+are that state before and after, with the chunk requests rejected in the page so the failure
+is real rather than staged.

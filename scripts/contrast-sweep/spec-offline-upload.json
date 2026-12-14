@@ -1,0 +1,18 @@
+[
+ {
+  "name": "offline-upload-390",
+  "path": "/files",
+  "width": 390,
+  "height": 1100,
+  "wait": 3000,
+  "script": "(async () => {\n  const rf = window.fetch;\n  let initDone = false;\n  window.fetch = (u, o) => {\n    const url = String(u);\n    if (url.includes('/api/upload/init')) { initDone = true; return rf(u, o); }\n    if (initDone && url.includes('/api/upload/')) return Promise.reject(new TypeError('Failed to fetch'));\n    return rf(u, o);\n  };\n  const dt = new DataTransfer();\n  dt.items.add(new File([new Uint8Array(300000)], 'holiday-photo.jpg', { type: 'image/jpeg' }));\n  document.querySelector('main').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));\n  await new Promise((r) => setTimeout(r, 2500));\n})()"
+ },
+ {
+  "name": "offline-upload-1440",
+  "path": "/files",
+  "width": 1440,
+  "height": 1000,
+  "wait": 3000,
+  "script": "(async () => {\n  const rf = window.fetch;\n  let initDone = false;\n  window.fetch = (u, o) => {\n    const url = String(u);\n    if (url.includes('/api/upload/init')) { initDone = true; return rf(u, o); }\n    if (initDone && url.includes('/api/upload/')) return Promise.reject(new TypeError('Failed to fetch'));\n    return rf(u, o);\n  };\n  const dt = new DataTransfer();\n  dt.items.add(new File([new Uint8Array(300000)], 'holiday-photo.jpg', { type: 'image/jpeg' }));\n  document.querySelector('main').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));\n  await new Promise((r) => setTimeout(r, 2500));\n})()"
+ }
+]

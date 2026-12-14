@@ -42,3 +42,23 @@ describe("personMessage", () => {
     expect(logged).toHaveLength(1);
   });
 });
+
+describe("one failure, one notice", () => {
+  test("the same sentence twice is one notice with one dismiss", async () => {
+    const { notify, dismissNotice } = await import("../src/ui.ts");
+    const first = notify({ tone: "bad", title: "The server could not be reached. Check the connection and try again." });
+    const second = notify({ tone: "bad", title: "The server could not be reached. Check the connection and try again." });
+    expect(second).toBe(first);
+    dismissNotice(first);
+    const third = notify({ tone: "bad", title: "The server could not be reached. Check the connection and try again." });
+    expect(third).not.toBe(first);
+  });
+
+  test("a different sentence is still its own notice", async () => {
+    const { notify, dismissNotice } = await import("../src/ui.ts");
+    const a = notify({ tone: "bad", title: "That folder was not created: The disk is full." });
+    const b = notify({ tone: "bad", title: "The server could not be reached. Check the connection and try again." });
+    expect(b).not.toBe(a);
+    dismissNotice(a); dismissNotice(b);
+  });
+});

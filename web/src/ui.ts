@@ -167,6 +167,11 @@ export function mountNotices(host: HTMLElement): void {
  * record is a failure nobody saw.
  */
 export function notify(n: Omit<Notice, "id">): string {
+  // The same failure can reach here twice: once from the handler that saw it and once
+  // from the unhandled-rejection listener. Two identical banners for one problem is a
+  // second thing to dismiss, not a second piece of information.
+  const newest = notices[0];
+  if (newest && newest.title === n.title && newest.tone === n.tone) return newest.id;
   const id = Math.random().toString(36).slice(2, 10);
   notices.unshift({ ...n, id });
   if (notices.length > 6) notices.length = 6;
