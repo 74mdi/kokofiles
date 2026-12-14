@@ -14,9 +14,13 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
 
+    <!-- Android 13+ can show the destination under the finger while the gesture is
+         still in progress. The BackHandlers this app already has answer that
+         callback; without the flag below the system never offers the preview. -->
     <application
         android:name=".KFilesApp"
         android:allowBackup="false"
+        android:enableOnBackInvokedCallback="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="false"
         android:icon="@mipmap/ic_launcher"
