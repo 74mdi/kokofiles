@@ -1,22 +1,72 @@
 #!/usr/bin/env bash
 # Record the android tree that a green CI compile covered.
 #
-#   scripts/ci-green.sh record <sha>   # after android.yml came back green for <sha>
+#   scripts/ci-green.sh record <sha>              # verifies the android workflow went green
+#   scripts/ci-green.sh record <sha> --assume-green  # records a hand check, and says so
 #   scripts/ci-green.sh list
 #
 # safe-push.sh and the guard job on GitHub both refuse an android tree that is not in
 # this record, which is what stops a partial cherry-pick from putting Kotlin on main
 # that has never compiled. The record is a file in the repo so that it is visible and
 # reviewable, and so that the server-side check reads the same list the local one does.
+#
+# The record is only worth anything if something checked it. `record` asks GitHub for the
+# check runs on that commit and refuses unless the android workflow concluded success, so a
+# green in this file means a green someone can point at. Without a token, or when the API
+# cannot be reached, it refuses rather than guessing: a wrong green is the most expensive
+# mistake this repository can make. --assume-green is the deliberate exception, and it leaves
+# a line in the file saying the check was asserted by hand rather than verified.
 set -u
 cd "$(dirname "$0")/.." || exit 1
 FILE=ci/android-green-trees.txt
 
+usage() {
+  echo "usage: scripts/ci-green.sh [record <sha> [--assume-green]|list]" >&2
+  exit 1
+}
+
+# 0 = verified green, 1 = a run exists and it did not pass, 2 = could not check.
+verify_ci() {
+  local sha=$1 token=${GITHUB_TOKEN:-${GH_TOKEN:-}} repo url body
+  repo=$(git remote get-url origin 2>/dev/null | sed -e 's#^git@github.com:##' -e 's#^https://github.com/##' -e 's#\.git$##')
+  [ -n "$repo" ] || { echo "ci-green: no origin remote to ask" >&2; return 2; }
+  if [ -z "$token" ]; then
+    echo "ci-green: no GITHUB_TOKEN or GH_TOKEN, so the android workflow cannot be checked" >&2
+    return 2
+  fi
+  url="https://api.github.com/repos/$repo/commits/$sha/check-runs?per_page=100"
+  if ! body=$(curl -sS --max-time 20 -H "authorization: Bearer $token" \
+      -H "accept: application/vnd.github+json" "$url" 2>/dev/null); then
+    echo "ci-green: could not reach the GitHub API" >&2
+    return 2
+  fi
+  case "$body" in
+    *'"check_runs"'*) ;;
+    *) echo "ci-green: the GitHub API did not answer with check runs: $(printf %s "$body" | head -c 200)" >&2; return 2 ;;
+  esac
+  # Any android workflow run that concluded success counts; a failing or pending one is a no.
+  if printf '%s' "$body" | jq -e '[.check_runs[] | select((.name | ascii_downcase | contains("android"))) | .conclusion] | any(. == "success")' >/dev/null 2>&1; then
+    return 0
+  fi
+  echo "ci-green: no successful android check run on $sha" >&2
+  return 1
+}
+
 case "${1:-list}" in
   record)
     sha=${2:-}
-    [ -n "$sha" ] || { echo "usage: scripts/ci-green.sh record <sha>" >&2; exit 1; }
+    assume=${3:-}
+    [ -n "$sha" ] || usage
     tree=$(git rev-parse "$sha:android" 2>/dev/null) || { echo "no such commit or no android/ in it: $sha" >&2; exit 1; }
+    if verify_ci "$sha"; then
+      :
+    elif [ "$assume" = "--assume-green" ]; then
+      printf '# asserted by hand, not verified: %s for %s on %s\n' "$tree" "$sha" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$FILE"
+      echo "ci-green: recording $tree from $sha as a hand check, marked as such in $FILE" >&2
+    else
+      echo "ci-green: refusing to record $tree from $sha. Set GITHUB_TOKEN and retry, or pass --assume-green if you checked the workflow yourself." >&2
+      exit 1
+    fi
     grep -qx "$tree" "$FILE" 2>/dev/null || echo "$tree" >> "$FILE"
     echo "recorded android tree $tree (from $sha)"
     ;;
@@ -24,7 +74,6 @@ case "${1:-list}" in
     [ -s "$FILE" ] && cat "$FILE" || echo "no green android trees recorded yet"
     ;;
   *)
-    echo "usage: scripts/ci-green.sh [record <sha>|list]" >&2
-    exit 1
+    usage
     ;;
 esac
