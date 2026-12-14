@@ -636,6 +636,9 @@ export component AppWindow inherits Window {
     // Instantiated always and hidden, rather than created on demand: a focus scope
     // that does not exist yet cannot take focus, so a sheet that appears and then
     // asks for focus in the same frame never gets it, and Escape goes nowhere.
-    SheetOverlay { visible: State.sheet != SheetKind.none; }
+    // Conditional, not just hidden: a hidden overlay is still laid out, so its Cancel
+    // and Done buttons kept publishing from every screen and read as overlaps on the
+    // page underneath.
+    if (State.sheet != SheetKind.none) : SheetOverlay {}
     if (State.toast-visible) : ToastView {}
 }

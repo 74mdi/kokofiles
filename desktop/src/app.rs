@@ -1247,14 +1247,14 @@ const KNOWN_LAYOUT: &[(&str, &str)] = &[
 /// reporting regression has to fail here rather than read as a clean page. The numbers
 /// are today's counts with a small margin, so they can only be raised deliberately.
 const COVERAGE_FLOOR: &[(&str, usize)] = &[
-    ("files", 75),
-    ("files-grid", 30),
-    ("shares", 16),
-    ("webhooks", 19),
-    ("connect", 20),
-    ("trash", 12),
-    ("settings", 30),
-    ("sheet-", 15),
+    ("files", 28),
+    ("files-grid", 26),
+    ("shares", 11),
+    ("webhooks", 10),
+    ("connect", 12),
+    ("trash", 8),
+    ("settings", 18),
+    ("sheet-", 20),
 ];
 
 /// Where a control says it landed: component name, x, y, width, height.
@@ -1272,7 +1272,9 @@ fn rect_problems(rects: &[Rect], win_w: f32) -> Vec<String> {
     // never overlap anything a person sees.
     let live: Vec<Rect> = rects
         .iter()
-        .filter(|r| r.1 && controls.contains(&r.3.as_str()) && r.6 > 0.0 && r.7 > 0.0)
+        // A button reports its label too, as Btn[Upload], so the match is on the
+        // component name before the bracket.
+        .filter(|r| r.1 && controls.iter().any(|c| r.3.starts_with(c)) && r.6 > 0.0 && r.7 > 0.0)
         .cloned()
         .collect();
     let mut seen: Vec<Rect> = Vec::new();
@@ -1382,6 +1384,12 @@ fn capture(
                 flicks.borrow_mut().clear();
                 state.set_view_tag(format!("{:?}", state.get_view()).to_lowercase().into());
                 let probe = ui.global::<crate::slint_generatedAppWindow::Probe>();
+                // Two bumps: the first makes the controls that are still alive from
+                // the page before this one publish, and those reports are thrown away;
+                // the second is the one this picture is measured from.
+                probe.set_tick(probe.get_tick() + 1);
+                rects.borrow_mut().clear();
+                flicks.borrow_mut().clear();
                 probe.set_tick(probe.get_tick() + 1);
                 if scroll > 0.0 {
                     state.set_probe_scroll(scroll);
