@@ -144,3 +144,4 @@ The phone notes live in the release body; these belong beside them.
   that CI has not compiled.
 - Web: a file that finishes uploading now appears in the list straight away instead of waiting for the next page load.
 - Web: coming back to the Files tab re-reads the folder, so a file a bot added while the page was in the background is there when you look.
+- Web: the Test button on a webhook endpoint says what happened and the status instead of pasting the endpoint's raw error into the toast; that text stays in the delivery log.

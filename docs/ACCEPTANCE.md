@@ -102,3 +102,19 @@ same server that publishes the events already dispatched, with the client re-rea
 folders it is showing. Until then the client re-reads the current folder when the tab becomes
 visible and when the window regains focus (`web/src/views/files.ts`), measured at one extra
 `/api/files` request per focus (3 to 4), and nothing on a timer.
+
+## The list is never older than the screen
+
+The one form of the stale-list bug a person can see, measured in the real client: do the
+thing, count the rows, reload, count again. A disagreement is the bug.
+
+| Action | Rows after the action | Rows after a reload |
+| --- | --- | --- |
+| Drop a file, before the fix | 5 | 6 |
+| Drop a file, after the fix | 6 | 6 |
+| Move a file to trash from its row menu | 4 | 4 |
+
+Every user-initiated mutation already ended in `await refresh()`; the gap was a file that
+arrived from elsewhere, which the page could not know about. It now re-reads the current
+folder once when the tab becomes visible and once when the window regains focus, measured at
+one extra `/api/files` request (3 to 4), and nothing on a timer.

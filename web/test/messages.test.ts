@@ -62,3 +62,10 @@ describe("one failure, one notice", () => {
     dismissNotice(a); dismissNotice(b);
   });
 });
+
+test("the Test ping toast cannot carry a TypeError's text", () => {
+  // web/src/views/webhooks.ts asks personMessage the same way for a ping that threw.
+  const said = personMessage(new TypeError("x is not a function at ping (webhooks.ts:81)"), "Could not send the ping.");
+  expect(said).toBe("Could not send the ping.");
+  expect(said).not.toContain("webhooks.ts");
+});

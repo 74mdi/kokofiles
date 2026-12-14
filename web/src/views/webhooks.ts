@@ -77,8 +77,16 @@ export async function webhooksView(outlet: HTMLElement): Promise<void> {
       ),
       h("div", { class: "flex flex-wrap items-center gap-1" },
         h("button", { class: "kf-btn text-[12px]", onClick: async () => {
-          const res = await api.testEndpoint(endpoint.id);
-          toast(res.ok ? `Ping delivered (${res.status})` : `Ping failed: ${res.error ?? res.status}`, { tone: res.ok ? "ok" : "bad" });
+          // What the endpoint said when it refused is the bot owner's diagnostic, and it
+          // is in the delivery log. The toast is for the person who clicked, so it says
+          // what happened and the status, never the endpoint's raw error text.
+          try {
+            const res = await api.testEndpoint(endpoint.id);
+            if (res.ok) toast(`Ping delivered (${res.status})`);
+            else toast(`Ping failed (${res.status}). The endpoint did not accept it.`, { tone: "bad" });
+          } catch (err) {
+            toast(personMessage(err, "Could not send the ping."), { tone: "bad" });
+          }
         } }, "Test"),
         h("button", { class: "kf-btn kf-icon-btn kf-btn-quiet", "aria-label": "Show deliveries", onClick: () => showEndpointLog(endpoint) }, icon("list", 14)),
         h("button", { class: "kf-btn kf-icon-btn kf-btn-quiet", "aria-label": "Delete", onClick: async () => {

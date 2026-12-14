@@ -181,3 +181,11 @@ anywhere in `server/src` or `web/src`; the only outbound eventing is the webhook
 path, which signs each payload with the token secret for bots (`server/src/webhooks/sign.ts`).
 The path to a push, when it is worth building, is that signed stream pointed at the browser
 rather than at a bot URL, and it is recorded in `docs/ACCEPTANCE.md` rather than built here.
+
+The last raw-text site was the Test button on a webhook endpoint
+(`web/src/views/webhooks.ts:81`), which put the server's `res.error` straight into the toast:
+"Ping failed: <whatever the endpoint or the socket said>". It now says "Ping failed (500). The
+endpoint did not accept it." and a ping that throws goes through `personMessage` like every
+other failure, so a TypeError's text cannot reach the toast. What the endpoint itself said is
+still the bot owner's diagnostic, and it is where it belongs, in the delivery log behind its
+Details disclosure. Pinned in `web/test/messages.test.ts`.
