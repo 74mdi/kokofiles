@@ -157,3 +157,6 @@ esac
 kill $CHROME 2>/dev/null || true
 kill $SRV 2>/dev/null || true
 echo "$MODE exit $rc  (shots in $OUT)"
+# The mode's own status is the script's status. Without this the harness printed "exit 1" and
+# returned 0, so a caller could not tell a failed measurement from a clean one.
+exit $rc
