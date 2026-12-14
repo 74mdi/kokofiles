@@ -564,6 +564,7 @@ fun FilesScreen(
                                 color = if (current) tokens.fg else tokens.muted,
                                 modifier = Modifier.weight(1f),
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                             if (current) {
                                 Icon(
@@ -657,7 +658,7 @@ fun FilesScreen(
                             }
                             Spacer(Modifier.height(8.dp))
                             Text(folder.name, style = kfText(), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(folder.path, style = kfMono11(), maxLines = 1)
+                            Text(folder.path, style = kfMono11(), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                     if (chunk.size == 1) Spacer(Modifier.weight(1f))
@@ -1647,7 +1648,7 @@ fun SharesScreen(api: Api) {
                                 else if (share.expiresAt != null) timeUntil(share.expiresAt)
                                 else "no expiry") +
                                     " \u00b7 " + share.downloads + " download" + (if (share.downloads == 1) "" else "s"),
-                                style = kfMono11(), maxLines = 1,
+                                style = kfMono11(), maxLines = 1, overflow = TextOverflow.Ellipsis,
                             )
                         }
                         KfIconBtn(R.drawable.kf_copy, "Copy link") {
@@ -2641,7 +2642,7 @@ private fun KfGridCard(
         }
         Column(Modifier.padding(8.dp)) {
             Text(name, style = kfText().copy(fontSize = 12.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(sub, style = kfMono11(), maxLines = 1)
+            Text(sub, style = kfMono11(), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
