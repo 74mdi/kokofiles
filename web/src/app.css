@@ -1,7 +1,11 @@
 @import "tailwindcss";
-@plugin "daisyui" {
-  themes: false;
-  logs: false;
+/* daisyUI used to be loaded here for its base layer alone, and it ships every component
+   and utility it has whether or not a page uses one: 12.4 KB gzipped of stylesheet for
+   classes this app never writes, since its own components are kf-*. The one thing the app
+   took from it is this scrollbar colour, copied from daisyui/base/scrollbar.css so the
+   browser's default scrollbar does not appear where the theme's did. */
+:root {
+  scrollbar-color: color-mix(in oklch, currentColor 35%, #0000) #0000;
 }
 
 @import "./tokens.css";
