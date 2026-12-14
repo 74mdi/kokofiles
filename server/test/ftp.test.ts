@@ -201,6 +201,17 @@ describe("FTP over Bun.listen", () => {
     }
   });
 
+  test("five wrong passwords end the connection", async () => {
+    const ftp = await FtpClient.connect(s.ftp!.server.port);
+    await ftp.reply();
+    await ftp.cmd("USER kfiles");
+    for (let i = 0; i < 5; i++) {
+      expect((await ftp.cmd(`PASS wrong-${i}`)).startsWith("530")).toBe(true);
+    }
+    // The HTTP login throttles guesses; FTP used to let the socket try forever.
+    expect((await ftp.cmd("PASS wrong-again")).startsWith("421")).toBe(true);
+  });
+
   test("RETR refuses a blob that lost bytes instead of sending a short file", async () => {
     const ftp = await FtpClient.connect(s.ftp!.server.port);
     await ftp.reply();

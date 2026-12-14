@@ -5,7 +5,7 @@ import type { FileRow, FolderRow } from "../http/common.ts";
 import { createFolder, folderByPath } from "../http/common.ts";
 import { HttpError } from "../http/auth.ts";
 import { ingestFile } from "../storage/ingest.ts";
-import { mimeFor, newHasher, normalisePath, now, safeName } from "../util.ts";
+import { constantTimeEqual, mimeFor, newHasher, normalisePath, now, safeName } from "../util.ts";
 import { existsSync, mkdirSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 
@@ -17,6 +17,7 @@ type CtrlState = {
   type: "I" | "A";
   cwd: string;
   rnfr: string | null;
+  fails: number;
   pasv: { server: any; port: number } | null;
   dataP: Promise<DataSock> | null;
   pending: Pending | null;
@@ -105,7 +106,7 @@ export function startFtp(app: App) {
     port: app.cfg.ftp.port,
     socket: {
       open(sock) {
-        (sock.data as any) = { kind: "control", buf: "", user: "", authed: false, type: "I", cwd: "/", rnfr: null, pasv: null, dataP: null, pending: null } as CtrlState;
+        (sock.data as any) = { kind: "control", buf: "", user: "", authed: false, type: "I", cwd: "/", rnfr: null, fails: 0, pasv: null, dataP: null, pending: null } as CtrlState;
         reply(sock, "220 KFiles FTP ready");
       },
       async data(sock, chunk) {
@@ -170,15 +171,24 @@ export function startFtp(app: App) {
     switch (cmd) {
       case "USER": st.user = arg; reply(sock, "331 Password required"); return;
       case "PASS": {
+        // The HTTP login throttles guesses and compares in constant time; FTP did neither, so
+        // the same password could be tried as fast as the socket allowed and the comparison
+        // answered faster the earlier it differed. Both are fixed here: a slow refusal per
+        // attempt, and the connection ends after five of them.
+        if (st.fails >= 5) { reply(sock, "421 Too many attempts. Reconnect later."); sock.end(); return; }
         const userId = await ownerId();
         const expectedUser = app.cfg.ftp.user || "kfiles";
-        if (st.user && st.user !== expectedUser) { reply(sock, "530 Login incorrect"); return; }
         const pw = app.cfg.ftp.password || "";
         let ok = false;
-        if (pw) ok = arg === pw;
+        if (st.user && st.user !== expectedUser) ok = false;
+        else if (pw) ok = constantTimeEqual(arg, pw);
         else {
           const row = db.query<{ password_hash: string }, [string]>("SELECT password_hash FROM users WHERE id = ?").get(userId);
           ok = row ? await Bun.password.verify(arg, row.password_hash) : false;
+        }
+        if (!ok) {
+          st.fails++;
+          await Bun.sleep(250);
         }
         st.authed = ok;
         reply(sock, ok ? "230 Logged in" : "530 Login incorrect");
