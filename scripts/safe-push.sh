@@ -74,9 +74,15 @@ if [ "$REMOTE_REF" != "main" ]; then
   git -c credential.helper='!/tmp/gh-cred.sh' push "https://github.com/74mdi/kokofiles.git" "$REFSPEC"
   exit $?
 fi
-BASE=$(git rev-parse --verify --quiet "refs/remotes/origin/main" || git rev-parse master)
+BASE=$(git rev-parse --verify --quiet "refs/remotes/origin/main" \
+    || git rev-parse --verify --quiet refs/heads/main \
+    || fail "cannot find origin/main or a local main to diff against")
 if ! git diff --quiet "$BASE" "$LOCAL_REF" -- android/ ; then
-  TREE=$(git rev-parse "$LOCAL_REF:android")
+  # --verify, because a local branch that does not exist makes rev-parse echo the
+  # argument back: "master:android" then reads as a tree hash and the guard refuses a
+  # tree that is recorded, or worse, compares against a string nothing will ever match.
+  TREE=$(git rev-parse --verify --quiet "$LOCAL_REF:android") \
+    || fail "the local branch $LOCAL_REF does not exist, so there is no android tree to check"
   if ! grep -qx "$TREE" "$GREEN_FILE" 2>/dev/null; then
     echo "safe-push: the android tree being pushed is $TREE" >&2
     echo "safe-push: no CI compile of that exact tree is recorded in $GREEN_FILE" >&2
