@@ -2033,6 +2033,7 @@ fun TrashScreen(api: Api) {
 fun WebhooksScreen(api: Api) {
     val tokens = LocalTokens.current
     val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var tokenList by remember { mutableStateOf<List<WebhookTokenDto>>(emptyList()) }
     var endpoints by remember { mutableStateOf<List<EndpointDto>>(emptyList()) }
@@ -2062,22 +2063,24 @@ fun WebhooksScreen(api: Api) {
             .padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 96.dp),
     ) {
         KfHeading(
-            "Webhooks",
-            subtitle = "Bots upload with a token. Every event can notify a bot.",
-            eyebrow = "Automation",
+            context.getString(R.string.wh_title),
+            subtitle = context.getString(R.string.wh_subtitle),
+            eyebrow = context.getString(R.string.wh_eyebrow),
         )
 
         notice?.let { Text(it, style = kfText(), color = tokens.muted, modifier = Modifier.padding(bottom = 8.dp)) }
 
         KfSection(
-            "Inbound tokens",
-            "Each token writes inside one folder and can carry a size cap and an expiry.",
-            action = { KfBtn("New token", primary = true, iconRes = R.drawable.kf_plus) { newTokenOpen = true } },
+            context.getString(R.string.wh_inbound),
+            context.getString(R.string.wh_inbound_hint),
+            action = {
+                KfBtn(context.getString(R.string.wh_new_token), primary = true, iconRes = R.drawable.kf_plus) { newTokenOpen = true }
+            },
         )
         if (loaded && tokenList.isEmpty()) {
             // One CTA per action, the same rule as Shares: the header already carries
             // "New token" and it is on screen whether or not the list is empty.
-            KfEmpty("No tokens yet", "Create one and hand the curl to your bot.")
+            KfEmpty(context.getString(R.string.wh_no_tokens_title), context.getString(R.string.wh_no_tokens_body))
         }
         if (tokenList.isNotEmpty()) {
             KfCard {
@@ -2092,22 +2095,27 @@ fun WebhooksScreen(api: Api) {
                             )
                         }
                         KfBadge(
-                            if (token.enabled) "on" else "off",
+                            if (token.enabled) context.getString(R.string.wh_on) else context.getString(R.string.wh_off),
                             dot = if (token.enabled) tokens.success else tokens.muted,
                         )
-                        KfIconBtn(R.drawable.kf_code, "Show curl") { curlFor = token }
-                        KfIconBtn(R.drawable.kf_list, "Show log") {
+                        KfIconBtn(R.drawable.kf_code, context.getString(R.string.wh_show_curl)) { curlFor = token }
+                        KfIconBtn(R.drawable.kf_list, context.getString(R.string.wh_show_log)) {
                             logFor = token
-                            scope.attempt({ notice = "Could not load the log: $it" }) { hits = api.webhookTokenLog(token.id) }
+                            scope.attempt({
+                                notice = context.getString(R.string.wh_could_not_load_log, it)
+                            }) { hits = api.webhookTokenLog(token.id) }
                         }
-                        KfIconBtn(R.drawable.kf_power, if (token.enabled) "Disable token" else "Enable token") {
-                            scope.attempt({ notice = "Could not change the token: $it" }) {
+                        KfIconBtn(
+                            R.drawable.kf_power,
+                            if (token.enabled) context.getString(R.string.wh_disable_token) else context.getString(R.string.wh_enable_token),
+                        ) {
+                            scope.attempt({ notice = context.getString(R.string.wh_could_not_change_token, it) }) {
                                 api.updateWebhookToken(token.id, !token.enabled)
-                                notice = if (token.enabled) "Token off" else "Token on"
+                                notice = if (token.enabled) context.getString(R.string.wh_token_off) else context.getString(R.string.wh_token_on)
                                 reload()
                             }
                         }
-                        KfIconBtn(R.drawable.kf_trash, "Delete") { confirmToken = token }
+                        KfIconBtn(R.drawable.kf_trash, context.getString(R.string.wh_delete)) { confirmToken = token }
                     }
                 }
             }
@@ -2116,16 +2124,18 @@ fun WebhooksScreen(api: Api) {
         Spacer(Modifier.height(28.dp))
 
         KfSection(
-            "Outbound endpoints",
-            "Signed with Standard Webhooks: webhook-id, webhook-timestamp, webhook-signature.",
-            action = { KfBtn("New endpoint", iconRes = R.drawable.kf_plus) { newEndpointOpen = true } },
+            context.getString(R.string.wh_outbound),
+            context.getString(R.string.wh_outbound_hint),
+            action = {
+                KfBtn(context.getString(R.string.wh_new_endpoint), iconRes = R.drawable.kf_plus) { newEndpointOpen = true }
+            },
         )
         if (loaded && endpoints.isEmpty()) {
             // Same rule again: "New endpoint" is in the section header above and does
             // the identical thing, so the empty state carries no button.
             KfEmpty(
-                "No endpoints",
-                "Point one at your bot and it will get file.uploaded, file.deleted, share.created and backup.completed.",
+                context.getString(R.string.wh_no_endpoints_title),
+                context.getString(R.string.wh_no_endpoints_body),
             )
         }
         if (endpoints.isNotEmpty()) {
@@ -2139,20 +2149,28 @@ fun WebhooksScreen(api: Api) {
                                 style = kfMono11(), maxLines = 1, overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        KfBtn("Test", small = true) {
+                        KfBtn(context.getString(R.string.wh_test), small = true) {
                             scope.launch {
                                 runCatching { api.testEndpoint(endpoint.id) }.onSuccess { result ->
-                                    notice = if (result.ok) "Ping delivered (${result.status})"
-                                    else "Ping failed: " + (result.error ?: result.status.toString())
+                                    notice = if (result.ok) {
+                                        context.getString(R.string.wh_ping_delivered, result.status.toString())
+                                    } else {
+                                        context.getString(
+                                            R.string.wh_ping_failed,
+                                            result.error ?: result.status.toString(),
+                                        )
+                                    }
                                 }.onFailure { notice = it.message }
                                 reload()
                             }
                         }
-                        KfIconBtn(R.drawable.kf_list, "Show deliveries") {
+                        KfIconBtn(R.drawable.kf_list, context.getString(R.string.wh_show_deliveries)) {
                             deliveriesFor = endpoint
-                            scope.attempt({ notice = "Could not load the deliveries: $it" }) { deliveries = api.endpointLog(endpoint.id) }
+                            scope.attempt({
+                                notice = context.getString(R.string.wh_could_not_load_deliveries, it)
+                            }) { deliveries = api.endpointLog(endpoint.id) }
                         }
-                        KfIconBtn(R.drawable.kf_trash, "Delete") { confirmEndpoint = endpoint }
+                        KfIconBtn(R.drawable.kf_trash, context.getString(R.string.wh_delete)) { confirmEndpoint = endpoint }
                     }
                 }
             }
@@ -2166,22 +2184,22 @@ fun WebhooksScreen(api: Api) {
         var hours by remember { mutableStateOf("") }
         KfAlertDialog(
             onDismissRequest = { newTokenOpen = false },
-            title = { Text("New inbound token", style = kfDisplay(17)) },
+            title = { Text(context.getString(R.string.wh_new_inbound_token), style = kfDisplay(17)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    KfLabel("Name")
-                    KfInput(name, { name = it }, "Telegram bot", modifier = Modifier.fillMaxWidth())
-                    KfLabel("Folder")
-                    KfInput(folder, { folder = it }, "/bot-uploads", modifier = Modifier.fillMaxWidth())
-                    KfLabel("Max size (MB)")
-                    KfInput(maxMb, { maxMb = it }, "No cap", modifier = Modifier.fillMaxWidth())
-                    KfLabel("Expires (hours)")
-                    KfInput(hours, { hours = it }, "Never", modifier = Modifier.fillMaxWidth())
+                    KfLabel(context.getString(R.string.wh_name))
+                    KfInput(name, { name = it }, context.getString(R.string.wh_name_token_hint), modifier = Modifier.fillMaxWidth())
+                    KfLabel(context.getString(R.string.wh_folder))
+                    KfInput(folder, { folder = it }, context.getString(R.string.wh_folder_hint), modifier = Modifier.fillMaxWidth())
+                    KfLabel(context.getString(R.string.wh_max_size))
+                    KfInput(maxMb, { maxMb = it }, context.getString(R.string.wh_no_cap), modifier = Modifier.fillMaxWidth())
+                    KfLabel(context.getString(R.string.wh_expires_hours))
+                    KfInput(hours, { hours = it }, context.getString(R.string.wh_never), modifier = Modifier.fillMaxWidth())
                 }
             },
             confirmButton = {
-                KfBtn("Create", primary = true) {
-                    val tokenName = name.trim().ifBlank { "bot" }
+                KfBtn(context.getString(R.string.wh_create), primary = true) {
+                    val tokenName = name.trim().ifBlank { context.getString(R.string.wh_bot_default) }
                     val path = folder.trim().ifBlank { "/bot-uploads" }
                     val cap = (maxMb.trim().toLongOrNull() ?: 0L) * 1024L * 1024L
                     val expires = hours.trim().toIntOrNull() ?: 0
@@ -2195,29 +2213,29 @@ fun WebhooksScreen(api: Api) {
                                     .replace("<token>", made.secret)
                                 reload()
                             }
-                            .onFailure { notice = it.message ?: "Could not create the token" }
+                            .onFailure { notice = context.getString(R.string.wh_could_not_create_token, reason(it)) }
                     }
                 }
             },
-            dismissButton = { KfBtn("Cancel") { newTokenOpen = false } },
+            dismissButton = { KfBtn(context.getString(R.string.cancel)) { newTokenOpen = false } },
         )
     }
 
     createdCurl?.let { curl ->
         KfAlertDialog(
             onDismissRequest = { createdCurl = null },
-            title = { Text("Token created", style = kfDisplay(17)) },
+            title = { Text(context.getString(R.string.wh_token_created), style = kfDisplay(17)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("This is the only time the token is shown. It is stored as a hash.", style = kfText())
+                    Text(context.getString(R.string.wh_token_once), style = kfText())
                     Text(curl, style = kfMono11())
-                    KfBtn("Copy curl", iconRes = R.drawable.kf_copy) {
+                    KfBtn(context.getString(R.string.wh_copy_curl), iconRes = R.drawable.kf_copy) {
                         clipboard.setText(AnnotatedString(curl))
                         notice = "Copied"
                     }
                 }
             },
-            confirmButton = { KfBtn("Done", primary = true) { createdCurl = null } },
+            confirmButton = { KfBtn(context.getString(R.string.wh_done), primary = true) { createdCurl = null } },
         )
     }
 
@@ -2230,25 +2248,25 @@ fun WebhooksScreen(api: Api) {
             title = { Text(token.name + " \u00b7 curl", style = kfDisplay(17)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("The token itself is only shown once, when you create it. Use the copy from then.", style = kfText())
+                    Text(context.getString(R.string.wh_curl_once), style = kfText())
                     Text(curl, style = kfMono11())
-                    KfBtn("Copy", iconRes = R.drawable.kf_copy) {
+                    KfBtn(context.getString(R.string.wh_copy), iconRes = R.drawable.kf_copy) {
                         clipboard.setText(AnnotatedString(curl))
                         notice = "Copied"
                     }
                 }
             },
-            confirmButton = { KfBtn("Close", primary = true) { curlFor = null } },
+            confirmButton = { KfBtn(context.getString(R.string.wh_close), primary = true) { curlFor = null } },
         )
     }
 
     logFor?.let { token ->
         KfAlertDialog(
             onDismissRequest = { logFor = null },
-            title = { Text(token.name + " \u00b7 hits", style = kfDisplay(17)) },
+            title = { Text(context.getString(R.string.wh_hits_title, token.name), style = kfDisplay(17)) },
             text = {
                 if (hits.isEmpty()) {
-                    Text("No hits yet.", style = kfText())
+                    Text(context.getString(R.string.wh_no_hits), style = kfText())
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         for (hit in hits.take(20)) {
@@ -2261,17 +2279,17 @@ fun WebhooksScreen(api: Api) {
                     }
                 }
             },
-            confirmButton = { KfBtn("Close", primary = true) { logFor = null } },
+            confirmButton = { KfBtn(context.getString(R.string.wh_close), primary = true) { logFor = null } },
         )
     }
 
     deliveriesFor?.let { endpoint ->
         KfAlertDialog(
             onDismissRequest = { deliveriesFor = null },
-            title = { Text(endpoint.name + " \u00b7 deliveries", style = kfDisplay(17)) },
+            title = { Text(context.getString(R.string.wh_deliveries_title, endpoint.name), style = kfDisplay(17)) },
             text = {
                 if (deliveries.isEmpty()) {
-                    Text("Nothing delivered yet.", style = kfText())
+                    Text(context.getString(R.string.wh_nothing_delivered), style = kfText())
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         for (delivery in deliveries.take(20)) {
@@ -2285,7 +2303,7 @@ fun WebhooksScreen(api: Api) {
                     }
                 }
             },
-            confirmButton = { KfBtn("Close", primary = true) { deliveriesFor = null } },
+            confirmButton = { KfBtn(context.getString(R.string.wh_close), primary = true) { deliveriesFor = null } },
         )
     }
 
@@ -2295,28 +2313,28 @@ fun WebhooksScreen(api: Api) {
         var events by remember { mutableStateOf("*") }
         KfAlertDialog(
             onDismissRequest = { newEndpointOpen = false },
-            title = { Text("New endpoint", style = kfDisplay(17)) },
+            title = { Text(context.getString(R.string.wh_new_endpoint), style = kfDisplay(17)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    KfLabel("Name")
-                    KfInput(name, { name = it }, "My bot", modifier = Modifier.fillMaxWidth())
-                    KfLabel("URL")
-                    KfInput(url, { url = it }, "https://bot.example.com/kfiles", modifier = Modifier.fillMaxWidth())
-                    KfLabel("Events (* or comma separated)")
-                    KfInput(events, { events = it }, "*", modifier = Modifier.fillMaxWidth())
+                    KfLabel(context.getString(R.string.wh_name))
+                    KfInput(name, { name = it }, context.getString(R.string.wh_name_endpoint_hint), modifier = Modifier.fillMaxWidth())
+                    KfLabel(context.getString(R.string.wh_url))
+                    KfInput(url, { url = it }, context.getString(R.string.wh_url_hint), modifier = Modifier.fillMaxWidth())
+                    KfLabel(context.getString(R.string.wh_events))
+                    KfInput(events, { events = it }, context.getString(R.string.wh_events_hint), modifier = Modifier.fillMaxWidth())
                     Text(
-                        "file.uploaded, file.downloaded, file.deleted, share.created, upload.failed, backup.completed",
+                        context.getString(R.string.wh_events_list),
                         style = kfMono11(),
                     )
                 }
             },
             confirmButton = {
-                KfBtn("Add", primary = true) {
-                    val endpointName = name.trim().ifBlank { "endpoint" }
+                KfBtn(context.getString(R.string.wh_add), primary = true) {
+                    val endpointName = name.trim().ifBlank { context.getString(R.string.wh_endpoint_default) }
                     val endpointUrl = url.trim()
                     val eventList = events.trim()
                     if (endpointUrl.isEmpty()) {
-                        notice = "A URL is required"
+                        notice = context.getString(R.string.wh_url_required)
                     } else {
                         newEndpointOpen = false
                         scope.launch {
@@ -2325,68 +2343,68 @@ fun WebhooksScreen(api: Api) {
                                     createdSecret = secret
                                     reload()
                                 }
-                                .onFailure { notice = it.message ?: "Could not add the endpoint" }
+                                .onFailure { notice = context.getString(R.string.wh_could_not_add_endpoint, reason(it)) }
                         }
                     }
                 }
             },
-            dismissButton = { KfBtn("Cancel") { newEndpointOpen = false } },
+            dismissButton = { KfBtn(context.getString(R.string.cancel)) { newEndpointOpen = false } },
         )
     }
 
     createdSecret?.let { secret ->
         KfAlertDialog(
             onDismissRequest = { createdSecret = null },
-            title = { Text("Endpoint added", style = kfDisplay(17)) },
+            title = { Text(context.getString(R.string.wh_endpoint_added), style = kfDisplay(17)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Verify deliveries with this secret. It is shown once.", style = kfText())
+                    Text(context.getString(R.string.wh_secret_once), style = kfText())
                     Text(secret, style = kfMono11())
-                    KfBtn("Copy secret", iconRes = R.drawable.kf_copy) {
+                    KfBtn(context.getString(R.string.wh_copy_secret), iconRes = R.drawable.kf_copy) {
                         clipboard.setText(AnnotatedString(secret))
                         notice = "Copied"
                     }
                 }
             },
-            confirmButton = { KfBtn("Done", primary = true) { createdSecret = null } },
+            confirmButton = { KfBtn(context.getString(R.string.wh_done), primary = true) { createdSecret = null } },
         )
     }
 
     confirmToken?.let { token ->
         KfAlertDialog(
             onDismissRequest = { confirmToken = null },
-            title = { Text("Delete token", style = kfDisplay(17)) },
-            text = { Text("Any bot still using ${token.prefix}\u2026 will get 404.", style = kfText()) },
+            title = { Text(context.getString(R.string.wh_delete_token_title), style = kfDisplay(17)) },
+            text = { Text(context.getString(R.string.wh_delete_token_body, token.prefix), style = kfText()) },
             confirmButton = {
-                KfBtn("Delete", danger = true, primary = true) {
+                KfBtn(context.getString(R.string.wh_delete), danger = true, primary = true) {
                     confirmToken = null
-                    scope.attempt({ notice = "Could not delete the token: $it" }) {
+                    scope.attempt({ notice = context.getString(R.string.wh_could_not_delete_token, it) }) {
                         api.deleteWebhookToken(token.id)
-                        notice = "Token deleted"
+                        notice = context.getString(R.string.wh_token_deleted)
                         reload()
                     }
                 }
             },
-            dismissButton = { KfBtn("Cancel") { confirmToken = null } },
+            dismissButton = { KfBtn(context.getString(R.string.cancel)) { confirmToken = null } },
         )
     }
 
     confirmEndpoint?.let { endpoint ->
         KfAlertDialog(
             onDismissRequest = { confirmEndpoint = null },
-            title = { Text("Delete endpoint", style = kfDisplay(17)) },
-            text = { Text("Deliveries to this URL stop now.", style = kfText()) },
+            title = { Text(context.getString(R.string.wh_delete_endpoint_title), style = kfDisplay(17)) },
+            text = { Text(context.getString(R.string.wh_delete_endpoint_body), style = kfText()) },
             confirmButton = {
-                KfBtn("Delete", danger = true, primary = true) {
+                KfBtn(context.getString(R.string.wh_delete), danger = true, primary = true) {
                     confirmEndpoint = null
-                    scope.attempt({ notice = "Could not delete the endpoint: $it" }) {
+                    scope.attempt({ notice = context.getString(R.string.wh_could_not_delete_endpoint, it) }) {
                         api.deleteEndpoint(endpoint.id)
-                        notice = "Endpoint deleted"
+                        notice = context.getString(R.string.wh_endpoint_deleted)
                         reload()
                     }
                 }
             },
-            dismissButton = { KfBtn("Cancel") { confirmEndpoint = null } },
+            dismissButton = { KfBtn(context.getString(R.string.cancel)) { confirmEndpoint = null } },
         )
     }
 }
