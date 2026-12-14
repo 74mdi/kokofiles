@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import com.kokofiles.app.R
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -543,9 +544,20 @@ fun KfHeading(title: String, subtitle: String? = null, eyebrow: String? = null, 
             Column(Modifier.weight(1f)) {
                 Text(title, style = kfDisplay(24))
                 if (subtitle != null) {
+                    // Tracked capitals are a label, not a sentence: a subtitle long enough
+                    // to wrap took five lines at 2.0x and pushed the first row off the
+                    // screen. Below 1.3x the tracking stays; above it the subtitle is set
+                    // in sentence case with normal spacing, so it costs one or two lines
+                    // at the size where lines are scarce.
+                    val scale = LocalDensity.current.fontScale
+                    val tracked = scale < 1.3f
                     Text(
-                        subtitle.uppercase(),
-                        style = TextStyle(fontFamily = t.mono, fontSize = 11.sp, letterSpacing = 0.9.sp),
+                        if (tracked) subtitle.uppercase() else subtitle,
+                        style = TextStyle(
+                            fontFamily = t.mono,
+                            fontSize = 11.sp,
+                            letterSpacing = if (tracked) 0.9.sp else 0.sp,
+                        ),
                         color = t.muted,
                         modifier = Modifier.padding(top = t.space1.dp),
                     )
