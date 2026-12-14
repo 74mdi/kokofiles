@@ -399,4 +399,16 @@
     <string name="files_download">Download</string>
     <string name="files_moved_to_trash_named">Moved %1$s to the trash</string>
     <string name="files_shared_link">Shared link</string>
+    <!-- The last words that were still written in Kotlin. -->
+    <string name="connect_bad_qr">That QR code is not a KFiles pairing code.</string>
+    <string name="files_actions">Actions</string>
+    <string name="settings_on_disk_trash">On disk includes %1$s held by %2$s</string>
+    <string name="qr_scan_title">Scan the pairing code</string>
+    <string name="qr_point_camera">Point the camera at the QR code on the web client\'s Connect screen.</string>
+    <string name="qr_no_camera">This device has no camera, so there is nothing to scan. Type the code in the field instead.</string>
+    <string name="qr_close">Close</string>
+    <string name="qr_needs_camera">KFiles needs the camera only to read the pairing code. Nothing is recorded or uploaded.</string>
+    <string name="qr_allow_camera">Allow camera</string>
+    <string name="qr_app_settings">App settings</string>
+    <string name="qr_camera_off">If you turned the camera off for KFiles, Android will not ask again: the app settings page is where it goes back on.</string>
 </resources>

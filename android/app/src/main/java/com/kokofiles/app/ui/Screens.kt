@@ -319,7 +319,7 @@ fun ConnectScreen(prefs: Prefs, onPaired: () -> Unit) {
                         scanning = false
                         val parsed = parsePairPayload(text)
                         if (parsed == null) {
-                            status = "That QR code is not a KFiles pairing code."
+                            status = context.getString(R.string.connect_bad_qr)
                         } else {
                             server = parsed.first
                             code = parsed.second
@@ -567,7 +567,7 @@ fun FilesScreen(
                 }
             }
             Box {
-                KfSelect(sortLabel(sort)) { sortOpen = true }
+                KfSelect(sortLabel(context, sort)) { sortOpen = true }
                 // The menu takes the button's width and the app's row height, and marks
                 // the sort in use. Material's item is 48dp tall against the 44dp rows
                 // everywhere else, and the menu hung 38px short of the button's right
@@ -1033,7 +1033,7 @@ fun FilesScreen(
             Box {
                 // Full width like the other two fields: as a 180dp box between two
                 // full-width ones it was the narrow one of three widths on the sheet.
-                KfSelect(expiryLabel(hours), fill = true) { expiryOpen = true }
+                KfSelect(expiryLabel(context, hours), fill = true) { expiryOpen = true }
                 DropdownMenu(expanded = expiryOpen, onDismissRequest = { expiryOpen = false }) {
                     for ((value, label) in listOf(
                         "0" to context.getString(R.string.shares_no_expiry),
@@ -1183,19 +1183,19 @@ private fun parseAccent(value: String): Color? {
     return Color(0xFF000000L or rgb)
 }
 
-private fun expiryLabel(hours: String): String = when (hours) {
-    "1" -> "1 hour"
-    "24" -> "1 day"
-    "168" -> "7 days"
-    "720" -> "30 days"
-    else -> "No expiry"
+private fun expiryLabel(context: android.content.Context, hours: String): String = when (hours) {
+    "1" -> context.getString(R.string.files_one_hour)
+    "24" -> context.getString(R.string.shares_one_day)
+    "168" -> context.getString(R.string.shares_seven_days)
+    "720" -> context.getString(R.string.shares_thirty_days)
+    else -> context.getString(R.string.shares_no_expiry)
 }
 
-private fun sortLabel(key: String): String = when (key) {
-    "size" -> "Size"
-    "date" -> "Modified"
-    "type" -> "Type"
-    else -> "Name"
+private fun sortLabel(context: android.content.Context, key: String): String = when (key) {
+    "size" -> context.getString(R.string.files_sort_size)
+    "date" -> context.getString(R.string.files_sort_modified)
+    "type" -> context.getString(R.string.files_sort_type)
+    else -> context.getString(R.string.files_sort_name)
 }
 
 /** "Dec 12, 2026, 1:20 AM", the shape the site's absoluteTime prints. */
@@ -1275,11 +1275,21 @@ private fun RowMenu(onShare: () -> Unit, onDelete: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) {
-            Icon(Icons.Filled.MoreVert, contentDescription = "Actions", tint = tokens.muted)
+            Icon(
+                Icons.Filled.MoreVert,
+                contentDescription = LocalContext.current.getString(R.string.files_actions),
+                tint = tokens.muted,
+            )
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            DropdownMenuItem(text = { Text("Share link") }, onClick = { open = false; onShare() })
-            DropdownMenuItem(text = { Text("Move to trash") }, onClick = { open = false; onDelete() })
+            DropdownMenuItem(
+                text = { Text(LocalContext.current.getString(R.string.files_share_link)) },
+                onClick = { open = false; onShare() },
+            )
+            DropdownMenuItem(
+                text = { Text(LocalContext.current.getString(R.string.files_move_to_trash)) },
+                onClick = { open = false; onDelete() },
+            )
         }
     }
 }
@@ -1339,28 +1349,6 @@ private fun typeBadge(name: String): String {
     }
 }
 
-private fun dayLabel(unix: Long): String {
-    if (unix <= 0) return ""
-    val then = java.util.Calendar.getInstance().apply { timeInMillis = unix * 1000 }
-    val now = java.util.Calendar.getInstance()
-    val sameYear = then.get(java.util.Calendar.YEAR) == now.get(java.util.Calendar.YEAR)
-    val a = java.util.Calendar.getInstance().apply {
-        timeInMillis = unix * 1000
-        set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
-        set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
-    }
-    val b = java.util.Calendar.getInstance().apply {
-        set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
-        set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
-    }
-    val days = ((b.timeInMillis - a.timeInMillis) / 86_400_000L).toInt()
-    return when {
-        days == 0 -> "Today"
-        days == 1 -> "Yesterday"
-        sameYear -> java.text.SimpleDateFormat("MMM d", java.util.Locale.getDefault()).format(java.util.Date(unix * 1000))
-        else -> java.text.SimpleDateFormat("MMM d, yyyy", java.util.Locale.getDefault()).format(java.util.Date(unix * 1000))
-    }
-}
 
 // Every list screen says what it is when it is empty and offers the one action
 // that fills it.
@@ -1887,7 +1875,7 @@ fun SharesScreen(api: Api) {
                     }
                     KfLabel(context.getString(R.string.shares_expires))
                     Box {
-                        KfSelect(expiryLabel(expiry), fill = true) { expiryOpen = true }
+                        KfSelect(expiryLabel(context, expiry), fill = true) { expiryOpen = true }
                         DropdownMenu(expanded = expiryOpen, onDismissRequest = { expiryOpen = false }) {
                             for ((value, label) in listOf(
                                 "0" to context.getString(R.string.shares_no_expiry),
@@ -2292,7 +2280,7 @@ fun WebhooksScreen(api: Api) {
                     Text(curl, style = kfMono11())
                     KfBtn(context.getString(R.string.wh_copy_curl), iconRes = R.drawable.kf_copy) {
                         clipboard.setText(AnnotatedString(curl))
-                        notice = "Copied"
+                        notice = context.getString(R.string.wh_copied)
                     }
                 }
             },
@@ -2313,7 +2301,7 @@ fun WebhooksScreen(api: Api) {
                     Text(curl, style = kfMono11())
                     KfBtn(context.getString(R.string.wh_copy), iconRes = R.drawable.kf_copy) {
                         clipboard.setText(AnnotatedString(curl))
-                        notice = "Copied"
+                        notice = context.getString(R.string.wh_copied)
                     }
                 }
             },
@@ -2423,7 +2411,7 @@ fun WebhooksScreen(api: Api) {
                     Text(secret, style = kfMono11())
                     KfBtn(context.getString(R.string.wh_copy_secret), iconRes = R.drawable.kf_copy) {
                         clipboard.setText(AnnotatedString(secret))
-                        notice = "Copied"
+                        notice = context.getString(R.string.wh_copied)
                     }
                 }
             },
@@ -2669,12 +2657,15 @@ fun SettingsScreen(
         if (trashBytes > 0) {
             Spacer(Modifier.height(8.dp))
             Text(
-                "On disk includes " + humanSize(trashBytes) + " held by " +
-                    pluralStringResource(
+                context.getString(
+                    R.string.settings_on_disk_trash,
+                    humanSize(trashBytes),
+                    context.resources.getQuantityString(
                         R.plurals.trash_total,
                         stats?.storage?.trashFiles ?: 0,
                         stats?.storage?.trashFiles ?: 0,
                     ),
+                ),
                 style = if (tokens.statusMono) kfMono11() else kfText(), color = tokens.muted,
             )
         }
