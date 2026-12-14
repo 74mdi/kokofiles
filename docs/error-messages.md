@@ -149,3 +149,35 @@ harness was the *previous* item's upload landing, not a layout bug.
 The settings storage panel at 360 needed no fix and was already clean: the figures reflow to
 2x2, the by-type list keeps its order, and nothing clips. `docs/design-audit-shots-web/settings-360-storage.png`
 is that state.
+
+## Every action that changes the list has to re-read it
+
+The upload fix above was one member of a family, so each member was checked the same way: do
+the thing, count the file rows, reload, count again. A disagreement between those two counts
+is the same bug in a different room.
+
+| Action | Rows after the action | Rows after a reload |
+| --- | --- | --- |
+| Drop a file (before the fix) | 5 | 6 |
+| Drop a file (after the fix) | 6 | 6 |
+| Move a file to trash from its row menu | 4 | 4 |
+
+Every user-initiated mutation ends in `await refresh()`, which re-reads the folder and the
+storage figure: trash from the selection bar and from a file or folder menu
+(`web/src/views/files.ts` 186, 486, 508), rename (496), new folder (407), move (582), and in
+`web/src/views/trash.ts` empty trash (19), restore (43, 56) and delete forever (59). Shares
+re-read the share list after revoke and after create (`web/src/views/shares.ts` 57, 97).
+
+The member that was genuinely open is a file that arrives from somewhere else: a bot upload,
+or the same person on another device. The page had no way to know, so the list could be
+minutes old while it sat in a background tab. It now re-reads the current folder once when
+the tab becomes visible again and once when the window regains focus
+(`web/src/views/files.ts`), and nothing on a timer: measured by dispatching `focus` on a
+loaded folder and counting the requests the page made to `/api/files`, which went from 3 to
+4, one re-read and no more.
+
+A live list would need a channel the server does not have. There is no SSE and no WebSocket
+anywhere in `server/src` or `web/src`; the only outbound eventing is the webhook delivery
+path, which signs each payload with the token secret for bots (`server/src/webhooks/sign.ts`).
+The path to a push, when it is worth building, is that signed stream pointed at the browser
+rather than at a bot URL, and it is recorded in `docs/ACCEPTANCE.md` rather than built here.

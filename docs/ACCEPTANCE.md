@@ -91,3 +91,14 @@ bash scripts/verify-local.sh   # 19 checks, the ones that need no device
 bun test server/test           # the 46 server tests on their own
 bun run bench                  # the five budgets
 ```
+
+## Path to a live file list, not built
+
+The web client has no live channel: no SSE and no WebSocket anywhere in `server/src` or
+`web/src`. What exists is the signed outbound webhook stream (`server/src/webhooks/sign.ts`,
+`webhook-signature` over `{id}.{timestamp}.{body}`), written for bots. A live list is that
+stream pointed at the browser instead of at a bot URL: an authenticated SSE endpoint on the
+same server that publishes the events already dispatched, with the client re-reading only the
+folders it is showing. Until then the client re-reads the current folder when the tab becomes
+visible and when the window regains focus (`web/src/views/files.ts`), measured at one extra
+`/api/files` request per focus (3 to 4), and nothing on a timer.

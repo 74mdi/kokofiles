@@ -367,11 +367,22 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
   outlet.addEventListener("dragover", onDragOver);
   outlet.addEventListener("dragleave", onDragLeave);
   outlet.addEventListener("drop", onDrop);
+  // A bot can add a file while the page sits in another tab, and there is no live channel
+  // yet: coming back to the tab re-reads the folder once, so the list is never older than
+  // the person looking at it. Not a timer: a page that re-reads itself on a clock is a
+  // battery and a log problem that looks like progress.
+  const rereadIfVisible = () => {
+    if (document.visibilityState === "visible" && document.body.contains(outlet)) void refresh().catch(() => {});
+  };
+  document.addEventListener("visibilitychange", rereadIfVisible);
+  window.addEventListener("focus", rereadIfVisible);
   // the next render into this outlet drops these listeners before adding its own
   reusable.kfCleanup = () => {
     outlet.removeEventListener("dragover", onDragOver);
     outlet.removeEventListener("dragleave", onDragLeave);
     outlet.removeEventListener("drop", onDrop);
+    document.removeEventListener("visibilitychange", rereadIfVisible);
+    window.removeEventListener("focus", rereadIfVisible);
   };
 
   outlet.append(header, toolbar, transfers, selectionBar, content, drop);
