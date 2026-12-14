@@ -903,6 +903,12 @@ fn move_probe(ui: &AppWindow, dir: PathBuf) {
         std::time::Duration::from_millis(800),
         move || {
             let Some(ui) = weak.upgrade() else { return };
+            // The probe is also run against a deliberately slow route, so it starts
+            // only once there are rows to work with instead of counting ticks and
+            // hoping the first listing has landed.
+            if step.get() == 0 && ui.global::<State>().get_rows().row_count() < 2 {
+                return;
+            }
             let n = step.get();
             match n {
                 // Row 1 is the first file: a folder cannot be moved into itself.
@@ -912,19 +918,22 @@ fn move_probe(ui: &AppWindow, dir: PathBuf) {
                     move_probe_path(&ui, "photos/2026");
                     ui.global::<Logic>().invoke_sheet_submit();
                 }
-                3 => shot(&ui, &dir, "sheet-move-refused"),
+                // The frame right after submit: on a slow route the sheet is still
+                // walking the path and says so.
+                3 => shot(&ui, &dir, "sheet-move-checking"),
+                4 => shot(&ui, &dir, "sheet-move-refused"),
                 // A path that names a file rather than a folder: the other way a typed
                 // destination can be wrong, and the other sentence the check can say.
-                4 => {
+                5 => {
                     move_probe_path(&ui, "coast.jpg");
                     ui.global::<Logic>().invoke_sheet_submit();
                 }
-                5 => shot(&ui, &dir, "sheet-move-into-file"),
-                6 => {
+                6 => shot(&ui, &dir, "sheet-move-into-file"),
+                7 => {
                     move_probe_path(&ui, "photos");
                     ui.global::<Logic>().invoke_sheet_submit();
                 }
-                7 => {
+                8 => {
                     shot(&ui, &dir, "sheet-move-done");
                     stopper.stop();
                     slint::quit_event_loop().ok();
@@ -2050,17 +2059,30 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
     // server whatever had been typed, so a typo closed the sheet as if the move had
     // worked and the files went nowhere. An empty field still means the root, which is
     // what the placeholder says.
-    let dest = if kind == crate::SheetKind::Move {
-        match resolve_folder(&api, &path, &field_value(ui, "path")) {
-            Ok(found) => found,
-            Err(why) => {
-                refuse(ui, "path", &why);
-                return;
-            }
-        }
-    } else {
-        field_value(ui, "path")
-    };
+    //
+    // The walk costs one round trip per folder, so it runs off the UI thread and the
+    // sheet's button says "Checking" while it does; the sheet stays open either way,
+    // because the refusal belongs under the field it is about.
+    if kind == crate::SheetKind::Move {
+        let typed = field_value(ui, "path");
+        let from = path.clone();
+        let checker = api.clone();
+        let after = ctx.clone();
+        state.set_sheet_checking(true);
+        spawn(
+            ui,
+            move || resolve_folder(&checker, &from, &typed),
+            move |ui, found| {
+                ui.global::<State>().set_sheet_checking(false);
+                match found {
+                    Ok(dest) => finish_move(ui, &after, dest),
+                    Err(why) => refuse(ui, "path", &why),
+                }
+            },
+        );
+        return;
+    }
+    let dest = field_value(ui, "path");
     let password = field_value(ui, "password");
     let expires = field_value(ui, "expires");
     let url = field_value(ui, "url");
@@ -2074,15 +2096,8 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
             api.rename_file(&target, &name)?;
             Ok("Renamed".to_string())
         }),
-        crate::SheetKind::Move => Box::new(move || {
-            let to = if dest.is_empty() {
-                "/".to_string()
-            } else {
-                dest.clone()
-            };
-            api.batch(&sel, "move", Some(&to))?;
-            Ok(format!("Moved {}", plural(sel.len(), "file")))
-        }),
+        // Moves come through `finish_move`, after the path has been checked.
+        crate::SheetKind::Move => Box::new(|| Ok(String::new())),
         crate::SheetKind::Share => Box::new(move || {
             let hours = hours_for(&expires);
             for id in &sel {
@@ -2141,6 +2156,31 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
         }
         Err(err) => toast(ui, &ctx, &err.message, true),
     });
+}
+
+/// Close the move sheet and move the selection into a folder that has been checked.
+fn finish_move(ui: &AppWindow, ctx: &Arc<Ctx>, dest: String) {
+    ui.global::<State>().set_sheet(crate::SheetKind::None);
+    clear_fields(ui);
+    let api = ctx.api.clone();
+    let after = ctx.clone();
+    let sel: Vec<String> = ctx.sel.lock().expect("state").iter().cloned().collect();
+    let count = sel.len();
+    spawn(
+        ui,
+        move || {
+            api.batch(&sel, "move", Some(&dest))?;
+            Ok::<String, crate::api::ApiError>(format!("Moved {}", plural(count, "file")))
+        },
+        move |ui, result| match result {
+            Ok(message) => {
+                toast(ui, &after, &message, false);
+                *after.sel.lock().expect("state") = HashSet::new();
+                load_view(ui, &after);
+            }
+            Err(err) => toast(ui, &after, &err.message, true),
+        },
+    );
 }
 
 fn wire_more(ui: &AppWindow, ctx: &Arc<Ctx>) {

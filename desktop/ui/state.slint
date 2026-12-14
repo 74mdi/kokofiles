@@ -239,6 +239,9 @@ export global State {
     in-out property <[DesignItem]> designs: [];
     in-out property <string> theme: "system";
     in-out property <string> scale: "stone";
+    // True while the sheet is doing something slow enough to be worth saying: the move
+    // sheet walks the typed path one folder at a time before anything moves.
+    in-out property <bool> sheet-checking: false;
     in-out property <string> accent: "";
     in-out property <string> accent-label: "Design default";
     in-out property <string> density: "comfortable";

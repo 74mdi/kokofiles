@@ -164,10 +164,13 @@ export component SheetOverlay inherits Rectangle {
                     clicked => { Logic.sheet-close(); }
                 }
                 Btn {
-                    text: State.sheet-primary;
+                    // A move sheet walks the typed path before it moves anything, which
+                    // is one round trip per folder. On a slow link that wait is visible
+                    // here rather than the window looking hung.
+                    text: State.sheet-checking ? "Checking\u{2026}" : State.sheet-primary;
                     primary: !State.sheet-danger;
                     danger: State.sheet-danger;
-                    enabled: !root.primary-empty;
+                    enabled: !root.primary-empty && !State.sheet-checking;
                     clicked => { Logic.sheet-submit(); }
                 }
             }
