@@ -34,6 +34,7 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.ui.res.painterResource
 import androidx.compose.material3.Text
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,6 +54,7 @@ import com.kokofiles.app.work.CameraBackupWorker
 import com.kokofiles.app.ui.theme.KFilesTheme
 import com.kokofiles.app.ui.theme.LocalTokens
 import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
@@ -90,9 +92,14 @@ private val appJson = Json { ignoreUnknownKeys = true }
 // The bar is the site's bar: five flat destinations, no indicator background.
 // Webhooks and Backups are not in it: the site keeps Webhooks behind Settings
 // and has no Backups screen at all, so the app reaches both from Settings.
-private enum class Tab(val label: String) {
-    Files("Files"), Shares("Shares"), Connect("Connect"), Trash("Trash"), Settings("Settings"),
-    Webhooks("Webhooks"), Backups("Backups"),
+private enum class Tab(@StringRes val labelRes: Int) {
+    Files(R.string.tab_files),
+    Shares(R.string.tab_shares),
+    Connect(R.string.tab_connect),
+    Trash(R.string.tab_trash),
+    Settings(R.string.tab_settings),
+    Webhooks(R.string.tab_webhooks),
+    Backups(R.string.tab_backups),
 }
 
 /** The bar's glyphs are the web client's own icon paths, ported as vector
@@ -227,7 +234,9 @@ fun KFilesRoot(prefs: Prefs) {
                     cache.length()
                 }
                 if (copied.isFailure) {
-                    snackbar.showSnackbar("Could not read that file: " + reason(copied.exceptionOrNull() ?: IllegalStateException()))
+                    snackbar.showSnackbar(
+                        stringResource(R.string.could_not_read_file, reason(copied.exceptionOrNull() ?: IllegalStateException())),
+                    )
                     return@launch
                 }
                 Uploads.start(scope, api, cache, "/") { uploaded ->
@@ -267,7 +276,7 @@ fun KFilesRoot(prefs: Prefs) {
                 // The snackbar is the only trace a user sees; the log is what a test
                 // or a bug report can read when the snackbar has gone.
                 Log.e("KFiles", "shared upload failed for $uri: ${e.message}", e)
-                snackbar.showSnackbar("Could not upload the shared file: " + reason(e))
+                snackbar.showSnackbar(stringResource(R.string.could_not_upload_shared, reason(e)))
             }
         }
         if (uris.isNotEmpty()) tab = Tab.Files
@@ -297,13 +306,16 @@ fun KFilesRoot(prefs: Prefs) {
         BackHandler(enabled = paired && (tab == Tab.Webhooks || tab == Tab.Trash || tab == Tab.Connect)) {
             tab = Tab.Settings
         }
+        // The label is read once, from the enum, so the bar and any other place that
+        // names a destination cannot drift apart.
         val items = listOf(
-            Triple(Tab.Files, NavGlyph.Files, "Files"),
-            Triple(Tab.Shares, NavGlyph.Shares, "Shares"),
-            Triple(Tab.Connect, NavGlyph.Connect, "Connect"),
-            Triple(Tab.Trash, NavGlyph.Trash, "Trash"),
-            Triple(Tab.Settings, NavGlyph.Settings, "Settings"),
+            Triple(Tab.Files, NavGlyph.Files, stringResource(Tab.Files.labelRes)),
+            Triple(Tab.Shares, NavGlyph.Shares, stringResource(Tab.Shares.labelRes)),
+            Triple(Tab.Connect, NavGlyph.Connect, stringResource(Tab.Connect.labelRes)),
+            Triple(Tab.Trash, NavGlyph.Trash, stringResource(Tab.Trash.labelRes)),
+            Triple(Tab.Settings, NavGlyph.Settings, stringResource(Tab.Settings.labelRes)),
         )
+        val queuedMessage = stringResource(R.string.camera_backup_queued)
         // The five destinations move to the side when the window is wide enough to have
         // a side. At 1280x720 the bar across the bottom left room for exactly one row of
         // files, which is worse than the phone.
@@ -345,7 +357,7 @@ fun KFilesRoot(prefs: Prefs) {
                     Tab.Files -> FilesScreen(
                         api, prefs,
                         onPickUpload = { picker.launch(arrayOf("*/*")) },
-                        uploadLabel = "Upload",
+                        uploadLabel = stringResource(R.string.upload),
                         onMessage = { message -> scope.launch { snackbar.showSnackbar(message) } },
                         // Moving a file to the trash is reversible on the server, so it
                         // says so where the person is looking instead of asking first.
@@ -353,7 +365,7 @@ fun KFilesRoot(prefs: Prefs) {
                             scope.launch {
                                 val result = snackbar.showSnackbar(
                                     message,
-                                    actionLabel = "Undo",
+                                    actionLabel = stringResource(R.string.undo),
                                     duration = SnackbarDuration.Short,
                                 )
                                 if (result == SnackbarResult.ActionPerformed) undo()
@@ -378,7 +390,7 @@ fun KFilesRoot(prefs: Prefs) {
                         onSignOut = { prefs.clear(); paired = false },
                         onBackupNow = {
                             CameraBackupWorker.enqueueNow(context, prefs)
-                            scope.launch { snackbar.showSnackbar("Camera backup queued") }
+                            scope.launch { snackbar.showSnackbar(queuedMessage) }
                         },
                     )
                 }
