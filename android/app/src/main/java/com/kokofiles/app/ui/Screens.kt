@@ -2847,6 +2847,7 @@ fun SettingsScreen(
 
 @Composable
 fun DevicesList(devices: List<DeviceDto>) {
+    val tokens = LocalTokens.current
     Column {
         devices.forEach { device ->
             Row(Modifier.fillMaxWidth().padding(vertical = tokens.space2.dp)) {
@@ -2902,7 +2903,7 @@ private fun KfGridCard(
                 Icon(painterResource(iconRes), contentDescription = null, tint = t.muted, modifier = Modifier.size(22.dp))
             }
         }
-        Column(Modifier.padding(tokens.space2.dp)) {
+        Column(Modifier.padding(t.space2.dp)) {
             Text(name, style = kfText().copy(fontSize = 12.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(sub, style = kfMono11(), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
