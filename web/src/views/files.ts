@@ -6,7 +6,6 @@ import { uploads, type UploadItem } from "../upload.ts";
 import {
   absoluteTime, confirmDialog, copyText, countOf, emptyState, failureNotice, formatBytes, h, icon, personMessage, prefersReducedMotion, relativeTime, relativeTimeCompact, sheet, staggerIn, toast,
 } from "../ui.ts";
-import { gsap } from "gsap";
 
 type ViewMode = "list" | "grid";
 
