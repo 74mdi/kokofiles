@@ -277,6 +277,18 @@ shoot_tabs() {
       else
         echo "no view toggle on Files, the grid was not captured"
       fi
+      # Inside a folder is a different header: the crumb trail, the chevron and the
+      # way back out only exist there, and nothing used to photograph it. "Files" is
+      # the trail's root, so a folder capture that shows only the bar's Files label
+      # is caught by looking at the shot, not by this string.
+      if tap_label "Archive"; then
+        sleep 2
+        capture "${prefix}folder-trail" "Archive"
+        adb shell input keyevent 4 >/dev/null 2>&1 || true
+        sleep 1
+      else
+        echo "could not open the Archive folder, the trail was not captured"
+      fi
     fi
   done
 }
