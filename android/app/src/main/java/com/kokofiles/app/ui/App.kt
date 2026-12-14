@@ -7,6 +7,9 @@ import androidx.compose.animation.togetherWith
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Alignment
@@ -146,6 +149,43 @@ private fun FlatNavBar(
     }
 }
 
+/** The same five destinations as a column, for a window with a side to put them on. */
+@Composable
+private fun FlatNavRail(
+    items: List<Triple<Tab, NavGlyph, String>>,
+    current: Tab,
+    tokens: KFilesTokens,
+    onPick: (Tab) -> Unit,
+) {
+    Row(Modifier.fillMaxHeight()) {
+        Column(Modifier.width(88.dp).fillMaxHeight().background(tokens.bg)) {
+            for ((target, glyph, label) in items) {
+                val active = current == target
+                val tint = if (active) tokens.fg else tokens.muted
+                Column(
+                    Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable { onPick(target) }
+                        .padding(vertical = 8.dp, horizontal = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    NavGlyphIcon(glyph, tint)
+                    Text(
+                        label,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                        style = TextStyle(
+                            fontFamily = tokens.ui, fontSize = 10.sp, letterSpacing = 0.2.sp,
+                            fontWeight = if (active) FontWeight.Medium else FontWeight.Normal, color = tint,
+                        ),
+                    )
+                }
+            }
+        }
+        Box(Modifier.width(1.dp).fillMaxHeight().background(tokens.line))
+    }
+}
+
 @Composable
 fun KFilesRoot(prefs: Prefs) {
     var design by remember { mutableStateOf(prefs.design) }
@@ -248,26 +288,30 @@ fun KFilesRoot(prefs: Prefs) {
         BackHandler(enabled = paired && (tab == Tab.Webhooks || tab == Tab.Trash || tab == Tab.Connect)) {
             tab = Tab.Settings
         }
+        val items = listOf(
+            Triple(Tab.Files, NavGlyph.Files, "Files"),
+            Triple(Tab.Shares, NavGlyph.Shares, "Shares"),
+            Triple(Tab.Connect, NavGlyph.Connect, "Connect"),
+            Triple(Tab.Trash, NavGlyph.Trash, "Trash"),
+            Triple(Tab.Settings, NavGlyph.Settings, "Settings"),
+        )
+        // The five destinations move to the side when the window is wide enough to have
+        // a side. At 1280x720 the bar across the bottom left room for exactly one row of
+        // files, which is worse than the phone.
+        val wide = LocalConfiguration.current.screenWidthDp >= 600
         Scaffold(
             snackbarHost = { SnackbarHost(snackbar) },
             bottomBar = {
-                if (paired) {
-                    FlatNavBar(
-                        items = listOf(
-                            Triple(Tab.Files, NavGlyph.Files, "Files"),
-                            Triple(Tab.Shares, NavGlyph.Shares, "Shares"),
-                            Triple(Tab.Connect, NavGlyph.Connect, "Connect"),
-                            Triple(Tab.Trash, NavGlyph.Trash, "Trash"),
-                            Triple(Tab.Settings, NavGlyph.Settings, "Settings"),
-                        ),
-                        current = tab,
-                        tokens = tokens,
-                        onPick = { tab = it },
-                    )
+                if (paired && !wide) {
+                    FlatNavBar(items = items, current = tab, tokens = tokens, onPick = { tab = it })
                 }
             },
         ) { padding ->
-            Column(Modifier.fillMaxSize().padding(padding)) {
+            Row(Modifier.fillMaxSize().padding(padding), horizontalArrangement = Arrangement.Center) {
+            if (paired && wide) {
+                FlatNavRail(items = items, current = tab, tokens = tokens, onPick = { tab = it })
+            }
+            Column(Modifier.widthIn(max = 600.dp).fillMaxHeight()) {
                 if (!paired) {
                     ConnectScreen(prefs) { paired = true }
                 } else androidx.compose.animation.AnimatedContent(
@@ -319,6 +363,7 @@ fun KFilesRoot(prefs: Prefs) {
                     )
                 }
                 }
+            }
             }
         }
     }
