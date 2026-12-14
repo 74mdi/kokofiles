@@ -75,6 +75,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.unit.dp
@@ -329,6 +330,10 @@ fun FilesScreen(
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
     val plain = tokens.sheet.isEmpty()
+    // Large text needs the width the row's icons were using. At 200% two icon buttons
+    // left a name about ten characters, so the row keeps one action and the rest moves
+    // into the row's sheet, still one tap away.
+    val bigText = LocalDensity.current.fontScale >= 1.3f
 
     var path by remember { mutableStateOf("/") }
     var folders by remember { mutableStateOf<List<FolderDto>>(emptyList()) }
@@ -352,6 +357,7 @@ fun FilesScreen(
     var details by remember { mutableStateOf<FileDto?>(null) }
     var shareLink by remember { mutableStateOf<String?>(null) }
     var actions by remember { mutableStateOf<FileDto?>(null) }
+    var folderMenu by remember { mutableStateOf<FolderDto?>(null) }
     var shareFor by remember { mutableStateOf<FileDto?>(null) }
     var moveOpen by remember { mutableStateOf(false) }
     val motion = motionEnabled(prefs.reducedMotion)
@@ -516,6 +522,9 @@ fun FilesScreen(
                     if (gridView) "Switch to list" else "Switch to grid",
                     size = 16,
                     bordered = true,
+                    // 34dp, not the default 48: this sits beside a 34dp field and a
+                    // 48dp target here would push the search row taller than the design.
+                    touch = 34,
                 ) { gridView = !gridView }
             }
         }
@@ -704,10 +713,14 @@ fun FilesScreen(
                             folder.name, style = kfText(), maxLines = 1, overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f).clickable { path = folder.path },
                         )
-                        KfIconBtn(R.drawable.kf_download, "Download ${folder.name} as zip") {
-                            scope.launch { save("${folder.name}.zip", api.folderZipBytes(folder.id)) }
+                        if (!bigText) {
+                            KfIconBtn(R.drawable.kf_download, "Download ${folder.name} as zip") {
+                                scope.launch { save("${folder.name}.zip", api.folderZipBytes(folder.id)) }
+                            }
+                            KfIconBtn(R.drawable.kf_trash, "Delete ${folder.name}") { confirmDelete = key }
+                        } else {
+                            KfIconBtn(R.drawable.kf_more, "More actions for ${folder.name}") { folderMenu = folder }
                         }
-                        KfIconBtn(R.drawable.kf_trash, "Delete ${folder.name}") { confirmDelete = key }
                 }
                 }
                 }
@@ -740,15 +753,19 @@ fun FilesScreen(
                             }
                         }
                         Column(Modifier.weight(1f).clickable { details = file }) {
-                            Text(file.name, style = kfText(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            // Two lines, because the name is the row. At 200% one line
+                            // held "bot-uploa..." and the list became a column of ellipses.
+                            Text(file.name, style = kfText(), maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Text(
                                 humanSize(file.size) + " \u00b7 " + relativeTimeCompact(file.createdAt),
                                 style = kfMono11(), maxLines = 1, overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        KfIconBtn(R.drawable.kf_play, "Preview ${file.name}") { details = file }
-                        KfIconBtn(R.drawable.kf_download, "Download ${file.name}") {
-                            scope.launch { save(file.name, api.fileBytes(file.id)) }
+                        // No play button: it opened exactly what the row itself opens.
+                        if (!bigText) {
+                            KfIconBtn(R.drawable.kf_download, "Download ${file.name}") {
+                                scope.launch { save(file.name, api.fileBytes(file.id)) }
+                            }
                         }
                         KfIconBtn(R.drawable.kf_more, "More actions for ${file.name}") { actions = file }
                 }
@@ -898,6 +915,12 @@ fun FilesScreen(
         ) {
             KfLabel("Rename")
             KfInput(name, { name = it }, "File name", modifier = Modifier.fillMaxWidth())
+            // Download lives here as well as on the row: at large text the row keeps one
+            // action, and this sheet is the only place the other one can be found.
+            KfBtn("Download", modifier = Modifier.fillMaxWidth(), iconRes = R.drawable.kf_download, center = true) {
+                actions = null
+                scope.launch { save(file.name, api.fileBytes(file.id)) }
+            }
             // The two link actions split the width evenly and the destructive one takes
             // a line of its own: side by side at their text widths they came out 204 and
             // 210 wide, which read as two unrelated buttons.
@@ -914,6 +937,25 @@ fun FilesScreen(
             KfBtn("Move to trash", modifier = Modifier.fillMaxWidth(), danger = true, iconRes = R.drawable.kf_trash, center = true) {
                 actions = null
                 confirmDelete = file.id
+            }
+        }
+    }
+
+    // A folder's two actions in one sheet, for the large-text row that can only
+    // afford one button.
+    folderMenu?.let { folder ->
+        KfDialog(
+            folder.name,
+            onDismiss = { folderMenu = null },
+            actions = { KfBtn("Close") { folderMenu = null } },
+        ) {
+            KfBtn("Download as zip", modifier = Modifier.fillMaxWidth(), iconRes = R.drawable.kf_download, center = true) {
+                folderMenu = null
+                scope.launch { save("${folder.name}.zip", api.folderZipBytes(folder.id)) }
+            }
+            KfBtn("Move to trash", modifier = Modifier.fillMaxWidth(), danger = true, iconRes = R.drawable.kf_trash, center = true) {
+                folderMenu = null
+                confirmDelete = "folder:" + folder.id
             }
         }
     }
