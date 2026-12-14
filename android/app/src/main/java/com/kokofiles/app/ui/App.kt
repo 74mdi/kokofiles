@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -51,6 +52,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material3.Divider
 import androidx.compose.material3.Text
@@ -117,13 +120,20 @@ private fun FlatNavBar(
                 val active = current == target
                 val tint = if (active) tokens.fg else tokens.muted
                 Column(
-                    Modifier.weight(1f).clickable { onPick(target) }.padding(vertical = 6.dp),
+                    Modifier.weight(1f).clickable { onPick(target) }
+                        .heightIn(min = 48.dp)
+                        .padding(vertical = 6.dp, horizontal = 2.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     NavGlyphIcon(glyph, tint)
                     Text(
                         label,
+                        // One line, always. At 200% these five labels used to break
+                        // mid-word ("Conne/ct", "Setting/s") because nothing capped them.
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
                         style = TextStyle(
                             fontFamily = tokens.ui, fontSize = 10.sp, letterSpacing = 0.2.sp,
                             fontWeight = if (active) FontWeight.Medium else FontWeight.Normal, color = tint,
