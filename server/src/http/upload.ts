@@ -4,7 +4,7 @@ import { HttpError, requireUser } from "./auth.ts";
 import { ensureFolder, fileJson, type FolderRow, readJsonBody } from "./common.ts";
 import { ingestFile } from "../storage/ingest.ts";
 import { errorResponse, jsonResponse, newHasher, normalisePath, now, parseJsonColumn, safeName, sha256Hex, uid } from "../util.ts";
-import { mkdirSync, existsSync, rmSync, statSync, readdirSync } from "node:fs";
+import { mkdirSync, existsSync, renameSync, rmSync, statSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
 type UploadRow = {
@@ -77,7 +77,9 @@ export function registerUploadRoutes(app: App): void {
         rmSync(partPath, { force: true });
         throw new HttpError(400, "chunk_size", `Chunk ${n} was ${bytes} bytes, expected ${maxChunk}.`);
       }
-      Bun.spawnSync(["mv", partPath, join(dir, `${n}`)]);
+      // Both paths are in this upload's own temp directory, so a rename is the whole
+      // move; shelling out to mv blocked the event loop once per chunk.
+      renameSync(partPath, join(dir, `${n}`));
       // Re-read `received` here, after every await in this handler. The row read at the top is
       // stale once a second chunk is in flight, and merging into it drops that request's index,
       // which leaves the upload permanently "missing" a chunk it has on disk. Read, merge and
