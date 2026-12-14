@@ -215,4 +215,16 @@ for (const item of spec) {
   console.log(item.name, (m.result?.value?.focused?.label ?? "-").slice(0, 40));
 }
 writeFileSync(join(outdir, "measure.json"), JSON.stringify(results, null, 1));
+
+// The geometry was written and read by nobody, so a page that scrolls sideways was a number
+// in a file rather than a failure. At any width a captured screen is meant for, the document
+// scrolling horizontally is a defect: the reader has to drag the page to see the edge of it.
+const over = results.filter((r) => (r.measured?.overflowX ?? 0) > 0);
+if (over.length) {
+  console.log(`OVERFLOW: ${over.length} of ${results.length} screen(s) scroll sideways`);
+  for (const r of over) console.log(`  ${r.name}: ${r.measured.overflowX} px past the viewport (${r.measured.widest?.el})`);
+  process.exitCode = 1;
+} else {
+  console.log(`geometry: ${results.length} screen(s), none scrolls sideways`);
+}
 ws.close();
