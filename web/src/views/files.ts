@@ -247,7 +247,9 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
       h("label", { class: "kf-check" }, checkbox),
       h("div", { class: "kf-row-glyph w-6 flex justify-center", style: "color: var(--kf-muted)" }, icon("folder", 16)),
       h("a", { href: `/files${folder.path}`, class: "col-name flex-1 min-w-0 truncate text-[13px]" }, folder.name),
-      h("div", { class: "col-size kf-mono text-[12px] w-24 text-right hidden md:block", style: "color: var(--kf-muted)" }, "folder"),
+      // A folder has no size, and "folder" in a size column only repeats what the glyph
+      // beside it already says. The slot stays empty; the modified time has its own column.
+      h("div", { class: "col-size hidden md:block w-24" }),
       // The absolute time on hover, the same as a file row. A folder row had the
       // relative time and nothing behind it.
       h("div", { class: "col-mod kf-mono text-[12px] w-28 text-right hidden md:block", style: "color: var(--kf-muted)", title: absoluteTime(folder.updated_at) }, relativeTime(folder.updated_at)),
@@ -303,7 +305,11 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
       h("div", { class: "kf-thumb" }, icon("folder", 40)),
       h("div", { class: "p-2" },
         h("p", { class: "truncate text-[12px]" }, folder.name),
-        h("p", { class: "kf-mono text-[11px]", style: "color: var(--kf-muted)" }, "folder"),
+        // The same slot a file card gives to its size. A folder has no size and no count
+        // in the listing, so it says when it last changed, which is the other fact a
+        // person wants from a folder and is true rather than a type the glyph shows.
+        h("p", { class: "kf-mono text-[11px]", style: "color: var(--kf-muted)", title: absoluteTime(folder.updated_at) },
+          `changed ${relativeTime(folder.updated_at)}`),
       ),
     );
   }

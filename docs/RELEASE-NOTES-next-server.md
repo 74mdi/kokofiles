@@ -157,3 +157,4 @@ The phone notes live in the release body; these belong beside them.
 - Server: a test reads every error sentence in the source and fails if one is not written for a person.
 - Web: an address that does not exist offers a way back to the files instead of one sentence.
 - Web: a share page names the file type as a word ("PDF") instead of its MIME type.
+- Web: a folder card says when the folder last changed ("changed 2 d ago") instead of the word "folder", which the icon beside it already said; the list view no longer repeats that word in its size column.
