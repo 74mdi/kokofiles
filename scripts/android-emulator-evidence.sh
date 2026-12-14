@@ -1092,6 +1092,10 @@ if [ -f "$OUT/wrong-code-failed" ]; then
   echo "PAIRING MESSAGE FAILED: a wrong pairing code drew nothing a person could act on (pair-wrong-code.png)"
   STATUS=1
 fi
+if [ -f "$OUT/wrong-code-skipped" ]; then
+  echo "PAIRING MESSAGE SKIPPED: the wrong-code message was never tested, so there is no evidence for it"
+  STATUS=1
+fi
 echo "TEXT SWEEP checked=$RECT_CHECKED skipped=$RECT_SKIPPED failed=$RECT_FAIL"
 if [ "$RECT_FAIL" != "0" ]; then
   echo "TEXT SWEEP FAILED: $RECT_FAIL screen(s) at 200% text could not show their own words (rect-findings.txt)"

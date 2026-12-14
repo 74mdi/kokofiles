@@ -252,6 +252,10 @@ if [ -n "$xy" ]; then
   fi
 else
   echo "WRONG CODE SKIPPED: no Pair this phone button"
+  # The message a wrong code draws is part of the evidence this run owes. A skip is a
+  # marker rather than a failure here for the same reason the fail above is: the captures
+  # below still get taken, and the evidence script turns it red at the end with its own line.
+  touch "$OUT/wrong-code-skipped"
 fi
 
 fill_field 0 "http://10.0.2.2:8787" "Server URL field"
