@@ -18,13 +18,10 @@ export async function ingestFile(app: App, opts: {
 }): Promise<IngestResult> {
   const { userId, folder, sha256, size, tmpPath } = opts;
 
-  // Same bytes, same name, same folder is one file. Two passes of a backup that
-  // overlapped, a retry after a timeout, or a client that resumes an upload it had
-  // already finished must not leave a second row behind: that is how an emulator run
-  // with 24 photos produced "roof-13 (2).jpg" through "roof-24 (2).jpg". The bytes
-  // were already deduplicated, so the content identity existed; what was missing was
-  // the listing treating two records with the same blob and the same name as one
-  // file. A different name is still a second file, so the name stays in the key.
+  // Same bytes, same name, same folder is one file. A retry after a timeout, an
+  // overlapping backup pass, or a client resuming an upload it already finished must
+  // not leave a second row behind. A different name is still a second file, so the
+  // name stays in the key.
   const sameFile = app.db.query<FileRow, [string, string, string, string]>(
     "SELECT * FROM files WHERE user_id = ? AND folder_id = ? AND name = ? AND sha256 = ? AND deleted_at IS NULL",
   ).get(userId, folder.id, opts.name, sha256);

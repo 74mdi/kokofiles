@@ -163,7 +163,8 @@ export function registerWebhookRoutes(app: App): void {
     })();
   });
 
-  // Convenience aliases from the spec's API sketch: /api/webhooks/:id/log and /api/webhooks/:id/test
+  // The spec's API sketch names one log route for both kinds of webhook; it answers
+  // for a token id or an endpoint id.
   app.router.get("/api/webhooks/:id/log", (ctx) => {
     const user = requireUser(ctx.user);
     const hits = db.query<Record<string, unknown>, [string, string, number]>("SELECT * FROM webhook_hits WHERE token_id = ? AND user_id = ? ORDER BY ts DESC LIMIT ?").all(ctx.params.id, user.id, 200);

@@ -60,9 +60,8 @@ export function registerFileRoutes(app: App): void {
         `SELECT * FROM files WHERE user_id = ? AND folder_id = ? AND deleted_at IS NULL ORDER BY ${sortCol} ${dir} LIMIT ? OFFSET ?`,
       ).all(user.id, folder.id, limit, offset);
     }
-    // How many there are, not how many this page carries. total used to be the page
-    // length, so a client could not tell a folder of 500 from a folder of 5,000 and
-    // the app showed the first page as if it were the whole folder.
+    // The size of the folder, not of the page: a client that only sees the page length
+    // cannot tell a folder of 500 from one of 5,000.
     const countRow = (sql: string, args: unknown[]): number =>
       Number((db.query(sql).get(...(args as never[])) as { n?: number } | null)?.n ?? 0);
     let totalFiles: number;
