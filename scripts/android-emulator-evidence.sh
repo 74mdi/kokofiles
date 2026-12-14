@@ -328,12 +328,24 @@ select_bar_shot() {
 # label is simply not in the dump: trove-shares failed twice with "could not tap Shares"
 # for that reason. Back closes the sheet; it is only pressed when the bar is missing.
 ensure_nav_bar() {
-  adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
-  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
-  adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-nav.xml" || true
-  grep -qF 'text="Settings"' "$OUT/ui-nav.xml" && return 0
-  adb shell input keyevent 4 >/dev/null 2>&1 || true
-  sleep 1
+  local i
+  for i in 1 2 3; do
+    adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+    adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-nav.xml" || true
+    # An empty dump is a dump that failed, not a screen without a bar. Pressing Back on
+    # one of those exited the app on Files, and the next tab tap found nothing: that is
+    # how trove-shares failed a third time.
+    [ -s "$OUT/ui-nav.xml" ] || { sleep 1; continue; }
+    grep -qF 'text="Settings"' "$OUT/ui-nav.xml" && return 0
+    # Files' own header is proof the app is up and the bar is simply not in this dump;
+    # only a screen with neither is a sheet worth closing.
+    grep -qF 'text="Upload"' "$OUT/ui-nav.xml" && return 0
+    adb shell input keyevent 4 >/dev/null 2>&1 || true
+    sleep 1
+    return 0
+  done
+  return 0
 }
 
 shoot_tabs() {
