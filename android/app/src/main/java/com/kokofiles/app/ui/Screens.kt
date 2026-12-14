@@ -2417,13 +2417,17 @@ fun SettingsScreen(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
             .padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 96.dp),
     ) {
-        KfHeading("Settings", subtitle = "Appearance, storage, backups, and the danger zone", eyebrow = "System")
+        KfHeading(
+            context.getString(R.string.settings_title),
+            subtitle = context.getString(R.string.settings_subtitle),
+            eyebrow = context.getString(R.string.settings_eyebrow),
+        )
 
         notice?.let { Text(it, style = kfText(), color = tokens.muted, modifier = Modifier.padding(bottom = 8.dp)) }
 
         // ---- design ----
         val designs = remember(prefs.designsCache) { designsFromJson(prefs.designsCache) }
-        Text("Design", style = kfDisplay(17), modifier = Modifier.padding(bottom = 12.dp))
+        Text(context.getString(R.string.settings_design), style = kfDisplay(17), modifier = Modifier.padding(bottom = 12.dp))
         // Whatever the server sends, in the order it sends it. The list used to be two
         // names written here, which meant a design that arrived as tokens alone could
         // never appear on the phone.
@@ -2443,24 +2447,33 @@ fun SettingsScreen(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(dto.name.ifBlank { id }, style = kfDisplay(15))
-                    if (active) KfBadge("in use")
+                    if (active) KfBadge(context.getString(R.string.settings_in_use))
                 }
                 Text(dto.blurb ?: "", style = TextStyle(fontFamily = tokens.ui, fontSize = 12.sp), color = tokens.muted, modifier = Modifier.padding(top = 4.dp))
             }
         }
-        KfSettingRow("Theme", "Follows the system unless you pick one.") {
+        KfSettingRow(context.getString(R.string.settings_theme), context.getString(R.string.settings_theme_hint)) {
             KfSegmented(
-                listOf("light" to "Light", "dark" to "Dark", "system" to "System"),
+                listOf(
+                    "light" to context.getString(R.string.theme_light),
+                    "dark" to context.getString(R.string.theme_dark),
+                    "system" to context.getString(R.string.theme_system),
+                ),
                 prefs.theme,
             ) { prefs.theme = it; onChanged() }
         }
-        KfSettingRow("Neutral scale", "One scale for the whole palette.") {
+        KfSettingRow(context.getString(R.string.settings_neutral), context.getString(R.string.settings_neutral_hint)) {
             KfSegmented(
-                listOf("zinc" to "Zinc", "stone" to "Stone", "neutral" to "Neutral", "slate" to "Slate"),
+                listOf(
+                    "zinc" to context.getString(R.string.scale_zinc),
+                    "stone" to context.getString(R.string.scale_stone),
+                    "neutral" to context.getString(R.string.scale_neutral),
+                    "slate" to context.getString(R.string.scale_slate),
+                ),
                 prefs.scale,
             ) { prefs.scale = it; onChanged() }
         }
-        KfSettingRow("Accent", "Used only for selection, focus and active indicators.") {
+        KfSettingRow(context.getString(R.string.settings_accent), context.getString(R.string.settings_accent_hint)) {
             // A bare swatch is a square that does not look pressable and does not say
             // what it is. This is one bordered control, the same shape as the site's:
             // its label, the colour it will set, and the value in use.
@@ -2474,28 +2487,37 @@ fun SettingsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text("Custom", style = kfMono11(), color = tokens.muted)
+                    Text(context.getString(R.string.settings_custom), style = kfMono11(), color = tokens.muted)
                     Box(
                         Modifier.size(16.dp).clip(RoundedCornerShape(tokens.radiusSm.dp))
                             .background(parseAccent(prefs.accent) ?: tokens.accent)
                             .border(1.dp, tokens.line, RoundedCornerShape(tokens.radiusSm.dp)),
                     )
-                    Text(prefs.accent.ifBlank { "design default" }, style = kfMono11(), color = tokens.muted)
+                    Text(
+                        prefs.accent.ifBlank { context.getString(R.string.settings_design_default) },
+                        style = kfMono11(), color = tokens.muted,
+                    )
                 }
                 if (prefs.accent.isNotBlank()) {
-                    KfBtn("Reset") { prefs.accent = ""; onChanged() }
+                    KfBtn(context.getString(R.string.settings_reset)) { prefs.accent = ""; onChanged() }
                 }
             }
         }
-        KfSettingRow("Density", "Comfortable on a big screen, compact for long lists.") {
+        KfSettingRow(context.getString(R.string.settings_density), context.getString(R.string.settings_density_hint)) {
             KfSegmented(
-                listOf("comfortable" to "Comfortable", "compact" to "Compact"),
+                listOf(
+                    "comfortable" to context.getString(R.string.density_comfortable),
+                    "compact" to context.getString(R.string.density_compact),
+                ),
                 prefs.density,
             ) { prefs.density = it; onChanged() }
         }
-        KfSettingRow("Motion", "Reduce turns off the row stagger and the screen transition.") {
+        KfSettingRow(context.getString(R.string.settings_motion), context.getString(R.string.settings_motion_hint)) {
             KfSegmented(
-                listOf("auto" to "Follow system", "reduce" to "Reduce"),
+                listOf(
+                    "auto" to context.getString(R.string.motion_follow),
+                    "reduce" to context.getString(R.string.motion_reduce),
+                ),
                 prefs.reducedMotion,
             ) { prefs.reducedMotion = it; onChanged() }
         }
@@ -2503,39 +2525,52 @@ fun SettingsScreen(
         Spacer(Modifier.height(28.dp))
 
         // ---- the two screens the bar does not carry ----
-        Text("More", style = kfDisplay(17), modifier = Modifier.padding(bottom = 12.dp))
+        Text(context.getString(R.string.settings_more), style = kfDisplay(17), modifier = Modifier.padding(bottom = 12.dp))
         KfCard {
             // The row opens as well as the button: on a phone the whole row is the
             // target people aim at, and the button alone is a small hit area.
             KfRow(onClick = { onOpen("webhooks") }) {
                 Column(Modifier.weight(1f)) {
-                    Text("Webhooks", style = kfText())
-                    Text("Tokens for bot uploads, and the events they send", style = TextStyle(fontFamily = tokens.ui, fontSize = 12.sp), color = tokens.muted)
+                    Text(context.getString(R.string.settings_webhooks), style = kfText())
+                    Text(
+                        context.getString(R.string.settings_webhooks_hint),
+                        style = TextStyle(fontFamily = tokens.ui, fontSize = 12.sp), color = tokens.muted,
+                    )
                 }
-                KfBtn("Open") { onOpen("webhooks") }
+                KfBtn(context.getString(R.string.settings_open)) { onOpen("webhooks") }
             }
             KfRow(last = true, onClick = { onOpen("backups") }) {
                 Column(Modifier.weight(1f)) {
-                    Text("Backups", style = kfText())
-                    Text("Camera backup, and uploads that resume", style = TextStyle(fontFamily = tokens.ui, fontSize = 12.sp), color = tokens.muted)
+                    Text(context.getString(R.string.settings_backups), style = kfText())
+                    Text(
+                        context.getString(R.string.settings_backups_hint),
+                        style = TextStyle(fontFamily = tokens.ui, fontSize = 12.sp), color = tokens.muted,
+                    )
                 }
-                KfBtn("Open") { onOpen("backups") }
+                KfBtn(context.getString(R.string.settings_open)) { onOpen("backups") }
             }
         }
 
         Spacer(Modifier.height(28.dp))
 
         // ---- storage ----
-        Text("Storage", style = kfDisplay(17), modifier = Modifier.padding(bottom = 12.dp))
+        Text(context.getString(R.string.settings_storage), style = kfDisplay(17), modifier = Modifier.padding(bottom = 12.dp))
         KfCard {
             Column(Modifier.padding(16.dp)) {
                 val storage = stats?.storage
                 for (chunk in listOf(
-                    listOf("Files" to (storage?.files?.toString() ?: "\u2014"), "Stored" to (storage?.logicalBytes?.let { humanSize(it) } ?: "\u2014")),
+                    listOf(
+                        context.getString(R.string.storage_files) to
+                            (storage?.files?.toString() ?: context.getString(R.string.storage_dash)),
+                        context.getString(R.string.storage_stored) to
+                            (storage?.logicalBytes?.let { humanSize(it) } ?: context.getString(R.string.storage_dash)),
+                    ),
                     listOf(
                         // The disk holds the trash too, until the retention clears it.
-                        "On disk" to (storage?.let { humanSize(it.storedBytes + it.trashBytes) } ?: "\u2014"),
-                        "Saved by dedup" to (storage?.savedBytes?.let { humanSize(it) } ?: "\u2014"),
+                        context.getString(R.string.storage_on_disk) to
+                            (storage?.let { humanSize(it.storedBytes + it.trashBytes) } ?: context.getString(R.string.storage_dash)),
+                        context.getString(R.string.storage_saved_by_dedup) to
+                            (storage?.savedBytes?.let { humanSize(it) } ?: context.getString(R.string.storage_dash)),
                     ),
                 )) {
                     Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -2570,7 +2605,7 @@ fun SettingsScreen(
             Spacer(Modifier.height(8.dp))
             KfCard {
                 Column(Modifier.padding(16.dp)) {
-                    KfLabel("By type", modifier = Modifier.padding(bottom = 8.dp))
+                    KfLabel(context.getString(R.string.storage_by_type), modifier = Modifier.padding(bottom = 8.dp))
                     for (type in byType) {
                         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                             Text(type.mime, style = TextStyle(fontFamily = tokens.mono, fontSize = 12.sp), color = tokens.fg, modifier = Modifier.weight(1f))
@@ -2587,30 +2622,48 @@ fun SettingsScreen(
         Spacer(Modifier.height(28.dp))
 
         // ---- export and backup ----
-        Text("Export and backup", style = kfDisplay(17), modifier = Modifier.padding(bottom = 4.dp))
-        KfSettingRow("Export all", "A zip of the metadata index: every file record as JSON and CSV, shares, webhook tokens, devices.") {
-            KfBtn("Export all", iconRes = R.drawable.kf_download) {
+        Text(context.getString(R.string.settings_export_section), style = kfDisplay(17), modifier = Modifier.padding(bottom = 4.dp))
+        KfSettingRow(
+            context.getString(R.string.settings_export_all),
+            context.getString(R.string.settings_export_all_hint),
+        ) {
+            KfBtn(context.getString(R.string.settings_export_all), iconRes = R.drawable.kf_download) {
                 scope.launch {
                     runCatching { api().exportAllBytes() }
                         .onSuccess { bytes ->
                             val where = runCatching { saveToDownloads(context, "kfiles-export.zip", bytes) }.getOrNull()
-                            notice = if (where != null) "Exported to Downloads" else "Could not save the export"
+                            notice = if (where != null) {
+                                context.getString(R.string.settings_exported)
+                            } else {
+                                context.getString(R.string.settings_export_failed_save)
+                            }
                         }
-                        .onFailure { notice = it.message ?: "Could not export" }
+                        .onFailure { notice = context.getString(R.string.settings_export_failed, reason(it)) }
                 }
             }
         }
-        KfSettingRow("Backup all files", "Every stored file in one zip. The server streams it; the app downloads it through the API.") {
-            KfBtn("Backup all files", iconRes = R.drawable.kf_download) {
+        KfSettingRow(
+            context.getString(R.string.settings_backup_all),
+            context.getString(R.string.settings_backup_all_hint),
+        ) {
+            KfBtn(context.getString(R.string.settings_backup_all), iconRes = R.drawable.kf_download) {
                 scope.launch {
                     val estimate = runCatching { api().backupEstimate() }.getOrNull()
-                    notice = "Backup started" + (estimate?.let { " (" + humanSize(it) + ")" } ?: "")
+                    notice = if (estimate != null) {
+                        context.getString(R.string.settings_backup_started_size, humanSize(estimate))
+                    } else {
+                        context.getString(R.string.settings_backup_started)
+                    }
                     runCatching { api().backupAllBytes() }
                         .onSuccess { bytes ->
                             val where = runCatching { saveToDownloads(context, "kfiles-backup.zip", bytes) }.getOrNull()
-                            notice = if (where != null) "Backup saved to Downloads" else "Could not save the backup"
+                            notice = if (where != null) {
+                                context.getString(R.string.settings_backup_saved)
+                            } else {
+                                context.getString(R.string.settings_backup_failed_save)
+                            }
                         }
-                        .onFailure { notice = it.message ?: "Could not back up" }
+                        .onFailure { notice = context.getString(R.string.settings_backup_failed, reason(it)) }
                 }
             }
         }
@@ -2618,24 +2671,24 @@ fun SettingsScreen(
         Spacer(Modifier.height(28.dp))
 
         // ---- danger zone ----
-        Text("Danger zone", style = kfDisplay(17), modifier = Modifier.padding(bottom = 4.dp))
-        KfSettingRow("Empty trash", "Deletes everything in the trash for good.") {
-            KfBtn("Empty trash", danger = true) {
+        Text(context.getString(R.string.settings_danger), style = kfDisplay(17), modifier = Modifier.padding(bottom = 4.dp))
+        KfSettingRow(context.getString(R.string.empty_trash), context.getString(R.string.settings_empty_trash_hint)) {
+            KfBtn(context.getString(R.string.empty_trash), danger = true) {
                 scope.launch {
                     runCatching { api().emptyTrash() }
-                        .onSuccess { notice = "Trash emptied" }
-                        .onFailure { notice = it.message ?: "Could not empty the trash" }
+                        .onSuccess { notice = context.getString(R.string.trash_emptied) }
+                        .onFailure { notice = context.getString(R.string.could_not_empty_trash, reason(it)) }
                 }
             }
         }
-        KfSettingRow("Unpair this phone", "Ends this device's token. The server keeps its files.") {
-            KfBtn("Unpair", danger = true) { onSignOut() }
+        KfSettingRow(context.getString(R.string.settings_unpair), context.getString(R.string.settings_unpair_hint)) {
+            KfBtn(context.getString(R.string.settings_unpair_action), danger = true) { onSignOut() }
         }
-        KfSettingRow("Camera backup", "Uploads new camera photos while charging.") {
-            KfBtn("Back up now") { onBackupNow() }
+        KfSettingRow(context.getString(R.string.settings_camera_backup), context.getString(R.string.settings_camera_backup_hint)) {
+            KfBtn(context.getString(R.string.backup_now)) { onBackupNow() }
         }
         Spacer(Modifier.height(12.dp))
-        Text("Server " + prefs.serverUrl, style = kfMono11())
+        Text(context.getString(R.string.settings_server, prefs.serverUrl), style = kfMono11())
     }
 
     if (accentOpen) {
@@ -2646,7 +2699,7 @@ fun SettingsScreen(
         val swatches = listOf("#18181B", "#1C1917", "#B42318", "#1B6B33", "#1D4ED8", "#8A5300", "#6D28D9", "#0E7490")
         KfAlertDialog(
             onDismissRequest = { accentOpen = false },
-            title = { Text("Accent", style = kfDisplay(17)) },
+            title = { Text(context.getString(R.string.settings_accent), style = kfDisplay(17)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     // Eight swatches with nothing saying which one is the accent in use left
@@ -2669,7 +2722,8 @@ fun SettingsScreen(
                                 ) {
                                     if (inUse) {
                                         Icon(
-                                            painterResource(R.drawable.kf_check), contentDescription = "Accent in use",
+                                            painterResource(R.drawable.kf_check),
+                                            contentDescription = context.getString(R.string.settings_accent_in_use),
                                             tint = tokens.surface, modifier = Modifier.size(14.dp),
                                         )
                                     }
@@ -2677,23 +2731,23 @@ fun SettingsScreen(
                             }
                         }
                     }
-                    KfLabel("Hex")
+                    KfLabel(context.getString(R.string.settings_hex))
                     KfInput(hex, { hex = it }, "#18181B", modifier = Modifier.fillMaxWidth())
                 }
             },
             confirmButton = {
-                KfBtn("Use colour", primary = true) {
+                KfBtn(context.getString(R.string.settings_use_colour), primary = true) {
                     val chosen = hex.trim()
                     accentOpen = false
                     if (chosen.isBlank() || parseAccent(chosen) != null) {
                         prefs.accent = chosen
                         onChanged()
                     } else {
-                        notice = "That is not a six-digit colour"
+                        notice = context.getString(R.string.settings_not_a_colour)
                     }
                 }
             },
-            dismissButton = { KfBtn("Cancel") { accentOpen = false } },
+            dismissButton = { KfBtn(context.getString(R.string.cancel)) { accentOpen = false } },
         )
     }
 }
