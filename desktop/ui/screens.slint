@@ -16,10 +16,12 @@ component PageHeader inherits Rectangle {
     in property <image> action-icon;
     in property <bool> has-action: false;
     callback acted;
-    // Tried leaving the height to the content in a narrow window: the toolbar then
-    // overlapped the rows below it, so it is back to a fixed height and the overlap
-    // is on the list of things to fix rather than half-fixed.
-    height: Theme.compact-table ? 92px : 56px;
+    // Leaving the height to the content in a narrow window let the toolbar overlap the
+    // rows below it, so the compact height stays fixed and is simply tall enough.
+    // A narrow header stacks the title, a description that can run to two lines, and
+    // the action button under them. 92 px was shorter than that, so the description
+    // was clipped and the button sat on top of it; 116 px holds all three.
+    height: Theme.compact-table ? 116px : 56px;
     background: transparent;
     if (!Theme.compact-table) : HorizontalLayout {
         spacing: 8px;
@@ -41,8 +43,17 @@ component PageHeader inherits Rectangle {
             spacing: 2px;
             Text { text: root.title; font-family: Theme.font-display; font-size: 24px; color: Theme.fg; }
             // The description is one long line in the web client's header, and at these
-            // widths it was cut mid-sentence ("THE SERVER CLEA"). It wraps instead.
-            Label { text: root.label; wrap: word-wrap; }
+            // widths it needs two. Label has a fixed height of one line, so a wrapping
+            // Label drew its second line outside its own box and under the button; this
+            // is the same type in a Text that is as tall as its lines.
+            Text {
+                text: root.label;
+                font-family: Theme.font-mono;
+                font-size: Theme.fs-label;
+                letter-spacing: 0.9px;
+                color: Theme.muted;
+                wrap: word-wrap;
+            }
         }
         // A button in a vertical layout takes the full width unless something holds
         // it, which made the trash header's button 392 px wide in a 450 px window.
