@@ -32,7 +32,19 @@ names something a person can run, or a CI run they can open.
   reading the code.
 - **An FTP upload was recorded with the hash of nothing** (`e3b0c442…`), so dedupe never
   hit and the stored hash was worthless. Found by `scripts/proof-ftp.py`, fixed in
-  `aa5e0d7`.
+  `aa5e0d7`. Two separate statements, because they are two separate things:
+  - **New writes are correct.** After `aa5e0d7` the bytes reach the hasher, and
+    `proof-ftp.py` shows a 300,000-byte file stored over FTP, read back over FTP, and
+    listed by the HTTP API under the same sha256.
+  - **Records written before `aa5e0d7` are damaged, and rehashing will not fix them.**
+    Every FTP upload was stored under the empty hash, so the first file that arrived over
+    FTP became the one blob and every later one was "deduped" onto it.
+    `scripts/proof-ftp-legacy.py` writes three files with the pre-fix build (two of them
+    distinct, one an overwrite of the first) and then reads the store with the current
+    build: both records hold the first file's bytes, and the overwrite never took effect.
+    Nothing is repaired or deleted automatically. An instance that used FTP before this
+    fix can only recover those files from the originals or from a backup; the stored
+    bytes for every FTP upload after the first are not that file.
 - **Two writers on one upload collided.** Reusing an upload row for the same bytes made
   two concurrent sends of the same chunk race on one temp file, and the loser's rename
   threw ENOENT, which reached the phone as "The server hit an error handling that
