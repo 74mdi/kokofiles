@@ -527,6 +527,12 @@ component FilesPage inherits Rectangle {
             }
             ListView {
                 vertical-stretch: 1;
+                // Same self-report as the grid and the Settings page. The table was the
+                // one scroll area in the app that never told the check it scrolls, so a
+                // row below the window looked as unreachable as the Trash list's, which
+                // really had no scroll area at all.
+                out property <string> flick-at: "\{Probe.tick}:\{self.height / 1px},\{max(self.height, State.rows.length * Theme.row-height) / 1px},\{State.rows.length * Theme.row-height / 1px}";
+                changed flick-at => { Probe.flick("files|" + self.flick-at); }
                 for row[index] in State.rows : Rectangle {
                     height: Theme.row-height;
                     background: row.selected || touch.has-hover ? Theme.surface2 : transparent;

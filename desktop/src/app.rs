@@ -1373,7 +1373,7 @@ type Pages = std::rc::Rc<std::cell::RefCell<Vec<PageRect>>>;
 /// Two interactive controls drawn on top of each other, or a control outside the
 /// window. Both are defects that a picture catches and a rightmost-column count does
 /// not, so the capture reports them and says which two.
-fn rect_problems(rects: &[Rect], win_w: f32) -> Vec<String> {
+fn rect_problems(rects: &[Rect], win_w: f32, win_h: f32, scrolls: bool) -> Vec<String> {
     let controls = ["Btn", "RowAction", "IconButton", "Check"];
     let mut out = Vec::new();
     // A hidden control is laid out and publishes, but nothing draws it, so it can
@@ -1402,6 +1402,23 @@ fn rect_problems(rects: &[Rect], win_w: f32) -> Vec<String> {
             out.push(format!(
                 "{} at x {:.0} w {:.0} runs past the window ({} wide)",
                 a.3, a.4, a.6, win_w
+            ));
+        }
+        // The window has a bottom edge too, and a control below it is as unreachable as
+        // one off the right. Only the horizontal edge was checked, so the share sheet's
+        // Create link at y 412 in a 400 px window read as clean while nobody could press
+        // it. Only on a screen that cannot scroll: on one that can, a control below the
+        // fold is where it belongs and a scroll brings it up.
+        if !scrolls && a.5 + a.7 > win_h + 0.5 {
+            out.push(format!(
+                "{} at y {:.0} h {:.0} runs past the bottom of the window ({} tall)",
+                a.3, a.5, a.7, win_h
+            ));
+        }
+        if !scrolls && a.5 < -0.5 {
+            out.push(format!(
+                "{} at y {:.0} starts above the window",
+                a.3, a.5
             ));
         }
         for b in live.iter().skip(i + 1) {
@@ -1569,7 +1586,21 @@ fn capture(
                                 })
                             })
                             .collect();
-                        let mut problems = rect_problems(&collected, state.get_win_w());
+                        // Whether this screen can bring a control below the fold into
+                        // view. Every scroll area reports itself, and the report is keyed
+                        // on the screen's own name: a sheet is captured while the Files
+                        // page is still laid out underneath it, and that page's table kept
+                        // reporting, which made the share sheet look scrollable.
+                        let scrolls = flicks
+                            .borrow()
+                            .iter()
+                            .any(|line| line.split('|').next() == Some(name.as_str()));
+                        let mut problems = rect_problems(
+                            &collected,
+                            state.get_win_w(),
+                            state.get_win_h(),
+                            scrolls,
+                        );
                         // A screen that reports fewer controls than its floor is not
                         // being checked, whatever its problem count says.
                         // The longest matching key wins, so files-grid is not held to
@@ -3481,4 +3512,67 @@ pub fn upload_once(server: &str, local: &std::path::Path, remote: &str) -> Resul
         .map_err(|err| err.message)?;
     println!("uploaded {} to {}", local.display(), remote);
     Ok(())
+}
+
+#[cfg(test)]
+mod layout_tests {
+    use super::{rect_problems, Rect};
+
+    /// tick, visible, view, name, x, y, w, h.
+    fn r(name: &str, x: f32, y: f32, w: f32, h: f32) -> Rect {
+        (1, true, "files".into(), name.into(), x, y, w, h)
+    }
+
+    #[test]
+    fn a_control_below_the_window_is_reported() {
+        // The share sheet's Create link at 320x400: y 412, 34 tall, window 400.
+        let problems =
+            rect_problems(&[r("Btn[Create link]", 189.0, 412.0, 95.0, 34.0)], 320.0, 400.0, false);
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert!(problems[0].contains("past the bottom"), "{problems:?}");
+    }
+
+    #[test]
+    fn a_scrolling_screen_is_not_asked_to_fit_the_window() {
+        // A row of a list that scrolls is below the fold on purpose.
+        let problems =
+            rect_problems(&[r("Btn[Create link]", 189.0, 412.0, 95.0, 34.0)], 320.0, 400.0, true);
+        assert!(problems.is_empty(), "{problems:?}");
+    }
+
+    #[test]
+    fn a_control_above_the_window_is_reported() {
+        let problems = rect_problems(&[r("Btn[Cancel]", 112.0, -20.0, 69.0, 34.0)], 320.0, 400.0, false);
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert!(problems[0].contains("above the window"), "{problems:?}");
+    }
+
+    #[test]
+    fn controls_inside_the_window_are_clean() {
+        let problems = rect_problems(
+            &[
+                r("Btn[Cancel]", 112.0, 366.0, 69.0, 34.0),
+                r("Btn[Create link]", 189.0, 366.0, 95.0, 34.0),
+            ],
+            320.0,
+            400.0,
+            false,
+        );
+        assert!(problems.is_empty(), "{problems:?}");
+    }
+
+    #[test]
+    fn a_button_inside_another_is_composition_not_a_collision() {
+        // An icon button wraps its own button; the label sits a few px inside.
+        let problems = rect_problems(
+            &[
+                r("IconButton", 250.0, 52.0, 34.0, 44.0),
+                r("Btn[Close]", 250.0, 57.0, 34.0, 34.0),
+            ],
+            320.0,
+            400.0,
+            false,
+        );
+        assert!(problems.is_empty(), "{problems:?}");
+    }
 }
