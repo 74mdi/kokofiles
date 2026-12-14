@@ -115,16 +115,28 @@ export class HttpError extends Error {
 }
 
 /** Tiny in-memory login throttle: 8 failures per IP per 10 minutes. */
+const FAILURE_LIMIT = 8;
+const FAILURE_WINDOW_MS = 600_000;
+/** The window is the only thing that ends an entry, so the map is swept rather than
+ *  kept: a server on the open internet sees a new address every few seconds. */
+const FAILURE_MAP_MAX = 1000;
+
 const failures = new Map<string, { count: number; until: number }>();
 
 export function noteLoginFailure(ip: string): void {
-  const cur = failures.get(ip);
   const t = Date.now();
-  if (!cur || cur.until < t) failures.set(ip, { count: 1, until: t + 600_000 });
-  else cur.count++;
+  const cur = failures.get(ip);
+  if (!cur || cur.until < t) {
+    if (failures.size >= FAILURE_MAP_MAX) {
+      for (const [key, value] of failures) if (value.until < t) failures.delete(key);
+    }
+    failures.set(ip, { count: 1, until: t + FAILURE_WINDOW_MS });
+  } else {
+    cur.count++;
+  }
 }
 
 export function loginBlocked(ip: string): boolean {
   const cur = failures.get(ip);
-  return !!cur && cur.count >= 8 && cur.until > Date.now();
+  return !!cur && cur.count >= FAILURE_LIMIT && cur.until > Date.now();
 }
