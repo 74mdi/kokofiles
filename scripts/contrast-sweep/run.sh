@@ -30,6 +30,11 @@ for i in $(seq 1 40); do
   [ "$(curl -s -o /dev/null -w '%{http_code}' $B/api/health)" = "200" ] && break
   sleep 0.5
 done
+if [ "$(curl -s -o /dev/null -w '%{http_code}' $B/api/health)" != "200" ]; then
+  echo "the server did not come up; last lines of /tmp/wa-server.log:" >&2
+  tail -20 /tmp/wa-server.log >&2
+  exit 1
+fi
 C=$(curl -s -i -X POST -H 'content-type: application/json' -d '{"password":"wapass"}' $B/api/auth/login \
   | awk 'tolower($1)=="set-cookie:"{print $2}' | cut -d';' -f1)
 
@@ -79,7 +84,23 @@ open("/tmp/wa-notes.txt", "w").write("Shopping\n- coffee beans\n- olive oil\n- p
 open("/tmp/wa-inside.txt", "w").write("Everything in this folder belongs to the studio project.\n")
 PY
 put() { # localfile  vpath  name
-  curl -s -o /dev/null -b "$C" -X POST "$B/api/files/raw?path=$(printf %s "$2" | jq -sRr @uri)&name=$(printf %s "$3" | jq -sRr @uri)" --data-binary "@$1"
+  local code
+  code=$(curl -s -o /dev/null -w '%{http_code}' -b "$C" -X POST "$B/api/files/raw?path=$(printf %s "$2" | jq -sRr @uri)&name=$(printf %s "$3" | jq -sRr @uri)" --data-binary "@$1")
+  if [ "$code" != "201" ]; then
+    echo "seed failed: $3 was not stored (HTTP $code)" >&2
+    exit 1
+  fi
+}
+
+# A seed step that failed used to be invisible: the status went to /dev/null and the run went
+# on to photograph a library it had not built.
+post() { # path  json  what
+  local code
+  code=$(curl -s -o /dev/null -w '%{http_code}' -b "$C" -X POST -H 'content-type: application/json' -d "$2" "$B$1")
+  case "$code" in
+    200|201) return 0 ;;
+    *) echo "seed failed: $3 answered HTTP $code" >&2; exit 1 ;;
+  esac
 }
 put /tmp/wa-invoice.pdf / "invoice-2026-final-v3-approved.pdf"
 put /tmp/wa-notes.txt / "notes.txt"
@@ -87,8 +108,8 @@ put /tmp/wa-photo-sunset.jpg / "photo-sunset.jpg"
 put /tmp/wa-roof-photo.jpg / "roof-photo.jpg"
 put /tmp/wa-contract.pdf / "contract-signed.pdf"
 put /tmp/wa-long.pdf / "a-file-with-an-extremely-long-name-that-keeps-going-until-it-has-to-be-truncated-somewhere.pdf"
-curl -s -o /dev/null -b "$C" -X POST -H 'content-type: application/json' -d '{"path":"/","name":"proj"}' "$B/api/folders"
-curl -s -o /dev/null -b "$C" -X POST -H 'content-type: application/json' -d '{"path":"/","name":"empty"}' "$B/api/folders"
+post /api/folders '{"path":"/","name":"proj"}' "the proj folder"
+post /api/folders '{"path":"/","name":"empty"}' "the empty folder"
 put /tmp/wa-inside.txt /proj "inside.txt"
 
 FID=$(curl -s -b "$C" "$B/api/files?path=/" | jq -r '.files[0].id')
@@ -96,12 +117,16 @@ FID2=$(curl -s -b "$C" "$B/api/files?path=/" | jq -r '.files[1].id')
 SHARE=$(curl -s -b "$C" -X POST -H 'content-type: application/json' -d "{\"file_id\":\"$FID\",\"expires_hours\":168}" "$B/api/shares" | jq -r '.share.slug')
 curl -s -o /dev/null -b "$C" -X POST -H 'content-type: application/json' -d "{\"file_id\":\"$FID2\",\"password\":\"sesame\",\"expires_hours\":24}" "$B/api/shares"
 curl -s -o /dev/null -b "$C" -X POST -H 'content-type: application/json' -d "{\"file_id\":\"$FID\",\"expires_hours\":720}" "$B/api/shares"
-curl -s -o /dev/null -b "$C" -X POST -H 'content-type: application/json' \
-  -d '{"name":"Telegram bot","path":"/bot-uploads","max_bytes":52428800,"expires_hours":720}' "$B/api/webhooks/tokens"
-curl -s -o /dev/null -b "$C" -X POST -H 'content-type: application/json' \
-  -d '{"name":"Backup bot","url":"https://example.com/kfiles","events":["*"]}' "$B/api/webhooks/endpoints"
+post /api/webhooks/tokens '{"name":"Telegram bot","path":"/bot-uploads","max_bytes":52428800,"expires_hours":720}' "the webhook token"
+post /api/webhooks/endpoints '{"name":"Backup bot","url":"https://example.com/kfiles","events":["*"]}' "the webhook endpoint"
 TID=$(curl -s -b "$C" "$B/api/files?path=/" | jq -r '.files[3].id')
 curl -s -o /dev/null -b "$C" -X DELETE "$B/api/files/$TID"
+# What the run is about to photograph is checked against what it meant to build.
+SEEDED=$(curl -s -b "$C" "$B/api/files?path=/" | jq -r '.files | length')
+if [ "$SEEDED" != "5" ]; then
+  echo "seed check failed: the library holds $SEEDED files, the run expects 5" >&2
+  exit 1
+fi
 echo "seeded; share $SHARE"
 
 google-chrome --headless=new --remote-debugging-port=9223 --no-sandbox --disable-gpu \
