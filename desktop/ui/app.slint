@@ -321,7 +321,10 @@ component FilesPage inherits Rectangle {
                     width: root.card-width;
                     row: Math.floor(index / root.grid-cols);
                     col: Math.mod(index, root.grid-cols);
-                    height: 136px;
+                    // The web's card is a 4:3 picture box with the name under it
+                    // (`.kf-thumb { aspect-ratio: 4 / 3 }`), so the picture keeps the
+                    // same shape on both clients instead of being cropped harder here.
+                    height: (root.card-width - 2px) * 3 / 4 + 42px;
                     border-width: 1px;
                     border-color: cell.has-hover ? Theme.muted : Theme.line;
                     border-radius: Theme.radius-lg;
@@ -330,7 +333,8 @@ component FilesPage inherits Rectangle {
                     VerticalLayout {
                         spacing: 0px;
                         Rectangle {
-                            height: 88px;
+                            min-height: (root.card-width - 2px) * 3 / 4;
+                            max-height: (root.card-width - 2px) * 3 / 4;
                             background: Theme.surface2;
                             // The box is 240 x 88 and used to hold a 22 px glyph and
                             // nothing else, because nothing read the `thumb` flag the
