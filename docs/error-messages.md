@@ -146,9 +146,10 @@ stale list hid it. A reload after the drop is what separated the two explanation
 drop area is width-independent, so the row count differing between 1440 and 390 in the
 harness was the *previous* item's upload landing, not a layout bug.
 
-The settings storage panel at 360 needed no fix and was already clean: the figures reflow to
-2x2, the by-type list keeps its order, and nothing clips. `docs/design-audit-shots-web/settings-360-storage.png`
-is that state.
+The settings storage panel needed no fix and was already clean at both widths. At 360 the
+figures reflow to 2x2; at 1440 the four figures and the trash note sit on one row and the
+by-type list keeps its order. Nothing clips at either. `docs/design-audit-shots-web/settings-360-storage.png`
+and `settings-1440-storage.png` are those states.
 
 ## Every action that changes the list has to re-read it
 
