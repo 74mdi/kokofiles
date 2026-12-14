@@ -473,6 +473,13 @@ was measured is what the client renders:
 gives **367 pieces of text measured, 0 under 4.5:1, worst 6.79:1**. It found nothing to
 fix, which is the answer worth having rather than a missing one.
 
+A change that claims to be visually neutral is proved with the harness's own control rather
+than by eye. `bash scripts/contrast-sweep/run.sh samediff <spec> /tmp/diff` captures the spec
+three times on the same build, then reports only the differences that the two control runs do
+not also show, because a pairing code, a share slug and a webhook token change on every load
+and would otherwise read as a style change. That is the gate the daisyUI removal passed: 14 of
+30 screens pixel-identical, the rest differing only inside the dynamic regions.
+
 One caveat for anyone re-running these: the route transition fades the page in, so a
 screenshot taken too early measures ghosted text. The first dark run reported eight
 failures on Connect at 390 px, all at 1.36:1, which was the fade caught mid-animation; the

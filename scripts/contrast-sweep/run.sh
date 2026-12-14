@@ -118,7 +118,14 @@ case "$MODE" in
             [ $rc -eq 0 ] && python3 scripts/contrast-sweep/contrast.py "$OUT/contrast.json" ;;
   capture)  node scripts/contrast-sweep/capture.mjs "$B" "$C" "$OUT" /tmp/wa-spec.json; rc=$? ;;
   bundle)   node scripts/contrast-sweep/bundle.mjs "$B" "$C" "$OUT"; rc=$? ;;
-  *) echo "unknown mode: $MODE (contrast or capture)"; rc=2 ;;
+  # Two captures of the same build, then the same spec again, so a pixel diff can tell a
+  # style change from a page that shows a fresh pairing code or share slug on every load.
+  samediff) mkdir -p "$OUT/before" "$OUT/after" "$OUT/control"
+            node scripts/contrast-sweep/capture.mjs "$B" "$C" "$OUT/before" /tmp/wa-spec.json || exit 1
+            node scripts/contrast-sweep/capture.mjs "$B" "$C" "$OUT/after" /tmp/wa-spec.json || exit 1
+            node scripts/contrast-sweep/capture.mjs "$B" "$C" "$OUT/control" /tmp/wa-spec.json || exit 1
+            python3 scripts/contrast-sweep/samediff.py "$OUT/before" "$OUT/after" "$OUT/control"; rc=$? ;;
+  *) echo "unknown mode: $MODE (contrast, capture, bundle or samediff)"; rc=2 ;;
 esac
 kill $CHROME 2>/dev/null || true
 kill $SRV 2>/dev/null || true
