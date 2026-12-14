@@ -83,6 +83,7 @@ case "$MODE" in
   contrast) node scripts/contrast-sweep/contrast.mjs "$B" "$C" "$OUT" /tmp/wa-spec.json; rc=$?
             [ $rc -eq 0 ] && python3 scripts/contrast-sweep/contrast.py "$OUT/contrast.json" ;;
   capture)  node scripts/contrast-sweep/capture.mjs "$B" "$C" "$OUT" /tmp/wa-spec.json; rc=$? ;;
+  bundle)   node scripts/contrast-sweep/bundle.mjs "$B" "$C" "$OUT"; rc=$? ;;
   *) echo "unknown mode: $MODE (contrast or capture)"; rc=2 ;;
 esac
 kill $CHROME 2>/dev/null || true
