@@ -55,7 +55,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.onTextLayout
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -146,8 +145,9 @@ fun KfLabel(text: String, modifier: Modifier = Modifier, color: Color? = null) {
     val t = LocalTokens.current
     Text(
         text = text.uppercase(),
-        modifier = modifier.kfOverflowWatch(text),
+        modifier = modifier,
         style = TextStyle(fontFamily = t.mono, fontSize = 11.sp, letterSpacing = 0.9.sp),
+        onTextLayout = kfOverflowReporter(text),
         color = color ?: t.muted,
         maxLines = 1,
     )
@@ -218,7 +218,7 @@ fun KfBtn(
             style = TextStyle(fontFamily = t.ui, fontSize = if (small) 12.sp else 13.sp, fontWeight = FontWeight.Medium),
             color = fg,
             maxLines = 1,
-            modifier = Modifier.kfOverflowWatch(label),
+            onTextLayout = kfOverflowReporter(label),
         )
     }
 }
@@ -727,7 +727,7 @@ fun StaggerIn(index: Int, enabled: Boolean, content: @Composable () -> Unit) {
  * through this, and the capture fails a screen that logs one, so a clipped word is found
  * by the run rather than by whoever happens to open the picture.
  */
-fun Modifier.kfOverflowWatch(text: String): Modifier = this.onTextLayout { result ->
+fun kfOverflowReporter(text: String): (androidx.compose.ui.text.TextLayoutResult) -> Unit = { result ->
     if (result.hasVisualOverflow) {
         android.util.Log.w("KFiles", "KF_TEXT_OVERFLOW " + text.replace('\n', ' '))
     }
@@ -754,15 +754,19 @@ fun KfFileName(
     // spaces, and not the whole name.
     val hasExtension = tail.length in 2..9 && !tail.contains(' ') && dot < name.length - 1
     if (!hasExtension) {
-        Text(name, style = style, maxLines = maxLines, overflow = TextOverflow.Ellipsis, modifier = modifier.kfOverflowWatch(name))
+        Text(
+            name, style = style, maxLines = maxLines, overflow = TextOverflow.Ellipsis,
+            modifier = modifier, onTextLayout = kfOverflowReporter(name),
+        )
         return
     }
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Text(
             name.substring(0, dot), style = style, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false).kfOverflowWatch(name),
+            modifier = Modifier.weight(1f, fill = false),
+            onTextLayout = kfOverflowReporter(name),
         )
-        Text(tail, style = style, maxLines = 1, modifier = Modifier.kfOverflowWatch(name))
+        Text(tail, style = style, maxLines = 1, onTextLayout = kfOverflowReporter(name))
     }
 }
 
@@ -891,8 +895,8 @@ fun KfTransferRow(task: UploadTask, onCancel: () -> Unit, onDismiss: () -> Unit,
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 task.name, style = kfText(), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.kfOverflowWatch(task.name),
                 modifier = Modifier.weight(1f),
+                onTextLayout = kfOverflowReporter(task.name),
             )
             if (task.phase == UploadPhase.Running && task.bytesPerSecond > 0.0) {
                 Text(

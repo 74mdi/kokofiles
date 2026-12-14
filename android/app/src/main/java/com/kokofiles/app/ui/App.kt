@@ -173,9 +173,8 @@ private fun FlatNavBar(
                         ),
                         // The full word goes to a screen reader even when the cap had to
                         // shorten what is drawn, and any clipping is reported to the run.
-                        modifier = Modifier
-                            .semantics { contentDescription = label }
-                            .kfOverflowWatch(label),
+                        modifier = Modifier.semantics { contentDescription = label },
+                        onTextLayout = kfOverflowReporter(label),
                     )
                 }
             }
