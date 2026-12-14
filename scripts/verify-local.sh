@@ -220,7 +220,18 @@ check_login_rate_limit() {
 
 run "typecheck" check_typecheck
 run "server tests" check_tests
+run "web bundle under 120 KiB" check_bundle
 run "web build and bundle budget" check_build
+check_bundle() {
+  # The row in docs/ACCEPTANCE.md is about a cold first visit's total, which is not the same
+  # number as the build's js budget: fonts, the document and the API JSON all count.
+  bash scripts/contrast-sweep/run.sh bundle | grep -E "total|budget"
+}
+
+check_webhook_proof() { python3 scripts/proof-webhook.py | tail -6; }
+check_export_proof() { python3 scripts/proof-export.py | tail -5; }
+check_ftp_proof() { python3 scripts/proof-ftp.py | tail -5; }
+
 run "interrupted upload resumes" check_resume
 check_version_code() {
   # Android refuses an update whose versionCode is not higher than the installed one, so the
@@ -271,6 +282,9 @@ check_desktop() {
 
 run "desktop client: icons, formatting and tests" check_desktop
 run "versionCode rises across release shapes" check_version_code
+run "webhook signature verifies independently" check_webhook_proof
+run "export-all and backup-all open and match" check_export_proof
+run "FTP round-trips through the real listener" check_ftp_proof
 run "sign-in refuses after eight failures" check_login_rate_limit
 run "every route documented" check_routes_documented
 run "every setting documented" check_config_documented
