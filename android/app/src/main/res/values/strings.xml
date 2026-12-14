@@ -1,4 +1,31 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">KFiles</string>
+
+    <!-- Counted nouns go through plurals, so a screen never says "1 files". -->
+    <plurals name="selected_count">
+        <item quantity="one">%d selected</item>
+        <item quantity="other">%d selected</item>
+    </plurals>
+    <plurals name="moved_to_trash">
+        <item quantity="one">%d file moved to the trash</item>
+        <item quantity="other">%d files moved to the trash</item>
+    </plurals>
+    <plurals name="trash_files">
+        <item quantity="one">%d file</item>
+        <item quantity="other">%d files</item>
+    </plurals>
+    <plurals name="trash_folders">
+        <item quantity="one">%d folder</item>
+        <item quantity="other">%d folders</item>
+    </plurals>
+    <plurals name="retention_days">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
+    <plurals name="trash_total">
+        <item quantity="one">%d item in the trash, freed when the retention runs out or you empty it.</item>
+        <item quantity="other">%d items in the trash, freed when the retention runs out or you empty it.</item>
+    </plurals>
+    <string name="trash_summary">%1$s and %2$s in the trash \u00b7 cleared %3$s after deletion</string>
 </resources>
