@@ -346,6 +346,43 @@ component FilesPage inherits Rectangle {
                         }
                     }
                     cell := TouchArea { mouse-cursor: pointer; clicked => { Logic.open-row(index); } }
+                    // The grid could only open things: no checkbox, no download, no
+                    // overflow, so deleting a file meant switching to the list. Both
+                    // controls are the list row's, in the card's own corners, and they
+                    // are declared after the card's touch area so a click on one is not
+                    // also a click on the card. They are drawn always rather than on
+                    // hover: a control that only appears under a mouse is one a keyboard
+                    // cannot see, and the grid was already the view with the least in it.
+                    Rectangle {
+                        x: 6px;
+                        y: 6px;
+                        width: 34px;
+                        height: 34px;
+                        background: Theme.surface;
+                        border-width: 1px;
+                        border-color: Theme.line;
+                        border-radius: Theme.radius;
+                        Check {
+                            checked: row.selected;
+                            label: "Select " + row.name;
+                            toggled(v) => { Logic.toggle-row(index); }
+                        }
+                    }
+                    Rectangle {
+                        x: parent.width - 40px;
+                        y: 6px;
+                        width: 34px;
+                        height: 34px;
+                        background: Theme.surface;
+                        border-width: 1px;
+                        border-color: Theme.line;
+                        border-radius: Theme.radius;
+                        IconButton {
+                            label: "Actions for " + row.name;
+                            icon: @image-url("../assets/icons/more.svg");
+                            clicked => { Logic.open-row(index); }
+                        }
+                    }
                 }
             }
         }
