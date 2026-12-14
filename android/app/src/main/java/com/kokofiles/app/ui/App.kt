@@ -44,6 +44,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalContext
 import com.kokofiles.app.ShareIntake
 import com.kokofiles.app.Uploads
@@ -212,6 +214,9 @@ fun KFilesRoot(prefs: Prefs) {
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    // An upload ends out of sight of the person who started it, in a snackbar they may
+    // not be looking at. The tick is what tells a pocket that the bytes arrived.
+    val haptics = LocalHapticFeedback.current
     val api = remember(paired, prefs.serverUrl, prefs.token) { Api(prefs.serverUrl, prefs.token) }
     // Read here, above the callbacks that use them: a snackbar's text is a composable
     // read, and the picker's result and the share intent are not composable context.
@@ -246,6 +251,7 @@ fun KFilesRoot(prefs: Prefs) {
                 Uploads.start(scope, api, cache, "/") { uploaded ->
                     // The row already said "uploaded"; the snackbar is the app's own
                     // channel for it, and showSnackbar suspends, so it is launched.
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                     scope.launch { snackbar.showSnackbar("Uploaded $uploaded") }
                     cache.delete()
                 }
@@ -273,6 +279,7 @@ fun KFilesRoot(prefs: Prefs) {
                 Log.i("KFiles", "shared upload: $name (${cache.length()} bytes) to /")
                 Uploads.start(scope, api, cache, "/") { uploaded ->
                     cache.delete()
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                     Log.i("KFiles", "shared upload done: $uploaded")
                     scope.launch { snackbar.showSnackbar("Uploaded $uploaded to /") }
                 }
