@@ -48,20 +48,7 @@ export function startJobs(app: App) {
       if (old.length) console.log(`[kfiles] trash auto-clean removed ${countOf(old.length, "file")}`);
     }
 
-    // blob GC: any stored blob with no live or trashed file row pointing at it
-    const referenced = new Set(db.query<{ sha256: string }, []>("SELECT DISTINCT sha256 FROM files").all().map((r) => r.sha256));
-    let removed = 0;
-    // An upload commits its blob and only then inserts the row that points at it, so a blob
-    // can be unreferenced for a few milliseconds while it is perfectly alive. Anything younger
-    // than the grace window is left alone; a real orphan is minutes old, not seconds.
-    const graceCutoff = Date.now() - 10 * 60 * 1000;
-    for (const path of walk(app.dirs.files)) {
-      const sha = path.slice(path.lastIndexOf("/") + 1);
-      if (sha.length !== 64 || referenced.has(sha)) continue;
-      if (statSync(path).mtimeMs > graceCutoff) continue;
-      rmSync(path, { force: true });
-      removed++;
-    }
+    const removed = collectUnreferencedBlobs(app);
     if (removed) console.log(`[kfiles] blob GC removed ${countOf(removed, "unreferenced blob")}`);
 
     // Nothing else in the server would notice a blob that lost bytes: every read path checks
@@ -119,6 +106,29 @@ export function startJobs(app: App) {
   return {
     stop() { stopped = true; clearInterval(timer); },
   };
+}
+
+/** Delete stored blobs no file row points at, leaving anything newer than the grace window
+ *  alone.
+ *
+ *  An upload commits its blob and only then inserts the row that points at it, so a blob can
+ *  be unreferenced for a few milliseconds while it is perfectly alive. A pass that landed in
+ *  that window would delete the bytes of a file that had just been written. A real orphan is
+ *  minutes old, not milliseconds. Exported so the rule can be tested without the race.
+ */
+export function collectUnreferencedBlobs(app: App, opts: { graceMs?: number; nowMs?: number } = {}): number {
+  const grace = opts.graceMs ?? 10 * 60 * 1000;
+  const cutoff = (opts.nowMs ?? Date.now()) - grace;
+  const referenced = new Set(app.db.query<{ sha256: string }, []>("SELECT DISTINCT sha256 FROM files").all().map((r) => r.sha256));
+  let removed = 0;
+  for (const path of walk(app.dirs.files)) {
+    const sha = path.slice(path.lastIndexOf("/") + 1);
+    if (sha.length !== 64 || referenced.has(sha)) continue;
+    if (statSync(path).mtimeMs > cutoff) continue;
+    rmSync(path, { force: true });
+    removed++;
+  }
+  return removed;
 }
 
 function* walk(dir: string): Generator<string> {
