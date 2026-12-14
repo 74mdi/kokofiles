@@ -3,7 +3,7 @@ import { api } from "./api.ts";
 import { toHex } from "./sha256.ts";
 import { personMessage } from "./ui.ts";
 
-export type UploadState = "queued" | "hashing" | "uploading" | "done" | "error";
+type UploadState = "queued" | "hashing" | "uploading" | "done" | "error";
 
 export type UploadItem = {
   key: string;
@@ -119,6 +119,9 @@ export class Uploads {
   }
 
   private async runOne(item: UploadItem): Promise<void> {
+    // The only notice that stops being true when the transfer lands: the file is on the
+    // server, so nothing can be lost by closing the tab. The others record what happened.
+    let resumeWarning = false;
     try {
       item.state = "hashing";
       item.hashed = 0;
@@ -166,6 +169,7 @@ export class Uploads {
         // say so now rather than after the work is lost.
         if (!writePending(pending)) {
           item.notice = "this browser would not save the transfer's progress, so it cannot be resumed after a reload; keep this tab open until it finishes";
+          resumeWarning = true;
         }
       }
 
@@ -184,9 +188,7 @@ export class Uploads {
 
       const done = await api.finishUpload(uploadId);
       item.state = "done";
-      // The row is finished, so a warning about losing its progress on reload is no longer
-      // true of anything a person can do: the file is on the server.
-      item.notice = undefined;
+      if (resumeWarning) item.notice = undefined;
       item.deduped = done.deduped;
       item.savedBytes = done.saved_bytes;
       const map = readPending() ?? {};
