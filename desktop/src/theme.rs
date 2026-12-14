@@ -119,7 +119,10 @@ pub fn apply(ui: &AppWindow, payload: &Value, settings: &Settings) {
 
     theme.set_bg(color(&colors, "bg", "#FAFAF9"));
     theme.set_fg(color(&colors, "fg", "#1C1917"));
-    theme.set_muted(color(&colors, "muted", "#78716C"));
+    // The fallback matches the web's ink token (web/src/tokens.css, --kf-muted). It used
+    // to be #78716C, which is 4.40:1 on surface2 - under AA - so a payload without a
+    // muted colour would have drawn labels a shade too light. #57534E is 6.99:1 there.
+    theme.set_muted(color(&colors, "muted", "#57534E"));
     theme.set_line(color(&colors, "line", "#E7E5E4"));
     theme.set_surface(color(&colors, "surface", "#FFFFFF"));
     theme.set_surface2(color(&colors, "surface2", "#F5F5F4"));
