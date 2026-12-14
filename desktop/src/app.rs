@@ -1350,7 +1350,7 @@ fn capture(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                     state.set_sheet(crate::SheetKind::Picker);
                     state.set_sheet_title("Choose files to upload".into());
                     state.set_sheet_message(
-                        "Pick one or more files. They upload in 4 MiB chunks and resume if the connection drops."
+                        "Pick one or more files. They upload in 4 MiB chunks, and picking the same file again continues where a dropped transfer stopped."
                             .into(),
                     );
                     state.set_sheet_primary("Upload".into());
@@ -2376,7 +2376,7 @@ fn wire_more(ui: &AppWindow, ctx: &Arc<Ctx>) {
             let state = ui.global::<State>();
             state.set_sheet(crate::SheetKind::Picker);
             state.set_sheet_title("Choose files to upload".into());
-            state.set_sheet_message("Pick one or more files. They upload in 4 MiB chunks and resume if the connection drops.".into());
+            state.set_sheet_message("Pick one or more files. They upload in 4 MiB chunks, and picking the same file again continues where a dropped transfer stopped.".into());
             state.set_sheet_primary("Upload".into());
             state.set_sheet_danger(false);
             clear_fields(&ui);
