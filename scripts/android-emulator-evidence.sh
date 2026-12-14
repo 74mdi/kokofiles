@@ -328,7 +328,13 @@ text_sweep() {
   for pair in "Files:files" "Shares:shares" "Connect:connect" "Trash:trash" "Settings:settings"; do
     label=${pair%%:*}; name=${pair##*:}
     ensure_nav_bar
-    tap_label "$label" >/dev/null 2>&1 || echo "sweep: could not open $label"
+    # The same retry the 1.0 tab sweep learned to do: a tap can land while the app is
+    # coming back from a lost foreground, and in the Trove design at 200% that is how the
+    # Shares screen went missing from one sweep. One retry, then report it as missing.
+    if ! tap_label "$label"; then
+      sleep 1
+      tap_label "$label" >/dev/null 2>&1 || echo "sweep: could not open $label"
+    fi
     sleep 2
     rect_check "$prefix$name" || true
   done
