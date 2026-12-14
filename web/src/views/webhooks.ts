@@ -1,6 +1,6 @@
 // Webhooks: tokens that let a bot upload with one curl, and endpoints that receive signed events.
 import { api, type Delivery, type Endpoint, type WebhookHit, type WebhookToken } from "../api.ts";
-import { absoluteTime, confirmDialog, emptyState, formatBytes, h, icon, personMessage, relativeTime, sheet, toast } from "../ui.ts";
+import { absoluteTime, confirmDialog, emptyState, formatBytes, h, icon, personMessage, relativeTime, sheet, timeUntil, toast } from "../ui.ts";
 import { copyAndSay } from "../main.ts";
 
 export async function webhooksView(outlet: HTMLElement): Promise<void> {
@@ -44,13 +44,19 @@ export async function webhooksView(outlet: HTMLElement): Promise<void> {
   }
 
   function tokenRow(token: WebhookToken): HTMLElement {
-    return h("div", { class: "kf-row" },
-      h("div", { class: "flex-1 min-w-0" },
+    const expired = token.expires_at !== null && token.expires_at <= Date.now() / 1000;
+    // At 360 the name and the scope line both truncated to "Tele…" and "whk_…", so the
+    // folder a token writes into and its expiry were not on the screen at all. The row
+    // wraps instead, and the scope line breaks rather than being cut.
+    return h("div", { class: "kf-row flex-wrap gap-y-2" },
+      h("div", { class: "flex-1 min-w-[160px]" },
         h("p", { class: "text-[13px] truncate" }, token.name),
-        h("p", { class: "kf-mono text-[11px] truncate", style: "color: var(--kf-muted)" },
-          `${token.prefix}… → ${token.path}${token.max_bytes ? ` · max ${formatBytes(token.max_bytes)}` : ""}${token.expires_at ? ` · expires ${relativeTime(token.expires_at)}` : ""}`),
+        h("p", { class: "kf-mono text-[11px] break-words", style: "color: var(--kf-muted)" },
+          `${token.prefix}… → ${token.path}${token.max_bytes ? ` · max ${formatBytes(token.max_bytes)}` : ""}${token.expires_at ? (expired ? ` · expired ${relativeTime(token.expires_at)}` : ` · expires ${timeUntil(token.expires_at)}`) : ""}`),
       ),
-      h("span", { class: "kf-badge" }, h("span", { class: "kf-dot", style: `background: ${token.enabled ? "var(--kf-success)" : "var(--kf-muted)"}` }), token.enabled ? "on" : "off"),
+      // The server refuses an expired token with 403, so a row that says "on" and
+      // "expires just now" is the panel disagreeing with the door.
+      h("span", { class: "kf-badge" }, h("span", { class: "kf-dot", style: `background: ${expired ? "var(--kf-muted)" : token.enabled ? "var(--kf-success)" : "var(--kf-muted)"}` }), expired ? "expired" : token.enabled ? "on" : "off"),
       h("div", { class: "flex flex-wrap items-center gap-1" },
         h("button", { class: "kf-btn kf-icon-btn kf-btn-quiet", "aria-label": "Show curl", onClick: () => showCurl(token) }, icon("code", 14)),
         h("button", { class: "kf-btn kf-icon-btn kf-btn-quiet", "aria-label": "Show log", onClick: () => showTokenLog(token) }, icon("list", 14)),
