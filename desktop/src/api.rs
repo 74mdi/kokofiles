@@ -800,15 +800,28 @@ impl Api {
             id: String,
             chunk_size: i64,
             chunk_count: i64,
+            // The chunks the server already holds. The server hands back the open upload
+            // for the same name, size and hash, so a transfer that stopped can continue
+            // from the first missing chunk instead of sending the whole file again.
+            #[serde(default)]
+            received: Vec<i64>,
         }
         let init: Init = self.json_post(
             "/api/upload/init",
             &serde_json::json!({ "path": remote_path, "name": name, "size": data.len(), "sha256": sha256 }),
         )?;
         let chunk = init.chunk_size.max(1) as usize;
+        let already: std::collections::HashSet<i64> = init.received.iter().copied().collect();
         for n in 0..init.chunk_count.max(1) {
             let start = n as usize * chunk;
             let end = (start + chunk).min(data.len());
+            // A chunk the server already has is not sent again. This is what makes the
+            // line in the picker true: picking the same file again continues the
+            // transfer instead of starting it over.
+            if already.contains(&(n as i64)) {
+                progress((end as f64 / data.len().max(1) as f64) * 100.0);
+                continue;
+            }
             let slice = &data[start.min(data.len())..end];
             let mut h = Sha256::new();
             h.update(slice);
