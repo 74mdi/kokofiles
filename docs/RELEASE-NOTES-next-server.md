@@ -155,3 +155,4 @@ The phone notes live in the release body; these belong beside them.
 - Web: a screen that is still loading says "Loading…" instead of showing a blank page.
 - Web: a paired device's platform reads "Android" or "iOS" instead of the word the app sent.
 - Server: a test reads every error sentence in the source and fails if one is not written for a person.
+- Web: an address that does not exist offers a way back to the files instead of one sentence.

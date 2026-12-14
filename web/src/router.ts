@@ -41,7 +41,18 @@ export class Router {
     const run = async () => {
       outlet.replaceChildren();
       if (!match) {
-        outlet.append(Object.assign(document.createElement("div"), { className: "p-10 text-center", textContent: "That page does not exist." }));
+        // A wrong address ended at a sentence with no way back into the app.
+        const missing = document.createElement("div");
+        missing.className = "p-10 text-center";
+        const said = document.createElement("p");
+        said.className = "text-[13px] mb-3";
+        said.textContent = "That page does not exist.";
+        const home = document.createElement("a");
+        home.className = "kf-btn kf-btn-primary";
+        home.href = "/files";
+        home.textContent = "Open files";
+        missing.append(said, home);
+        outlet.append(missing);
         return;
       }
       // Every screen reads its data before it draws, so between the click and the answer

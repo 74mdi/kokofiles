@@ -297,3 +297,8 @@ can read in `web/src` and every message the server sends:
 Nothing else in the sweep was generated: toasts interpolate counts (through `countOf()`), a
 status or a name, never a raw enum, and the remaining interpolations in the client are file
 names, paths, bytes and relative times.
+
+The same shape one screen over: a wrong address rendered "That page does not exist." and
+nothing else, with no way back into the app. It offers "Open files" now.
+`docs/design-audit-shots-web/not-found-360.png`
+
