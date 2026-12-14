@@ -381,7 +381,7 @@ fn load_previews(ui: &AppWindow, ctx: &Arc<Ctx>, wanted: Vec<(usize, String)>) {
                 .insert(id, pixels.clone());
             let _ = weak.upgrade_in_event_loop(move |ui| {
                 let previews = ui.global::<State>().get_previews();
-                if (index as usize) < previews.row_count() {
+                if index < previews.row_count() {
                     previews.set_row_data(index, preview_image(&pixels));
                 }
             });
