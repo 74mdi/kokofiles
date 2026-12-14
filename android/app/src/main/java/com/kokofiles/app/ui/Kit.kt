@@ -555,10 +555,13 @@ fun KfCheck(checked: Boolean, description: String, onChange: (Boolean) -> Unit) 
             .size(48.dp)
             .toggleable(value = checked, role = Role.Checkbox, onValueChange = onChange)
             .semantics { contentDescription = description },
-        contentAlignment = Alignment.Center,
+        contentAlignment = Alignment.CenterStart,
     ) {
         Box(
             Modifier
+                // The 12dp of the target sits where the row's own padding was, so the
+                // box draws exactly where it always drew and the target reaches 48dp.
+                .padding(start = 12.dp)
                 .size(16.dp)
                 .clip(shape)
                 .background(if (checked) t.accent else t.surface)

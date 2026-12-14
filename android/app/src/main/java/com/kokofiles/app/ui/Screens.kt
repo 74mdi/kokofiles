@@ -75,7 +75,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.unit.dp
@@ -330,10 +329,6 @@ fun FilesScreen(
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
     val plain = tokens.sheet.isEmpty()
-    // Large text needs the width the row's icons were using. At 200% two icon buttons
-    // left a name about ten characters, so the row keeps one action and the rest moves
-    // into the row's sheet, still one tap away.
-    val bigText = LocalDensity.current.fontScale >= 1.3f
 
     var path by remember { mutableStateOf("/") }
     var folders by remember { mutableStateOf<List<FolderDto>>(emptyList()) }
@@ -710,17 +705,15 @@ fun FilesScreen(
                             Icon(painterResource(R.drawable.kf_folder), contentDescription = null, tint = tokens.muted, modifier = Modifier.size(16.dp))
                         }
                         Text(
-                            folder.name, style = kfText(), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            folder.name, style = kfText(), maxLines = 2, overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f).clickable { path = folder.path },
                         )
-                        if (!bigText) {
-                            KfIconBtn(R.drawable.kf_download, "Download ${folder.name} as zip") {
-                                scope.launch { save("${folder.name}.zip", api.folderZipBytes(folder.id)) }
-                            }
-                            KfIconBtn(R.drawable.kf_trash, "Delete ${folder.name}") { confirmDelete = key }
-                        } else {
-                            KfIconBtn(R.drawable.kf_more, "More actions for ${folder.name}") { folderMenu = folder }
-                        }
+                        // One action per row. Three icons, one of them a play button
+                        // that opened exactly what the row opens, are what pushed the
+                        // name out of the row at 200%. With one button the name gets 48dp
+                        // back at every scale, and the folder's zip and trash live in the
+                        // sheet this opens.
+                        KfIconBtn(R.drawable.kf_more, "More actions for ${folder.name}") { folderMenu = folder }
                 }
                 }
                 }
@@ -762,11 +755,8 @@ fun FilesScreen(
                             )
                         }
                         // No play button: it opened exactly what the row itself opens.
-                        if (!bigText) {
-                            KfIconBtn(R.drawable.kf_download, "Download ${file.name}") {
-                                scope.launch { save(file.name, api.fileBytes(file.id)) }
-                            }
-                        }
+                        // Download is in this sheet, so the name keeps the width the
+                        // second 48dp target would have taken.
                         KfIconBtn(R.drawable.kf_more, "More actions for ${file.name}") { actions = file }
                 }
                 }
