@@ -1425,14 +1425,23 @@ fn capture(
                 // buttons of the page before it and read as overlapping itself.
                 rects.borrow_mut().clear();
                 flicks.borrow_mut().clear();
-                state.set_view_tag(format!("{:?}", state.get_view()).to_lowercase().into());
                 let probe = ui.global::<crate::slint_generatedAppWindow::Probe>();
-                // Two bumps: the first makes the controls that are still alive from
-                // the page before this one publish, and those reports are thrown away;
-                // the second is the one this picture is measured from.
+                // Two bumps: the first makes the controls that are still alive from the
+                // page before this one publish, and those reports are thrown away; the
+                // second is the one this picture is measured from.
+                //
+                // The view tag is set between the two, not before both. Slint evaluates a
+                // binding when it redraws, and some controls publish only on the bump that
+                // first shows them: with the tag set early they published on the first
+                // bump and were cleared a moment later, which is how Settings at 1280 came
+                // to report 15 of its 20 controls, losing the last option of every
+                // segmented control, while the coverage floor was the only thing that said
+                // anything. Set here, everything recorded after the clear belongs to the
+                // page being photographed and nothing is thrown away for being early.
                 probe.set_tick(probe.get_tick() + 1);
                 rects.borrow_mut().clear();
                 flicks.borrow_mut().clear();
+                state.set_view_tag(format!("{:?}", state.get_view()).to_lowercase().into());
                 probe.set_tick(probe.get_tick() + 1);
                 if scroll > 0.0 {
                     state.set_probe_scroll(scroll);
@@ -1466,9 +1475,17 @@ fn capture(
                         .filter(|p| p.4 * p.5 < 0.8 * state.get_win_w() * state.get_win_h())
                         .map(|p| (p.2, p.3, p.4, p.5))
                         .collect();
+                        // Reports from this tick or the one before it. Slint evaluates a
+                        // binding when it redraws, so on a large window some controls
+                        // publish on the first bump and are not redrawn on the second;
+                        // requiring the newest tick dropped them and the coverage floor
+                        // was the only thing that noticed (Settings at 1280 reported 15
+                        // of its 20 controls, and the four it lost were the last option
+                        // of each segmented control). The view filter and the clear
+                        // before the first bump still keep the previous page out.
                         let collected: Vec<Rect> = std::mem::take(&mut *rects.borrow_mut())
                             .into_iter()
-                            .filter(|r| r.0 == now && r.2 == view)
+                            .filter(|r| r.2 == view)
                             .filter(|r| {
                                 let cx = r.4 + r.6 / 2.0;
                                 let cy = r.5 + r.7 / 2.0;
