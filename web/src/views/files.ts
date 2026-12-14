@@ -12,6 +12,12 @@ type ViewMode = "list" | "grid";
 
 const viewState: { mode: ViewMode; sort: string; dir: "asc" | "desc" } = { mode: "list", sort: "name", dir: "asc" };
 
+// A finished upload is a new file in the list, so the list has to be re-read for it. The
+// keys live out here because every refresh re-enters the view with a fresh subscription,
+// and that subscription fires once immediately: without this, a refresh would ask for
+// another refresh forever.
+const listed = new Set<string>();
+
 export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchParams }, path: string): Promise<void> {
   const query = ctx.query.get("q") ?? "";
   let listing: Listing;
@@ -585,6 +591,14 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
 
   // keep the panel in step while uploads run
   const onFinished = uploads.subscribe((items) => {
+    const fresh = items.filter((i) => i.state === "done" && i.path === path && !listed.has(i.key));
+    if (fresh.length) {
+      for (const item of fresh) listed.add(item.key);
+      if (document.body.contains(outlet)) {
+        // Same rule as below: a refresh that fails is not news, the transfer row says why.
+        void refresh().catch(() => {});
+      }
+    }
     if (items.length && items.every((i) => i.state === "done" || i.state === "error")) {
       // A refresh that fails here is not news: the transfer row already says what went
       // wrong, and an unhandled rejection would surface the same sentence twice.

@@ -119,3 +119,33 @@ with the network cut:
 `docs/design-audit-shots-web/offline-390-before-after.png` and `offline-1440-before-after.png`
 are that state before and after, with the chunk requests rejected in the page so the failure
 is real rather than staged.
+
+## The upload that finished into a stale list
+
+Chasing the offline shots turned up a promise the client did not keep at all. A dropped file
+uploaded, the transfer row said it was done, and the file list did not change: the new file
+was on the server and invisible until the next page load.
+
+Measured in the real client, one synthesised drop of a 300 KB file at 1440, then a reload of
+the same folder:
+
+| | File rows after the drop | File rows after a reload |
+| --- | --- | --- |
+| Before | 5 | 6 |
+| After | 6 | 6 |
+
+The cause was `web/src/views/files.ts`: the uploads subscription refreshed the storage
+figures and nothing else. It now re-reads the listing once per finished transfer, keyed by
+the transfer's own key so the re-render's fresh subscription does not ask for another one.
+`docs/design-audit-shots-web/upload-refresh.png` is the list after the drop with no reload.
+
+Two notes on the search, because both cost time and one was a wrong turn of mine. The first
+attempts concluded that a synthesised `DataTransfer` drop could not be driven from the
+harness, since the row count never moved. That was wrong: the drop worked every time and the
+stale list hid it. A reload after the drop is what separated the two explanations. And the
+drop area is width-independent, so the row count differing between 1440 and 390 in the
+harness was the *previous* item's upload landing, not a layout bug.
+
+The settings storage panel at 360 needed no fix and was already clean: the figures reflow to
+2x2, the by-type list keeps its order, and nothing clips. `docs/design-audit-shots-web/settings-360-storage.png`
+is that state.

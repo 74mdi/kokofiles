@@ -142,3 +142,4 @@ The phone notes live in the release body; these belong beside them.
   gets the same fix; its generated `Neutrals.kt` follows with the next Android build
   rather than in this change, because it is Kotlin and this branch does not push Kotlin
   that CI has not compiled.
+- Web: a file that finishes uploading now appears in the list straight away instead of waiting for the next page load.
