@@ -249,9 +249,25 @@ body {
   color: var(--kf-bg);
 }
 
+/* Focus is two tones, because one is not enough on a page made of ink and paper: a ring
+   in ink disappears into a filled button, a ring in paper disappears into the page. A
+   hair of paper and then a hair of ink reads on both, and needs to know nothing about
+   what it is sitting on. */
 :focus-visible {
   outline: var(--kf-focus-width) solid var(--kf-focus, var(--kf-fg));
   outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--kf-bg);
+}
+
+/* Rows and tiles live inside .kf-card overflow-hidden, which clips anything drawn
+   outside their box. Their ring is drawn inside it instead, where nothing can cut it
+   and where it cannot be mistaken for the rule between two rows. */
+.kf-row:focus-visible,
+.kf-grid-card:focus-visible {
+  outline: none;
+  box-shadow:
+    inset 0 0 0 2px var(--kf-bg),
+    inset 0 0 0 calc(2px + var(--kf-focus-width)) var(--kf-focus, var(--kf-fg));
 }
 
 .kf-mono {

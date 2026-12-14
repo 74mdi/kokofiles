@@ -130,6 +130,15 @@ between rows rather than as focus.
 A person tabbing through Files therefore gets one faint hairline somewhere in a list of
 eight rows, and no indication at all on Upload.
 
+**Fixed** in `web: focus is two tones, so it cannot be the colour of what it surrounds`.
+The ring is now drawn in two bands: a hair of `--kf-bg`, then a hair of `--kf-focus`. On a
+filled control the paper band sits between the fill and the ring, so the ring never shares
+an edge with the colour it would otherwise disappear into; on a row the same two bands are
+drawn inset, because an inset ring cannot be clipped by `.kf-card overflow-hidden`. All
+four surfaces, with the pixel run across each edge, are in
+`design-audit-shots-web/focus-proof.png`: filled primary, pressed segmented control, list
+row and navigation item all read `paper → ink → paper → fill`.
+
 **C2. Every confirmation and every failure exists only as a 2.6-second toast.**
 `ui.ts:133-146` shows one line for 2600 ms and keeps no record. These all live there and
 nowhere else: "Folder created", "Moved to trash", "Folder moved to trash", "Link copied",
@@ -255,9 +264,9 @@ action.
 
 ## 7. Suggested sequence
 
-1. **C1, the focus ring.** One rule in `app.css`: a two-tone ring (a hair of paper, then a
-   hair of ink) that survives on a filled button, a segmented control and a row, plus
-   removing the `overflow-hidden` clip from the list's focus path. Nothing else changes.
+1. **C1, the focus ring.** Done: two rules in `app.css`, one for the page and one for rows
+   and tiles, which draws the same two bands inset so the card's `overflow-hidden` cannot
+   clip them.
 2. **H1 and H2, contrast and the subtitle.** Darken `muted` until it clears 4.5:1 on the
    surface it sits on, lift the nav label from 10 px to 11–12 px with the tracking pulled
    in, and stop setting sentences in `.kf-label`.
