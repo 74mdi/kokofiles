@@ -493,6 +493,7 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     // Every control reports where it landed. The screenshot run checks those next to
     // each PNG, so an overprint fails the run instead of waiting for an eye.
     let rects: Rects = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let pages: Pages = Default::default();
     let flicks: std::rc::Rc<std::cell::RefCell<Vec<String>>> = Default::default();
     {
         let flicks = flicks.clone();
@@ -502,41 +503,71 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     {
         let rects = rects.clone();
         ui.global::<crate::slint_generatedAppWindow::Probe>()
-            .on_node(move |line| {
-                if let Some((name, rest)) = line.split_once('|') {
-                    // "tick:x,y,w,h". The tick is kept: a report that arrives late,
-                    // after the picture for the screen it belongs to, must not be
-                    // counted against the screen that is now showing.
-                    // "tick:visible:x,y,w,h". Visible is part of the report because a
-                    // hidden control is still laid out and still publishes, which is
-                    // how an invisible button showed up as an overlap.
-                    let mut parts = rest.splitn(4, ':');
-                    let tick = parts
-                        .next()
-                        .and_then(|v| v.trim().parse::<i32>().ok())
-                        .unwrap_or(-1);
-                    let visible = parts
-                        .next()
-                        .and_then(|v| v.trim().parse::<i32>().ok())
-                        .unwrap_or(1)
-                        == 1;
-                    let view = parts.next().unwrap_or("").trim().to_string();
-                    let body = parts.next().unwrap_or(rest);
-                    let n: Vec<f32> = body
-                        .split(',')
-                        .filter_map(|v| v.trim().parse::<f32>().ok())
-                        .collect();
-                    if n.len() == 4 {
-                        rects.borrow_mut().push((
-                            tick,
-                            visible,
-                            view,
-                            name.to_string(),
-                            n[0],
-                            n[1],
-                            n[2],
-                            n[3],
-                        ));
+            .on_node({
+                let pages = pages.clone();
+                move |line| {
+                    if let Some((name, rest)) = line.split_once('|') {
+                        // The page itself: a control inside a hidden container has its own
+                        // visible still true, so the page reports and the check drops what
+                        // is inside a page that is not shown.
+                        if name == "Page" {
+                            let mut parts = rest.splitn(3, ':');
+                            let tick = parts
+                                .next()
+                                .and_then(|v| v.trim().parse::<i32>().ok())
+                                .unwrap_or(-1);
+                            let shown = parts
+                                .next()
+                                .and_then(|v| v.trim().parse::<i32>().ok())
+                                .unwrap_or(1)
+                                == 1;
+                            let n: Vec<f32> = parts
+                                .next()
+                                .unwrap_or("")
+                                .split(',')
+                                .filter_map(|v| v.trim().parse::<f32>().ok())
+                                .collect();
+                            if n.len() == 4 {
+                                pages
+                                    .borrow_mut()
+                                    .push((tick, shown, n[0], n[1], n[2], n[3]));
+                            }
+                            return;
+                        }
+                        // "tick:x,y,w,h". The tick is kept: a report that arrives late,
+                        // after the picture for the screen it belongs to, must not be
+                        // counted against the screen that is now showing.
+                        // "tick:visible:x,y,w,h". Visible is part of the report because a
+                        // hidden control is still laid out and still publishes, which is
+                        // how an invisible button showed up as an overlap.
+                        let mut parts = rest.splitn(4, ':');
+                        let tick = parts
+                            .next()
+                            .and_then(|v| v.trim().parse::<i32>().ok())
+                            .unwrap_or(-1);
+                        let visible = parts
+                            .next()
+                            .and_then(|v| v.trim().parse::<i32>().ok())
+                            .unwrap_or(1)
+                            == 1;
+                        let view = parts.next().unwrap_or("").trim().to_string();
+                        let body = parts.next().unwrap_or(rest);
+                        let n: Vec<f32> = body
+                            .split(',')
+                            .filter_map(|v| v.trim().parse::<f32>().ok())
+                            .collect();
+                        if n.len() == 4 {
+                            rects.borrow_mut().push((
+                                tick,
+                                visible,
+                                view,
+                                name.to_string(),
+                                n[0],
+                                n[1],
+                                n[2],
+                                n[3],
+                            ));
+                        }
                     }
                 }
             });
@@ -549,7 +580,15 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     initial_load(&ui, &ctx);
 
     if let Some(dir) = opts.screenshot.clone() {
-        capture(&ui, &ctx, dir, rects.clone(), flicks.clone(), scroll);
+        capture(
+            &ui,
+            &ctx,
+            dir,
+            rects.clone(),
+            flicks.clone(),
+            pages.clone(),
+            scroll,
+        );
     }
     if let Some(dir) = opts.tab_probe.clone() {
         tab_probe(&ui, dir);
@@ -1261,6 +1300,9 @@ const COVERAGE_FLOOR: &[(&str, usize)] = &[
 /// tick, visible, the view the control belongs to, component name, x, y, w, h.
 type Rect = (i32, bool, String, String, f32, f32, f32, f32);
 type Rects = std::rc::Rc<std::cell::RefCell<Vec<Rect>>>;
+/// tick, shown, x, y, w, h for a page or overlay that reports itself.
+type PageRect = (i32, bool, f32, f32, f32, f32);
+type Pages = std::rc::Rc<std::cell::RefCell<Vec<PageRect>>>;
 
 /// Two interactive controls drawn on top of each other, or a control outside the
 /// window. Both are defects that a picture catches and a rightmost-column count does
@@ -1332,6 +1374,7 @@ fn capture(
     dir: PathBuf,
     rects: Rects,
     flicks: std::rc::Rc<std::cell::RefCell<Vec<String>>>,
+    pages: Pages,
     scroll: f32,
 ) {
     let _ = std::fs::create_dir_all(&dir);
@@ -1409,9 +1452,30 @@ fn capture(
                         // Only this view's reports: a page that is still laid out
                         // behind the one being photographed is not this screen.
                         let view = format!("{:?}", state.get_view()).to_lowercase();
+                        // A page that reports itself hidden takes its controls with it:
+                        // a child's own visible stays true under a hidden parent, which
+                        // is how the sheet's Cancel and Done became phantoms.
+                        let hidden: Vec<(f32, f32, f32, f32)> = std::mem::take(
+                            &mut *pages.borrow_mut(),
+                        )
+                        .into_iter()
+                        .filter(|p| p.0 == now && !p.1)
+                        // A hidden container the size of the window would take every
+                        // control with it, which says nothing useful; the coverage floor
+                        // is what catches that case.
+                        .filter(|p| p.4 * p.5 < 0.8 * state.get_win_w() * state.get_win_h())
+                        .map(|p| (p.2, p.3, p.4, p.5))
+                        .collect();
                         let collected: Vec<Rect> = std::mem::take(&mut *rects.borrow_mut())
                             .into_iter()
                             .filter(|r| r.0 == now && r.2 == view)
+                            .filter(|r| {
+                                let cx = r.4 + r.6 / 2.0;
+                                let cy = r.5 + r.7 / 2.0;
+                                !hidden.iter().any(|(x, y, w, h)| {
+                                    cx >= *x && cx <= x + w && cy >= *y && cy <= y + h
+                                })
+                            })
                             .collect();
                         let mut problems = rect_problems(&collected, state.get_win_w());
                         // A screen that reports fewer controls than its floor is not

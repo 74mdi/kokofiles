@@ -5,6 +5,7 @@
 // Everything is drawn by Slint from the same tokens as the Files screen.
 
 import { Theme } from "theme.slint";
+import { Probe } from "state.slint";
 import { State, Logic, View } from "state.slint";
 import { Btn, Card, Label, MonoText, BodyText, Badge, Dot, Icon, RowIcon, IconButton, EmptyState, LoadError, ListSkeleton } from "components.slint";
 
@@ -105,6 +106,12 @@ component RowAction inherits Rectangle {
 }
 
 export component SharesPage inherits Rectangle {
+    // Reports the page itself, so the check can tell that a control inside a hidden
+    // container is not on screen: a child's own visible stays true under a hidden
+    // parent, which is how the sheet's Cancel and Done became phantoms.
+    out property <string> page-at: "\{Probe.tick}:\{self.visible ? 1 : 0}:\{self.absolute-position.x / 1px},\{self.absolute-position.y / 1px},\{self.width / 1px},\{self.height / 1px}";
+    changed page-at => { Probe.node("Page|" + self.page-at); }
+
     background: Theme.bg;
     VerticalLayout {
         padding-left: 32px; padding-right: 32px; padding-top: 24px; padding-bottom: 24px;
@@ -178,6 +185,12 @@ export component SharesPage inherits Rectangle {
 }
 
 export component WebhooksPage inherits Rectangle {
+    // Reports the page itself, so the check can tell that a control inside a hidden
+    // container is not on screen: a child's own visible stays true under a hidden
+    // parent, which is how the sheet's Cancel and Done became phantoms.
+    out property <string> page-at: "\{Probe.tick}:\{self.visible ? 1 : 0}:\{self.absolute-position.x / 1px},\{self.absolute-position.y / 1px},\{self.width / 1px},\{self.height / 1px}";
+    changed page-at => { Probe.node("Page|" + self.page-at); }
+
     background: Theme.bg;
     VerticalLayout {
         padding-left: 32px; padding-right: 32px; padding-top: 24px; padding-bottom: 24px;
@@ -335,6 +348,12 @@ component PairHelp inherits VerticalLayout {
 }
 
 export component ConnectPage inherits Rectangle {
+    // Reports the page itself, so the check can tell that a control inside a hidden
+    // container is not on screen: a child's own visible stays true under a hidden
+    // parent, which is how the sheet's Cancel and Done became phantoms.
+    out property <string> page-at: "\{Probe.tick}:\{self.visible ? 1 : 0}:\{self.absolute-position.x / 1px},\{self.absolute-position.y / 1px},\{self.width / 1px},\{self.height / 1px}";
+    changed page-at => { Probe.node("Page|" + self.page-at); }
+
     background: Theme.bg;
     VerticalLayout {
         padding-left: 32px; padding-right: 32px; padding-top: 24px; padding-bottom: 24px;
@@ -405,6 +424,12 @@ export component ConnectPage inherits Rectangle {
 }
 
 export component TrashPage inherits Rectangle {
+    // Reports the page itself, so the check can tell that a control inside a hidden
+    // container is not on screen: a child's own visible stays true under a hidden
+    // parent, which is how the sheet's Cancel and Done became phantoms.
+    out property <string> page-at: "\{Probe.tick}:\{self.visible ? 1 : 0}:\{self.absolute-position.x / 1px},\{self.absolute-position.y / 1px},\{self.width / 1px},\{self.height / 1px}";
+    changed page-at => { Probe.node("Page|" + self.page-at); }
+
     background: Theme.bg;
     VerticalLayout {
         padding-left: 32px; padding-right: 32px; padding-top: 24px; padding-bottom: 24px;
