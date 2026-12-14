@@ -25,7 +25,7 @@ import java.io.File
  * division, which is why it moves in chunk-sized steps instead of pretending to
  * interpolate.
  */
-enum class UploadPhase { Running, Done, Cancelled, Failed }
+enum class UploadPhase { Running, Paused, Done, Cancelled, Failed }
 
 data class UploadTask(
     val id: String,
@@ -56,6 +56,17 @@ object Uploads {
 
     private val jobs = mutableMapOf<String, Job>()
 
+    /** How to start a paused task again, kept per task id. */
+    private val restarts = mutableMapOf<String, () -> Unit>()
+
+    /**
+     * Start a paused upload again. The server already holds some of the chunks, so this
+     * sends only what is missing: the row keeps its name and its place in the list.
+     */
+    fun resume(id: String) {
+        restarts[id]?.invoke()
+    }
+
     /**
      * Start an upload and return its id. [onLanded] runs once the server has the
      * whole file; the row keeps itself for a moment afterwards so the end state is
@@ -72,6 +83,7 @@ object Uploads {
         val total = file.length()
         val started = System.currentTimeMillis()
         upsert(UploadTask(id = id, name = file.name, total = total))
+        val run: () -> Unit = run@{
         jobs[id] = scope.launch {
             var alreadyThere = 0L
             var first = true
@@ -110,11 +122,15 @@ object Uploads {
             } catch (e: Exception) {
                 android.util.Log.e("KFiles", "upload failed for ${file.name}", e)
                 val now = _tasks.value.firstOrNull { it.id == id }
+                // A dropped network is not a failure a person has to act on: the chunks
+                // the server holds stay there, so the row says it paused and offers to
+                // continue, and it continues by itself when a network comes back.
+                val paused = e is java.io.IOException && e !is java.io.FileNotFoundException
                 if (now != null) {
                     upsert(
                         now.copy(
                             elapsedMs = System.currentTimeMillis() - started,
-                            phase = UploadPhase.Failed,
+                            phase = if (paused) UploadPhase.Paused else UploadPhase.Failed,
                             // What a person reads is a reason, not an exception: the raw
                             // message here was a filesystem path, clipped to the width of
                             // the row. The detail still goes to the log for a bug report.
@@ -126,6 +142,9 @@ object Uploads {
                 jobs.remove(id)
             }
         }
+        }
+        restarts[id] = run
+        run()
         return id
     }
 
@@ -139,6 +158,7 @@ object Uploads {
 
     fun dismiss(id: String) {
         _tasks.value = _tasks.value.filterNot { it.id == id }
+        restarts.remove(id)
     }
 
     private fun upsert(task: UploadTask) {

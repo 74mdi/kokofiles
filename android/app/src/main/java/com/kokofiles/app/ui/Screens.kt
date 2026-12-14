@@ -544,6 +544,7 @@ fun FilesScreen(
                             task,
                             onCancel = { Uploads.cancel(task.id) },
                             onDismiss = { Uploads.dismiss(task.id) },
+                            onResume = { Uploads.resume(task.id) },
                         )
                     }
                 }

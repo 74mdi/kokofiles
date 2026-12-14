@@ -801,6 +801,8 @@ private fun transferState(context: android.content.Context, task: UploadTask): S
             humanSize(task.moved), humanSize(task.total),
             task.error ?: context.getString(R.string.kit_unknown_error),
         )
+    UploadPhase.Paused ->
+        context.getString(R.string.kit_transfer_paused, humanSize(task.moved), humanSize(task.total))
 }
 
 /**
@@ -811,7 +813,7 @@ private fun transferState(context: android.content.Context, task: UploadTask): S
  * floating banner.
  */
 @Composable
-fun KfTransferRow(task: UploadTask, onCancel: () -> Unit, onDismiss: () -> Unit) {
+fun KfTransferRow(task: UploadTask, onCancel: () -> Unit, onDismiss: () -> Unit, onResume: () -> Unit = {}) {
     val t = LocalTokens.current
     val context = LocalContext.current
     val shape = RoundedCornerShape(t.radiusLg.dp)
@@ -831,6 +833,7 @@ fun KfTransferRow(task: UploadTask, onCancel: () -> Unit, onDismiss: () -> Unit)
                     UploadPhase.Done -> context.getString(R.string.kit_a11y_uploaded, task.name)
                     UploadPhase.Cancelled -> context.getString(R.string.kit_a11y_cancelled, task.name)
                     UploadPhase.Failed -> context.getString(R.string.kit_a11y_failed, task.name)
+                    UploadPhase.Paused -> context.getString(R.string.kit_a11y_paused, task.name)
                 }
             },
     ) {
@@ -861,10 +864,10 @@ fun KfTransferRow(task: UploadTask, onCancel: () -> Unit, onDismiss: () -> Unit)
                 color = if (task.phase == UploadPhase.Failed) t.danger else t.muted,
                 maxLines = 2, modifier = Modifier.weight(1f),
             )
-            if (task.phase == UploadPhase.Running) {
-                KfBtn(context.getString(R.string.cancel), small = true, onClick = onCancel)
-            } else {
-                KfBtn(context.getString(R.string.kit_dismiss), small = true, onClick = onDismiss)
+            when (task.phase) {
+                UploadPhase.Running -> KfBtn(context.getString(R.string.cancel), small = true, onClick = onCancel)
+                UploadPhase.Paused -> KfBtn(context.getString(R.string.kit_continue), small = true, primary = true, onClick = onResume)
+                else -> KfBtn(context.getString(R.string.kit_dismiss), small = true, onClick = onDismiss)
             }
         }
     }

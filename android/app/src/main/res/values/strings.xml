@@ -438,4 +438,8 @@
     <string name="kit_a11y_cancelled">Upload of %1$s cancelled</string>
     <string name="kit_a11y_failed">Upload of %1$s failed</string>
     <string name="kit_dismiss">Dismiss</string>
+    <!-- A transfer that lost the network: it says so, and it can be continued. -->
+    <string name="kit_transfer_paused">Paused at %1$s of %2$s. It continues when the network is back.</string>
+    <string name="kit_continue">Continue</string>
+    <string name="kit_a11y_paused">%1$s is paused, waiting for a network</string>
 </resources>

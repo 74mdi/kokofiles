@@ -40,6 +40,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -264,6 +266,22 @@ fun KFilesRoot(prefs: Prefs) {
                 }
             }
         }
+    }
+
+    // A paused upload continues when a network comes back, without the person having to
+    // watch the screen for it. The callback is registered only while something is paused.
+    val connectivity = context.getSystemService(android.content.Context.CONNECTIVITY_SERVICE)
+        as? android.net.ConnectivityManager
+    val paused = Uploads.tasks.collectAsState().value.any { it.phase == UploadPhase.Paused }
+    DisposableEffect(connectivity, paused) {
+        if (connectivity == null || !paused) return@DisposableEffect onDispose {}
+        val callback = object : android.net.ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: android.net.Network) {
+                Uploads.tasks.value.filter { it.phase == UploadPhase.Paused }.forEach { Uploads.resume(it.id) }
+            }
+        }
+        runCatching { connectivity.registerDefaultNetworkCallback(callback) }
+        onDispose { runCatching { connectivity.unregisterNetworkCallback(callback) } }
     }
 
     // The queue the last process left behind. A file that is still there is re-enqueued
