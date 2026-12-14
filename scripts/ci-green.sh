@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Record the android tree that a green CI compile covered.
 #
+#   scripts/ci-green.sh check <sha>               # read-only: print what GitHub says, write nothing
 #   scripts/ci-green.sh record <sha>              # verifies the android workflow went green
 #   scripts/ci-green.sh record <sha> --assume-green  # records a hand check, and says so
 #   scripts/ci-green.sh list
@@ -53,6 +54,34 @@ verify_ci() {
 }
 
 case "${1:-list}" in
+  # The same question `record` asks, with nothing written and no token required: the check-runs
+  # API answers unauthenticated on a public repository at 60 requests an hour, which is more
+  # than a guard needs. This is how the success path is exercised against a real green.
+  check)
+    sha=${2:-}
+    [ -n "$sha" ] || usage
+    full=$(git rev-parse "$sha" 2>/dev/null) || { echo "ci-green: no such commit: $sha" >&2; exit 2; }
+    repo=$(git remote get-url origin 2>/dev/null | sed -e 's#^git@github.com:##' -e 's#^https://github.com/##' -e 's#\.git$##')
+    [ -n "$repo" ] || { echo "ci-green: no origin remote to ask" >&2; exit 2; }
+    auth=()
+    [ -n "${GITHUB_TOKEN:-${GH_TOKEN:-}}" ] && auth=(-H "authorization: Bearer ${GITHUB_TOKEN:-$GH_TOKEN}")
+    if ! body=$(curl -sS --max-time 20 "${auth[@]}" -H "accept: application/vnd.github+json" \
+        "https://api.github.com/repos/$repo/commits/$full/check-runs?per_page=100" 2>&1); then
+      echo "ci-green: could not reach the GitHub API: $body" >&2
+      exit 2
+    fi
+    if ! printf '%s' "$body" | jq -e '.check_runs' >/dev/null 2>&1; then
+      echo "ci-green: the API did not answer with check runs: $(printf %s "$body" | head -c 300)" >&2
+      exit 2
+    fi
+    printf '%s' "$body" | jq -r '.check_runs[] | select(.name | ascii_downcase | contains("android")) | "  \(.name): \(.status)/\(.conclusion // "none")"'
+    if printf '%s' "$body" | jq -e '[.check_runs[] | select(.name | ascii_downcase | contains("android")) | .conclusion] | any(. == "success")' >/dev/null 2>&1; then
+      echo "ci-green: $full has a successful android check run"
+      exit 0
+    fi
+    echo "ci-green: $full has no successful android check run" >&2
+    exit 1
+    ;;
   record)
     sha=${2:-}
     assume=${3:-}
