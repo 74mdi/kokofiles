@@ -1334,7 +1334,16 @@ const KNOWN_LAYOUT: &[(&str, &str, &str)] = &[
     (
         "sheet-",
         "overlap by",
-        "any sheet: its buttons against the page's row controls under it, because the sheet is still laid out at its wide size in a 450 px window",
+        "a sheet's buttons against the page's own buttons underneath it. The modal covers \
+         the page, the page is still laid out and still reports, and a control's report \
+         carries no layer, so the check cannot tell the two apart. Four ways to give it \
+         one have been tried and do not work: matching on the tick a control was first \
+         seen (names repeat across sheets), a Probe global set from the host (the Slint \
+         expression building the report name never saw it, even forced true), keeping only \
+         controls inside the modal's rectangle (the page's are inside it too), and dropping \
+         controls the page's own picture already reported at the same place (they do not \
+         match within 4 px either). What would work is a per-control layer in the report \
+         that Slint actually propagates; that is where the next attempt should start",
     ),
 ];
 
