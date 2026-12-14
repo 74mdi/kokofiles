@@ -32,6 +32,10 @@ pub struct Options {
     /// `--select-probe DIR`: select one row and photograph the header checkbox, which
     /// has to read "some" rather than "none".
     pub select_probe: Option<PathBuf>,
+    /// `--refuse-probe DIR`: open New folder, submit it with nothing typed, and
+    /// photograph what the sheet says. The button is disabled, but Enter in the field
+    /// reaches submit, so the refusal has to be visible rather than silent.
+    pub refuse_probe: Option<PathBuf>,
     /// Start a real upload and capture the window while it runs, so the progress the
     /// code computes can be seen rather than assumed.
     pub upload_probe: Option<(PathBuf, PathBuf)>,
@@ -421,6 +425,9 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     if let Some(dir) = opts.select_probe.clone() {
         select_probe(&ui, dir);
     }
+    if let Some(dir) = opts.refuse_probe.clone() {
+        refuse_probe(&ui, dir);
+    }
     if let Some((dir, file)) = opts.upload_probe.clone() {
         upload_probe(&ui, &ctx, dir, file);
     }
@@ -749,6 +756,54 @@ fn upload_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf, file: PathBuf) {
 /// Escape on the last two so the capture shows what those keys do. Every frame is
 /// the window's own pixels (`take_snapshot`), the same path `--screenshot` uses, so
 /// the proof does not depend on anything outside the app.
+fn refuse_probe(ui: &AppWindow, dir: PathBuf) {
+    let _ = std::fs::create_dir_all(&dir);
+    let weak = ui.as_weak();
+    let step = std::cell::Cell::new(0usize);
+    let timer = std::rc::Rc::new(slint::Timer::default());
+    let stopper = timer.clone();
+    timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(800),
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let n = step.get();
+            match n {
+                0 => ui.global::<Logic>().invoke_new_folder(),
+                1 => {
+                    ui.global::<State>()
+                        .set_fields(ModelRc::new(VecModel::from(vec![crate::FormField {
+                            key: "name".into(),
+                            label: "FOLDER NAME".into(),
+                            value: "".into(),
+                            placeholder: "Photos 2026".into(),
+                            kind: "text".into(),
+                            options: ModelRc::new(
+                                VecModel::from(Vec::<slint::SharedString>::new()),
+                            ),
+                            error: "".into(),
+                        }])));
+                    ui.global::<Logic>().invoke_sheet_submit();
+                }
+                _ => {
+                    if let Ok(buffer) = ui.window().take_snapshot() {
+                        if let Some(image) = image::RgbaImage::from_raw(
+                            buffer.width(),
+                            buffer.height(),
+                            buffer.as_bytes().to_vec(),
+                        ) {
+                            let _ = image.save(dir.join("sheet-refused.png"));
+                        }
+                    }
+                    stopper.stop();
+                    slint::quit_event_loop().ok();
+                }
+            }
+            step.set(n + 1);
+        },
+    );
+}
+
 /// Select one row and photograph the header, which used to draw the same unchecked box
 /// for "nothing selected" and for "some of it selected".
 fn select_probe(ui: &AppWindow, dir: PathBuf) {
@@ -1463,7 +1518,20 @@ fn form_field(
                 .map(|o| slint::SharedString::from(*o))
                 .collect::<Vec<_>>(),
         )),
+        error: "".into(),
     }
+}
+
+/// Put a sentence under a field rather than letting the sheet fail silently.
+fn refuse(ui: &AppWindow, key: &str, why: &str) {
+    let state = ui.global::<State>();
+    let mut fields: Vec<crate::FormField> = state.get_fields().iter().collect();
+    for field in fields.iter_mut() {
+        if field.key == key {
+            field.error = why.into();
+        }
+    }
+    state.set_fields(ModelRc::new(VecModel::from(fields)));
 }
 
 fn open_form(
@@ -1770,6 +1838,11 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
     if matches!(kind, crate::SheetKind::NewFolder | crate::SheetKind::Rename)
         && name.trim().is_empty()
     {
+        refuse(ui, "name", "Give it a name.");
+        return;
+    }
+    if kind == crate::SheetKind::NewFolder && name.contains('/') {
+        refuse(ui, "name", "A folder name cannot contain a slash.");
         return;
     }
     let dest = field_value(ui, "path");

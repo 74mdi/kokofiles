@@ -132,6 +132,8 @@ export struct FormField {
     // "text", "password", or "options" (a row of buttons, one per option).
     kind: string,
     options: [string],
+    // Why this value was refused, if it was. Empty until the host has something to say.
+    error: string,
 }
 
 export struct PickItem {

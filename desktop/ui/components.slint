@@ -156,6 +156,9 @@ export component Field inherits Rectangle {
     in property <string> placeholder;
     in property <bool> password: false;
     in property <bool> mono: false;
+    // The border turns to the danger colour when the value was refused; the sentence
+    // that says why is drawn under the field by the sheet.
+    in property <bool> invalid: false;
     in property <length> field-height: 34px;
     callback edited(string);
     callback accepted();
@@ -163,7 +166,7 @@ export component Field inherits Rectangle {
 
     height: root.field-height;
     border-width: 1px;
-    border-color: input.has-focus ? Theme.fg : Theme.line;
+    border-color: root.invalid ? Theme.danger : (input.has-focus ? Theme.fg : Theme.line);
     border-radius: Theme.radius;
     background: Theme.surface;
 

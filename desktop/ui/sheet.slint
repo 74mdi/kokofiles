@@ -96,8 +96,17 @@ export component SheetOverlay inherits Rectangle {
                         text: field.value;
                         placeholder: field.placeholder;
                         password: field.kind == "password";
+                        invalid: field.error != "";
                         edited(v) => { Logic.field-typed(field.key, v); }
                         accepted => { Logic.sheet-submit(); }
+                    }
+                    // The reason sits under the field it is about, in the danger colour,
+                    // rather than in a toast that arrives after the sheet is gone.
+                    if (field.error != "") : Text {
+                        text: field.error;
+                        font-family: Theme.font-ui;
+                        font-size: 11px;
+                        color: Theme.danger;
                     }
                 }
             }
