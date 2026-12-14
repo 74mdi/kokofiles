@@ -41,12 +41,18 @@ in the audit:
 
 - **Enter works.** An earlier run stopped on the Upload button, pressed Enter, and the
   file picker opened.
-- **Escape does not close a sheet yet.** `21-sheet-escaped.png` and
-  `22-after-escape.png` are byte-identical: the sheet is opened by calling the same
-  callback the New link button calls, Escape is dispatched at it, and nothing happens.
-  The sheet's own `FocusScope` was added for this and does not receive the key, so the
-  next attempt has to check `has-focus` inside the sheet rather than assume that
-  `focus()` from a property-change handler is enough.
+- **Escape closes a sheet.** The sheet is opened by calling the same callback the New
+  link button calls, Escape is dispatched at it, and the frames show the sheet appear
+  and go (`21-sheet-escaped.png`, `22-after-escape.png`).
+
+  It took one diagnosis worth recording, because the same pattern applies to the row
+  menu and the picker. The first version created the overlay only while a sheet was open
+  (`if (State.sheet != SheetKind.none) : SheetOverlay {}`) and asked for focus from a
+  change handler. Two frames came back byte-identical. The cause was the creation, not
+  the key: a focus scope that does not exist yet cannot take focus, so the sheet appeared
+  with its scope unfocused and Escape went to the control behind the scrim. The overlay is
+  now instantiated always and hidden with `visible`, so the scope is in the tree before it
+  is asked for, and the key lands.
 
 What this does not prove: that the ring is visible at every stop to a person looking at
 the screen (it is drawn and the frames show it), that the order matches what a user

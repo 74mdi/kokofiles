@@ -112,13 +112,13 @@ export component Btn inherits Rectangle {
     // Slint draws nothing for a window like this one, so the ring is drawn here. It
     // sits outside the button's own bounds, which is why the button does not clip.
     ring := Rectangle {
-        x: -3px;
-        y: -3px;
-        width: parent.width + 6px;
-        height: parent.height + 6px;
+        x: -2px;
+        y: -2px;
+        width: parent.width + 4px;
+        height: parent.height + 4px;
         border-width: 2px;
         border-color: Theme.focus;
-        border-radius: Theme.radius + 3px;
+        border-radius: Theme.radius + 2px;
         visible: focus.has-focus;
     }
     focus := FocusScope {
@@ -286,10 +286,10 @@ export component Check inherits Rectangle {
     accessible-label: root.label;
     accessible-checked: root.checked;
     ring := Rectangle {
-        x: (parent.width - 17px) / 2;
-        y: (parent.height - 17px) / 2;
-        width: 17px;
-        height: 17px;
+        x: (parent.width - 15px) / 2;
+        y: (parent.height - 15px) / 2;
+        width: 15px;
+        height: 15px;
         border-width: 2px;
         border-color: Theme.focus;
         border-radius: Theme.radius-sm + 2px;

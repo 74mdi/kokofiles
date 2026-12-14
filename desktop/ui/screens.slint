@@ -60,13 +60,13 @@ component RowAction inherits Rectangle {
     accessible-role: button;
     accessible-label: root.text;
     ring := Rectangle {
-        x: (parent.width - label.preferred-width - 24px) / 2 - 3px;
-        y: (parent.height - Theme.btn-height) / 2 - 3px;
-        width: label.preferred-width + 30px;
-        height: Theme.btn-height + 6px;
+        x: (parent.width - label.preferred-width - 24px) / 2 - 2px;
+        y: (parent.height - Theme.btn-height) / 2 - 2px;
+        width: label.preferred-width + 28px;
+        height: Theme.btn-height + 4px;
         border-width: 2px;
         border-color: Theme.focus;
-        border-radius: Theme.radius + 3px;
+        border-radius: Theme.radius + 2px;
         visible: focus.has-focus;
     }
     focus := FocusScope {
