@@ -86,6 +86,7 @@ Run all of it with:
 
 ```sh
 bash scripts/contrast-sweep/run.sh bundle   # what a cold first visit downloads, per file
+bun test web/test             # 22 web client tests: the request layer, the upload state machine, the copy path
 bash scripts/verify-local.sh   # 19 checks, the ones that need no device
 bun test server/test           # the 46 server tests on their own
 bun run bench                  # the five budgets

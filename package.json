@@ -9,6 +9,7 @@
     "start": "bun --smol run server/src/index.ts",
     "build": "bun run scripts/build.ts",
     "test": "bun test server/test",
+    "test:web": "bun test web/test",
     "bench": "bun run bench/bench.ts",
     "bench:rss": "bun run bench/rss-steps.ts",
     "typecheck": "bunx tsc --noEmit -p ."
