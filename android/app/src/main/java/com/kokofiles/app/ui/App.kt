@@ -8,10 +8,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Alignment
@@ -285,6 +285,10 @@ fun KFilesRoot(prefs: Prefs) {
 
     KFilesTheme(design = design, theme = theme, density = density, scale = scale, accent = accent, designs = designs) {
         val tokens = LocalTokens.current
+        // The window you have, measured where the layout happens. LocalConfiguration
+        // said 360dp in a 1280x720 window on the device, so the rail never appeared.
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+        val wide = maxWidth >= 600.dp
         // The screens behind Settings > More are destinations, not the bottom of
         // the app: system back returns to Settings instead of closing the app.
         BackHandler(enabled = paired && (tab == Tab.Webhooks || tab == Tab.Trash || tab == Tab.Connect)) {
@@ -300,7 +304,6 @@ fun KFilesRoot(prefs: Prefs) {
         // The five destinations move to the side when the window is wide enough to have
         // a side. At 1280x720 the bar across the bottom left room for exactly one row of
         // files, which is worse than the phone.
-        val wide = LocalConfiguration.current.screenWidthDp >= 600
         Scaffold(
             snackbarHost = { SnackbarHost(snackbar) },
             bottomBar = {
@@ -367,6 +370,7 @@ fun KFilesRoot(prefs: Prefs) {
                 }
             }
             }
+        }
         }
     }
 }
