@@ -1,6 +1,7 @@
 package com.kokofiles.app
 
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodes
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -97,14 +98,31 @@ class NumbersMatchServerTest {
     private fun shows(text: String): Boolean =
         compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
 
+    /**
+     * Wait for a string, and say what the screen was showing when it never arrived.
+     *
+     * Twenty seconds was not enough on a loaded emulator: the same build passed this test
+     * in one run and failed it in the next with no application change between them, which
+     * is a flaky test rather than a defect, and a flaky test on the release gate is worse
+     * than a slow one. The deadline is a minute now, and the failure carries the texts
+     * that were on the screen, so the next failure says what the screen showed instead of
+     * only what was missing.
+     */
     private fun awaitText(text: String, what: String) {
-        val deadline = System.currentTimeMillis() + 20_000
+        val deadline = System.currentTimeMillis() + 60_000
         while (System.currentTimeMillis() < deadline) {
             compose.waitForIdle()
             if (shows(text)) return
             Thread.sleep(250)
         }
-        throw AssertionError("$what never showed [$text]")
+        val texts = androidx.compose.ui.semantics.SemanticsProperties.Text
+        val seen = compose.onAllNodes(androidx.compose.ui.test.hasText("", substring = true))
+            .fetchSemanticsNodes()
+            .filter { it.config.contains(texts) }
+            .map { node -> node.config[texts].joinToString(" ") { it.text } }
+            .filter { it.isNotBlank() }
+            .take(12)
+        throw AssertionError("$what never showed [$text]; the screen showed: ${seen.joinToString(" | ")}")
     }
 
     /**
