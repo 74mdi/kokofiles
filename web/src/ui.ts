@@ -295,9 +295,22 @@ export function sheet(opts: SheetOptions): () => void {
     footer.append(h("button", {
       class: `kf-btn${action.primary ? " kf-btn-primary" : ""}${action.danger ? " kf-btn-danger" : ""}`,
       onClick: async (e: Event) => {
+        // A button that greys out while its work runs and says nothing is a promise the
+        // code does not keep: on a slow server it reads as a dead click. It now says it
+        // is working, and tells a screen reader the same thing.
         const btn = e.currentTarget as HTMLButtonElement;
+        if (btn.dataset.busy === "true") return;
+        const label = btn.textContent ?? "";
+        btn.dataset.busy = "true";
         btn.disabled = true;
-        try { await action.onClick(); } finally { btn.disabled = false; }
+        btn.setAttribute("aria-busy", "true");
+        btn.textContent = `${label}…`;
+        try { await action.onClick(); } finally {
+          delete btn.dataset.busy;
+          btn.disabled = false;
+          btn.removeAttribute("aria-busy");
+          btn.textContent = label;
+        }
       },
     }, action.label));
   }

@@ -59,3 +59,21 @@ out"). That field is a diagnostic for whoever owns the bot on the other end: a s
 would hide the one fact they need. It is stored, not rendered — the delivery log selects
 `last_error` but shows only the state and the status, which is a loose end of its own
 (a query field nothing reads) and is listed here rather than quietly changed.
+
+## Promises the code does not keep
+
+The same sweep, for controls whose state says something the handler does not. Every
+disabled state in the web client, and whether a person can see why:
+
+| Site | Verdict |
+| --- | --- |
+| `web/src/views/files.ts:154,160` Share and Move with only folders selected | Already right: both are disabled **and** carry `aria-describedby` pointing at the visible line "A folder has no share link and cannot be moved from here. Trash still works on it." |
+| `web/src/views/login.ts:16` sign-in submit | Already right: the label becomes "Signing in…" while it runs and returns to "Sign in" after |
+| `web/src/ui.ts:299` a sheet's action button | **Fixed.** It greyed out while its work ran and kept its label, so on a slow server Save looked like a dead click. It now reads "Save name…", carries `aria-busy="true"` for a screen reader, ignores a second click while busy, and restores both on the way out. `docs/design-audit-shots-web/sheet-busy.png` is the state with the request held open by a delayed fetch |
+| `web/src/ui.ts:271` the focus trap's selector | Not a control: it excludes disabled elements from the Tab cycle, which is what keeps a keyboard user out of a button that cannot be pressed |
+
+The other shape, a label that promises an action the handler does not perform, was checked
+on every control that could be mistaken for one: the toolbar's Zip button downloads the
+folder, Refresh devices re-reads the device list, Test delivers a real ping and reports
+its status, Copy link reports whether the clipboard took it, and Export all and Backup all
+files each ask before they start. No further mismatches were found.

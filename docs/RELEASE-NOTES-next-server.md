@@ -41,6 +41,9 @@ The phone notes live in the release body; these belong beside them.
 
 ### Web client
 
+- A dialog's action button greyed out while its work ran and kept its label, so on a slow
+  server saving a name looked like a click that did nothing. It now says "Save name…" and
+  tells a screen reader it is busy until the answer comes back.
 - A failure could put a bug's own text in front of you: a `TypeError` or a browser's
   "Script error." appeared where a sentence should be, in the notice, the screen-load
   panel, the upload row, the preview, the share dialog and the sign-in form. The server's
