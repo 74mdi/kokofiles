@@ -17,6 +17,25 @@ fi
 msg=$1
 shift
 
+# Committing straight onto main is how work lands under someone else's tip without
+# anyone deciding it. Three streams build here, and a local main is a stale copy of a
+# branch that has moved; a commit made on it is invisible until it is pushed at the
+# wrong ref. The topic branch comes first, then the commit.
+#
+# Hooks cannot enforce this everywhere - this sandbox sets core.hookspath=/dev/null,
+# which beats the repository config - so the guard lives in the script every commit is
+# supposed to go through, and .githooks/pre-commit repeats it for clones where hooks run.
+branch=$(git rev-parse --abbrev-ref HEAD)
+if [ "$branch" = "main" ] || [ "$branch" = "master" ] || [ "$branch" = "HEAD" ]; then
+  if [ "${KFILES_ALLOW_COMMIT_ON_MAIN:-0}" != "1" ]; then
+    echo "safe-commit: you are on $branch. Make the topic branch first:" >&2
+    echo "safe-commit:   git checkout -b <topic> origin/main" >&2
+    echo "safe-commit: then stage and commit there. Set KFILES_ALLOW_COMMIT_ON_MAIN=1 for a deliberate exception." >&2
+    exit 5
+  fi
+  echo "safe-commit: committing on $branch because KFILES_ALLOW_COMMIT_ON_MAIN=1" >&2
+fi
+
 staged=$(git diff --cached --name-only)
 if [ -z "$staged" ]; then
   echo "safe-commit: nothing is staged" >&2

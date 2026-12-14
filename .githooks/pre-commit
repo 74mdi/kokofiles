@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Refuse a commit made on main. The same rule safe-commit.sh enforces, for clones where
+# hooks are allowed to run: this sandbox sets core.hookspath=/dev/null, which disables
+# every hook, so the script is the guard that always fires and this is the one that
+# fires where git is not being overridden.
+set -u
+branch=$(git rev-parse --abbrev-ref HEAD)
+if [ "$branch" = "main" ] || [ "$branch" = "master" ]; then
+  if [ "${KFILES_ALLOW_COMMIT_ON_MAIN:-0}" = "1" ]; then
+    exit 0
+  fi
+  echo "pre-commit: you are on $branch. Make the topic branch first:" >&2
+  echo "pre-commit:   git checkout -b <topic> origin/main" >&2
+  echo "pre-commit: KFILES_ALLOW_COMMIT_ON_MAIN=1 is the deliberate exception." >&2
+  exit 1
+fi
+exit 0
