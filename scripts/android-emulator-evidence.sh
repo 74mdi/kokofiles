@@ -706,6 +706,7 @@ print(next((f['id'] for f in files if f.get('name')=='$name'), ''))" 2>/dev/null
   return 1
 }
 
+SHARE_FAIL=0
 # before the tab sweep: a share has to be uploaded, and the shot proves it landed
 # A second share, with a password, so the Shares screen has two rows: the divider
 # between them and the password badge are the two things that row item was about, and
@@ -731,6 +732,10 @@ print(next((f['id'] for f in rows if f.get('name')=='budget-2026.csv'), ''))" 2>
   tap_label "Files" >/dev/null 2>&1 || true
   sleep 3
   capture "shared-file-files" "shared-from-another-app.txt"
+else
+  # Sharing a file from another app is one of the two ways a file gets in. A failed share
+  # used to print "SHARE FAILED" and let the run carry on to a green summary.
+  SHARE_FAIL=1
 fi
 resume_test || true
 
@@ -1097,6 +1102,10 @@ fi
 # gate, which is the one thing the sweep exists to decide.
 if [ "$RECT_CHECKED" = "0" ]; then
   echo "TEXT SWEEP FAILED: no screen produced a dump, so nothing was checked ($RECT_SKIPPED skipped)"
+  STATUS=1
+fi
+if [ "$SHARE_FAIL" != "0" ]; then
+  echo "SHARE PROOF FAILED: a file shared from another app never reached the server (share-attempt.png)"
   STATUS=1
 fi
 if [ "$SETUP_FAIL" != "0" ]; then
