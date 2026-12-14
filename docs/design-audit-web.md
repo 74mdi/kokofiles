@@ -347,6 +347,12 @@ or create a webhook for your bots" — a webhook is a way for a bot to fill it, 
 something this screen does, and it is offered as an equal alternative to the primary
 action.
 
+**Fixed** in `web: an empty folder offers what this screen does`. The line was "Upload
+files or create a webhook for your bots", which offered a bot's job as an equal
+alternative to the primary action on a screen that cannot create a webhook. It now reads
+"Upload a file to fill it. Bots can fill it too, from Webhooks." and the Upload button
+stays the only action.
+
 ## 5. What is already good
 
 - **Hit targets.** At 390 px every interactive element is at least 44 px on the short

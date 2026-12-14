@@ -333,7 +333,7 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
   if (listing.files.length === 0 && listing.folders.length === 0) {
     content.replaceChildren(emptyState(
       query ? "No matches here" : "This folder is empty",
-      query ? `Nothing in this folder matches “${query}”.` : "Upload files or create a webhook for your bots.",
+      query ? `Nothing in this folder matches “${query}”.` : "Upload a file to fill it. Bots can fill it too, from Webhooks.",
       h("button", { class: "kf-btn kf-btn-primary", onClick: () => pickFiles() }, icon("upload", 14), "Upload files"),
     ));
   }
