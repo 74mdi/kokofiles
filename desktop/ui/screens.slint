@@ -383,12 +383,30 @@ export component WebhooksPage inherits Rectangle {
 
 component PairCard inherits Card {
     vertical-stretch: 0;
+    // The code is set large and spaced, so it has a real width of its own: beside the
+    // copy button it made the whole Connect page 258 px wide in a 200 px column at 320,
+    // which pushed New code and Refresh devices past the window. Under the button it has
+    // the card's full width to itself, and the code stays readable rather than elided.
+    property <bool> narrow: State.win-w <= 480px;
     VerticalLayout {
         padding: 16px;
         spacing: 8px;
         Label { text: "PAIRING CODE"; }
-        HorizontalLayout {
+        if (!root.narrow) : HorizontalLayout {
             spacing: 8px;
+            Text {
+                text: State.pair-code;
+                font-family: Theme.font-mono;
+                font-size: 24px;
+                letter-spacing: 4px;
+                color: Theme.fg;
+                horizontal-stretch: 1;
+            }
+            IconButton { label: "Copy code"; icon: @image-url("../assets/icons/copy.svg"); clicked => { Logic.copy-text(State.pair-code); } }
+        }
+        if (root.narrow) : VerticalLayout {
+            spacing: 8px;
+            alignment: start;
             Text {
                 text: State.pair-code;
                 font-family: Theme.font-mono;
