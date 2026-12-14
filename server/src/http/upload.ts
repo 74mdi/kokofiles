@@ -40,7 +40,7 @@ export function registerUploadRoutes(app: App): void {
       // reload: the client asks where to start and gets the chunks the server already
       // holds, instead of a fresh id and a re-send from zero. Content is identified by
       // its sha256, so reusing the row cannot mix two different files.
-      const open = db.query<UploadRow, [string, number, string, string]>(
+      const open = db.query<UploadRow, [string, string, string, number, string]>(
         "SELECT * FROM uploads WHERE user_id = ? AND folder_id = ? AND name = ? AND size = ? AND sha256 = ? AND status = 'open' ORDER BY created_at DESC LIMIT 1",
       ).get(user.id, folder.id, safeName(body.name), body.size, body.sha256);
       if (open) {
