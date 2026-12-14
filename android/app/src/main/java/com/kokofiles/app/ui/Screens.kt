@@ -351,7 +351,7 @@ fun FilesScreen(
     var confirmDelete by remember { mutableStateOf<String?>(null) }
     var details by remember { mutableStateOf<FileDto?>(null) }
     var shareLink by remember { mutableStateOf<String?>(null) }
-    var actions by remember { mutableStateOf<FileDto?>(null) }
+    var renaming by remember { mutableStateOf<FileDto?>(null) }
     var folderMenu by remember { mutableStateOf<FolderDto?>(null) }
     var shareFor by remember { mutableStateOf<FileDto?>(null) }
     var moveOpen by remember { mutableStateOf(false) }
@@ -714,7 +714,7 @@ fun FilesScreen(
                         // name out of the row at 200%. With one button the name gets 48dp
                         // back at every scale, and the folder's zip and trash live in the
                         // sheet this opens.
-                        KfIconBtn(R.drawable.kf_more, "More actions for ${folder.name}") { folderMenu = folder }
+                        KfIconBtn(R.drawable.kf_more, "More about ${folder.name}") { folderMenu = folder }
                 }
                 }
                 }
@@ -758,7 +758,7 @@ fun FilesScreen(
                         // No play button: it opened exactly what the row itself opens.
                         // Download is in this sheet, so the name keeps the width the
                         // second 48dp target would have taken.
-                        KfIconBtn(R.drawable.kf_more, "More actions for ${file.name}") { actions = file }
+                        KfIconBtn(R.drawable.kf_more, "More about ${file.name}") { details = file }
                 }
                 }
                 }
@@ -883,17 +883,19 @@ fun FilesScreen(
         }
     }
 
-    // The site's row menu: rename, copy the link, make a share link, or trash it.
-    actions?.let { file ->
+    // Rename is its own sheet now. It used to be the whole row menu, which meant the
+    // first thing a tap on the row's action showed was an editable text field over the
+    // file's name, with the actual actions underneath it.
+    renaming?.let { file ->
         var name by remember(file.id) { mutableStateOf(file.name) }
         KfDialog(
-            file.name,
-            onDismiss = { actions = null },
+            "Rename",
+            onDismiss = { renaming = null },
             actions = {
-                KfBtn("Cancel") { actions = null }
+                KfBtn("Cancel") { renaming = null }
                 KfBtn("Save name", primary = true) {
                     val renamed = name.trim()
-                    actions = null
+                    renaming = null
                     if (renamed.isNotEmpty() && renamed != file.name) {
                         scope.attempt({ notice = "Could not rename it: $it" }) {
                             api.rename(file.id, renamed)
@@ -904,31 +906,7 @@ fun FilesScreen(
                 }
             },
         ) {
-            KfLabel("Rename")
             KfInput(name, { name = it }, "File name", modifier = Modifier.fillMaxWidth())
-            // Download lives here as well as on the row: at large text the row keeps one
-            // action, and this sheet is the only place the other one can be found.
-            KfBtn("Download", modifier = Modifier.fillMaxWidth(), iconRes = R.drawable.kf_download, center = true) {
-                actions = null
-                scope.launch { save(file.name, api.fileBytes(file.id)) }
-            }
-            // The two link actions split the width evenly and the destructive one takes
-            // a line of its own: side by side at their text widths they came out 204 and
-            // 210 wide, which read as two unrelated buttons.
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                KfBtn("Copy link", modifier = Modifier.weight(1f), iconRes = R.drawable.kf_copy, center = true) {
-                    clipboard.setText(AnnotatedString(api.baseUrl.trimEnd('/') + "/api/files/" + file.id))
-                    notice = "Link copied"
-                }
-                KfBtn("Share link", modifier = Modifier.weight(1f), iconRes = R.drawable.kf_share, center = true) {
-                    actions = null
-                    shareFor = file
-                }
-            }
-            KfBtn("Move to trash", modifier = Modifier.fillMaxWidth(), danger = true, iconRes = R.drawable.kf_trash, center = true) {
-                actions = null
-                confirmDelete = file.id
-            }
         }
     }
 
@@ -1025,18 +1003,14 @@ fun FilesScreen(
         }
     }
 
+    // One sheet per file. The facts are what the row cannot show; the actions are what
+    // the row's one button opens. Before this, tapping a row showed the facts and
+    // tapping the button beside it showed a rename field, and neither showed both.
     details?.let { file ->
         KfDialog(
             file.name,
             onDismiss = { details = null },
-            actions = {
-                KfBtn("Close") { details = null }
-                KfBtn("Share link", primary = true) {
-                    val f = file
-                    details = null
-                    shareFor = f
-                }
-            },
+            actions = { KfBtn("Close") { details = null } },
         ) {
             // The site's sheet lists these six, with both times absolute. The app
             // had four rows, one of them relative, so the same file read
@@ -1047,6 +1021,30 @@ fun FilesScreen(
             Text("Created " + absoluteTime(file.createdAt), style = kfText())
             Text("Modified " + absoluteTime(file.updatedAt), style = kfText())
             if (file.sha256.isNotBlank()) Text("sha256 " + file.sha256, style = kfMono11())
+
+            Spacer(Modifier.height(4.dp))
+            KfBtn("Download", modifier = Modifier.fillMaxWidth(), iconRes = R.drawable.kf_download, center = true) {
+                details = null
+                scope.launch { save(file.name, api.fileBytes(file.id)) }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                KfBtn("Copy link", modifier = Modifier.weight(1f), iconRes = R.drawable.kf_copy, center = true) {
+                    clipboard.setText(AnnotatedString(api.baseUrl.trimEnd('/') + "/api/files/" + file.id))
+                    notice = "Link copied"
+                }
+                KfBtn("Share link", modifier = Modifier.weight(1f), iconRes = R.drawable.kf_share, center = true) {
+                    details = null
+                    shareFor = file
+                }
+            }
+            KfBtn("Rename", modifier = Modifier.fillMaxWidth(), center = true) {
+                details = null
+                renaming = file
+            }
+            KfBtn("Move to trash", modifier = Modifier.fillMaxWidth(), danger = true, iconRes = R.drawable.kf_trash, center = true) {
+                details = null
+                confirmDelete = file.id
+            }
         }
     }
 
