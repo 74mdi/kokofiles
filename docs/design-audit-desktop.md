@@ -352,6 +352,18 @@ short one.
 - **What a screen reader announces.** No AT-SPI session here; C2 is an absence in source.
 - **Text-only scaling.** Slint has one scale factor; 200 % was shot by scaling the whole
   UI, which is a different thing from 200 % text (H5 says so).
+- **A correction to how the narrow widths were measured.** `SLINT_SCALE_FACTOR=2` doubles
+  the pixels, not the layout: `--size 900x600` renders 900 logical pixels into an 1800x1200
+  PNG. So the first sweep behind this document was taken at 1280 and 900 logical, not at 640
+  and 450 as it was reported. The narrow widths need `--size 640x430` and `--size 450x300`,
+  and every earlier count said to be at 640 or 450 was measured at the wrong size.
+- **The rightmost-column count cannot see two of the failures.** Counting ink runs in the
+  last 3 px of a screen catches content that runs past the edge. It does not catch two
+  buttons drawn on top of each other in the middle of a row, or a second line clipped by its
+  row's bottom edge: both score zero. That is how a trash row measured 4 while Restore and
+  Delete were printed over each other. The count needs a companion that walks element rects
+  (each child inside its parent, no two siblings intersecting) before it can be trusted on
+  its own.
 - **Hover, press and focus visuals.** The screenshots are static; `has-hover` states exist
   in code but are not in any shot.
 - **Motion.** The design's transitions are in `State` (stagger, route transitions) and
