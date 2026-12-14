@@ -322,6 +322,9 @@ fun FilesScreen(
     // Defaulted so a test can compose the screen on its own; the app passes the
     // snackbar in.
     onMessage: (String) -> Unit = {},
+    // A message with a way back. Only the trash uses it, because only the trash can
+    // be undone on the server.
+    onUndoable: (String, () -> Unit) -> Unit = { _, _ -> },
 ) {
     val tokens = LocalTokens.current
     val context = LocalContext.current
@@ -611,8 +614,16 @@ fun FilesScreen(
                         scope.attempt({ notice = "Could not move the selection to the trash: $it" }) {
                             api.batch(ids, "delete")
                             selected = emptySet()
-                            notice = "${ids.size} item(s) moved to the trash"
                             refresh()
+                            val count = ids.size
+                            onUndoable(
+                                if (count == 1) "1 file moved to the trash" else "$count files moved to the trash",
+                            ) {
+                                scope.launch {
+                                    for (id in ids) runCatching { api.restore(id) }
+                                    refresh()
+                                }
+                            }
                         }
                     }
                     }
@@ -1041,9 +1052,20 @@ fun FilesScreen(
                 details = null
                 renaming = file
             }
+            // One tap and an Undo, not a dialog and no way back: the file goes to the
+            // server's trash either way, and the trash is what makes this reversible.
             KfBtn("Move to trash", modifier = Modifier.fillMaxWidth(), danger = true, iconRes = R.drawable.kf_trash, center = true) {
                 details = null
-                confirmDelete = file.id
+                scope.attempt({ notice = "Could not move it to the trash: $it" }) {
+                    api.deleteFile(file.id)
+                    refresh()
+                    onUndoable("Moved ${file.name} to the trash") {
+                        scope.launch {
+                            runCatching { api.restore(file.id) }
+                            refresh()
+                        }
+                    }
+                }
             }
         }
     }

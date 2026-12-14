@@ -29,6 +29,8 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.ui.res.painterResource
 import androidx.compose.material3.Text
@@ -344,6 +346,18 @@ fun KFilesRoot(prefs: Prefs) {
                         onPickUpload = { picker.launch(arrayOf("*/*")) },
                         uploadLabel = "Upload",
                         onMessage = { message -> scope.launch { snackbar.showSnackbar(message) } },
+                        // Moving a file to the trash is reversible on the server, so it
+                        // says so where the person is looking instead of asking first.
+                        onUndoable = { message, undo ->
+                            scope.launch {
+                                val result = snackbar.showSnackbar(
+                                    message,
+                                    actionLabel = "Undo",
+                                    duration = SnackbarDuration.Short,
+                                )
+                                if (result == SnackbarResult.ActionPerformed) undo()
+                            }
+                        },
                     )
                     Tab.Backups -> TransfersScreen(prefs) { message -> scope.launch { snackbar.showSnackbar(message) } }
                     Tab.Shares -> SharesScreen(api)
