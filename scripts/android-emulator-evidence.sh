@@ -296,9 +296,15 @@ shoot_tabs() {
 # Back is a claim a screenshot can test, so it is tested rather than reasoned about:
 # open a destination, press system back, and read the screen that comes back. A tap
 # that misses is SKIPPED (a harness fault); a screen that comes back wrong is FAIL.
+#
+# The string it greps for has to be one uiautomator actually reports. "Search this
+# folder" is the search field's placeholder and never appears in the dump, so two
+# probes read as failures on 2026-12-14 while their screenshots showed Files both
+# times. "Upload" is the Files header's action and exists nowhere else, so it is
+# what the probe asserts on; the label it prints stays readable.
 BACK_FAIL=0
 back_probe() {
-  local where=$1 want=$2 shot=$3
+  local where=$1 want=$2 shot=$3 label=${4:-$2}
   if ! tap_label "$where"; then
     echo "BACK PROBE SKIPPED: could not open $where"
     return 0
@@ -306,18 +312,21 @@ back_probe() {
   sleep 2
   adb shell input keyevent 4 >/dev/null 2>&1 || true
   # wait_text re-dumps until the text appears, so a dump taken mid-transition no longer
-  # reads as a wrong screen. The screenshot is taken only once the screen is right.
+  # reads as a wrong screen.
   if wait_text "$want" 15; then
     cp "$OUT/ui.xml" "$OUT/ui-back.xml" 2>/dev/null || true
-    adb exec-out screencap -p > "$OUT/$shot.png" || true
-  fi
-  if [ -f "$OUT/$shot.png" ] && grep -qF "$want" "$OUT/ui-back.xml" 2>/dev/null; then
-    echo "BACK PROBE PASS: back from $where showed [$want] ($shot.png)"
   else
-    # Photograph whatever did come back: a probe that fails without a picture is a
-    # claim nobody can check.
-    adb exec-out screencap -p > "$OUT/$shot.png" || true
-    echo "BACK PROBE FAIL: back from $where did not show [$want] ($shot.png)"
+    # Whatever did come back is the evidence, so it is dumped as well as photographed:
+    # a stale ui-back.xml from an earlier probe must never decide this one.
+    adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+    adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-back.xml" || true
+  fi
+  adb exec-out screencap -p > "$OUT/$shot.png" || true
+  if grep -qF "$want" "$OUT/ui-back.xml" 2>/dev/null; then
+    echo "BACK PROBE PASS: back from $where showed [$label] ($shot.png)"
+  else
+    echo "BACK PROBE FAIL: back from $where did not show [$label] ($shot.png)"
     BACK_FAIL=1
   fi
 }
@@ -364,12 +373,16 @@ fi
 
 shoot_tabs ""
 # Back from a primary tab lands on Files, which is where the app opens; back from a
-# screen that lives behind Settings lands on Settings. "Search this folder" is only
-# on Files and "Design" is only on Settings, so each assertion names one screen.
-back_probe "Trash" "Search this folder" "back-from-trash"
-back_probe "Settings" "Search this folder" "back-from-settings"
+# screen that lives behind Settings lands on Settings. "Upload" is only on Files and
+# "Design" is only on Settings, so each assertion names one screen.
+back_probe "Trash" "Upload" "back-from-trash" "the Files screen"
+back_probe "Settings" "Upload" "back-from-settings" "the Files screen"
 tap_label "Settings" >/dev/null 2>&1 || true
 sleep 2
+# The row is below the fold, and tap_label only sees what is already composed, so the
+# tap used to miss and the whole probe reported SKIPPED without ever testing back.
+scroll_to_label "Webhooks" >/dev/null 2>&1 || true
+sleep 1
 if tap_label "Webhooks"; then
   sleep 2
   adb shell input keyevent 4 >/dev/null 2>&1 || true
