@@ -131,6 +131,14 @@ private fun FlatNavBar(
     tokens: KFilesTokens,
     onPick: (Tab) -> Unit,
 ) {
+    // The word under a nav icon is support, not the destination: the icon and the
+    // accessibility label both carry the name. Capping how far it grows is what keeps
+    // "Connect" and "Settings" whole at 200% text, where an uncapped 20sp label had room
+    // for "Conne…" and "Settin…" and nothing else. Every other word on the screen still
+    // follows the person's text scale.
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val labelScale = density.fontScale.coerceAtMost(1.3f)
+    val labelSize = (10f * labelScale / density.fontScale).sp
     Column(Modifier.fillMaxWidth().background(tokens.bg)) {
         Divider(color = tokens.line, thickness = 1.dp)
         Row(
@@ -151,13 +159,14 @@ private fun FlatNavBar(
                     NavGlyphIcon(glyph, tint)
                     Text(
                         label,
-                        // One line, always. At 200% these five labels used to break
-                        // mid-word ("Conne/ct", "Setting/s") because nothing capped them.
+                        // One line, always. These five labels broke mid-word at 200%
+                        // ("Conne/ct", "Setting/s") before anything capped them; the cap
+                        // above is what makes one line fit.
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.Center,
                         style = TextStyle(
-                            fontFamily = tokens.ui, fontSize = 10.sp, letterSpacing = 0.2.sp,
+                            fontFamily = tokens.ui, fontSize = labelSize, letterSpacing = 0.2.sp,
                             fontWeight = if (active) FontWeight.Medium else FontWeight.Normal, color = tint,
                         ),
                     )
