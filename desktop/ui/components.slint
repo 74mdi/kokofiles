@@ -334,6 +334,40 @@ export component Segmented inherits Rectangle {
 }
 
 // The empty state every list falls back to.
+// Three rows of the shape the real rows will have. A spinner would say less: the
+// point is that the list is coming, and where.
+export component ListSkeleton inherits Rectangle {
+    in property <int> rows: 3;
+    height: rows * 44px + 2px;
+    border-width: 1px;
+    border-color: Theme.line;
+    border-radius: Theme.radius-lg;
+    background: Theme.surface;
+    clip: true;
+    VerticalLayout {
+        for index in rows : Rectangle {
+            height: 44px;
+            background: transparent;
+            Rectangle {
+                x: 12px; y: 16px; width: 12px; height: 12px;
+                border-radius: 3px; background: Theme.surface2;
+            }
+            Rectangle {
+                x: 48px; y: 16px; width: 38%; height: 12px;
+                border-radius: 3px; background: Theme.surface2;
+            }
+            Rectangle {
+                x: parent.width - 212px; y: 16px; width: 60px; height: 12px;
+                border-radius: 3px; background: Theme.surface2;
+            }
+            Rectangle {
+                x: parent.width - 140px; y: 16px; width: 76px; height: 12px;
+                border-radius: 3px; background: Theme.surface2;
+            }
+        }
+    }
+}
+
 // What a list says when its load failed: the message, and the one thing worth doing.
 export component LoadError inherits Rectangle {
     in property <string> message;

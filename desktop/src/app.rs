@@ -1153,8 +1153,11 @@ fn fetch_view(
 }
 
 fn apply_loaded(ui: &AppWindow, ctx: &Arc<Ctx>, loaded: Loaded) {
-    // The load worked, so the screen stops saying it failed.
-    ui.global::<State>().set_load_error("".into());
+    // The load worked, so the screen stops saying it failed, and stops saying it is
+    // still working.
+    let state = ui.global::<State>();
+    state.set_load_error("".into());
+    state.set_list_loading(false);
     match loaded {
         Loaded::Files(listing, me) => {
             apply_me(ui, ctx, &me);
@@ -1191,12 +1194,14 @@ fn load_view(ui: &AppWindow, ctx: &Arc<Ctx>) {
     let query = ctx.query.lock().expect("state").clone();
     let (sort, desc) = ctx.sort.lock().expect("state").clone();
     let dir = if desc { "desc" } else { "asc" };
+    ui.global::<State>().set_list_loading(true);
     spawn(
         ui,
         move || fetch_view(&api, view, &path, &query, &sort, dir),
         move |ui, result| match result {
             Ok(loaded) => apply_loaded(ui, &ctx, loaded),
             Err(err) => {
+                ui.global::<State>().set_list_loading(false);
                 // A failed load is a state, not an event: the list is cleared rather
                 // than left showing rows from before the failure, and the screen says
                 // what went wrong with a way to try again.

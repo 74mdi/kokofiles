@@ -159,6 +159,9 @@ export global State {
     // Set when a list load fails, so the screen can say so and offer a retry instead of
     // showing an empty list and a toast that disappears.
     in-out property <string> load-error: "";
+    // True while a list is being fetched, so a slow server shows work in progress
+    // instead of the previous contents or an empty folder.
+    in-out property <bool> list-loading: false;
     in-out property <string> server: "";
     in-out property <string> server-host: "";
     in-out property <string> version: "";
