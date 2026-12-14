@@ -454,8 +454,6 @@ fun KfDropZone(
     }
 }
 
-/** emptyState: 64dp of air, a 16px display title, one muted line, an action. */
-@Composable
 /**
  * One place for how long a change takes. The four values used to be literals in three
  * files: 180 in, 120 out, and 160 for the row stagger, which is the same class of change
@@ -470,6 +468,7 @@ object KfMotion {
     const val StaggerMs = 160
 }
 
+/** emptyState: 64dp of air, a 16px display title, one muted line, an action. */
 @Composable
 fun KfEmpty(title: String, detail: String, action: (@Composable () -> Unit)? = null) {
     Column(
