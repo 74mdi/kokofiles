@@ -118,10 +118,21 @@ export component Btn inherits Rectangle {
         padding-right: root.square ? 0px : 12px;
         alignment: center;
         spacing: 8px;
-        if root.has-icon && !root.square : Icon {
-            source: root.icon;
-            size: root.icon-size;
-            tint: root.primary || root.pressed ? Theme.accent-fg : (root.danger ? Theme.fg : Theme.fg);
+        // A HorizontalLayout's `alignment` spreads its children sideways, not up and
+        // down, so a fixed-size icon sat on the button's top edge while the text, whose
+        // own box the layout stretches, looked centred: the New code button showed a
+        // four-square glyph riding 11 px above its label. The box stretches and the
+        // glyph is placed from the box.
+        if root.has-icon && !root.square : Rectangle {
+            width: root.icon-size;
+            vertical-stretch: 1;
+            background: transparent;
+            Icon {
+                y: (parent.height - self.height) / 2;
+                source: root.icon;
+                size: root.icon-size;
+                tint: root.primary || root.pressed ? Theme.accent-fg : (root.danger ? Theme.fg : Theme.fg);
+            }
         }
         Text {
             text: root.text;
@@ -282,8 +293,13 @@ export component Badge inherits Rectangle {
     }
 }
 
+// A dot is a shape, not a status light. docs/DESIGN-RULES.md: colour is for state that
+// words cannot carry - an error, and the control that destroys something - and the one
+// colour that stays is --kf-danger. "A coloured element with nothing to say - a green dot
+// for 'fine' - is decoration, and in Ink decoration is grey." The word beside it says
+// which state it is.
 export component Dot inherits Rectangle {
-    in property <brush> dot-color: Theme.success;
+    in property <brush> dot-color: Theme.muted;
     width: 6px;
     height: 6px;
     border-radius: 3px;
