@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
@@ -1786,7 +1787,7 @@ private fun DesignSpecimen(tokens: KFilesTokens, modifier: Modifier = Modifier) 
         // the button row underneath: the Ink card showed the sample's metadata line with
         // the Upload button on top of it.
         Row(
-            Modifier.fillMaxWidth().androidx.compose.foundation.layout.heightIn(min = tokens.rowHeight.dp),
+            Modifier.fillMaxWidth().heightIn(min = tokens.rowHeight.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(tokens.space2.dp),
         ) {
@@ -1814,7 +1815,7 @@ private fun DesignSpecimen(tokens: KFilesTokens, modifier: Modifier = Modifier) 
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(tokens.space2.dp)) {
             Box(
                 Modifier
-                    .androidx.compose.foundation.layout.heightIn(min = 30.dp)
+                    .heightIn(min = 30.dp)
                     .clip(shape)
                     .background(tokens.accent)
                     .padding(horizontal = tokens.space3.dp),
