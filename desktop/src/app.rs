@@ -101,9 +101,44 @@ where
     });
 }
 
+/// What to say when something fails, and the detail to keep behind it. The runtime's
+/// own string ("io: Connection refused (os error 111)") is not a sentence to put in
+/// front of a person; it is evidence, and it goes behind a deliberate step.
+pub fn explain(err: &crate::api::ApiError) -> (String, String) {
+    let detail = if err.status == 0 {
+        err.message.clone()
+    } else {
+        format!("HTTP {} - {}", err.status, err.message)
+    };
+    let sentence = match err.status {
+        0 => "Couldn't reach the server. It may be down, or this machine can't see it.",
+        401 | 403 => "The server didn't accept this session. Sign in again.",
+        404 => "That isn't on the server any more.",
+        409 => "Something else changed it first. Reload and try again.",
+        413 => "The server won't take a file that size.",
+        500..=599 => "The server ran into a problem handling that.",
+        _ => "The server refused that.",
+    };
+    (sentence.to_string(), detail)
+}
+
+/// Toasts are for one-line outcomes, so they get the sentence only; a transport
+/// failure would otherwise put an OS error in a corner of the screen.
+fn explain_text(message: &str) -> String {
+    if message.contains("os error") || message.contains("io:") || message.contains("connection") {
+        "Couldn't reach the server.".to_string()
+    } else {
+        message.to_string()
+    }
+}
+
 fn toast(ui: &AppWindow, ctx: &Arc<Ctx>, message: &str, bad: bool) {
     let state = ui.global::<State>();
-    state.set_toast_text(message.into());
+    state.set_toast_text(if bad {
+        explain_text(message).into()
+    } else {
+        message.into()
+    });
     state.set_toast_tone(if bad { Tone::Bad } else { Tone::Plain });
     state.set_toast_visible(true);
     let _ = ctx;
@@ -1206,7 +1241,9 @@ fn load_view(ui: &AppWindow, ctx: &Arc<Ctx>) {
                 // than left showing rows from before the failure, and the screen says
                 // what went wrong with a way to try again.
                 let state = ui.global::<State>();
-                state.set_load_error(format!("Could not load this list: {}", err.message).into());
+                let (sentence, detail) = explain(&err);
+                state.set_load_error(sentence.into());
+                state.set_load_error_detail(detail.into());
                 clear_list(&state, view);
             }
         },

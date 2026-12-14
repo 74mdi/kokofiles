@@ -328,6 +328,7 @@ component FilesPage inherits Rectangle {
         if (State.list-loading && State.load-error == "") : ListSkeleton { rows: 3; }
         if (State.load-error != "") : LoadError {
             message: State.load-error;
+            detail: State.load-error-detail;
             retry => { Logic.refresh(); }
         }
 

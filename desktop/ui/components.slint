@@ -368,16 +368,21 @@ export component ListSkeleton inherits Rectangle {
     }
 }
 
-// What a list says when its load failed: the message, and the one thing worth doing.
+// What a list says when its load failed: one sentence a person would write, the one
+// thing worth doing, and the runtime's own words behind a step rather than in front of
+// them. `explain()` in src/app.rs decides which sentence belongs to which failure.
 export component LoadError inherits Rectangle {
     in property <string> message;
+    in property <string> detail;
+    in-out property <bool> show-detail: false;
     callback retry;
-    height: 120px;
     border-width: 1px;
     border-color: Theme.line;
     border-radius: Theme.radius-lg;
     background: Theme.surface;
-    VerticalLayout {
+    // Hug the message: a card that stretched to the panel would read as an empty table.
+    height: content.preferred-height;
+    content := VerticalLayout {
         padding: 20px;
         spacing: 12px;
         alignment: center;
@@ -389,9 +394,23 @@ export component LoadError inherits Rectangle {
             horizontal-alignment: center;
             wrap: word-wrap;
         }
+        if (root.show-detail && root.detail != "") : Text {
+            text: root.detail;
+            font-family: Theme.font-mono;
+            font-size: 11px;
+            color: Theme.muted;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
         HorizontalLayout {
             alignment: center;
+            spacing: 8px;
             Btn { text: "Try again"; clicked => { root.retry(); } }
+            if (root.detail != "") : Btn {
+                text: root.show-detail ? "Hide details" : "Details";
+                quiet: true;
+                clicked => { root.show-detail = !root.show-detail; }
+            }
         }
     }
 }

@@ -217,6 +217,16 @@ tree at `a0b8714`.
 **Why it matters:** Text-only enlargement is the accessibility setting people actually use, and this client cannot honour it. The fixed `row-height` also means the day text can grow independently, rows clip rather than grow.
 **Direction:** Give the rows `min-height` semantics rather than a fixed height (Slint: preferred height from the content, with the 44 px as a floor), and expose a text scale in Settings that multiplies the font sizes only. That is a real change, not a polish item; it is the reason this finding is High.
 
+#### H6. Every failure is printed as the runtime's own string
+**Where:** The load-failure site (`desktop/src/app.rs`, `State.load-error`), and `toast()` (`desktop/src/app.rs:97`) for the 32 places that report a failure in passing.
+**What:** The message shown was the error the code happened to hold, not a sentence about what happened. With the server stopped, the Files screen read:
+
+> Could not load this list: io: Connection refused (os error 111)
+
+The same shape appeared in toasts for a failed share, a failed delete and a failed upload: `error sending request for url (http://127.0.0.1:8899/api/…)`. Nothing separated the sentence a person needs from the detail a developer needs, so both audiences got the wrong one.
+**Why it matters:** `io: Connection refused (os error 111)` tells the user nothing they can act on and reads like the app is broken rather than the server being unreachable. It also hides the one useful fact in the string ("connection refused" means nothing is listening), behind a Rust error format.
+**Direction:** A single `explain()` maps a failure to a sentence a person would write plus the detail to keep, chosen by status: unreachable, rejected session, gone, conflict, too large, server error. The sentence is what the screen and the toast show. The detail goes behind a `Details` control on the error card, one click away, set in mono so it is legible when someone needs to paste it into a report. Before and after: `load-error-before.png` and `load-error.png`, with the opened state in `load-error-details.png`.
+
 ### Medium
 
 #### M1. At 1440 the table card stretches to the bottom of the window

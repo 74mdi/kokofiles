@@ -98,6 +98,7 @@ export component SharesPage inherits Rectangle {
         if (State.list-loading && State.load-error == "") : ListSkeleton { rows: 2; }
         if (State.load-error != "") : LoadError {
             message: State.load-error;
+            detail: State.load-error-detail;
             retry => { Logic.refresh(); }
         }
         if (State.shares.length == 0 && State.load-error == "" && !State.list-loading) : EmptyState {
@@ -168,6 +169,7 @@ export component WebhooksPage inherits Rectangle {
         if (State.list-loading && State.load-error == "") : ListSkeleton { rows: 2; }
         if (State.load-error != "") : LoadError {
             message: State.load-error;
+            detail: State.load-error-detail;
             retry => { Logic.refresh(); }
         }
         Card {
@@ -286,6 +288,7 @@ export component ConnectPage inherits Rectangle {
             if (State.list-loading && State.load-error == "") : ListSkeleton { rows: 2; }
         if (State.load-error != "") : LoadError {
             message: State.load-error;
+            detail: State.load-error-detail;
             retry => { Logic.refresh(); }
         }
         if (State.devices.length == 0 && State.load-error == "" && !State.list-loading) : EmptyState {
@@ -334,6 +337,7 @@ export component TrashPage inherits Rectangle {
         if (State.list-loading && State.load-error == "") : ListSkeleton { rows: 2; }
         if (State.load-error != "") : LoadError {
             message: State.load-error;
+            detail: State.load-error-detail;
             retry => { Logic.refresh(); }
         }
         if (State.trash.length == 0 && State.load-error == "" && !State.list-loading) : EmptyState {
