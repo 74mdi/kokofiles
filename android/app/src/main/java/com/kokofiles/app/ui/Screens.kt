@@ -1786,7 +1786,7 @@ private fun DesignSpecimen(tokens: KFilesTokens, modifier: Modifier = Modifier) 
         // the button row underneath: the Ink card showed the sample's metadata line with
         // the Upload button on top of it.
         Row(
-            Modifier.fillMaxWidth().heightIn(min = tokens.rowHeight.dp),
+            Modifier.fillMaxWidth().androidx.compose.foundation.layout.heightIn(min = tokens.rowHeight.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(tokens.space2.dp),
         ) {
@@ -1814,7 +1814,7 @@ private fun DesignSpecimen(tokens: KFilesTokens, modifier: Modifier = Modifier) 
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(tokens.space2.dp)) {
             Box(
                 Modifier
-                    .heightIn(min = 30.dp)
+                    .androidx.compose.foundation.layout.heightIn(min = 30.dp)
                     .clip(shape)
                     .background(tokens.accent)
                     .padding(horizontal = tokens.space3.dp),
