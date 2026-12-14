@@ -887,18 +887,21 @@ fun FilesScreen(
         // drop. A phone does not, so this says what it does, and the second line
         // names the thing that really is a drop on Android: sharing a file to
         // KFiles from another app lands in the root folder.
+        // The zone draws its title and then the path, so at the root the path is empty
+        // and the title carries the whole sentence: "Tap to upload here", not
+        // "Tap to upload to /".
         KfDropZone(
             if (path == "/") {
                 context.getString(R.string.files_tap_to_upload_root)
             } else {
-                context.getString(R.string.files_tap_to_upload) + path
+                context.getString(R.string.files_tap_to_upload)
             },
             // One line, because at 360 wide the site's longer sentence wraps to two and
             // the share note would then push the zone's last line below the fold. The
             // zone is three lines tall here, the same as the site's, and the test is
             // the screenshot: every line has to be readable without scrolling.
             context.getString(R.string.files_chunks_note),
-            path,
+            if (path == "/") "" else path,
             note = context.getString(R.string.files_share_note),
             onClick = onPickUpload,
         )
