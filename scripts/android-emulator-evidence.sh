@@ -294,6 +294,21 @@ rect_check() {
   return 1
 }
 
+# A name that failed once and then succeeded is not a missing screen. The list used to keep
+# it: on 2026-12-14 trove-shares was retried, captured and rectangle-checked, and the run
+# still ended saying the screen was never on screen.
+drop_unverified() {
+  local name=$1 kept="" item
+  local IFS=,
+  for item in $CAPTURES_UNVERIFIED; do
+    item=$(echo "$item" | sed 's/^ *//; s/ *$//')
+    [ -z "$item" ] && continue
+    [ "$item" = "$name" ] && continue
+    kept="${kept}${kept:+, }$item"
+  done
+  CAPTURES_UNVERIFIED="$kept"
+}
+
 capture() {
   local name=$1 want=$2
   clear_anr || true
@@ -309,6 +324,7 @@ capture() {
     sleep 1
     adb exec-out screencap -p > "$OUT/$name.png"
     CAPTURES_OK=$((CAPTURES_OK + 1))
+    drop_unverified "$name"
     echo "captured $name, screen showed [$want]"
     # The same rectangle check the 200% sweep runs, on the dump this capture already
     # took: until now a clipped word at the ordinary text scale was photographed and
@@ -925,6 +941,19 @@ except Exception:
     print(-1); raise SystemExit
 print(sum(1 for f in d.get('files', []) if f['name'].startswith('perf-')))" 2>/dev/null || echo -1
 }
+# How many files the folder holds, from the server's own count rather than from a page of
+# them. The listing stops at 2,000 rows, so counting a page undercounts any folder bigger
+# than that: on 2026-12-14 the cap step added 1,200 files to a folder of 1,000, counted the
+# 2,000-row page it got back and read 798, which is the number it failed the run with.
+perf_total() {
+  curl -s -b "$COOKIE" "http://127.0.0.1:8787/api/files?path=/&limit=1" \
+    | python3 -c "import json,sys
+try:
+    d = json.load(sys.stdin)
+except Exception:
+    print(-1); raise SystemExit
+print(d.get('total_files', -1))" 2>/dev/null || echo -1
+}
 # Seeded to the count, not by firing a thousand requests and hoping: on 2026-12-14 the
 # loop landed 798 rows and the run went red on its own check, which is right, but a
 # thousand curls into a busy server is a request that can be refused and nobody reads the
@@ -992,8 +1021,8 @@ tap_label "Shares" || true
 sleep 2
 tap_label "Files" || true
 sleep 4
-capped=$(perf_rows)
-echo "perf rows after the extra 1200: $capped (the notice needs more than 2000)"
+capped=$(perf_total)
+echo "files in the folder after the extra 1200: $capped (the notice needs more than 2000)"
 if [ "$capped" -lt 2200 ] 2>/dev/null; then
   echo "PERF SETUP FAILED: only $capped rows exist, so the cap notice has nothing to say and the shot claims one"
   SETUP_FAIL=1
