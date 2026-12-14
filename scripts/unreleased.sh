@@ -11,6 +11,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# `head -1` under pipefail would fail this script if git ever took a SIGPIPE writing a long
+# tag list; it has not with this repo's tag count, and sed -n 1p is the fix if it ever does.
 last=$(git tag --list 'v*' --sort=-v:refname | head -1)
 if [ -z "$last" ]; then
   last=$(git rev-list --max-parents=0 HEAD | head -1)
