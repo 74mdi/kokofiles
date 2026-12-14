@@ -39,6 +39,30 @@ The phone notes live in the release body; these belong beside them.
   step that assembles a finished upload, and says the server did not answer in time
   so you can try again.
 
+### Web client
+
+- A keyboard user could not see where they were on the Upload button or in the file list:
+  the focus ring was drawn in the same colour as the control it surrounded, and inside the
+  list card it was clipped away. Focus is now two bands, paper then ink, so it is visible
+  on filled buttons, on the segmented controls and inside the rows.
+- A save that failed only existed as a toast that disappeared after 2.6 seconds, and an
+  unhandled error said nothing at all. Failures and confirmations now stay on the screen
+  until you dismiss them, and a failed save offers to try again.
+- With only folders selected, Share and Move did nothing when clicked and Trash ignored
+  folders. The two buttons are now disabled with a line saying why, and Trash moves the
+  selected folders to the trash as well as the files.
+- Page subtitles were set in the same uppercase, wide-tracked style as a 11px label,
+  which is a label's job, not a sentence's. They are 13px sentences now, capped at 62
+  characters a line.
+- Muted text sat just under 4.5:1 on every screen at both widths: 30 of the measured
+  pieces of text failed, the worst at 3.49:1. The muted grey is one step darker in every
+  light theme and the six phone labels are 11px instead of 10px, and nothing measured on
+  Files, Shares, Webhooks, Trash or Settings is under 4.5:1 any more.
+- At 200 % zoom the page ran off the right edge by 79px on Files and 18px on Shares, with
+  the header actions, file names and nav labels clipped. Headers and toolbars now wrap,
+  and below 360px the phone tabs show their icons with the name kept for a screen reader
+  and on hover, instead of six cut-off words.
+
 ## Changed
 
 - An empty or unreadable request body on the endpoints that need one now answers
@@ -46,3 +70,6 @@ The phone notes live in the release body; these belong beside them.
 - The thumbnail route answers `503 thumb_failed` where it used to answer
   `415 no_thumb` for a file it could not process. A type with no thumbnail still
   answers `415`.
+- The `muted` colour is darker in the four light themes, because the token lives in
+  `server/src/design.ts` and every client reads it. The Android theme file is regenerated
+  with it, so the phone app's secondary text gets the same contrast fix.

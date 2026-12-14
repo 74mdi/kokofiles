@@ -116,7 +116,16 @@ function rail(): HTMLElement {
 function mobileNav(): HTMLElement {
   return h("nav", { class: "kf-mobile-nav fixed bottom-0 inset-x-0 border-t z-40 items-stretch", style: "border-color: var(--kf-line); background: var(--kf-bg)", "aria-label": "Main" },
     ...NAV.map((item) =>
-      h("a", { href: item.href, "data-link": "", "data-nav-link": "", class: "kf-mobile-link flex-1 flex flex-col items-center gap-1 py-2 text-[10px]" },
+      h("a", {
+        href: item.href,
+        "data-link": "",
+        "data-nav-link": "",
+        class: "kf-mobile-link flex-1 flex flex-col items-center gap-1 py-2",
+        // The label is hidden below 360px, so the name has to live on the link itself:
+        // an icon-only tab with no name is a puzzle, not a shortcut.
+        "aria-label": item.label,
+        title: item.label,
+      },
         icon(item.icon, 18),
         h("span", {}, item.label.replace("Connect phone", "Connect")),
       ),

@@ -12,6 +12,12 @@ not from the CSS values: inside each glyph box the darkest pixel is the ink and 
 lightest is the paper, so the number is what the screen actually paints. Line references
 are to the committed tree at `46e31cc`.
 
+To re-run any number in this document:
+`bash scripts/contrast-sweep/run.sh contrast scripts/contrast-sweep/spec-contrast.json /tmp/measure`
+prints the contrast table for the same eight page and width combinations, and
+`... capture scripts/contrast-sweep/spec-nav.json` or `spec-zoom.json` records the layout
+numbers. `scripts/contrast-sweep/README.md` says what each file does.
+
 Severities: **Critical**, **High**, **Medium**, **Polish**. Nothing else.
 
 All shots are the light theme. Dark was not audited (see section 6).
@@ -174,6 +180,34 @@ workspace label (11 px); 4.40:1 "folder" in the size column (12 px); 4.42:1 a we
 stroke never reaches the token's full ink, so these are the numbers a person actually
 sees; the token pair (`muted` `#78716C` on `#FAFAF9`) is only 4.4:1 to begin with.
 
+**Fixed** in `web: the muted grey is dark enough to read, and the phone tabs are named`.
+Two changes. The `muted` token drops one step in every light theme, in `server/src/design.ts`
+so all four themes and every client that reads the token move together: stone `#78716C` →
+`#57534E`, zinc `#71717A` → `#52525B`, neutral `#737373` → `#525252`, slate `#64748B` →
+`#475569`. The 600 step is the one the Trove theme already used, so this is the light
+themes agreeing rather than a new palette, and no colour was added. Then the phone labels
+go from 10 px to 11 px with the tracking pulled in (`-0.01em`), which is what stops the
+antialiasing from eating the last of the contrast.
+
+Measured with the same rendered-pixel method, same pages, before and after
+(`scripts/contrast-sweep/`, which is how to re-run it):
+
+| page | before | after |
+| --- | --- | --- |
+| files 390 | 6 of 26 under 4.5, worst 3.49 | 0 of 26, worst 5.37 |
+| settings 390 | 5 of 34, worst 3.49 | 0 of 53, worst 7.30 |
+| files 1440 | 8 of 47, worst 3.68 | 0 of 47, worst 5.37 |
+| settings 1440 | 1 of 60, worst 4.40 | 0 of 74, worst 6.57 |
+| shares 390 | 5 of 19, worst 3.49 | 0 of 19, worst 6.97 |
+| webhooks 390 | 6 of 20, worst 3.49 | 0 of 20, worst 6.57 |
+| trash 390 | 5 of 14, worst 3.49 | 0 of 14, worst 7.30 |
+| files 195 (390 at 200 %) | 0 of 10 | 0 of 14, worst 7.30 |
+
+Nothing on those pages is under 4.5:1 any more. The remaining 5.37 is the breadcrumb slash
+on Files, which is P1 and goes away with it. `nav-195-before-after.png` is the phone bar
+at a 195 CSS px layout before and after; `nav-390-before-after.png` is the same bar at
+390 px, where the labels stay and get bigger.
+
 **H2. The subtitle is a sentence in label typography.**
 `.kf-label` is uppercase, 0.08 em tracking, 11 px mono. It is the right treatment for
 "NAME", "SIZE", "MODIFIED". It is the wrong treatment for "Bots upload with a token. Every
@@ -252,8 +286,11 @@ Shares and Settings all **0 px**, and 1440 at 200 % (720 CSS px) and 390 at 100 
 still 0. What changed: the page header wraps its title and its actions onto separate lines
 instead of sharing one (`views/files.ts`, `shares.ts`, `trash.ts`, `webhooks.ts`), the
 Folder/Upload group wraps its own buttons, the search field asks for 120 px instead of
-180, and `.kf-mobile-link span` is clipped to its own item so a label ellipsizes rather
-than colliding. `zoom200-files.png`, `zoom200-shares.png`.
+180, and below 360 px the nav drops the words instead of cutting them: six icons, the current
+one still marked, each link carrying the full name in `aria-label` and `title`. Measured at
+320, 375, 390, 414 and 195 CSS px: 0 px of horizontal overflow, 0 truncated labels, six
+labelled links at every width. `zoom200-files.png`, `zoom200-shares.png`,
+`nav-195-before-after.png`.
 
 **M4. The selection bar reflows.** At 390 px it becomes two rows and moves the list down
 ~90 px. The actions now match the selection (H3), so what is left here is the reflow, not

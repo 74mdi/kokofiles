@@ -22,7 +22,7 @@ export const INK_TOKENS: DesignTokens = {
   blurb: "Strict monochrome, Space Grotesk, hairlines, compact rows.",
   colors: {
     light: {
-      bg: "#FAFAF9", fg: "#1C1917", muted: "#78716C", line: "#E7E5E4",
+      bg: "#FAFAF9", fg: "#1C1917", muted: "#57534E", line: "#E7E5E4",
       surface: "#FFFFFF", surface2: "#F5F5F4", surface3: "#E7E5E4",
       accent: "#1C1917", accent_fg: "#FAFAF9", focus: "#1C1917",
       danger: "#B42318", success: "#1B6B33", warning: "#8A5300",
@@ -81,19 +81,19 @@ export const DESIGNS: Record<string, DesignTokens> = { ink: INK_TOKENS, trove: T
 // they change: the design still decides type, radii and density.
 export const NEUTRALS: Record<string, { light: Record<string, string>; dark: Record<string, string> }> = {
   stone: {
-    light: { bg: "#FAFAF9", surface: "#FFFFFF", surface2: "#F5F5F4", surface3: "#E7E5E4", line: "#E7E5E4", fg: "#1C1917", muted: "#78716C" },
+    light: { bg: "#FAFAF9", surface: "#FFFFFF", surface2: "#F5F5F4", surface3: "#E7E5E4", line: "#E7E5E4", fg: "#1C1917", muted: "#57534E" },
     dark: { bg: "#0C0A09", surface: "#141211", surface2: "#1C1917", surface3: "#292524", line: "#292524", fg: "#FAFAF9", muted: "#A8A29E" },
   },
   zinc: {
-    light: { bg: "#FAFAFA", surface: "#FFFFFF", surface2: "#F4F4F5", surface3: "#E4E4E7", line: "#E4E4E7", fg: "#18181B", muted: "#71717A" },
+    light: { bg: "#FAFAFA", surface: "#FFFFFF", surface2: "#F4F4F5", surface3: "#E4E4E7", line: "#E4E4E7", fg: "#18181B", muted: "#52525B" },
     dark: { bg: "#09090B", surface: "#18181B", surface2: "#27272A", surface3: "#3F3F46", line: "#27272A", fg: "#FAFAFA", muted: "#A1A1AA" },
   },
   neutral: {
-    light: { bg: "#FAFAFA", surface: "#FFFFFF", surface2: "#F5F5F5", surface3: "#E5E5E5", line: "#E5E5E5", fg: "#171717", muted: "#737373" },
+    light: { bg: "#FAFAFA", surface: "#FFFFFF", surface2: "#F5F5F5", surface3: "#E5E5E5", line: "#E5E5E5", fg: "#171717", muted: "#525252" },
     dark: { bg: "#0A0A0A", surface: "#171717", surface2: "#262626", surface3: "#404040", line: "#262626", fg: "#FAFAFA", muted: "#A3A3A3" },
   },
   slate: {
-    light: { bg: "#F8FAFC", surface: "#FFFFFF", surface2: "#F1F5F9", surface3: "#E2E8F0", line: "#E2E8F0", fg: "#0F172A", muted: "#64748B" },
+    light: { bg: "#F8FAFC", surface: "#FFFFFF", surface2: "#F1F5F9", surface3: "#E2E8F0", line: "#E2E8F0", fg: "#0F172A", muted: "#475569" },
     dark: { bg: "#0B1120", surface: "#111827", surface2: "#1E293B", surface3: "#334155", line: "#1E293B", fg: "#F1F5F9", muted: "#94A3B8" },
   },
 };

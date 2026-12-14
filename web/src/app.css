@@ -506,6 +506,17 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-size: 11px;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+}
+/* Six destinations below 360 px leave about 50 px each, and a word cut to three letters
+   plus an ellipsis ("Shar…") is not a label. At that width the tab is the icon, with the
+   name kept on the link for a screen reader and on hover. */
+@media (max-width: 359px) {
+  .kf-mobile-link span {
+    display: none;
+  }
 }
 
 .kf-toast {
