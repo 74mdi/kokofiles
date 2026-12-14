@@ -601,6 +601,9 @@ export component TrashPage inherits Rectangle {
             }
         }
         // A sentence, not a value: mono is for the things a person reads as data.
-        BodyText { text: State.trash-note; font-size: 12px; color: Theme.muted; }
+        // It wraps. BodyText does not wrap by default, so this sentence set the whole
+        // page's minimum width and the Trash page drew 62 px wider than a 450 px window,
+        // taking the header and the card past the right edge with it.
+        BodyText { text: State.trash-note; font-size: 12px; color: Theme.muted; wrap: word-wrap; }
     }
 }
