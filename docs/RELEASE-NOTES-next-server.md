@@ -67,6 +67,9 @@ The phone notes live in the release body; these belong beside them.
   use, because nothing can be dragged onto a page, and its second line described chunk
   sizes and hashing. The box is gone below 768px, and where it stays it says what a person
   needs to know: a large upload carries on where it stopped if the connection drops.
+- The Ink/Trove design switcher sat at the bottom of the navigation on every screen, next
+  to the links that change which files you see. It is now only where the other appearance
+  settings are, under Design in Settings.
 - An empty folder offered "Upload files or create a webhook for your bots", which put a
   bot's job beside the upload button on a screen that cannot create a webhook. It now says
   the folder is empty, offers Upload, and mentions Webhooks as where bots are set up.

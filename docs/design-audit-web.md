@@ -328,6 +328,12 @@ pinned to the bottom of the rail on every screen. It is a design-review affordan
 chrome a person uses to navigate, and it is the only control in the rail that changes
 nothing about the files. `files-1440.png`.
 
+**Fixed** in `web: the design switcher is a setting, not a destination`. The Ink/Trove pair
+is gone from the bottom of the rail. It was the only control in the navigation that
+changed nothing about the files, and the same choice already has a proper home in Settings
+under Design, with a card per design and its description. Nothing was lost: Settings is one
+tab away at both widths, and the rail now ends with the storage summary.
+
 ### Polish
 
 **Fixed** in `web: the top level is called here, not a slash`, with a correction to the

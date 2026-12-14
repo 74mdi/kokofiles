@@ -39,10 +39,6 @@ export function refreshChrome(): void {
   if (storageEl) {
     storageEl.textContent = `${store.storage.files} files · ${formatBytes(store.storage.logical_bytes)}`;
   }
-  const designButtons = document.querySelectorAll<HTMLButtonElement>("[data-design-quick]");
-  for (const btn of designButtons) {
-    btn.setAttribute("aria-pressed", String(btn.dataset.designQuick === store.settings.design));
-  }
   const active = NAV.find((n) => location.pathname === n.href || (n.href === "/files" && location.pathname.startsWith("/files")));
   for (const link of document.querySelectorAll<HTMLAnchorElement>("[data-nav-link]")) {
     if (active && link.getAttribute("href") === active.href) link.setAttribute("aria-current", "page");
@@ -89,25 +85,6 @@ function rail(): HTMLElement {
         ),
         h("p", { class: "kf-mono text-[10px] mt-1 trove-only", style: "color: var(--kf-muted)" },
           `${formatBytes(store.storage.stored_bytes)} on disk of ${formatBytes(store.storage.logical_bytes)}`),
-      ),
-      h("div", { class: "kf-rule pt-3" },
-        h("p", { class: "kf-label kf-field-label mb-1" }, "Design"),
-        h("div", { class: "flex gap-1" },
-          ...(["ink", "trove"] as const).map((design) =>
-            h("button", {
-              class: "kf-btn flex-1 justify-center text-[12px]",
-              "data-design-quick": design,
-              "aria-pressed": String(store.settings.design === design),
-              onClick: async () => {
-                try {
-                  await saveSettings({ design });
-                  refreshChrome();
-                  toast(design === "ink" ? "Ink" : "Trove");
-                } catch (err) { failureNotice(err, "That design was not applied"); }
-              },
-            }, design === "ink" ? "Ink" : "Trove"),
-          ),
-        ),
       ),
     ),
   );
