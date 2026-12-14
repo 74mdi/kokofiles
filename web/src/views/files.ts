@@ -140,14 +140,17 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
         return h("div", { class: "py-1.5" },
           h("div", { class: "flex items-baseline justify-between gap-3 text-[12px]" },
             h("span", { class: "truncate" }, item.name),
-            h("span", { class: "kf-mono", style: "color: var(--kf-muted)" },
+            h("span", { class: "kf-mono shrink-0", style: "color: var(--kf-muted)" },
               item.state === "hashing" ? `hashing ${pct}%`
                 : item.state === "error" ? item.error ?? "failed"
                 : item.state === "done" ? (item.deduped ? "done · deduped" : "done")
                 : `${formatBytes(item.sent)} / ${formatBytes(item.size)}${item.resumed ? " · resumed" : ""}`),
-            item.notice ? h("p", { class: "kf-mono text-[11px]", style: "color: var(--kf-danger)" }, item.notice) : null,
           ),
           h("div", { class: "kf-progress mt-1" }, h("span", { style: `width:${pct}%` })),
+          // The sentence goes under the row, not inside it: sharing the line with the name
+          // and the size squeezed both of them (a filename to "big-probe...", a size onto two
+          // lines) and made a transfer that was working look broken.
+          item.notice ? h("p", { class: "text-[11px] mt-1 leading-4", style: "color: var(--kf-danger)" }, item.notice) : null,
         );
       }),
     );
