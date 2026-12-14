@@ -738,36 +738,29 @@ fun kfOverflowReporter(text: String): (androidx.compose.ui.text.TextLayoutResult
  *
  * A long name used to wrap wherever it ran out of room, so at 200% text the list drew
  * "budget-2026.c" and then "sv": the extension was cut in half, and a name cut inside
- * its extension reads as a damaged file rather than a long one. Here the stem takes what
- * is left and elides, and the extension is drawn beside it and never broken.
+ * its extension reads as a damaged file rather than a long one. Eliding in the middle
+ * keeps both ends of the name, so the extension survives: "budget-2026.c…csv".
+ *
+ * It stays one Text on purpose. An earlier version drew the stem and the extension as two
+ * texts in a Row, which elided correctly and broke every text matcher and every screen
+ * reader that expected the whole name on one node - the instrumented size test failed on
+ * exactly that. One node keeps the full string in the accessibility tree while the
+ * ellipsis only changes what is drawn.
  */
 @Composable
 fun KfFileName(
     name: String,
     modifier: Modifier = Modifier,
     style: TextStyle = kfText(),
-    maxLines: Int = 2,
 ) {
-    val dot = name.lastIndexOf('.')
-    val tail = if (dot > 0) name.substring(dot) else ""
-    // An extension, not a dot in the middle of a sentence: one to eight characters, no
-    // spaces, and not the whole name.
-    val hasExtension = tail.length in 2..9 && !tail.contains(' ') && dot < name.length - 1
-    if (!hasExtension) {
-        Text(
-            name, style = style, maxLines = maxLines, overflow = TextOverflow.Ellipsis,
-            modifier = modifier, onTextLayout = kfOverflowReporter(name),
-        )
-        return
-    }
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            name.substring(0, dot), style = style, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false),
-            onTextLayout = kfOverflowReporter(name),
-        )
-        Text(tail, style = style, maxLines = 1, onTextLayout = kfOverflowReporter(name))
-    }
+    Text(
+        name,
+        style = style,
+        maxLines = 1,
+        overflow = TextOverflow.MiddleEllipsis,
+        modifier = modifier,
+        onTextLayout = kfOverflowReporter(name),
+    )
 }
 
 @Composable
