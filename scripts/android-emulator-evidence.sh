@@ -336,6 +336,49 @@ switch_design "Ink" || echo "could not switch back to Ink"
 seed_server
 
 
+# The sheets, opened the way a person opens them and checked like any other screen. Each
+# one is dismissed before the next, and the bar is checked again afterwards: a sheet left
+# open silently turns every later capture into a picture of that sheet.
+sheet_sweep() {
+  local prefix=$1
+  tap_label "Files" >/dev/null 2>&1 || true
+  sleep 2
+  if tap_label "Folder"; then
+    sleep 2
+    rect_check "$prefix-new-folder" || true
+    adb shell input keyevent 4 >/dev/null 2>&1 || true
+    sleep 1
+  else
+    echo "sweep: could not open the new folder sheet"
+  fi
+  if tap_label "Name"; then
+    sleep 2
+    rect_check "$prefix-sort" || true
+    adb shell input keyevent 4 >/dev/null 2>&1 || true
+    sleep 1
+  else
+    echo "sweep: could not open the sort sheet"
+  fi
+  # The share sheet needs a selection first, and it is the one a person uses most.
+  if tap_desc "Select budget-2026.csv"; then
+    sleep 1
+    if tap_label "Share"; then
+      sleep 2
+      rect_check "$prefix-share" || true
+      adb shell input keyevent 4 >/dev/null 2>&1 || true
+      sleep 1
+    else
+      echo "sweep: could not open the share sheet"
+    fi
+    # Clear the selection so the next screen is not a selection bar.
+    tap_desc "Select budget-2026.csv" >/dev/null 2>&1 || true
+    sleep 1
+  else
+    echo "sweep: could not select a file for the share sheet"
+  fi
+  ensure_nav_bar
+}
+
 # Every screen the bar carries, plus the two behind Settings, at whatever text scale is
 # set when it is called.
 text_sweep() {
@@ -762,6 +805,10 @@ sleep 4
 tap_label "Files" >/dev/null 2>&1 || true
 sleep 2
 select_bar_shot "font200-selection"
+# The sheets a person opens in their first minute, at 200%. The gate captured exactly one
+# dialog of the twenty-four the app has, and never at a large text scale, so a sheet could
+# clip its own words and no run would say so.
+sheet_sweep "font200"
 # Every screen at 200% text, checked rather than looked at. The selection bar was found
 # by looking at one screenshot, which is a way to find exactly one defect: the same
 # picture also had "Conne…" and "Settin…" in the bar and names breaking through their
