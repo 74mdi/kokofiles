@@ -1,6 +1,6 @@
 // Connect phone: a QR the app scans, the server fingerprint, and the paired device list.
 import { api, type Device } from "../api.ts";
-import { confirmDialog, countdown, emptyState, h, icon, relativeTime, toast } from "../ui.ts";
+import { confirmDialog, countdown, emptyState, h, icon, personMessage, relativeTime, toast } from "../ui.ts";
 import { copyAndSay } from "../main.ts";
 
 export async function connectView(outlet: HTMLElement): Promise<void> {
@@ -10,12 +10,22 @@ export async function connectView(outlet: HTMLElement): Promise<void> {
 
   // 280 px is the code's natural size, not a floor: at 200 % zoom the layout is 195 CSS px
   // wide and a fixed 280 pushed the whole page sideways.
-  const qrBox = h("div", { class: "kf-card kf-qr-box p-4 w-full max-w-[280px]" });
+  const qrBox = h("div", { class: "kf-card kf-qr-box p-4 w-full max-w-[280px]" },
+    // The box is on the page before the code arrives: an empty card with nothing in it
+    // reads as a broken page, and it was one when the request failed.
+    h("p", { class: "text-[13px]", style: "color: var(--kf-muted)" }, "Making a code…"));
   const deviceList = h("div", { class: "kf-card overflow-hidden" });
   const fingerprintEl = h("p", { class: "kf-mono text-[11px] break-all", style: "color: var(--kf-muted)" });
 
   async function load(): Promise<void> {
-    const res = await api.devices();
+    let res: { devices: Device[]; fingerprint: string };
+    try {
+      res = await api.devices();
+    } catch (err) {
+      deviceList.replaceChildren(h("p", { class: "p-4 text-[13px]", style: "color: var(--kf-danger)" },
+        personMessage(err, "Could not read the paired devices. Try Refresh devices.")));
+      return;
+    }
     devices = res.devices;
     fingerprint = res.fingerprint;
     fingerprintEl.textContent = `server fingerprint ${fingerprint}`;
@@ -40,7 +50,13 @@ export async function connectView(outlet: HTMLElement): Promise<void> {
   }
 
   async function newCode(): Promise<void> {
-    qr = await api.pairQr();
+    try {
+      qr = await api.pairQr();
+    } catch (err) {
+      qrBox.replaceChildren(h("p", { class: "text-[13px]", style: "color: var(--kf-danger)" },
+        personMessage(err, "Could not make a code. Try New code again.")));
+      return;
+    }
     qrBox.replaceChildren(
       h("div", { html: qr.svg, class: "mb-3", "aria-hidden": "true" }),
       h("p", { class: "kf-label mb-1" }, "Pairing code"),
