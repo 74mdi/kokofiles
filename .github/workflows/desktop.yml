@@ -78,3 +78,19 @@ jobs:
       - name: tests
         working-directory: desktop
         run: cargo test
+
+      # A passing compile is not something anyone can run. This is the binary itself,
+      # release profile, so a Windows machine can download it and start the client
+      # instead of taking our word for it.
+      - name: release build
+        working-directory: desktop
+        run: cargo build --release
+
+      - name: upload the Windows binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: kfiles-desktop-windows
+          path: |
+            desktop/target/release/kfiles-desktop.exe
+          if-no-files-found: error
+          retention-days: 30
