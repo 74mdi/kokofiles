@@ -54,12 +54,20 @@ def main() -> int:
         after = after_dir / name
         control = control_dir / name
         if not after.exists():
-            print(f"  {name}: missing in {after_dir}")
+            # A screen that has no after-image cannot be compared, and skipping it used to let
+            # the run finish with "0 real" and exit 0: a build that lost a screen passed the
+            # comparison because there was nothing left to look at.
+            real.append(f"{name}: missing in {after_dir}")
             continue
         before_img = Image.open(before_dir / name)
         change_px, change_box = changed_pixels(before_img, Image.open(after))
         control_px, _ = changed_pixels(before_img, Image.open(control)) if control.exists() else (0, None)
-        if change_px <= 0:
+        if change_px == -1:
+            # changed_pixels answers -1 for a size mismatch, and `<= 0` counted that as
+            # identical: a page that grew taller was reported as unchanged.
+            real.append(f"{name}: different size, {Image.open(before_dir / name).size} became {Image.open(after).size}")
+            continue
+        if change_px == 0:
             identical += 1
             continue
         # Content differs in the control too, and in the same place: this page is dynamic.
