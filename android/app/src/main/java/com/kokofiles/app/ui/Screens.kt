@@ -1370,21 +1370,6 @@ private fun typeBadge(name: String): String {
 }
 
 
-// Every list screen says what it is when it is empty and offers the one action
-// that fills it.
-@Composable
-private fun EmptyNote(title: String, body: String, actionLabel: String? = null, onAction: (() -> Unit)? = null) {
-    val tokens = LocalTokens.current
-    Column(Modifier.fillMaxWidth().padding(top = 20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(title, style = MaterialTheme.typography.bodyMedium)
-        Text(body, style = MaterialTheme.typography.bodySmall, color = tokens.muted)
-        if (actionLabel != null && onAction != null) {
-            Spacer(Modifier.height(8.dp))
-            OutlinedButton(onClick = onAction, shape = RoundedCornerShape(tokens.radius.dp)) { Text(actionLabel) }
-        }
-    }
-}
-
 // A name and a mono value on one line, hairline under it: the Ink row for the
 // screens that are settings rather than files.
 @Composable
@@ -1749,7 +1734,16 @@ fun SharesScreen(api: Api) {
         if (loaded && shares.isEmpty()) {
             // No button here: "New link" in the header is the same action, always on
             // screen, and two of them made the screen look like it had two ways in.
-            KfEmpty(context.getString(R.string.shares_empty_title), context.getString(R.string.shares_empty_body))
+            // The empty state carries the action: the header's New link is on screen too,
+            // but the empty state is where the eye is when there is nothing else to read.
+            KfEmpty(
+                context.getString(R.string.shares_empty_title),
+                context.getString(R.string.shares_empty_body),
+            ) {
+                KfBtn(context.getString(R.string.shares_new_link), primary = true, iconRes = R.drawable.kf_plus) {
+                    openNewLink()
+                }
+            }
         }
 
         if (shares.isNotEmpty()) {
