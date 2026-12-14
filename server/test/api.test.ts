@@ -190,6 +190,15 @@ describe("settings and backup", () => {
     await c.call("PATCH", "/api/settings", { design: "ink", theme: "system" });
   });
 
+  test("a body that will not parse is refused, not treated as an empty patch", async () => {
+    const before = (await c.call("GET", "/api/settings")).json.settings;
+    const res = await c.raw("/api/settings", { method: "PATCH", headers: { "content-type": "application/json" }, body: "{not json" });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe("bad_json");
+    const after = (await c.call("GET", "/api/settings")).json.settings;
+    expect(after).toEqual(before);
+  });
+
   test("export-all is a zip with the index", async () => {
     const res = await c.raw("/api/settings/export-all");
     expect(res.status).toBe(200);

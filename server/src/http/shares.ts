@@ -1,7 +1,7 @@
 // Share links: create with expiry and optional password, revoke, and the public read side.
 import type { App, Ctx } from "../types.ts";
 import { HttpError, requireUser } from "./auth.ts";
-import { getFile } from "./common.ts";
+import { getFile, readJsonBody } from "./common.ts";
 import { errorResponse, jsonResponse, now, uid } from "../util.ts";
 import { existsSync } from "node:fs";
 
@@ -13,7 +13,7 @@ export function registerShareRoutes(app: App): void {
   app.router.post("/api/shares", (ctx) => {
     const user = requireUser(ctx.user);
     return (async () => {
-      const body = (await ctx.req.json().catch(() => null)) as { file_id?: string; expires_hours?: number; password?: string } | null;
+      const body = await readJsonBody<{ file_id?: string; expires_hours?: number; password?: string }>(ctx.req);
       if (!body?.file_id) throw new HttpError(400, "bad_request", "Send { file_id }.");
       const file = getFile(app, user.id, body.file_id);
       const slug = Buffer.from(crypto.getRandomValues(new Uint8Array(9))).toString("base64url");

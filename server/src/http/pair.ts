@@ -1,5 +1,6 @@
 // Phone pairing: one-time code + QR, device registration with a device API token.
 import type { App, Ctx } from "../types.ts";
+import { readJsonBody } from "./common.ts";
 import { getJsonSetting, setJsonSetting } from "../db.ts";
 import { HttpError, newApiToken, requireUser } from "./auth.ts";
 import { errorResponse, jsonResponse, now } from "../util.ts";
@@ -42,7 +43,7 @@ export function registerPairRoutes(app: App): void {
 
   app.router.post("/api/pair/claim", (ctx) => {
     return (async () => {
-      const body = (await ctx.req.json().catch(() => null)) as { code?: string; name?: string; platform?: string; pubkey?: string } | null;
+      const body = await readJsonBody<{ code?: string; name?: string; platform?: string; pubkey?: string }>(ctx.req);
       if (!body?.code) throw new HttpError(400, "bad_request", "Send { code, name, platform }.");
       const row = db.query<{ code: string; user_id: string; expires_at: number; claimed_at: number | null }, [string]>(
         "SELECT * FROM pair_codes WHERE code = ?",
@@ -76,7 +77,7 @@ export function registerPairRoutes(app: App): void {
   app.router.patch("/api/devices/:id", (ctx) => {
     const user = requireUser(ctx.user);
     return (async () => {
-      const body = (await ctx.req.json().catch(() => ({}))) as { seen?: boolean; name?: string };
+      const body = await readJsonBody<{ seen?: boolean; name?: string }>(ctx.req);
       if (body.seen) db.query("UPDATE devices SET last_seen_at = ? WHERE id = ? AND user_id = ?").run(now(), ctx.params.id, user.id);
       if (body.name) db.query("UPDATE devices SET name = ? WHERE id = ? AND user_id = ?").run(body.name.slice(0, 80), ctx.params.id, user.id);
       return jsonResponse({ ok: true });

@@ -1,5 +1,6 @@
 // Session login/logout, current user, API tokens.
 import type { App, Ctx } from "../types.ts";
+import { readJsonBody } from "./common.ts";
 import { clearCookie, createSession, HttpError, loginBlocked, newApiToken, noteLoginFailure, requireUser, sessionCookie, verifyPassword } from "./auth.ts";
 import { errorResponse, jsonResponse, now, sha256Hex } from "../util.ts";
 import { clientIp } from "../util.ts";
@@ -13,7 +14,7 @@ export function registerAuthRoutes(app: App): void {
     return (async () => {
       const ip = clientIp(ctx.req);
       if (loginBlocked(ip)) return errorResponse(429, "throttled", "Too many attempts. Wait ten minutes.");
-      const body = (await ctx.req.json().catch(() => null)) as { username?: string; password?: string } | null;
+      const body = await readJsonBody<{ username?: string; password?: string }>(ctx.req);
       if (!body?.password) throw new HttpError(400, "bad_request", "Send { username, password }.");
       const user = await verifyPassword(db, body.username ?? "owner", body.password);
       if (!user) {
@@ -58,7 +59,7 @@ export function registerAuthRoutes(app: App): void {
   app.router.post("/api/tokens", (ctx) => {
     const user = requireUser(ctx.user);
     return (async () => {
-      const body = (await ctx.req.json().catch(() => ({}))) as { name?: string };
+      const body = await readJsonBody<{ name?: string }>(ctx.req);
       const made = newApiToken(db, user.id, body.name?.trim() || "api token");
       return jsonResponse({ id: made.id, token: made.token, note: "This is the only time the token is shown." }, { status: 201 });
     })();

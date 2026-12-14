@@ -1,7 +1,7 @@
 // Resumable, integrity-checked uploads: init -> PUT chunks -> state -> finish, plus single-shot raw upload.
 import type { App, Ctx } from "../types.ts";
 import { HttpError, requireUser } from "./auth.ts";
-import { ensureFolder, fileJson, type FolderRow } from "./common.ts";
+import { ensureFolder, fileJson, type FolderRow, readJsonBody } from "./common.ts";
 import { ingestFile } from "../storage/ingest.ts";
 import { errorResponse, jsonResponse, newHasher, normalisePath, now, parseJsonColumn, safeName, sha256Hex, uid } from "../util.ts";
 import { mkdirSync, existsSync, rmSync, statSync, readdirSync } from "node:fs";
@@ -29,7 +29,7 @@ export function registerUploadRoutes(app: App): void {
   app.router.post("/api/upload/init", (ctx) => {
     const user = requireUser(ctx.user);
     return (async () => {
-      const body = (await ctx.req.json().catch(() => null)) as { path?: string; name?: string; size?: number; sha256?: string; chunk_size?: number } | null;
+      const body = await readJsonBody<{ path?: string; name?: string; size?: number; sha256?: string; chunk_size?: number }>(ctx.req);
       if (!body?.name || typeof body.size !== "number" || !body.sha256) throw new HttpError(400, "bad_request", "Send { path, name, size, sha256 }.");
       if (!/^[0-9a-f]{64}$/.test(body.sha256)) throw new HttpError(400, "bad_request", "sha256 must be 64 lowercase hex characters.");
       const folder = ensureFolder(app, user.id, normalisePath(body.path ?? "/"));

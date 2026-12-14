@@ -6,7 +6,7 @@ import { errorResponse, jsonResponse, now, parseJsonColumn, toCsv, uid } from ".
 import { zipStream, type ZipEntry } from "../zip.ts";
 import { DESIGNS } from "../design.ts";
 import { storageSummary } from "./authroutes.ts";
-import type { FileRow } from "./common.ts";
+import { readJsonBody, type FileRow } from "./common.ts";
 import { existsSync } from "node:fs";
 
 export type Settings = {
@@ -44,7 +44,7 @@ export function registerSettingsRoutes(app: App): void {
   app.router.patch("/api/settings", (ctx) => {
     requireUser(ctx.user);
     return (async () => {
-      const body = (await ctx.req.json().catch(() => ({}))) as Partial<Settings>;
+      const body = await readJsonBody<Settings>(ctx.req);
       const current = readSettings(app);
       const next: Settings = { ...current };
       // Any design the server knows, not two names written out here: a design
@@ -147,7 +147,7 @@ export function registerSettingsRoutes(app: App): void {
   app.router.post("/api/settings/wipe", (ctx) => {
     const user = requireUser(ctx.user);
     return (async () => {
-      const body = (await ctx.req.json().catch(() => ({}))) as { files?: boolean; confirm?: string };
+      const body = await readJsonBody<{ files?: boolean; confirm?: string }>(ctx.req);
       if (body.confirm !== "wipe") throw new HttpError(400, "bad_request", 'Send { confirm: "wipe" } to proceed.');
       db.query("DELETE FROM files WHERE user_id = ?").run(user.id);
       db.query("DELETE FROM folders WHERE user_id = ? AND path != '/'").run(user.id);

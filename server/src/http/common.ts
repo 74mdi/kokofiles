@@ -40,6 +40,26 @@ export function createFolder(app: App, userId: string, parentPath: string, name:
   return folderByPath(app, userId, path)!;
 }
 
+/**
+ * The request body, or a named 400 when it cannot be read. A body that will not parse
+ * is not an empty patch: answering 200 to a change that was never applied reads to a
+ * person as saved.
+ */
+export async function readJsonBody<T extends object>(req: Request): Promise<Partial<T>> {
+  const text = await req.text();
+  if (!text.trim()) return {};
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new HttpError(400, "bad_json", "The request body is not valid JSON.");
+  }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new HttpError(400, "bad_json", "The request body must be a JSON object.");
+  }
+  return parsed as Partial<T>;
+}
+
 export function getFile(app: App, userId: string, id: string): FileRow {
   const row = app.db.query<FileRow, [string, string]>("SELECT * FROM files WHERE id = ? AND user_id = ? AND deleted_at IS NULL").get(id, userId);
   if (!row) throw new HttpError(404, "not_found", "No such file.");

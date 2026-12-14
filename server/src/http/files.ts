@@ -1,7 +1,7 @@
 // Files and folders: listing, search, download with Range, rename/move, trash, batch, zip, thumbs.
 import type { App, Ctx } from "../types.ts";
 import { HttpError, requireUser } from "./auth.ts";
-import { breadcrumbs, createFolder, ensureFolder, fileJson, folderByPath, folderJson, getFile, uniqueName, type FileRow, type FolderRow } from "./common.ts";
+import { breadcrumbs, createFolder, ensureFolder, fileJson, folderByPath, folderJson, getFile, readJsonBody, uniqueName, type FileRow, type FolderRow } from "./common.ts";
 import { errorResponse, jsonResponse, mimeFor, normalisePath, now, safeName } from "../util.ts";
 import { rmSync, existsSync } from "node:fs";
 import { thumbFor } from "../thumbs.ts";
@@ -148,7 +148,7 @@ export function registerFileRoutes(app: App): void {
     const user = requireUser(ctx.user);
     const file = getFile(app, user.id, ctx.params.id);
     return (async () => {
-      const body = (await ctx.req.json().catch(() => ({}))) as { name?: string; path?: string; tags?: string[] };
+      const body = await readJsonBody<{ name?: string; path?: string; tags?: string[] }>(ctx.req);
       const oldFolder = db.query<FolderRow, [string]>("SELECT * FROM folders WHERE id = ?").get(file.folder_id)!;
       let folder = oldFolder;
       if (body.path !== undefined) {
@@ -183,7 +183,7 @@ export function registerFileRoutes(app: App): void {
   function batch(ctx: Ctx): Response | Promise<Response> {
     const user = requireUser(ctx.user);
     return (async () => {
-      const body = (await ctx.req.json().catch(() => null)) as { ids?: string[]; op?: string; path?: string } | null;
+      const body = await readJsonBody<{ ids?: string[]; op?: string; path?: string }>(ctx.req);
       if (!body?.ids?.length || !body.op) throw new HttpError(400, "bad_request", "Send { ids, op }.");
       const target = body.path !== undefined ? folderByPath(app, user.id, normalisePath(body.path)) : null;
       if ((body.op === "copy" || body.op === "move") && !target) throw new HttpError(400, "bad_request", "Copy and move need a destination path.");
@@ -228,7 +228,7 @@ export function registerFileRoutes(app: App): void {
   function makeFolder(ctx: Ctx): Response | Promise<Response> {
     const user = requireUser(ctx.user);
     return (async () => {
-      const body = (await ctx.req.json().catch(() => null)) as { path?: string; name?: string } | null;
+      const body = await readJsonBody<{ path?: string; name?: string }>(ctx.req);
       if (!body?.name) throw new HttpError(400, "bad_request", "Send { path, name }.");
       const folder = createFolder(app, user.id, body.path ?? "/", body.name);
       return jsonResponse({ folder: folderJson(folder) }, { status: 201 });
@@ -241,7 +241,7 @@ export function registerFileRoutes(app: App): void {
       const folder = db.query<FolderRow, [string, string]>("SELECT * FROM folders WHERE id = ? AND user_id = ? AND deleted_at IS NULL").get(ctx.params.id, user.id);
       if (!folder) throw new HttpError(404, "not_found", "No such folder.");
       if (folder.path === "/") throw new HttpError(400, "bad_request", "The root folder cannot be renamed.");
-      const body = (await ctx.req.json().catch(() => ({}))) as { name?: string; path?: string };
+      const body = await readJsonBody<{ name?: string; path?: string }>(ctx.req);
       const newName = body.name !== undefined ? safeName(body.name) : folder.name;
       const parentPath = body.path !== undefined ? normalisePath(body.path) : folder.path.slice(0, folder.path.lastIndexOf("/")) || "/";
       const parent = ensureFolder(app, user.id, parentPath);

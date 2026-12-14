@@ -1,7 +1,7 @@
 // Webhook tokens (bot uploads), endpoints (outbound events), logs, test ping, and the public /hook/:token intake.
 import type { App, Ctx } from "../types.ts";
 import { HttpError, requireUser } from "./auth.ts";
-import { ensureFolder, fileJson, type FolderRow } from "./common.ts";
+import { ensureFolder, fileJson, type FolderRow, readJsonBody } from "./common.ts";
 import { ingestFile } from "../storage/ingest.ts";
 import { errorResponse, jsonResponse, newHasher, normalisePath, now, parseJsonColumn, safeName, sha256Hex, uid } from "../util.ts";
 import { generateSecret, sign, ID_HEADER, SIGNATURE_HEADER, TIMESTAMP_HEADER } from "../webhooks/sign.ts";
@@ -33,7 +33,7 @@ export function registerWebhookRoutes(app: App): void {
   app.router.post("/api/webhooks/tokens", (ctx) => {
     const user = requireUser(ctx.user);
     return (async () => {
-      const body = (await ctx.req.json().catch(() => ({}))) as { name?: string; path?: string; max_bytes?: number; expires_hours?: number };
+      const body = await readJsonBody<{ name?: string; path?: string; max_bytes?: number; expires_hours?: number }>(ctx.req);
       const folder = ensureFolder(app, user.id, normalisePath(body.path ?? "/bot-uploads"));
       const token = "whk_" + Buffer.from(crypto.getRandomValues(new Uint8Array(18))).toString("base64url");
       const id = uid();
@@ -50,7 +50,7 @@ export function registerWebhookRoutes(app: App): void {
   app.router.patch("/api/webhooks/tokens/:id", (ctx) => {
     const user = requireUser(ctx.user);
     return (async () => {
-      const body = (await ctx.req.json().catch(() => ({}))) as { enabled?: boolean; max_bytes?: number; expires_hours?: number; name?: string };
+      const body = await readJsonBody<{ enabled?: boolean; max_bytes?: number; expires_hours?: number; name?: string }>(ctx.req);
       const row = db.query<TokenRow, [string, string]>("SELECT * FROM webhook_tokens WHERE id = ? AND user_id = ?").get(ctx.params.id, user.id);
       if (!row) throw new HttpError(404, "not_found", "No such webhook token.");
       const enabled = body.enabled === undefined ? row.enabled : body.enabled ? 1 : 0;
@@ -85,7 +85,7 @@ export function registerWebhookRoutes(app: App): void {
   app.router.post("/api/webhooks/endpoints", (ctx) => {
     const user = requireUser(ctx.user);
     return (async () => {
-      const body = (await ctx.req.json().catch(() => null)) as { name?: string; url?: string; events?: string[] | string } | null;
+      const body = await readJsonBody<{ name?: string; url?: string; events?: string[] | string }>(ctx.req);
       if (!body?.url) throw new HttpError(400, "bad_request", "Send { url, events }.");
       await assertSafeTarget(body.url, app.cfg.webhooks.allow_private_targets).catch((err) => {
         throw new HttpError(400, "unsafe_url", `That URL cannot be used: ${err.message}.`);
@@ -102,7 +102,7 @@ export function registerWebhookRoutes(app: App): void {
   app.router.patch("/api/webhooks/endpoints/:id", (ctx) => {
     const user = requireUser(ctx.user);
     return (async () => {
-      const body = (await ctx.req.json().catch(() => ({}))) as { enabled?: boolean; url?: string; events?: string[] | string; name?: string };
+      const body = await readJsonBody<{ enabled?: boolean; url?: string; events?: string[] | string; name?: string }>(ctx.req);
       const row = db.query<EndpointRow, [string, string]>("SELECT * FROM webhook_endpoints WHERE id = ? AND user_id = ?").get(ctx.params.id, user.id);
       if (!row) throw new HttpError(404, "not_found", "No such endpoint.");
       if (body.url) await assertSafeTarget(body.url, app.cfg.webhooks.allow_private_targets);
