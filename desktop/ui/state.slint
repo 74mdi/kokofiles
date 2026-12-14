@@ -350,4 +350,9 @@ export global Logic {
 // outside the window is outside its page.
 export global Probe {
     callback node(string);
+    // Bumped by the capture just before it takes a picture. It is part of every
+    // control's reported string, so bumping it makes every control publish again even
+    // if nothing moved. Without this a static page reports almost nothing, which is
+    // exactly when the picture is taken.
+    in-out property <int> tick: 0;
 }

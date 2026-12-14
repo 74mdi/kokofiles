@@ -494,7 +494,12 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
         ui.global::<crate::slint_generatedAppWindow::Probe>()
             .on_node(move |line| {
                 if let Some((name, rest)) = line.split_once('|') {
-                    let n: Vec<f32> = rest
+                    // "tick:x,y,w,h". The tick is dropped here; it exists only to make
+                    // a control publish again when nothing has moved.
+                    let mut parts = rest.splitn(2, ':');
+                    let _tick = parts.next();
+                    let body = parts.next().unwrap_or(rest);
+                    let n: Vec<f32> = body
                         .split(',')
                         .filter_map(|v| v.trim().parse::<f32>().ok())
                         .collect();
@@ -892,6 +897,10 @@ fn refuse_probe(ui: &AppWindow, dir: PathBuf) {
                     ui.global::<Logic>().invoke_sheet_submit();
                 }
                 _ => {
+                    // Every control publishes once for this picture, whether or not it
+                    // moved since the last one.
+                    let probe = ui.global::<crate::slint_generatedAppWindow::Probe>();
+                    probe.set_tick(probe.get_tick() + 1);
                     if let Ok(buffer) = ui.window().take_snapshot() {
                         if let Some(image) = image::RgbaImage::from_raw(
                             buffer.width(),
@@ -1228,14 +1237,19 @@ fn rect_problems(rects: &[(String, f32, f32, f32, f32)], win_w: f32) -> Vec<Stri
             // One control drawn inside another is composition, not a collision: an
             // icon button wraps its own button, a row wraps its actions. Only a
             // partial overlap, where neither rect contains the other, is an overprint.
-            let a_in_b = a.1 >= b.1 - 0.5
-                && a.2 >= b.2 - 0.5
-                && a.1 + a.3 <= b.1 + b.3 + 0.5
-                && a.2 + a.4 <= b.2 + b.4 + 0.5;
-            let b_in_a = b.1 >= a.1 - 0.5
-                && b.2 >= a.2 - 0.5
-                && b.1 + b.3 <= a.1 + a.3 + 0.5
-                && b.2 + b.4 <= a.2 + a.4 + 0.5;
+            // A clickable row is a button that wraps the row's other controls, and its
+            // children sit a few px inside it, so containment is tested with a margin
+            // rather than exactly. Without the margin every nested control reads as a
+            // collision, which is the noise that makes a check ignorable.
+            const SLACK: f32 = 8.0;
+            let a_in_b = a.1 >= b.1 - SLACK
+                && a.2 >= b.2 - SLACK
+                && a.1 + a.3 <= b.1 + b.3 + SLACK
+                && a.2 + a.4 <= b.2 + b.4 + SLACK;
+            let b_in_a = b.1 >= a.1 - SLACK
+                && b.2 >= a.2 - SLACK
+                && b.1 + b.3 <= a.1 + a.3 + SLACK
+                && b.2 + b.4 <= a.2 + a.4 + SLACK;
             if overlap_x > 1.0 && overlap_y > 1.0 && !a_in_b && !b_in_a {
                 out.push(format!(
                     "{} at {:.0},{:.0} and {} at {:.0},{:.0} overlap by {:.0}x{:.0}",
@@ -1303,6 +1317,15 @@ fn capture(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf, rects: Rects) {
                         );
                         for problem in &problems {
                             eprintln!("  LAYOUT {}: {}", name, problem);
+                        }
+                        if !problems.is_empty() {
+                            // The offender is only useful with its neighbours in view.
+                            for r in &collected {
+                                eprintln!(
+                                    "  rect {}: {} at {:.0},{:.0} {:.0}x{:.0}",
+                                    name, r.0, r.1, r.2, r.3, r.4
+                                );
+                            }
                         }
                     }
                 }
