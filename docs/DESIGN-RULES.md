@@ -51,6 +51,25 @@ the server's error text is now a test (`server/test/messages.test.ts`: 40 messag
 a sentence with a full stop, no errno, no SCREAMING_CONSTANT, no `undefined`). The client may
 show that sentence as it is; it must not invent one.
 
+**A check is only a check if there is a case it refuses.** Five things in this repository
+looked like checks and were not, and every one was found by asking "what would make this exit
+non-zero?" and getting no answer:
+
+- `ci-green.sh record` wrote the record that guards Kotlin compilation from any sha anyone
+  typed, with nothing verified.
+- `contrast.py` printed a ratio table and exited 0 whatever it said.
+- `bundle.mjs` printed the first visit's total and exited 0 whatever it said.
+- The capture harness threw away every seed response, so a failed upload left it
+  photographing a library it had never built, and it still said "seeded".
+- The a11y harness seeded `.pdf` files full of noise and measured them.
+
+The test for a new check is not "does it print the right number" but "name the input that
+makes it fail". If you cannot name one, it is a note, not a check, and a row that rests on it
+is an opinion. Two corollaries: a guard needs its own test, which is what `gate-selftest.py`
+is (it extracts the real gate and proves it refuses a short run, a skip and a missing numbers
+file), and a check whose success path needs a credential needs a read-only mode that can be
+run without one, which is `ci-green.sh check`.
+
 **A hidden page takes its controls with it.** A sheet marked `aria-modal` let Tab walk out to
 the nav behind it, and a second sheet opened on top of the first left the sheet below with
 its Cancel and Save name clipped but still in the DOM. One dialog at a time: close before you
