@@ -184,8 +184,23 @@ Files and Trash keep it to one short line. `webhooks-390.png`, `shares-390.png`.
 **H3. Share does nothing when only folders are selected.**
 `views/files.ts:448-450` builds the id list and returns early when it is empty, and the
 filter before it drops every `folder:` id. So: select a folder, press Share, and there is
-no sheet, no toast, no message — the button is a no-op. Move to… at least surfaces the
-server's 400. `files-selected-390.png` shows a folder selected with Share offered.
+no sheet, no toast, no message — the button is a no-op.
+
+Measured, not inferred: the harness selects the first row (a folder), presses Share and
+counts what appeared — `sheets: 0, notices: 0, toasts: 0`, with the button reporting
+`disabled: false`. Move to… on the same selection at least surfaced the server's 400, and
+Trash was the same no-op in a different way: it called the batch endpoint with an empty
+file list, so it answered 400 and deleted nothing while looking like it should work.
+
+**Fixed** in `web: the selection bar's actions match what is selected, and Trash works on
+folders`. With no files in the selection, Share and Move to… are disabled and both point
+`aria-describedby` at one visible line: "A folder has no share link and cannot be moved
+from here. Trash still works on it." Trash now acts on folders through `trashFolder` as
+well as on files through the batch endpoint, so the button does what it says. Measured
+after: the same script finds `disabled: true`, `aria-describedby: kf-selection-hint` and
+the hint's text, and pressing Trash then confirming takes the folder count from 3 to 2
+with one confirmation and no error.
+`design-audit-shots-web/share-folder-disabled.png`.
 
 **H4. Nothing limits the reading width at 1440.**
 The file table spans 1094 px, so a row's name and its modified time are 700 px apart and
@@ -217,9 +232,9 @@ file names and the six nav labels are clipped, and a horizontal scrollbar appear
 is lost when text is resized, which is what WCAG 1.4.4 asks about.
 `files-390-zoom200.png` against `files-320.png`.
 
-**M4. The selection bar reflows and does not say what it will do.** At 390 px it becomes
-two rows, moves the list down ~90 px, and offers "Share" on a selection Share cannot act
-on (H3). `files-selected-390.png`.
+**M4. The selection bar reflows.** At 390 px it becomes two rows and moves the list down
+~90 px. The actions now match the selection (H3), so what is left here is the reflow, not
+a dead button. `files-selected-390.png`.
 
 **M5. The accent control has no verb.** It reads `Custom ▮ design default` — a word, a
 swatch and a state, with nothing saying that clicking opens a colour picker or that
@@ -285,8 +300,8 @@ action.
 3. **C2, persistent state.** Done: a notices region in the content column. Failures stay
    until dismissed or retried and carry the reason and the code; confirmations leave after
    six seconds; an unhandled rejection becomes a notice, so no handler fails silently.
-4. **H3, Share on a folder.** Either disable the button with a reason or make it explain
-   that a folder has to be zipped first.
+4. **H3, Share on a folder.** Done: Share and Move to… are disabled with one visible
+   reason when the selection holds no files, and Trash acts on folders as well as files.
 5. **H4 and H5, width and the drop zone.** A max reading width at expanded sizes, and the
    drop zone only where a drag exists, with the chunk note moved to the docs.
 6. The rest: M1–M6, then P1–P2.

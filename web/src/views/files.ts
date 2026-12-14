@@ -135,20 +135,42 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
   function renderSelection(): void {
     selectionBar.replaceChildren();
     if (selection.size === 0) return;
-    const ids = [...selection].filter((s) => !s.startsWith("folder:"));
+    const fileIds = [...selection].filter((s) => !s.startsWith("folder:"));
+    const folderIds = [...selection].filter((s) => s.startsWith("folder:")).map((s) => s.slice("folder:".length));
+    // A share link points at one file and the batch endpoint takes file ids, so with
+    // folders in the selection Share and Move have nothing to act on. They say so
+    // instead of doing nothing at all, and Trash handles both kinds.
+    const files = fileIds.length > 0;
+    const hint = files ? null : "A folder has no share link and cannot be moved from here. Trash still works on it.";
     selectionBar.append(
       h("div", { class: "kf-card px-3 py-2 flex flex-wrap items-center gap-2" },
         h("span", { class: "kf-label" }, `${selection.size} selected`),
         h("div", { class: "flex-1" }),
-        h("button", { class: "kf-btn", onClick: () => openShare() }, icon("share", 14), "Share"),
-        h("button", { class: "kf-btn", onClick: () => openMove() }, "Move to…"),
+        h("button", {
+          class: "kf-btn",
+          disabled: !files,
+          "aria-describedby": hint ? "kf-selection-hint" : null,
+          onClick: () => openShare(),
+        }, icon("share", 14), "Share"),
+        h("button", {
+          class: "kf-btn",
+          disabled: !files,
+          "aria-describedby": hint ? "kf-selection-hint" : null,
+          onClick: () => openMove(),
+        }, "Move to…"),
         h("button", { class: "kf-btn kf-btn-danger", onClick: async () => {
-          if (!(await confirmDialog("Move to trash", `Move ${ids.length} file(s) to the trash?`, "Move to trash"))) return;
-          await api.batch(ids, "delete");
-          toast("Moved to trash");
+          const what = [
+            fileIds.length ? `${fileIds.length} file(s)` : "",
+            folderIds.length ? `${folderIds.length} folder(s) and everything in them` : "",
+          ].filter(Boolean).join(" and ");
+          if (!(await confirmDialog("Move to trash", `Move ${what} to the trash?`, "Move to trash"))) return;
+          for (const id of folderIds) await api.trashFolder(id);
+          if (fileIds.length) await api.batch(fileIds, "delete");
+          toast(folderIds.length ? "Moved to trash" : "Moved to trash");
           await refresh();
         } }, icon("trash", 14), "Trash"),
       ),
+      ...(hint ? [h("p", { id: "kf-selection-hint", class: "kf-mono text-[11px] mt-1", style: "color: var(--kf-muted)" }, hint)] : []),
     );
   }
 
@@ -449,7 +471,10 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
 
   function openShare(file?: FileRow): void {
     const ids = file ? [file.id] : [...selection].filter((s) => !s.startsWith("folder:"));
-    if (ids.length === 0) return;
+    if (ids.length === 0) {
+      failureNotice(new Error("A share link points at one file."), "Nothing to share");
+      return;
+    }
     const hours = h("select", { class: "kf-select", "aria-label": "Link expiry" },
       h("option", { value: "0" }, "No expiry"),
       h("option", { value: "1" }, "1 hour"),
