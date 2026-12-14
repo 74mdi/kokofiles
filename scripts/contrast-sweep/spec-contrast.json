@@ -1,0 +1,51 @@
+[
+ {
+  "name": "files-390",
+  "path": "/files",
+  "width": 390,
+  "height": 1400
+ },
+ {
+  "name": "settings-390",
+  "path": "/settings",
+  "width": 390,
+  "height": 1400
+ },
+ {
+  "name": "files-1440",
+  "path": "/files",
+  "width": 1440,
+  "height": 1400
+ },
+ {
+  "name": "settings-1440",
+  "path": "/settings",
+  "width": 1440,
+  "height": 1400
+ },
+ {
+  "name": "shares-390",
+  "path": "/shares",
+  "width": 390,
+  "height": 1400
+ },
+ {
+  "name": "webhooks-390",
+  "path": "/webhooks",
+  "width": 390,
+  "height": 1400
+ },
+ {
+  "name": "trash-390",
+  "path": "/trash",
+  "width": 390,
+  "height": 1400
+ },
+ {
+  "name": "files-195",
+  "path": "/files",
+  "width": 390,
+  "zoom": 2,
+  "height": 1400
+ }
+]

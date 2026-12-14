@@ -70,6 +70,8 @@ The phone notes live in the release body; these belong beside them.
 - The thumbnail route answers `503 thumb_failed` where it used to answer
   `415 no_thumb` for a file it could not process. A type with no thumbnail still
   answers `415`.
-- The `muted` colour is darker in the four light themes, because the token lives in
-  `server/src/design.ts` and every client reads it. The Android theme file is regenerated
-  with it, so the phone app's secondary text gets the same contrast fix.
+- The `muted` colour is darker in the four light themes. The token lives in
+  `server/src/design.ts`, which both clients generate their theme from, so the phone app
+  gets the same fix; its generated `Neutrals.kt` follows with the next Android build
+  rather than in this change, because it is Kotlin and this branch does not push Kotlin
+  that CI has not compiled.

@@ -1,0 +1,33 @@
+[
+ {
+  "name": "nav-320",
+  "path": "/files",
+  "width": 320,
+  "height": 900
+ },
+ {
+  "name": "nav-375",
+  "path": "/files",
+  "width": 375,
+  "height": 900
+ },
+ {
+  "name": "nav-390",
+  "path": "/files",
+  "width": 390,
+  "height": 900
+ },
+ {
+  "name": "nav-414",
+  "path": "/files",
+  "width": 414,
+  "height": 900
+ },
+ {
+  "name": "nav-195",
+  "path": "/files",
+  "width": 390,
+  "zoom": 2,
+  "height": 900
+ }
+]

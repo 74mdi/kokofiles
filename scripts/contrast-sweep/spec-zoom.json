@@ -1,0 +1,20 @@
+[
+ {
+  "name": "zoom-before-files",
+  "path": "/files",
+  "width": 390,
+  "zoom": 2
+ },
+ {
+  "name": "zoom-before-settings",
+  "path": "/settings",
+  "width": 390,
+  "zoom": 2
+ },
+ {
+  "name": "zoom-before-shares",
+  "path": "/shares",
+  "width": 390,
+  "zoom": 2
+ }
+]
