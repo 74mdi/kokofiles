@@ -350,7 +350,11 @@ component FilesPage inherits Rectangle {
                             }
                             if (!(row.has-thumb && State.previews.length > index && State.previews[index].width > 0)) : Icon {
                                 source: row.is-folder ? @image-url("../assets/icons/folder.svg") : @image-url("../assets/icons/file.svg");
-                                size: 22px;
+                                // 40 px, not the 22 px a list row uses: the grid's box is
+                                // 4:3 and tall, and a small glyph in it read as a picture
+                                // that failed to load rather than as the type's mark. The
+                                // web client's grid takes the same 40 px.
+                                size: 40px;
                                 tint: Theme.muted;
                             }
                         }
