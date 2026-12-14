@@ -46,6 +46,8 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import com.kokofiles.app.R
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -186,13 +188,19 @@ fun KfBtn(
         primary -> t.accent
         else -> t.line
     }
+    // A button that destroys something answers with a haptic: it is the one press in
+    // this app where a thumb wants to know it landed before the screen says so.
+    val haptics = LocalHapticFeedback.current
     Row(
         modifier
             .height(34.dp)
             .clip(shape)
             .background(fill)
             .border(1.dp, edge, shape)
-            .clickable { onClick() }
+            .clickable {
+                if (danger) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                onClick()
+            }
             .padding(horizontal = t.space3.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = if (center) {
