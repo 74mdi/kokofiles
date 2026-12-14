@@ -77,7 +77,7 @@ export component SettingsPage inherits Rectangle {
         content-height: max(self.height, body.preferred-height);
         content-y: root.scroll;
         // Reports itself so the check can fail on a scroll area that cannot scroll.
-        out property <string> flick-at: "\{Probe.tick}:\{self.height / 1px},\{self.content-height / 1px},\{body.preferred-height / 1px}";
+        out property <string> flick-at: "\{Probe.tick}:\{self.height / 1px},\{self.content-height / 1px},\{body.preferred-height / 1px},\{self.absolute-position.x / 1px},\{self.absolute-position.y / 1px},\{self.width / 1px},\{self.height / 1px}";
         changed flick-at => { Probe.flick("settings|" + self.flick-at); }
         body := VerticalLayout {
         padding-left: 32px; padding-right: 32px; padding-top: 24px; padding-bottom: 24px;

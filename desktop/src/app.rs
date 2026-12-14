@@ -1325,25 +1325,7 @@ fn stop_name(n: usize) -> &'static str {
 /// screen name alone silenced every problem on that screen, so the Files entry written
 /// for one checkbox overlap was also hiding fourteen real "runs past the window"
 /// problems at 320. A known entry has to describe the problem it covers.
-const KNOWN_LAYOUT: &[(&str, &str, &str)] = &[
-    // A control the sheet body's viewport clipped away still reports its rect, and at
-    // 450x300 the share sheet's five stacked expiry options are taller than the window,
-    // so the check sees an option intersecting the buttons under it. The picture shows
-    // the option cut off at the viewport edge with nothing drawn over them.
-    //
-    // Geometry cannot settle it: the buttons sit below the viewport but inside the span
-    // the taller content covers, so "outside the viewport" drops the buttons too.
-    // Looking at the picture was tried twice - is there ink in the part of the control
-    // nothing else covers - and is not reliable enough to ship: a flat fill reads as
-    // absent, and a strip of dimmed page reads as present depending on what is behind
-    // it. That is the next measurement to build, and this entry is the one thing it
-    // would retire.
-    (
-        "sheet-share",
-        "] at 36,",
-        "an expiry option in the stacked column, scrolled out of the sheet body's viewport: clipped and not drawn, and its rect still reports",
-    ),
-];
+const KNOWN_LAYOUT: &[(&str, &str, &str)] = &[];
 
 /// How many controls each screen must report at the narrow window. A screen that
 /// reports fewer than its floor is a screen the check is not really looking at, and a
@@ -1380,8 +1362,14 @@ type Pages = std::rc::Rc<std::cell::RefCell<Vec<PageRect>>>;
 /// Two interactive controls drawn on top of each other, or a control outside the
 /// window. Both are defects that a picture catches and a rightmost-column count does
 /// not, so the capture reports them and says which two.
-fn rect_problems(rects: &[Rect], win_w: f32, win_h: f32, scrolls: bool) -> Vec<String> {
-    let controls = ["Btn", "RowAction", "IconButton", "Check"];
+fn rect_problems(
+    rects: &[Rect],
+    win_w: f32,
+    win_h: f32,
+    scrolls: bool,
+    viewports: &[(f32, f32, f32, f32)],
+) -> Vec<String> {
+    let controls = ["Btn", "ScrollBtn", "RowAction", "IconButton", "Check"];
     let mut out = Vec::new();
     // A hidden control is laid out and publishes, but nothing draws it, so it can
     // never overlap anything a person sees.
@@ -1402,6 +1390,46 @@ fn rect_problems(rects: &[Rect], win_w: f32, win_h: f32, scrolls: bool) -> Vec<S
                 seen.push(r.clone());
                 true
             }
+        })
+        .collect();
+    // A control inside a scroll area is only drawn inside that area's viewport, but its
+    // rect reports the whole of it. So an option scrolled out of the share sheet's body
+    // read as sitting on top of the buttons pinned below the viewport, and the only way
+    // to clear it was a known entry that silenced the whole screen. Clip each control to
+    // the viewport its centre falls in, and drop it when nothing of it is visible: a
+    // control nobody can see cannot overprint anything.
+    let live: Vec<Rect> = live
+        .into_iter()
+        .filter_map(|mut r| {
+            // Only a control that declared itself inside a scroll area is clipped: it is
+            // drawn where it meets the viewport and nowhere else, and one that is scrolled
+            // right out is drawn nowhere at all, so it cannot overprint the buttons pinned
+            // under the viewport. Everything else is drawn where it says it is.
+            if !r.3.starts_with("ScrollBtn") || viewports.is_empty() {
+                return Some(r);
+            }
+            let found = viewports.iter().find(|(x, y, w, h)| {
+                r.4 < x + w - 0.5
+                    && r.4 + r.6 > *x + 0.5
+                    && r.5 < y + h - 0.5
+                    && r.5 + r.7 > *y + 0.5
+            });
+            let (x, y, w, h) = match found {
+                Some(v) => *v,
+                None => return None,
+            };
+            let x0 = r.4.max(x);
+            let y0 = r.5.max(y);
+            let x1 = (r.4 + r.6).min(x + w);
+            let y1 = (r.5 + r.7).min(y + h);
+            if x1 - x0 <= 0.5 || y1 - y0 <= 0.5 {
+                return None;
+            }
+            r.4 = x0;
+            r.5 = y0;
+            r.6 = x1 - x0;
+            r.7 = y1 - y0;
+            Some(r)
         })
         .collect();
     for (i, a) in live.iter().enumerate() {
@@ -1627,11 +1655,37 @@ fn capture(
                                 who == name.as_str()
                                     || (name.starts_with("sheet-") && who == "sheet")
                             });
+                        // Where each scroll area's viewport is, from the rect every
+                        // scroll area now reports with its heights. Keyed the same way as
+                        // `scrolls`, so a sheet is not handed the page's viewports.
+                        let viewports: Vec<(f32, f32, f32, f32)> = flicks
+                            .borrow()
+                            .iter()
+                            .filter(|line| {
+                                let who = line.split('|').next().unwrap_or("");
+                                who == name.as_str()
+                                    || (name.starts_with("sheet-") && who == "sheet")
+                            })
+                            .filter_map(|line| {
+                                let rest = line.split_once('|').map(|(_, r)| r)?;
+                                let body = rest.split_once(':').map(|(_, b)| b)?;
+                                let n: Vec<f32> = body
+                                    .split(',')
+                                    .filter_map(|v| v.trim().parse::<f32>().ok())
+                                    .collect();
+                                if n.len() >= 7 {
+                                    Some((n[3], n[4], n[5], n[6]))
+                                } else {
+                                    None
+                                }
+                            })
+                            .collect();
                         let mut problems = rect_problems(
                             &collected,
                             state.get_win_w(),
                             state.get_win_h(),
                             scrolls,
+                            &viewports,
                         );
                         // A screen that reports fewer controls than its floor is not
                         // being checked, whatever its problem count says.
@@ -1682,7 +1736,7 @@ fn capture(
                                     .split(',')
                                     .filter_map(|v| v.trim().parse::<f32>().ok())
                                     .collect();
-                                if n.len() == 3 && n[2] > n[0] + 0.5 && n[1] + 0.5 < n[2] {
+                                if n.len() >= 3 && n[2] > n[0] + 0.5 && n[1] + 0.5 < n[2] {
                                     problems.push(format!(
                                         "scroll area {}: viewport {:.0}, content {:.0}, content wants {:.0}, so it cannot scroll",
                                         who, n[0], n[1], n[2]
@@ -3583,6 +3637,7 @@ mod layout_tests {
             320.0,
             400.0,
             false,
+            &[],
         );
         assert_eq!(problems.len(), 1, "{problems:?}");
         assert!(problems[0].contains("past the bottom"), "{problems:?}");
@@ -3596,6 +3651,7 @@ mod layout_tests {
             320.0,
             400.0,
             true,
+            &[],
         );
         assert!(problems.is_empty(), "{problems:?}");
     }
@@ -3607,6 +3663,7 @@ mod layout_tests {
             320.0,
             400.0,
             false,
+            &[],
         );
         assert_eq!(problems.len(), 1, "{problems:?}");
         assert!(problems[0].contains("above the window"), "{problems:?}");
@@ -3622,6 +3679,26 @@ mod layout_tests {
             320.0,
             400.0,
             false,
+            &[],
+        );
+        assert!(problems.is_empty(), "{problems:?}");
+    }
+
+    #[test]
+    fn a_control_scrolled_out_of_its_viewport_is_not_an_overprint() {
+        // The share sheet at 450x300: the body's viewport ends at y 240 and the two
+        // buttons are pinned under it, while the fifth expiry option reports a rect
+        // from y 236 to 270. Clipped to the viewport it is four pixels of option and
+        // nothing on top of the buttons.
+        let problems = rect_problems(
+            &[
+                r("ScrollBtn[Option, never]", 24.0, 236.0, 180.0, 34.0),
+                r("Btn[Cancel]", 24.0, 250.0, 95.0, 34.0),
+            ],
+            450.0,
+            300.0,
+            true,
+            &[(24.0, 100.0, 402.0, 140.0)],
         );
         assert!(problems.is_empty(), "{problems:?}");
     }
@@ -3637,6 +3714,7 @@ mod layout_tests {
             320.0,
             400.0,
             false,
+            &[],
         );
         assert!(problems.is_empty(), "{problems:?}");
     }
