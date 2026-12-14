@@ -367,6 +367,20 @@ tree, a failed typecheck or build, and any android tree on main that CI has neve
 compiled; `bash scripts/ci-green.sh record <sha>` stores the android tree of a
 commit whose android workflow came back green.
 
+Work from a topic branch and push that branch at main: `bash scripts/safe-push.sh
+my-branch:main`. Three people build in this repo at once, so a local `main` is a copy
+of a branch that has moved since you last looked, and committing onto it puts your work
+under someone else's tip without anyone deciding that. `safe-push` prints three lines
+before it pushes, and they are the check:
+
+    safe-push: origin/main <sha>
+    safe-push: local main  <sha>
+    safe-push: local main is NOT origin/main; this push sends <ref>, not local main
+
+The first two are the same commit only when nothing has moved; when they differ, the
+third line names what is actually being sent, which is the line to read. The script
+checks the ref you named, not the branch you happen to be standing on.
+
 There is a `.githooks/pre-push` hook that runs the same script, installed with
 `bash scripts/install-hooks.sh`. Do not rely on it alone: hooks are not cloned, and
 some build environments disable them outright (this one sets
