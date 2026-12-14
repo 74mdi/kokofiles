@@ -373,8 +373,19 @@ component FilesPage inherits Rectangle {
 
         // The table: head, then rows. With nothing to list the card is gone, so the
         // empty state below is the only thing on the page and the only thing to do.
-        if (!State.grid && State.rows.length > 0) : Card {
+        // The table sits in a box that takes the height left over, so the card can take
+        // its content height and stop at the box. At 1440 a three-row folder used to draw
+        // 500 px of empty white under its last row, which reads as rows that failed to
+        // load. A long folder still fills the box and scrolls inside the same card.
+        table-box := Rectangle {
             vertical-stretch: 1;
+            background: transparent;
+        if (!State.grid && State.rows.length > 0) : Card {
+            // Pinned to the top of its box: a Rectangle's children would otherwise sit
+            // centred in it, which floated the table into the middle of the page.
+            y: 0px;
+            width: 100%;
+            height: Math.min(32px + State.rows.length * Theme.row-height, table-box.height);
             Rectangle {
                 height: 32px;
                 background: Theme.surface2;
@@ -436,6 +447,8 @@ component FilesPage inherits Rectangle {
                 }
             }
         }
+        }
+
         // Two different empties, told differently: a folder with nothing in it, and a
         // search that found nothing. The second used to read "This folder is empty" and
         // offer to upload into a folder the user was only searching.
