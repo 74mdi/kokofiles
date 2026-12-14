@@ -69,6 +69,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -330,21 +331,23 @@ fun FilesScreen(
     val scope = rememberCoroutineScope()
     val plain = tokens.sheet.isEmpty()
 
-    var path by remember { mutableStateOf("/") }
+    // rememberSaveable, not remember: rotating the phone used to drop the person back
+    // at the Files root with their search and selection gone.
+    var path by rememberSaveable { mutableStateOf("/") }
     var folders by remember { mutableStateOf<List<FolderDto>>(emptyList()) }
     var files by remember { mutableStateOf<List<FileDto>>(emptyList()) }
     var totalFiles by remember { mutableStateOf(0) }
     var totalFolders by remember { mutableStateOf(0) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
-    var query by remember { mutableStateOf("") }
-    var sort by remember { mutableStateOf("name") }
+    var query by rememberSaveable { mutableStateOf("") }
+    var sort by rememberSaveable { mutableStateOf("name") }
     // List is the default, the same as the site. The toggle sits in the toolbar,
     // where the site keeps it.
-    var gridView by remember { mutableStateOf(false) }
+    var gridView by rememberSaveable { mutableStateOf(false) }
     var sortOpen by remember { mutableStateOf(false) }
     // selection holds file ids and "folder:<id>" entries, the same shape the site uses
-    var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var selected by rememberSaveable { mutableStateOf<Set<String>>(emptySet()) }
     var newFolderOpen by remember { mutableStateOf(false) }
     var newFolderName by remember { mutableStateOf("") }
     var notice by remember { mutableStateOf<String?>(null) }

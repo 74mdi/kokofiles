@@ -31,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -154,7 +155,8 @@ fun KFilesRoot(prefs: Prefs) {
     var accent by remember { mutableStateOf(prefs.accent) }
     val motion = motionEnabled(prefs.reducedMotion)
     var paired by remember { mutableStateOf(prefs.token != null && prefs.serverUrl.isNotBlank()) }
-    var tab by remember { mutableStateOf(Tab.Files) }
+    // The tab survives rotation: losing the screen you were on reads as a restart.
+    var tab by rememberSaveable { mutableStateOf(Tab.Files) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
