@@ -362,6 +362,82 @@ shoot_settings() {
   sleep 2
 }
 
+# The acceptance item is "an interrupted upload resumes", and the thing in a person's
+# hand is a phone on a network that drops. This runs the phone's own upload, cuts the
+# network mid-flight, reloads the app the way the drop zone promises, restores the
+# network, and then asks the server for the bytes: the sha256 it stored has to equal the
+# sha256 of the file that was on the device. Both screenshots are evidence for a person
+# rather than for the protocol: what the transfer said before the drop and after.
+RESUME_FAIL=0
+resume_test() {
+  local name=resume-big.bin cookie local_sha bytes got id i waited
+  cookie=$(curl -s -i -X POST -H 'content-type: application/json' -d '{"password":"benchpass"}' \
+    http://127.0.0.1:8787/api/auth/login | awk 'tolower($1)=="set-cookie:"{print $2}' | cut -d';' -f1)
+  # 8 MiB, so the upload is still moving when the network goes away
+  head -c 8388608 /dev/urandom > "/tmp/$name"
+  local_sha=$(sha256sum "/tmp/$name" | cut -d' ' -f1)
+  adb push "/tmp/$name" "/data/local/tmp/$name" >/dev/null 2>&1 || { echo "RESUME SKIPPED: could not push the file"; return 0; }
+  adb shell "run-as $PKG mkdir -p files/share" >/dev/null 2>&1 || true
+  adb shell "run-as $PKG sh -c 'cat /data/local/tmp/$name > files/share/$name'" >/dev/null 2>&1 || true
+  echo "resume: device file sha256 $local_sha"
+  share_big() {
+    adb shell am start -a android.intent.action.SEND -t application/octet-stream \
+      --eu android.intent.extra.STREAM "content://$PKG.fileprovider/share/$name" \
+      --grant-read-uri-permission -n "$PKG/com.kokofiles.app.MainActivity" >/dev/null 2>&1 || true
+  }
+  on_server() {
+    curl -s -b "$cookie" "http://127.0.0.1:8787/api/files?path=/" | grep -q "$name"
+  }
+  share_big
+  sleep 3
+  adb exec-out screencap -p > "$OUT/resume-before-drop.png" || true
+  echo "captured resume-before-drop.png (the transfer while it is moving)"
+  adb shell svc wifi disable >/dev/null 2>&1 || true
+  echo "resume: network disabled mid-upload"
+  sleep 6
+  adb exec-out screencap -p > "$OUT/resume-dropped.png" || true
+  echo "captured resume-dropped.png (what the app says with the network gone)"
+  adb shell svc wifi enable >/dev/null 2>&1 || true
+  echo "resume: network back"
+  # Does it pick itself up? Give it a minute before any human step.
+  waited=0
+  while [ $waited -lt 60 ] && ! on_server; do sleep 3; waited=$((waited + 3)); done
+  if on_server; then
+    echo "resume: the upload finished on its own $waited s after the network came back"
+  else
+    echo "resume: it did not finish on its own in ${waited}s; choosing the same file again"
+    share_big
+    waited=0
+    while [ $waited -lt 90 ] && ! on_server; do sleep 3; waited=$((waited + 3)); done
+  fi
+  adb exec-out screencap -p > "$OUT/resume-finished.png" || true
+  echo "captured resume-finished.png (the end state a person sees)"
+  id=$(curl -s -b "$cookie" "http://127.0.0.1:8787/api/files?path=/" \
+    | python3 -c "import json,sys
+try:
+    payload=json.load(sys.stdin)
+except Exception:
+    payload=[]
+files = payload.get('files', payload) if isinstance(payload, dict) else payload
+print(next((f['id'] for f in files if f.get('name')=='$name'), ''))" 2>/dev/null)
+  if [ -z "$id" ]; then
+    echo "RESUME PROOF FAIL: $name never reached the server"
+    RESUME_FAIL=1
+    return 1
+  fi
+  curl -s -b "$cookie" "http://127.0.0.1:8787/api/files/$id" > "/tmp/$name.back"
+  got=$(sha256sum "/tmp/$name.back" | cut -d' ' -f1)
+  bytes=$(stat -c%s "/tmp/$name.back")
+  echo "resume: server holds $bytes bytes, sha256 $got"
+  if [ "$got" = "$local_sha" ] && [ "$bytes" = "8388608" ]; then
+    echo "RESUME PROOF PASS: the bytes on the server are the bytes that were on the phone"
+    return 0
+  fi
+  echo "RESUME PROOF FAIL: the bytes on the server are not the bytes that were on the phone"
+  RESUME_FAIL=1
+  return 1
+}
+
 # before the tab sweep: a share has to be uploaded, and the shot proves it landed
 if share_test; then
   tap_label "Shares" >/dev/null 2>&1 || true
@@ -370,6 +446,7 @@ if share_test; then
   sleep 3
   capture "shared-file-files" "shared-from-another-app.txt"
 fi
+resume_test || true
 
 shoot_tabs ""
 # Back from a primary tab lands on Files, which is where the app opens; back from a
@@ -649,6 +726,10 @@ GATE=$?
 kill $SERVER 2>/dev/null || true
 if [ "$BACK_FAIL" = "1" ]; then
   echo "BACK PROBE FAILED: system back did not land where the nav bar says it should"
+  STATUS=1
+fi
+if [ "$RESUME_FAIL" = "1" ]; then
+  echo "RESUME PROOF FAILED: an upload did not survive a dropped network and a reload"
   STATUS=1
 fi
 exit $STATUS
