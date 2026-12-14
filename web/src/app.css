@@ -475,6 +475,15 @@ body {
   background: var(--kf-success);
 }
 
+/* A notice sits in the page and stays there; the bar says which kind it is without
+   spending a colour on the whole row. */
+.kf-notice[data-tone="bad"] {
+  box-shadow: inset 2px 0 0 var(--kf-danger);
+}
+.kf-notice[data-tone="ok"] {
+  box-shadow: inset 2px 0 0 var(--kf-success);
+}
+
 .kf-toast {
   position: fixed;
   left: 50%;

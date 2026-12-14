@@ -2,7 +2,7 @@
 import { api } from "./api.ts";
 import { Router } from "./router.ts";
 import { applyAppearance, loadSession, saveSettings, store } from "./state.ts";
-import { copyText, formatBytes, h, icon, toast } from "./ui.ts";
+import { copyText, failureNotice, formatBytes, h, icon, mountNotices, toast } from "./ui.ts";
 import { filesView } from "./views/files.ts";
 import { sharesView } from "./views/shares.ts";
 import { webhooksView } from "./views/webhooks.ts";
@@ -22,6 +22,7 @@ const NAV = [
 ];
 
 const router = new Router();
+let rejectionHookInstalled = false;
 
 export function nav(href: string): void {
   void router.navigate(href);
@@ -102,7 +103,7 @@ function rail(): HTMLElement {
                   await saveSettings({ design });
                   refreshChrome();
                   toast(design === "ink" ? "Ink" : "Trove");
-                } catch { toast("Could not switch design", { tone: "bad" }); }
+                } catch (err) { failureNotice(err, "That design was not applied"); }
               },
             }, design === "ink" ? "Ink" : "Trove"),
           ),
@@ -157,9 +158,11 @@ async function onSignedIn(root: HTMLElement): Promise<void> {
 async function bootApp(root: HTMLElement): Promise<void> {
   root.replaceChildren();
 
+  const notices = h("div", { class: "px-5 md:px-8 pt-4 max-w-[1160px]" });
   const outlet = h("main", { class: "px-5 md:px-8 py-6 pb-24 md:pb-10 max-w-[1160px]" });
-  const shell = h("div", { class: "min-h-dvh md:ml-[220px]" }, outlet);
+  const shell = h("div", { class: "min-h-dvh md:ml-[220px]" }, notices, outlet);
   root.append(rail(), shell, mobileNav());
+  mountNotices(notices);
 
   // The query string is part of this screen's state: a search, a sort and a
   // direction live in the URL. These two routes used to hand the view an empty
@@ -179,6 +182,16 @@ async function bootApp(root: HTMLElement): Promise<void> {
   router.mount(outlet);
   await router.render();
   refreshChrome();
+
+  // A rejection nobody caught is still something a person needs to know: an onClick that
+  // awaited a failed request used to leave the screen exactly as it was, with the reason
+  // in a console they never open. One listener, once, for every handler in the client.
+  if (!rejectionHookInstalled) {
+    rejectionHookInstalled = true;
+    window.addEventListener("unhandledrejection", (e) => {
+      failureNotice(e.reason, "");
+    });
+  }
 
   document.addEventListener("click", (e) => {
     const link = (e.target as HTMLElement | null)?.closest("a[href^='/']") as HTMLAnchorElement | null;

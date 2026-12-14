@@ -150,6 +150,18 @@ person cannot tell a saved change from a failed one. The upload panel is the one
 with a persistent row, and its "Clear done" button removes the only evidence that a
 transfer failed. Reload, or look away, and the answer is gone.
 
+**Fixed** in `web: a failure stays in the page until it is dismissed or retried`. There is
+now a notices region at the top of the content column, drawn in the page and not over it,
+fed by `notify()` / `failureNotice()` in `ui.ts`. A failure stays until it is dismissed or
+retried and carries the server's own sentence plus its error code; a confirmation leaves
+after six seconds. The upload panel's row is the shape it reuses: one row, the state line
+in mono, the reason under it. Two things make it cover the whole client rather than the
+handful of call sites I edited: every `catch` that used to `toast()` now calls
+`failureNotice()`, and a single `unhandledrejection` listener turns any handler that
+awaited a failed request into a notice, which is what the settings saves, the trash
+restore, the share revoke and the device revoke were doing silently.
+`design-audit-shots-web/notice-390.png`.
+
 ### High
 
 **H1. Body text is below 4.5:1 on every screen, at both widths.**
@@ -270,9 +282,9 @@ action.
 2. **H1 and H2, contrast and the subtitle.** Darken `muted` until it clears 4.5:1 on the
    surface it sits on, lift the nav label from 10 px to 11–12 px with the tracking pulled
    in, and stop setting sentences in `.kf-label`.
-3. **C2, persistent state.** A confirmation line that survives the action (in the page,
-   not over it), and an error surface that keeps the last failure with its reason and a
-   retry.
+3. **C2, persistent state.** Done: a notices region in the content column. Failures stay
+   until dismissed or retried and carry the reason and the code; confirmations leave after
+   six seconds; an unhandled rejection becomes a notice, so no handler fails silently.
 4. **H3, Share on a folder.** Either disable the button with a reason or make it explain
    that a folder has to be zipped first.
 5. **H4 and H5, width and the drop zone.** A max reading width at expanded sizes, and the

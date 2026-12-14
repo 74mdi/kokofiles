@@ -142,6 +142,91 @@ export function toast(message: string, opts: { tone?: "ok" | "bad" } = {}): void
   }, 2600);
 }
 
+export type Notice = {
+  id: string;
+  tone: "ok" | "bad";
+  title: string;
+  detail?: string;
+  retry?: () => unknown;
+};
+
+const notices: Notice[] = [];
+let noticesHost: HTMLElement | null = null;
+
+/** The region notices are drawn in. The shell sets it once; a screen never does. */
+export function mountNotices(host: HTMLElement): void {
+  noticesHost = host;
+  renderNotices();
+}
+
+/**
+ * Something a person needs to know, drawn in the page rather than over it. A failure
+ * stays until it is dismissed or retried; a confirmation goes after a few seconds. The
+ * toast is for the second kind only: a failure that exists for 2.6 seconds and leaves no
+ * record is a failure nobody saw.
+ */
+export function notify(n: Omit<Notice, "id">): string {
+  const id = Math.random().toString(36).slice(2, 10);
+  notices.unshift({ ...n, id });
+  if (notices.length > 6) notices.length = 6;
+  renderNotices();
+  if (n.tone === "ok") window.setTimeout(() => dismissNotice(id), 6000);
+  return id;
+}
+
+export function dismissNotice(id: string): void {
+  const i = notices.findIndex((n) => n.id === id);
+  if (i < 0) return;
+  notices.splice(i, 1);
+  renderNotices();
+}
+
+/** A failed action, said in full: what was being done, what the server answered, and
+ *  the code, which is the part a person can quote when they ask for help. */
+export function failureNotice(err: unknown, what: string, retry?: () => unknown): void {
+  const message = err instanceof Error ? err.message : String(err);
+  const code = (err as { code?: string } | null)?.code;
+  // The API's own messages are written as sentences for a person, so when there is
+  // nothing useful to add in front of them, they are the title on their own.
+  notify({ tone: "bad", title: what ? `${what}: ${message}` : message, detail: code ? `error ${code}` : undefined, retry });
+}
+
+function renderNotices(): void {
+  if (!noticesHost) return;
+  noticesHost.replaceChildren();
+  if (notices.length === 0) {
+    noticesHost.hidden = true;
+    return;
+  }
+  noticesHost.hidden = false;
+  noticesHost.append(
+    h("div", { class: "kf-card mb-4", role: "status", "aria-live": "polite" },
+      ...notices.map((n) =>
+        h("div", { class: "kf-row kf-notice", "data-tone": n.tone, style: "min-height:48px" },
+          h("div", { class: "flex-1 min-w-0" },
+            h("p", { class: "text-[13px] break-words" }, n.title),
+            n.detail ? h("p", { class: "kf-mono text-[11px] mt-0.5 break-words", style: "color: var(--kf-muted)" }, n.detail) : null,
+          ),
+          n.retry
+            ? h("button", {
+                class: "kf-btn text-[12px]",
+                onClick: async () => {
+                  dismissNotice(n.id);
+                  try {
+                    await n.retry!();
+                  } catch (err) {
+                    failureNotice(err, n.title.split(":")[0] || "That did not work", n.retry);
+                  }
+                },
+              }, "Try again")
+            : null,
+          h("button", { class: "kf-btn kf-icon-btn kf-btn-quiet", "aria-label": "Dismiss", onClick: () => dismissNotice(n.id) }, icon("close", 14)),
+        ),
+      ),
+    ),
+  );
+}
+
 export type SheetOptions = { title: string; body: Node; actions?: { label: string; primary?: boolean; danger?: boolean; onClick: () => void | Promise<void> }[]; onClose?: () => void };
 
 export function sheet(opts: SheetOptions): () => void {

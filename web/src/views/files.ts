@@ -4,7 +4,7 @@ import { copyAndSay, refreshChrome, nav } from "../main.ts";
 import { store } from "../state.ts";
 import { uploads, type UploadItem } from "../upload.ts";
 import {
-  absoluteTime, confirmDialog, copyText, emptyState, formatBytes, h, icon, prefersReducedMotion, relativeTime, relativeTimeCompact, sheet, staggerIn, toast,
+  absoluteTime, confirmDialog, copyText, emptyState, failureNotice, formatBytes, h, icon, prefersReducedMotion, relativeTime, relativeTimeCompact, sheet, staggerIn, toast,
 } from "../ui.ts";
 import { gsap } from "gsap";
 
@@ -363,7 +363,7 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
             toast("Folder created");
             await refresh();
           } catch (err) {
-            toast(err instanceof Error ? err.message : "Could not create the folder", { tone: "bad" });
+            failureNotice(err, `Could not create the folder ${name.value.trim()}`, () => api.newFolder(path, name.value.trim()));
           }
         } },
       ],
@@ -441,7 +441,7 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
             await api.rename(file.id, { name: name.value.trim() || file.name });
             close();
             await refresh();
-          } catch (err) { toast(err instanceof Error ? err.message : "Could not rename", { tone: "bad" }); }
+          } catch (err) { failureNotice(err, `Could not rename ${file.name}`, () => api.rename(file.id, { name: name.value.trim() || file.name })); }
         } },
       ],
     });
@@ -506,7 +506,7 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
             close();
             toast(`Moved ${ids.length} file(s)`);
             await refresh();
-          } catch (err) { toast(err instanceof Error ? err.message : "Could not move", { tone: "bad" }); }
+          } catch (err) { failureNotice(err, `Could not move ${ids.length} file(s)`, () => api.batch(ids, "move", target.value.trim() || "/")); }
         } },
       ],
     });

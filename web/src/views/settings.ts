@@ -2,7 +2,7 @@
 import { api } from "../api.ts";
 import { refreshChrome, signOut } from "../main.ts";
 import { applyAppearance, saveSettings, store } from "../state.ts";
-import { confirmDialog, emptyState, formatBytes, h, icon, toast } from "../ui.ts";
+import { confirmDialog, emptyState, failureNotice, formatBytes, h, icon, toast } from "../ui.ts";
 
 export async function settingsView(outlet: HTMLElement): Promise<void> {
   // The design card's ring and the applied design come from the same read, so a page
@@ -17,6 +17,12 @@ export async function settingsView(outlet: HTMLElement): Promise<void> {
     store.storage = fresh.storage;
     applyAppearance();
   }
+
+  // saveSettings reverts the control and rejects when the server refuses, so every
+  // caller needs somewhere for that reason to land.
+  const save = (patch: Parameters<typeof saveSettings>[0], what: string): void => {
+    void saveSettings(patch).catch((err) => failureNotice(err, `That ${what} was not saved`));
+  };
 
   const row = (label: string, hint: string, control: Node) =>
     h("div", { class: "flex items-start justify-between gap-6 py-3 kf-rule kf-setting-row" },
@@ -55,7 +61,7 @@ export async function settingsView(outlet: HTMLElement): Promise<void> {
     onChange: (e: Event) => {
       const value = (e.target as HTMLInputElement).value;
       accentHex.textContent = value.toUpperCase();
-      void saveSettings({ accent: value });
+      save({ accent: value }, "accent colour");
     },
   }) as HTMLInputElement;
   // The colour input sits invisibly over the whole control, so a click anywhere on it
@@ -72,7 +78,7 @@ export async function settingsView(outlet: HTMLElement): Promise<void> {
     ),
     store.settings.accent ? h("button", {
       class: "kf-btn kf-btn-quiet text-[11px]",
-      onClick: () => { void saveSettings({ accent: "" }).then(() => { accentHex.textContent = "design default"; accentSwatch.value = "#18181b"; }); },
+      onClick: () => { void saveSettings({ accent: "" }).then(() => { accentHex.textContent = "design default"; accentSwatch.value = "#18181b"; }).catch((err) => failureNotice(err, "That accent reset was not saved")); },
     }, "Reset") : null,
   ) as HTMLElement;
 
@@ -95,7 +101,7 @@ export async function settingsView(outlet: HTMLElement): Promise<void> {
         "aria-pressed": String(store.settings.design === design.id),
         style: store.settings.design === design.id ? "border-color: var(--kf-fg)" : "",
         onClick: async () => {
-          await saveSettings({ design: design.id });
+          try { await saveSettings({ design: design.id }); } catch (err) { failureNotice(err, "That design was not saved"); return; }
           await settingsView(outlet);
           refreshChrome();
           toast(design.name);
@@ -120,17 +126,17 @@ export async function settingsView(outlet: HTMLElement): Promise<void> {
       h("div", { class: "mt-2" },
         row("Theme", "Follows the system unless you pick one.", segmented("Theme", [
           { value: "light", label: "Light" }, { value: "dark", label: "Dark" }, { value: "system", label: "System" },
-        ], store.settings.theme, (v) => void saveSettings({ theme: v }))),
+        ], store.settings.theme, (v) => save({ theme: v }, "theme"))),
         row("Neutral scale", "One scale for the whole palette.", segmented("Scale", [
           { value: "zinc", label: "Zinc" }, { value: "stone", label: "Stone" }, { value: "neutral", label: "Neutral" }, { value: "slate", label: "Slate" },
-        ], store.settings.scale, (v) => void saveSettings({ scale: v }))),
+        ], store.settings.scale, (v) => save({ scale: v }, "neutral scale"))),
         row("Accent", "Used only for selection, focus and active indicators.", accentInput),
         row("Density", "Comfortable on web, compact for long lists.", segmented("Density", [
           { value: "comfortable", label: "Comfortable" }, { value: "compact", label: "Compact" },
-        ], store.settings.density, (v) => void saveSettings({ density: v }))),
+        ], store.settings.density, (v) => save({ density: v }, "density"))),
         row("Motion", "Reduce turns off stagger and route transitions.", segmented("Motion", [
           { value: "auto", label: "Follow system" }, { value: "reduce", label: "Reduce" },
-        ], store.settings.reduced_motion, (v) => void saveSettings({ reduced_motion: v }))),
+        ], store.settings.reduced_motion, (v) => save({ reduced_motion: v }, "motion setting"))),
       ),
     ),
 
