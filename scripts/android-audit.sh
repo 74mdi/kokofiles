@@ -181,6 +181,18 @@ tap_control() {
   return 1
 }
 
+# What a pair of signatures means. The screen is checked for quiet before any control is
+# tapped, because a relative time ("just now" becomes "1 min ago"), a progress row or an
+# animation settling changes the visible text with no tap at all: that change was credited
+# to the tap and reported as a control that works.
+verdict() { # before after screen-was-quiet
+  local before=$1 after=$2 quiet=$3
+  if [ "$before" = "no-dump" ] || [ "$after" = "no-dump" ]; then echo unknown-dump; return; fi
+  if [ "$quiet" != "1" ]; then echo unknown-unstable; return; fi
+  if [ "$before" = "$after" ]; then echo dead; return; fi
+  echo acted
+}
+
 relaunch() {
   adb shell am force-stop "$PKG" >/dev/null 2>&1 || true
   adb shell am start -W -n "$PKG/$ACTIVITY" >/dev/null 2>&1 || true
@@ -207,13 +219,31 @@ PY
 }
 
 SKIP="Files,Shares,Connect,Settings,Webhooks,Trash,Backups"
-total=0; dead=0
+total=0; dead=0; unstable=0
 for screen in $SCREENS; do
   relaunch
-  tap_label "$screen" >/dev/null 2>&1 || true
+  if ! tap_label "$screen" >/dev/null 2>&1; then
+    # The tab label was not on screen, so the dump below would describe whatever screen
+    # was already open and every control under this screen's name would belong to another.
+    echo "AUDIT screen=$screen result=not-reached (its tab label was not on screen; nothing below is about this screen)"
+    continue
+  fi
   sleep 2
   dump
   if [ ! -s "$DIR/ui.xml" ]; then echo "AUDIT screen=$screen result=no-dump"; continue; fi
+  # Is this screen quiet when nothing is tapped? Same 1.5 s the control comparison waits,
+  # so a change that happens on its own is visible here rather than credited to a tap.
+  quiet_before=$(signature)
+  sleep 1.5
+  dump
+  quiet_after=$(signature)
+  if [ "$quiet_before" = "no-dump" ] || [ "$quiet_before" != "$quiet_after" ]; then
+    quiet=0
+    unstable=$((unstable + 1))
+    echo "AUDIT NOTE screen=$screen is not quiet with no tap (its text changes on its own); its results are labelled unknown-unstable"
+  else
+    quiet=1
+  fi
   controls "$SKIP" > "$DIR/$screen.controls"
   # Settings and the file list are taller than the screen; a dump only holds what
   # is composed, so scroll down and add what appears.
@@ -257,19 +287,24 @@ for screen in $SCREENS; do
     fi
     sleep 1.5
     dump; after=$(signature)
-    if [ "$before" = "no-dump" ] || [ "$after" = "no-dump" ]; then
-      # Not evidence either way: say so instead of reporting a no-op.
-      echo "AUDIT screen=$screen control='$label' result=unknown-dump"
-      adb exec-out screencap -p > "$DIR/unknown-$(echo "$screen-$label" | tr -c 'a-zA-Z0-9-' '_').png" || true
-      continue
-    fi
-    if [ "$before" = "$after" ]; then
-      dead=$((dead + 1))
-      echo "AUDIT screen=$screen control='$label' result=dead"
-      adb exec-out screencap -p > "$DIR/dead-$(echo "$screen-$label" | tr -c 'a-zA-Z0-9-' '_').png" || true
-    else
-      echo "AUDIT screen=$screen control='$label' result=acted"
-    fi
+    case $(verdict "$before" "$after" "$quiet") in
+      dead)
+        dead=$((dead + 1))
+        echo "AUDIT screen=$screen control='$label' result=dead"
+        adb exec-out screencap -p > "$DIR/dead-$(echo "$screen-$label" | tr -c 'a-zA-Z0-9-' '_').png" || true
+        ;;
+      acted)
+        echo "AUDIT screen=$screen control='$label' result=acted"
+        ;;
+      unknown-dump)
+        # Not evidence either way: say so instead of reporting a no-op.
+        echo "AUDIT screen=$screen control='$label' result=unknown-dump"
+        adb exec-out screencap -p > "$DIR/unknown-$(echo "$screen-$label" | tr -c 'a-zA-Z0-9-' '_').png" || true
+        ;;
+      *)
+        echo "AUDIT screen=$screen control='$label' result=unknown-unstable"
+        ;;
+    esac
   done
   exec 3<&-
 done
@@ -278,7 +313,7 @@ done
 # always comes back dead. Say it here, in the output, so a dead count is read with
 # that in mind instead of turning into a hunt for a fault that is not there.
 echo "AUDIT NOTE a dead result on an option that is already selected is expected: tapping the value in use changes nothing"
-echo "AUDIT SUMMARY screens=$(echo $SCREENS | wc -w | tr -d ' ') controls=$total dead=$dead"
+echo "AUDIT SUMMARY screens=$(echo $SCREENS | wc -w | tr -d ' ') controls=$total dead=$dead unstable_screens=$unstable"
 # This script exits 0 whatever it found, and it is a report a person reads, not a gate.
 # The rule for making it a gate, decided and not yet implemented: fail on a dead tap that
 # is not the option already selected. That needs the audit to know which option is chosen
