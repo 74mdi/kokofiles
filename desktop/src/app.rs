@@ -1326,22 +1326,22 @@ fn stop_name(n: usize) -> &'static str {
 /// for one checkbox overlap was also hiding fourteen real "runs past the window"
 /// problems at 320. A known entry has to describe the problem it covers.
 const KNOWN_LAYOUT: &[(&str, &str, &str)] = &[
-    // A control scrolled out of the sheet body's viewport is not drawn, and its rect
-    // still reports. The picture shows the option cut off at the viewport edge with
-    // nothing drawn over the buttons, while the check sees the two rects intersect.
-    // A viewport rectangle was tried as the discriminator and cannot work here: the
-    // action row sits below the viewport but inside the region the taller content
-    // spans, so geometry cannot tell the two apart. The entry names the column the
-    // clipping produces; any other pair is still unexplained.
+    // A control the sheet body's viewport clipped away still reports its rect, and at
+    // 450x300 the share sheet's five stacked expiry options are taller than the window,
+    // so the check sees an option intersecting the buttons under it. The picture shows
+    // the option cut off at the viewport edge with nothing drawn over them.
+    //
+    // Geometry cannot settle it: the buttons sit below the viewport but inside the span
+    // the taller content covers, so "outside the viewport" drops the buttons too.
+    // Looking at the picture was tried twice - is there ink in the part of the control
+    // nothing else covers - and is not reliable enough to ship: a flat fill reads as
+    // absent, and a strip of dimmed page reads as present depending on what is behind
+    // it. That is the next measurement to build, and this entry is the one thing it
+    // would retire.
     (
         "sheet-share",
         "] at 36,",
-        "an expiry option in the stacked column, scrolled out of the sheet body's viewport; it is clipped and not drawn, and its rect still reports",
-    ),
-    (
-        "files",
-        "overlap by",
-        "a row's clickable area against a checkbox 24x23 apart; the two rects belong to different rows and the check cannot yet tell which row owns which control",
+        "an expiry option in the stacked column, scrolled out of the sheet body's viewport: clipped and not drawn, and its rect still reports",
     ),
 ];
 
