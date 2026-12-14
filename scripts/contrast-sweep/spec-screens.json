@@ -1,0 +1,214 @@
+[
+ {
+  "name": "zz-setup-trove",
+  "path": "/settings",
+  "width": 1440,
+  "height": 900,
+  "wait": 2500,
+  "script": "[...document.querySelectorAll('button')].find(b=>b.textContent.trim().startsWith('Trove')).click()"
+ },
+ {
+  "name": "trove-files-390",
+  "path": "/files",
+  "width": 390,
+  "height": 1500,
+  "wait": 2500
+ },
+ {
+  "name": "trove-files-1440",
+  "path": "/files",
+  "width": 1440,
+  "height": 1000,
+  "wait": 2500
+ },
+ {
+  "name": "trove-shares-390",
+  "path": "/shares",
+  "width": 390,
+  "height": 1500,
+  "wait": 2500
+ },
+ {
+  "name": "trove-shares-1440",
+  "path": "/shares",
+  "width": 1440,
+  "height": 1000,
+  "wait": 2500
+ },
+ {
+  "name": "trove-trash-390",
+  "path": "/trash",
+  "width": 390,
+  "height": 1500,
+  "wait": 2500
+ },
+ {
+  "name": "trove-trash-1440",
+  "path": "/trash",
+  "width": 1440,
+  "height": 1000,
+  "wait": 2500
+ },
+ {
+  "name": "trove-connect-390",
+  "path": "/connect",
+  "width": 390,
+  "height": 1500,
+  "wait": 2500
+ },
+ {
+  "name": "trove-connect-1440",
+  "path": "/connect",
+  "width": 1440,
+  "height": 1000,
+  "wait": 2500
+ },
+ {
+  "name": "trove-webhooks-390",
+  "path": "/webhooks",
+  "width": 390,
+  "height": 1500,
+  "wait": 2500
+ },
+ {
+  "name": "trove-webhooks-1440",
+  "path": "/webhooks",
+  "width": 1440,
+  "height": 1000,
+  "wait": 2500
+ },
+ {
+  "name": "trove-settings-390",
+  "path": "/settings",
+  "width": 390,
+  "height": 1500,
+  "wait": 2500
+ },
+ {
+  "name": "trove-settings-1440",
+  "path": "/settings",
+  "width": 1440,
+  "height": 1000,
+  "wait": 2500
+ },
+ {
+  "name": "trove-login-390",
+  "path": "/login",
+  "width": 390,
+  "height": 1500,
+  "wait": 2500
+ },
+ {
+  "name": "trove-login-1440",
+  "path": "/login",
+  "width": 1440,
+  "height": 1000,
+  "wait": 2500
+ },
+ {
+  "name": "zz-setup-ink",
+  "path": "/settings",
+  "width": 1440,
+  "height": 900,
+  "wait": 2500,
+  "script": "[...document.querySelectorAll('button')].find(b=>b.textContent.trim().startsWith('Ink')).click()"
+ },
+ {
+  "name": "ink-files-390",
+  "path": "/files",
+  "width": 390,
+  "height": 1500,
+  "wait": 2500
+ },
+ {
+  "name": "ink-files-1440",
+  "path": "/files",
+  "width": 1440,
+  "height": 1000,
+  "wait": 2500
+ },
+ {
+  "name": "ink-shares-390",
+  "path": "/shares",
+  "width": 390,
+  "height": 1500,
+  "wait": 2500
+ },
+ {
+  "name": "ink-shares-1440",
+  "path": "/shares",
+  "width": 1440,
+  "height": 1000,
+  "wait": 2500
+ },
+ {
+  "name": "ink-trash-390",
+  "path": "/trash",
+  "width": 390,
+  "height": 1500,
+  "wait": 2500
+ },
+ {
+  "name": "ink-trash-1440",
+  "path": "/trash",
+  "width": 1440,
+  "height": 1000,
+  "wait": 2500
+ },
+ {
+  "name": "ink-connect-390",
+  "path": "/connect",
+  "width": 390,
+  "height": 1500,
+  "wait": 2500
+ },
+ {
+  "name": "ink-connect-1440",
+  "path": "/connect",
+  "width": 1440,
+  "height": 1000,
+  "wait": 2500
+ },
+ {
+  "name": "ink-webhooks-390",
+  "path": "/webhooks",
+  "width": 390,
+  "height": 1500,
+  "wait": 2500
+ },
+ {
+  "name": "ink-webhooks-1440",
+  "path": "/webhooks",
+  "width": 1440,
+  "height": 1000,
+  "wait": 2500
+ },
+ {
+  "name": "ink-settings-390",
+  "path": "/settings",
+  "width": 390,
+  "height": 1500,
+  "wait": 2500
+ },
+ {
+  "name": "ink-settings-1440",
+  "path": "/settings",
+  "width": 1440,
+  "height": 1000,
+  "wait": 2500
+ },
+ {
+  "name": "ink-login-390",
+  "path": "/login",
+  "width": 390,
+  "height": 1500,
+  "wait": 2500
+ },
+ {
+  "name": "ink-login-1440",
+  "path": "/login",
+  "width": 1440,
+  "height": 1000,
+  "wait": 2500
+ }
+]
