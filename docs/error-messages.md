@@ -64,6 +64,9 @@ does: a written sentence first — "The target answered HTTP 502.", "The target 
 connection.", "The target did not answer in time.", "The target's host name could not be
 found." — and the exact text behind a `details` disclosure whose summary says **Raw error**.
 A person reads a sentence; a bot owner who needs the string can open it.
+`docs/design-audit-shots-web/delivery-log.png` is a real dead delivery from a real endpoint
+(the seeded Backup bot answering 405): "The target answered HTTP 405." with "Raw error"
+underneath it.
 
 ## Promises the code does not keep
 
