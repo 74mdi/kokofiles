@@ -87,8 +87,10 @@ have none); change `KfBadge` to `heightIn(min = 20.dp)` with vertical padding so
 #### [High] Tapping a file opens a rename-and-delete sheet, and the ▶ button opens the same sheet
 **Where:** `ui/Screens.kt:742` (row body `clickable { details = file }`), `ui/Screens.kt:749` (play icon labelled
 `"Preview ${file.name}"`, same target), sheet body `ui/Screens.kt:895-925`
-**What:** Both the row body and the button whose content description says "Preview" open the same dialog, and that
-dialog contains a "File name" field, Copy link, Share link and Move to trash. Nothing in it previews the file.
+**What:** The row body and the button whose content description says "Preview" open the same sheet, so the row has
+two targets for one destination, and the label promises a preview that does not exist: the sheet lists the file's
+facts. (Corrected after the fix pass: this finding first said the row opened the rename field. It does not. The row
+opens the facts sheet and the rename field lives behind the row's action button, which is its own finding above.)
 **Why it matters:** The row is the largest target on the screen, so the most likely tap in the app opens an
 editable text field over the user's file name, next to a destructive action. A user who taps a photo to look at it
 is one stray keystroke from renaming it, and a TalkBack user is told "Preview" and gets a rename form.
