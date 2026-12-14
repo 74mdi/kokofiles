@@ -1326,6 +1326,18 @@ fn stop_name(n: usize) -> &'static str {
 /// for one checkbox overlap was also hiding fourteen real "runs past the window"
 /// problems at 320. A known entry has to describe the problem it covers.
 const KNOWN_LAYOUT: &[(&str, &str, &str)] = &[
+    // A control scrolled out of the sheet body's viewport is not drawn, and its rect
+    // still reports. The picture shows the option cut off at the viewport edge with
+    // nothing drawn over the buttons, while the check sees the two rects intersect.
+    // A viewport rectangle was tried as the discriminator and cannot work here: the
+    // action row sits below the viewport but inside the region the taller content
+    // spans, so geometry cannot tell the two apart. The entry names the column the
+    // clipping produces; any other pair is still unexplained.
+    (
+        "sheet-share",
+        "] at 36,",
+        "an expiry option in the stacked column, scrolled out of the sheet body's viewport; it is clipped and not drawn, and its rect still reports",
+    ),
     (
         "files",
         "overlap by",
@@ -1608,7 +1620,14 @@ fn capture(
                         let scrolls = flicks
                             .borrow()
                             .iter()
-                            .any(|line| line.split('|').next() == Some(name.as_str()));
+                            .any(|line| {
+                                let who = line.split('|').next().unwrap_or("");
+                                // The sheet's body reports under "sheet" because the
+                                // overlay does not know which sheet it is; every sheet
+                                // screen shares it.
+                                who == name.as_str()
+                                    || (name.starts_with("sheet-") && who == "sheet")
+                            });
                         let mut problems = rect_problems(
                             &collected,
                             state.get_win_w(),

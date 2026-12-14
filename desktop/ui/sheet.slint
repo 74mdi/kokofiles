@@ -55,18 +55,24 @@ export component SheetOverlay inherits Rectangle {
         width: Math.min(460px, root.width - 32px);
         // The body already carries its own 20 px padding: adding 40 px on top left the
         // sheet 40 px taller than its content and spread the body's children apart.
-        height: Math.min(body.preferred-height, root.height - 64px);
+        // The three parts are summed rather than taken from the whole layout: the
+        // middle one scrolls, so its preferred height is its content's, and taking the
+        // layout's own would ask for a panel taller than the window.
+        height: Math.min(
+            head.preferred-height + body.preferred-height + actions.preferred-height + 60px,
+            root.height - 64px
+        );
         border-width: 1px;
         border-color: Theme.line;
         border-radius: Theme.radius-lg;
         background: Theme.surface;
 
-        body := VerticalLayout {
+        VerticalLayout {
             padding: 20px;
             spacing: 10px;
             alignment: start;
 
-            HorizontalLayout {
+            head := HorizontalLayout {
                 spacing: 8px;
                 Text {
                     text: State.sheet-title;
@@ -80,98 +86,130 @@ export component SheetOverlay inherits Rectangle {
                 IconButton { label: "Close"; icon: @image-url("../assets/icons/close.svg"); clicked => { Logic.sheet-close(); } }
             }
 
-            if (State.sheet-message != "") : Text {
-                text: State.sheet-message;
-                font-family: Theme.font-ui;
-                font-size: 12px;
-                color: Theme.muted;
-                wrap: word-wrap;
-            }
-
-            // Fields, for every form sheet.
-            if (State.fields.length > 0) : VerticalLayout {
-                spacing: 10px;
-                for field in State.fields : VerticalLayout {
-                    spacing: 4px;
-                    Label { text: field.label; }
-                    // Same rule as the settings rows: a row of options that does not fit
-                    // the column stacks. In the share sheet at 320 the 7 and 30 day
-                    // buttons were laid out 20 and 91 px past the window.
-                    if (field.kind == "options" && State.win-w > 480px) : Segmented {
-                        options: field.options;
-                        value: field.value;
-                        picked(v) => { Logic.field-typed(field.key, v); }
-                    }
-                    if (field.kind == "options" && State.win-w <= 480px) : SegmentedStack {
-                        options: field.options;
-                        value: field.value;
-                        picked(v) => { Logic.field-typed(field.key, v); }
-                    }
-                    if (field.kind != "options") : Field {
-                        text: field.value;
-                        placeholder: field.placeholder;
-                        password: field.kind == "password";
-                        invalid: field.error != "";
-                        edited(v) => { Logic.field-typed(field.key, v); }
-                        accepted => { Logic.sheet-submit(); }
-                    }
-                    // The reason sits under the field it is about, in the danger colour,
-                    // rather than in a toast that arrives after the sheet is gone.
-                    if (field.error != "") : Text {
-                        text: field.error;
-                        font-family: Theme.font-ui;
-                        font-size: 11px;
-                        color: Theme.danger;
-                    }
+            // The body scrolls; the title and the two buttons do not. At 320x400 the
+            // share sheet's five stacked expiry options made it taller than the window,
+            // and Cancel and Create link were laid out at y 412 - 12 px below the bottom
+            // edge, where nobody could press them, with the password field drawn outside
+            // the panel over the page behind it.
+            // A viewport has to clip, or the content that does not fit is drawn over the
+            // buttons under it. Only a Rectangle takes `clip`, so the Flickable sits
+            // inside one that does, and that rectangle's height is the panel's less the
+            // title, the two buttons and the padding and spacing around them: left to
+            // its own preferred height it came out 0 and the whole body was clipped away
+            // while every control still reported a rect.
+            Rectangle {
+                height: max(
+                    0px,
+                    panel.height - head.preferred-height - actions.preferred-height - 60px
+                );
+                clip: true;
+                Flickable {
+                    width: 100%;
+                    height: 100%;
+                    // Same self-report as the pages: a control scrolled out of the
+                    // viewport is reachable, and the check has to know that.
+                    out property <string> flick-at: "\{Probe.tick}:\{self.height / 1px},\{self.content-height / 1px},\{body.preferred-height / 1px}";
+                    changed flick-at => { Probe.flick("sheet|" + self.flick-at); }
+                    content-width: self.width;
+                    content-height: max(self.height, body.preferred-height);
+                    body := VerticalLayout {
+                        spacing: 10px;
+                if (State.sheet-message != "") : Text {
+                    text: State.sheet-message;
+                    font-family: Theme.font-ui;
+                    font-size: 12px;
+                    color: Theme.muted;
+                    wrap: word-wrap;
                 }
-            }
 
-            // Details: the same label/value rows the web client shows.
-            if (State.details.length > 0) : VerticalLayout {
-                spacing: 6px;
-                for row in State.details : HorizontalLayout {
-                    spacing: 12px;
-                    Label { text: row.label; width: 70px; }
-                    MonoText { text: row.value; font-size: 12px; color: Theme.fg; horizontal-stretch: 1; overflow: elide; }
-                }
-            }
-
-            // The file picker: a directory listing with the same rows as Files.
-            if (State.sheet == SheetKind.picker) : VerticalLayout {
-                spacing: 6px;
-                MonoText { text: State.picker-path; font-size: 11px; overflow: elide; }
-                Card {
-                    height: Math.min(320px, State.picker.length * 30px + 2px);
-                    ListView {
-                        for item[index] in State.picker : Rectangle {
-                            height: 30px;
-                            background: touch.has-hover ? Theme.surface2 : transparent;
-                            HorizontalLayout {
-                                padding-left: 8px;
-                                padding-right: 8px;
-                                spacing: 8px;
-                                if (!item.is-folder) : Check { checked: item.picked; toggled(v) => { Logic.picker-toggle(index); } }
-                                if (item.is-folder) : RowIcon { source: @image-url("../assets/icons/folder.svg"); size: 14px; column: 14px; tint: Theme.muted; }
-                                Text {
-                                    text: item.name;
-                                    font-family: Theme.font-ui;
-                                    font-size: 12px;
-                                    color: Theme.fg;
-                                    horizontal-stretch: 1;
-                                    overflow: elide;
-                                    vertical-alignment: center;
-                                }
-                                MonoText { text: item.size; font-size: 11px; }
-                            }
-                            touch := TouchArea { mouse-cursor: pointer; clicked => { Logic.picker-toggle(index); } }
-                            Rectangle { y: parent.height - 1px; height: 1px; width: 100%; background: Theme.line; }
+                // Fields, for every form sheet.
+                if (State.fields.length > 0) : VerticalLayout {
+                    spacing: 10px;
+                    for field in State.fields : VerticalLayout {
+                        spacing: 4px;
+                        Label { text: field.label; }
+                        // Same rule as the settings rows: a row of options that does not fit
+                        // the column stacks. In the share sheet at 320 the 7 and 30 day
+                        // buttons were laid out 20 and 91 px past the window.
+                        if (field.kind == "options" && State.win-w > 480px) : Segmented {
+                            options: field.options;
+                            value: field.value;
+                            picked(v) => { Logic.field-typed(field.key, v); }
+                        }
+                        if (field.kind == "options" && State.win-w <= 480px) : SegmentedStack {
+                            options: field.options;
+                            value: field.value;
+                            picked(v) => { Logic.field-typed(field.key, v); }
+                        }
+                        if (field.kind != "options") : Field {
+                            text: field.value;
+                            placeholder: field.placeholder;
+                            password: field.kind == "password";
+                            invalid: field.error != "";
+                            edited(v) => { Logic.field-typed(field.key, v); }
+                            accepted => { Logic.sheet-submit(); }
+                        }
+                        // The reason sits under the field it is about, in the danger colour,
+                        // rather than in a toast that arrives after the sheet is gone.
+                        if (field.error != "") : Text {
+                            text: field.error;
+                            font-family: Theme.font-ui;
+                            font-size: 11px;
+                            color: Theme.danger;
                         }
                     }
                 }
-                MonoText { text: "\{State.picker-count} selected"; font-size: 11px; }
+
+                // Details: the same label/value rows the web client shows.
+                if (State.details.length > 0) : VerticalLayout {
+                    spacing: 6px;
+                    for row in State.details : HorizontalLayout {
+                        spacing: 12px;
+                        Label { text: row.label; width: 70px; }
+                        MonoText { text: row.value; font-size: 12px; color: Theme.fg; horizontal-stretch: 1; overflow: elide; }
+                    }
+                }
+
+                // The file picker: a directory listing with the same rows as Files.
+                if (State.sheet == SheetKind.picker) : VerticalLayout {
+                    spacing: 6px;
+                    MonoText { text: State.picker-path; font-size: 11px; overflow: elide; }
+                    Card {
+                        height: Math.min(320px, State.picker.length * 30px + 2px);
+                        ListView {
+                            for item[index] in State.picker : Rectangle {
+                                height: 30px;
+                                background: touch.has-hover ? Theme.surface2 : transparent;
+                                HorizontalLayout {
+                                    padding-left: 8px;
+                                    padding-right: 8px;
+                                    spacing: 8px;
+                                    if (!item.is-folder) : Check { checked: item.picked; toggled(v) => { Logic.picker-toggle(index); } }
+                                    if (item.is-folder) : RowIcon { source: @image-url("../assets/icons/folder.svg"); size: 14px; column: 14px; tint: Theme.muted; }
+                                    Text {
+                                        text: item.name;
+                                        font-family: Theme.font-ui;
+                                        font-size: 12px;
+                                        color: Theme.fg;
+                                        horizontal-stretch: 1;
+                                        overflow: elide;
+                                        vertical-alignment: center;
+                                    }
+                                    MonoText { text: item.size; font-size: 11px; }
+                                }
+                                touch := TouchArea { mouse-cursor: pointer; clicked => { Logic.picker-toggle(index); } }
+                                Rectangle { y: parent.height - 1px; height: 1px; width: 100%; background: Theme.line; }
+                            }
+                        }
+                    }
+                    MonoText { text: "\{State.picker-count} selected"; font-size: 11px; }
+                }
+
+                    }
+                }
             }
 
-            HorizontalLayout {
+            actions := HorizontalLayout {
                 spacing: 8px;
                 Rectangle { horizontal-stretch: 1; background: transparent; }
                 Btn {
