@@ -792,27 +792,6 @@ fn wire(ui: &AppWindow, ctx: &Arc<Ctx>) {
     {
         let ui = ui.clone_strong();
         let ctx = ctx.clone();
-        logic.on_open_row(move |index| {
-            let rows = ctx.rows.lock().expect("state");
-            let Some(row) = rows.get(index as usize) else {
-                return;
-            };
-            if row.is_folder {
-                let path = row.path.to_string();
-                drop(rows);
-                *ctx.path.lock().expect("state") = path;
-                *ctx.sel.lock().expect("state") = HashSet::new();
-                refresh_files(&ui, &ctx);
-            } else {
-                drop(rows);
-                toast(&ui, &ctx, "Details open next run", false);
-            }
-        });
-    }
-
-    {
-        let ui = ui.clone_strong();
-        let ctx = ctx.clone();
         logic.on_set_design(move |design| {
             let api = ctx.api.clone();
             let ctx2 = ctx.clone();
