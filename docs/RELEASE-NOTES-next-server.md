@@ -41,6 +41,8 @@ The phone notes live in the release body; these belong beside them.
 
 ### Web client
 
+- A webhook delivery that failed said only "dead". It now says what happened in a
+  sentence, with the exact error from the target behind a "Raw error" disclosure.
 - A dialog's action button greyed out while its work ran and kept its label, so on a slow
   server saving a name looked like a click that did nothing. It now says "Save name…" and
   tells a screen reader it is busy until the answer comes back.

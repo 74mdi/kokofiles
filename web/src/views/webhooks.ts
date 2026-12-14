@@ -140,15 +140,47 @@ export async function webhooksView(outlet: HTMLElement): Promise<void> {
         : h("div", { class: "kf-card overflow-hidden", style: "max-height:60vh;overflow:auto" },
             ...deliveries.map((d: Delivery) =>
               h("div", { class: "kf-row", style: "min-height:36px" },
-                h("span", { class: "kf-mono text-[11px] w-24", style: "color: var(--kf-muted)", title: absoluteTime(d.created_at) }, relativeTime(d.created_at)),
-                h("span", { class: "kf-mono text-[11px] flex-1 truncate" }, d.type),
-                h("span", { class: "kf-mono text-[11px] w-16 text-right" }, `×${d.attempts}`),
-                h("span", { class: "kf-badge", style: d.state === "delivered" ? "" : "color: var(--kf-danger)" }, `${d.state}${d.last_status ? ` ${d.last_status}` : ""}`),
+                h("div", { class: "flex-1 min-w-0" },
+                  h("div", { class: "flex items-center gap-2" },
+                    h("span", { class: "kf-mono text-[11px] w-24 shrink-0", style: "color: var(--kf-muted)", title: absoluteTime(d.created_at) }, relativeTime(d.created_at)),
+                    h("span", { class: "kf-mono text-[11px] flex-1 truncate" }, d.type),
+                    h("span", { class: "kf-mono text-[11px] w-10 text-right shrink-0" }, `×${d.attempts}`),
+                    h("span", { class: "kf-badge shrink-0", style: d.state === "delivered" ? "" : "color: var(--kf-danger)" }, `${d.state}${d.last_status ? ` ${d.last_status}` : ""}`),
+                  ),
+                  // A delivery that died used to say "dead" and leave you to guess. The
+                  // sentence says what happened; the raw text is behind a disclosure that
+                  // names itself, because a bot owner sometimes needs the exact error and
+                  // nobody needs it in their face.
+                  d.state !== "delivered" && (d.last_error || d.last_status)
+                    ? h("div", { class: "mt-1" },
+                        h("p", { class: "text-[12px]", style: "color: var(--kf-muted)" }, deliveryReason(d)),
+                        d.last_error
+                          ? h("details", { class: "mt-1" },
+                              h("summary", { class: "kf-mono text-[11px] cursor-pointer", style: "color: var(--kf-muted)" }, "Raw error"),
+                              h("pre", { class: "kf-mono text-[11px] whitespace-pre-wrap break-all mt-1", style: "color: var(--kf-muted)" }, d.last_error),
+                            )
+                          : null,
+                      )
+                    : null,
+                ),
               ),
             ),
           ),
       actions: [{ label: "Close", primary: true, onClick: () => {} }],
     });
+  }
+
+  /** What went wrong with a delivery, in a sentence, before the raw text behind it. */
+  function deliveryReason(d: Delivery): string {
+    if (d.last_status && d.last_status >= 400) return `The target answered HTTP ${d.last_status}.`;
+    const raw = (d.last_error ?? "").toLowerCase();
+    if (raw.includes("timed out") || raw.includes("timeout") || raw.includes("aborted")) {
+      return "The target did not answer in time.";
+    }
+    if (raw.includes("refused") || raw.includes("econnrefused")) return "The target refused the connection.";
+    if (raw.includes("enotfound") || raw.includes("getaddrinfo")) return "The target's host name could not be found.";
+    if (raw) return "The target could not be reached.";
+    return `The delivery ${d.state}.`;
   }
 
   function openNewToken(): void {

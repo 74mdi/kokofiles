@@ -51,14 +51,19 @@ The web half of that rule is one function, `personMessage(err, fallback)` in
 | `server/src/ftp/server.ts:318` | The `550` reasons in that path are authored: "already exists", or the reason the name cannot be stored |
 | `server/src/thumbs.ts:29` | The raw ffmpeg error is logged, and the response is an authored 503 sentence |
 
-## The one deliberate exception
+## The one deliberate exception, now rendered properly
 
 `server/src/webhooks/dispatch.ts:95` and `server/src/http/webhooks.ts:161` store the raw
-network error in a delivery's `last_error` ("connect ECONNREFUSED", "the operation timed
-out"). That field is a diagnostic for whoever owns the bot on the other end: a sentence
-would hide the one fact they need. It is stored, not rendered — the delivery log selects
-`last_error` but shows only the state and the status, which is a loose end of its own
-(a query field nothing reads) and is listed here rather than quietly changed.
+network error in a delivery's `last_error` ("connect ECONNREFUSED", "HTTP 502"). That text
+is the diagnostic the owner of the bot needs, so it is kept — and it was the one field the
+delivery log selected and never showed, so a delivery that died said "dead" and left you to
+guess.
+
+`web/src/views/webhooks.ts` now renders both halves, the way the desktop client's error card
+does: a written sentence first — "The target answered HTTP 502.", "The target refused the
+connection.", "The target did not answer in time.", "The target's host name could not be
+found." — and the exact text behind a `details` disclosure whose summary says **Raw error**.
+A person reads a sentence; a bot owner who needs the string can open it.
 
 ## Promises the code does not keep
 

@@ -7,6 +7,10 @@ Two directions, both useful for bots:
 
 ## Inbound: a bot uploads a file
 
+The response carries the record under `.token` and the secret itself under `.secret`
+(`{ "token": { "id": …, "prefix": … }, "secret": "whk_…" }`), and that is the only time the
+secret is shown: the server stores its hash, not the token.
+
 Create a token in **Webhooks → New token**. Choose a folder, an optional size cap and an optional expiry. The token is shown once; KFiles stores only its hash.
 
 ```sh
