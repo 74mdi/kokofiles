@@ -66,7 +66,7 @@ async function* deflateSource(src: AsyncIterable<Uint8Array>): AsyncGenerator<Ui
 
 type CentralRecord = { nameBytes: Uint8Array; method: number; crc: number; csize: number; usize: number; offset: number; time: number; date: number; zip64: boolean };
 
-async function* generate(entries: AsyncIterable<ZipEntry>): AsyncGenerator<Uint8Array> {
+async function* generate(entries: ZipEntries): AsyncGenerator<Uint8Array> {
   let offset = 0;
   const central: CentralRecord[] = [];
 
@@ -151,20 +151,12 @@ async function* generate(entries: AsyncIterable<ZipEntry>): AsyncGenerator<Uint8
   ]);
 }
 
-/** Accepts a plain generator or an async one: callers hand in both. */
+/** A plain array or an async generator; for-await walks both. */
 export type ZipEntries = Iterable<ZipEntry> | AsyncIterable<ZipEntry>;
-
-async function* asAsync(entries: ZipEntries): AsyncGenerator<ZipEntry> {
-  if (entries && typeof (entries as AsyncIterable<ZipEntry>)[Symbol.asyncIterator] === "function") {
-    yield* entries as AsyncIterable<ZipEntry>;
-  } else {
-    yield* entries as Iterable<ZipEntry>;
-  }
-}
 
 /** Pull-based stream with one chunk in flight, so memory stays flat for any archive size. */
 export function zipStream(entries: ZipEntries): ReadableStream<Uint8Array> {
-  const it = generate(asAsync(entries))[Symbol.asyncIterator]();
+  const it = generate(entries)[Symbol.asyncIterator]();
   return new ReadableStream<Uint8Array>({
     async pull(controller) {
       try {
@@ -183,7 +175,7 @@ export function zipStream(entries: ZipEntries): ReadableStream<Uint8Array> {
 export async function zipToFile(path: string, entries: ZipEntries): Promise<{ bytes: number }> {
   const writer = Bun.file(path).writer();
   let bytes = 0;
-  for await (const chunk of generate(asAsync(entries))) { await writer.write(chunk); bytes += chunk.length; }
+  for await (const chunk of generate(entries)) { await writer.write(chunk); bytes += chunk.length; }
   await writer.end();
   return { bytes };
 }

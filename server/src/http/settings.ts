@@ -107,7 +107,7 @@ export function registerSettingsRoutes(app: App): void {
       name: p.name, size: new TextEncoder().encode(p.text).length, compress: true, mtime: now(),
       read: async function* () { yield new TextEncoder().encode(p.text); },
     }));
-    return new Response(zipStream(iterate(entries)), {
+    return new Response(zipStream(entries), {
       headers: {
         "content-type": "application/zip",
         "content-disposition": `attachment; filename="kfiles-index-${new Date().toISOString().slice(0, 10)}.zip"`,
@@ -140,7 +140,7 @@ export function registerSettingsRoutes(app: App): void {
       size: r.size, mtime: r.created_at, compress: false,
       read: () => Bun.file(app.blobs.blobPath(r.sha256)).stream() as AsyncIterable<Uint8Array>,
     }));
-    return new Response(zipStream(iterate(entries)), {
+    return new Response(zipStream(entries), {
       headers: {
         "content-type": "application/zip",
         "content-disposition": `attachment; filename="kfiles-backup-${new Date().toISOString().slice(0, 10)}.zip"`,
@@ -199,4 +199,3 @@ function stats(app: App) {
   return { storage: storageSummary(app), by_folder: byFolder, by_type: byType, settings: readSettings(app) };
 }
 
-function* iterate(list: ZipEntry[]): Generator<ZipEntry> { for (const e of list) yield e; }

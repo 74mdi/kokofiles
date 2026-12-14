@@ -69,7 +69,7 @@ export function startJobs(app: App) {
       size: r.size, mtime: r.created_at, compress: false,
       read: () => Bun.file(app.blobs.blobPath(r.sha256)).stream() as AsyncIterable<Uint8Array>,
     }));
-    const result = await zipToFile(out, (async function* () { for (const e of entries) yield e; })());
+    const result = await zipToFile(out, entries);
     db.query("INSERT INTO jobs(key, last_run, detail) VALUES('backup', ?, ?) ON CONFLICT(key) DO UPDATE SET last_run = excluded.last_run, detail = excluded.detail")
       .run(t, JSON.stringify({ path: out, bytes: result.bytes, files: picked.length }));
     app.emit("backup.completed", { ownerId: rows[0]?.user_id ?? "", path: out, bytes: result.bytes, files: picked.length });

@@ -288,14 +288,13 @@ export function registerFileRoutes(app: App): void {
       read: () => Bun.file(app.blobs.blobPath(r.sha256)).stream() as AsyncIterable<Uint8Array>,
     }));
     const archiveName = `${(folder.name || "kfiles").replace(/[^\w.\- ]+/g, "_")}.zip`;
-    return new Response(zipStream(iterate(entries)), {
+    return new Response(zipStream(entries), {
       headers: {
         "content-type": "application/zip",
         "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(archiveName)}`,
         "cache-control": "no-store",
       },
     });
-    function* iterate(list: ZipEntry[]): Generator<ZipEntry> { for (const e of list) yield e; }
   }
 
   function trashList(ctx: Ctx): Response | Promise<Response> {
