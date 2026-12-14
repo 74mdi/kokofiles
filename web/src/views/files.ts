@@ -254,7 +254,7 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
 
   function gridCard(file: FileRow): HTMLElement {
     const card = h("div", { class: "kf-grid-card", tabindex: "0", "data-file": file.id },
-      h("div", { class: "kf-thumb" }, thumbOrGlyph(file, 22, "w-full h-full object-cover")),
+      h("div", { class: "kf-thumb" }, thumbOrGlyph(file, 40, "w-full h-full object-cover")),
       h("div", { class: "p-2" },
         h("p", { class: "truncate text-[12px]" }, file.name),
         h("p", { class: "kf-mono text-[11px]", style: "color: var(--kf-muted)" }, formatBytes(file.size)),
@@ -281,7 +281,7 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
   // way into a folder.
   function folderCard(folder: FolderRow): HTMLElement {
     return h("a", { href: `/files${folder.path}`, class: "kf-grid-card block", "data-folder": folder.id },
-      h("div", { class: "kf-thumb" }, icon("folder", 22)),
+      h("div", { class: "kf-thumb" }, icon("folder", 40)),
       h("div", { class: "p-2" },
         h("p", { class: "truncate text-[12px]" }, folder.name),
         h("p", { class: "kf-mono text-[11px]", style: "color: var(--kf-muted)" }, "folder"),

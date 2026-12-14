@@ -80,6 +80,9 @@ The phone notes live in the release body; these belong beside them.
   clicking opens a colour picker or that "design default" is what Reset restores. The
   button now says "Choose colour", the state sits beside it, and the reset says what it
   resets to.
+- In the grid, a folder or a file with no preview drew a 22px glyph inside a 169px box, so
+  it read as an empty box rather than as a placeholder. The glyph is 40px now, the same as
+  the desktop client's grid.
 - The Ink/Trove design switcher sat at the bottom of the navigation on every screen, next
   to the links that change which files you see. It is now only where the other appearance
   settings are, under Design in Settings.
