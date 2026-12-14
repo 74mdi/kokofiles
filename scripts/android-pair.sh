@@ -178,7 +178,17 @@ fill_field() {
 # not, a bare "not on the connect screen" tells nobody anything: it could be the
 # launcher, a system dialog, or the app's own Files screen. Say which, with a
 # screenshot and the visible text, so the next failure is diagnosable.
+# The emulator sometimes loses the app entirely: the launcher ANRs, the activity
+# is gone, and forty looks at the screen find nothing. Restarting the app once and
+# waiting again turns that from a red run into a few extra seconds.
 if ! wait_text "Connect server" 40; then
+  echo "the app was not on the connect screen, restarting it once"
+  adb shell am force-stop "$PKG" >/dev/null 2>&1 || true
+  sleep 2
+  adb shell am start -W -n "$PKG/com.kokofiles.app.MainActivity" >/dev/null 2>&1 || true
+  sleep 4
+fi
+if ! wait_text "Connect server" 30; then
   echo "the app is not on the connect screen"
   echo "focused window: $(focused_package)"
   dump
