@@ -47,6 +47,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.kokofiles.app.ShareIntake
 import com.kokofiles.app.Uploads
 import com.kokofiles.app.data.Api
+import com.kokofiles.app.data.reason
 import com.kokofiles.app.data.Prefs
 import com.kokofiles.app.work.CameraBackupWorker
 import com.kokofiles.app.ui.theme.KFilesTheme
@@ -226,7 +227,7 @@ fun KFilesRoot(prefs: Prefs) {
                     cache.length()
                 }
                 if (copied.isFailure) {
-                    snackbar.showSnackbar(copied.exceptionOrNull()?.message ?: "Could not read that file")
+                    snackbar.showSnackbar("Could not read that file: " + reason(copied.exceptionOrNull() ?: IllegalStateException()))
                     return@launch
                 }
                 Uploads.start(scope, api, cache, "/") { uploaded ->
@@ -266,7 +267,7 @@ fun KFilesRoot(prefs: Prefs) {
                 // The snackbar is the only trace a user sees; the log is what a test
                 // or a bug report can read when the snackbar has gone.
                 Log.e("KFiles", "shared upload failed for $uri: ${e.message}", e)
-                snackbar.showSnackbar(e.message ?: "Could not upload the shared file")
+                snackbar.showSnackbar("Could not upload the shared file: " + reason(e))
             }
         }
         if (uris.isNotEmpty()) tab = Tab.Files

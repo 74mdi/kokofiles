@@ -1,5 +1,6 @@
 package com.kokofiles.app.ui
 
+import android.util.Log
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
@@ -90,6 +91,7 @@ import com.kokofiles.app.data.DeliveryDto
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.TextStyle
 import com.kokofiles.app.data.Api
+import com.kokofiles.app.data.reason
 import com.kokofiles.app.data.DeviceDto
 import com.kokofiles.app.data.FileDto
 import com.kokofiles.app.data.FolderDto
@@ -127,7 +129,9 @@ private fun CoroutineScope.attempt(onError: (String) -> Unit, block: suspend () 
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            onError(e.message ?: "That did not work")
+            // The log keeps the throwable; the screen gets a sentence (see reason()).
+            Log.w("KFiles", "a request failed", e)
+            onError(reason(e))
         }
     }
 }
