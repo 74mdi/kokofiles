@@ -67,6 +67,10 @@ The phone notes live in the release body; these belong beside them.
   use, because nothing can be dragged onto a page, and its second line described chunk
   sizes and hashing. The box is gone below 768px, and where it stays it says what a person
   needs to know: a large upload carries on where it stopped if the connection drops.
+- The accent colour row read "Custom <swatch> design default", so nothing said that
+  clicking opens a colour picker or that "design default" is what Reset restores. The
+  button now says "Choose colour", the state sits beside it, and the reset says what it
+  resets to.
 - The Ink/Trove design switcher sat at the bottom of the navigation on every screen, next
   to the links that change which files you see. It is now only where the other appearance
   settings are, under Design in Settings.

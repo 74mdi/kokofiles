@@ -323,6 +323,11 @@ a dead button. `files-selected-390.png`.
 swatch and a state, with nothing saying that clicking opens a colour picker or that
 "design default" is the reset. `settings-1440.png`.
 
+**Fixed** in `web: the accent control says what it does`. The row is now the state, then a
+button that reads "Choose colour" with the swatch inside it, then "Reset to design
+default" when a custom colour is set. Every word that used to be a noun is a verb or a
+state: what the button does, and what the reset returns to.
+
 **M6. A build-time choice sits in the product's navigation.** The Ink/Trove switcher is
 pinned to the bottom of the rail on every screen. It is a design-review affordance in the
 chrome a person uses to navigate, and it is the only control in the rail that changes

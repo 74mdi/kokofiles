@@ -53,8 +53,7 @@ export async function settingsView(outlet: HTMLElement): Promise<void> {
   // The colour control carries its own label, prints the colour in use, and offers
   // Reset whenever a custom colour is set, so "design default" is a state you can see
   // and return to. A bare colour input is a black square with nothing to read.
-  const accentHex = h("span", { class: "kf-mono text-[11px]", style: "color: var(--kf-muted)" },
-    store.settings.accent ? store.settings.accent.toUpperCase() : "design default") as HTMLElement;
+  const accentHex = h("span", {}, store.settings.accent ? store.settings.accent.toUpperCase() : "design default") as HTMLElement;
   const accentSwatch = h("input", {
     id: "kf-accent", type: "color", value: store.settings.accent || "#18181b", "aria-label": "Accent colour",
     style: "position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;border:0",
@@ -66,20 +65,24 @@ export async function settingsView(outlet: HTMLElement): Promise<void> {
   }) as HTMLInputElement;
   // The colour input sits invisibly over the whole control, so a click anywhere on it
   // opens the picker and the chip inside shows the colour it will set.
+  // The control used to read "Custom <swatch> design default", which is a word, a colour
+  // and a state with no verb: nothing said that clicking opens a picker or that "design
+  // default" is where Reset puts it back. Now the button carries the verb and the state
+  // sits beside it as text.
   const accentInput = h("div", { class: "flex items-center gap-2" },
+    h("span", { class: "kf-mono text-[11px]", style: "color: var(--kf-muted)" }, accentHex),
     h("div", { class: "kf-btn relative overflow-hidden gap-2", role: "presentation" },
-      h("span", { class: "kf-mono text-[11px]", style: "color: var(--kf-muted)" }, "Custom"),
       h("span", {
         class: "inline-block w-4 h-4",
         style: "border:1px solid var(--kf-line);border-radius:var(--kf-radius-sm);background:" + (store.settings.accent || "#18181b"),
       }),
-      accentHex,
+      h("span", {}, "Choose colour"),
       accentSwatch,
     ),
     store.settings.accent ? h("button", {
       class: "kf-btn kf-btn-quiet text-[11px]",
       onClick: () => { void saveSettings({ accent: "" }).then(() => { accentHex.textContent = "design default"; accentSwatch.value = "#18181b"; }).catch((err) => failureNotice(err, "That accent reset was not saved")); },
-    }, "Reset") : null,
+    }, "Reset to design default") : null,
   ) as HTMLElement;
 
   const backupButton = h("button", { class: "kf-btn", onClick: async () => {
