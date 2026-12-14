@@ -209,14 +209,13 @@ fun ConnectScreen(prefs: Prefs, onPaired: () -> Unit) {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
             .padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 96.dp),
     ) {
-        if (tokens.eyebrow) KfLabel("Devices", modifier = Modifier.padding(bottom = 4.dp))
         // The site's /connect shows a QR for a phone to scan. This is that phone,
         // so its own screen takes the code instead and lists the devices this
         // server has paired.
-        Text("Connect server", style = kfDisplay(24))
-        Text(
-            "Paste the code the web client shows. The app keeps a device token, not your password.".uppercase(),
-            style = kfMono11(), modifier = Modifier.padding(top = 4.dp, bottom = 20.dp),
+        KfHeading(
+            "Connect server",
+            subtitle = "Paste the code the web client shows. The app keeps a device token, not your password.",
+            eyebrow = "Devices",
         )
 
         KfCard {
@@ -1416,9 +1415,7 @@ fun TransfersScreen(prefs: Prefs, onMessage: (String) -> Unit) {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
             .padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 96.dp),
     ) {
-        if (tokens.eyebrow) KfLabel("Backups", modifier = Modifier.padding(bottom = 4.dp))
-        Text("Backups", style = kfDisplay(24))
-        Text(subtitle, style = kfMono11(), modifier = Modifier.padding(top = 2.dp))
+        KfHeading("Backups", subtitle = subtitle, eyebrow = "Backups")
 
         Spacer(Modifier.height(16.dp))
 
@@ -1579,20 +1576,15 @@ fun SharesScreen(api: Api) {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
             .padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 96.dp),
     ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-            Column(Modifier.weight(1f)) {
-                if (tokens.eyebrow) KfLabel("Sharing", modifier = Modifier.padding(bottom = 4.dp))
-                Text("Shares", style = kfDisplay(24))
-                // "Links anyone can open": the expiry and password clauses were a second
-                // and third line of tracked capitals at 200%, and the rows already say
-                // which link expires and which is protected.
-                Text(
-                    "Links anyone can open".uppercase(),
-                    style = kfMono11(), modifier = Modifier.padding(top = 4.dp),
-                )
-            }
-            KfBtn("New link", primary = true, iconRes = R.drawable.kf_plus) { openNewLink() }
-        }
+        KfHeading(
+            "Shares",
+            // "Links anyone can open": the expiry and password clauses were a second
+            // and third line of tracked capitals at 200%, and the rows already say
+            // which link expires and which is protected.
+            subtitle = "Links anyone can open",
+            eyebrow = "Sharing",
+            actions = { KfBtn("New link", primary = true, iconRes = R.drawable.kf_plus) { openNewLink() } },
+        )
 
         notice?.let { Text(it, style = kfText(), color = tokens.muted, modifier = Modifier.padding(bottom = 8.dp)) }
 
@@ -1804,24 +1796,19 @@ fun TrashScreen(api: Api) {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
             .padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 96.dp),
     ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-            Column(Modifier.weight(1f)) {
-                if (tokens.eyebrow) KfLabel("Recovery", modifier = Modifier.padding(bottom = 4.dp))
-                Text("Trash", style = kfDisplay(24))
-                Text(
-                    if (retentionDays > 0) "Deleted files stay $retentionDays days, then the server clears them".uppercase()
-                    else "Deleted files stay here until the server clears them",
-                    style = kfMono11(), modifier = Modifier.padding(top = 4.dp),
-                )
-                notice?.let {
-                    Text(it, style = kfText(), color = tokens.muted, modifier = Modifier.padding(top = 6.dp))
+        KfHeading(
+            "Trash",
+            subtitle = if (retentionDays > 0) "Deleted files stay $retentionDays days, then the server clears them"
+            else "Deleted files stay here until the server clears them",
+            eyebrow = "Recovery",
+            actions = {
+                if (files.isNotEmpty() || folders.isNotEmpty()) {
+                    KfBtn("Empty trash", danger = true, iconRes = R.drawable.kf_trash) { confirmEmpty = true }
                 }
-            }
-            if (files.isNotEmpty() || folders.isNotEmpty()) {
-                KfBtn("Empty trash", danger = true, iconRes = R.drawable.kf_trash) {
-                    confirmEmpty = true
-                }
-            }
+            },
+        )
+        notice?.let {
+            Text(it, style = kfText(), color = tokens.muted, modifier = Modifier.padding(bottom = 8.dp))
         }
 
         if (loaded && files.isEmpty() && folders.isEmpty()) {
@@ -1964,11 +1951,10 @@ fun WebhooksScreen(api: Api) {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
             .padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 96.dp),
     ) {
-        if (tokens.eyebrow) KfLabel("Automation", modifier = Modifier.padding(bottom = 4.dp))
-        Text("Webhooks", style = kfDisplay(24))
-        Text(
-            "Bots upload with a token. Every event can notify a bot.".uppercase(),
-            style = kfMono11(), modifier = Modifier.padding(top = 4.dp, bottom = 20.dp),
+        KfHeading(
+            "Webhooks",
+            subtitle = "Bots upload with a token. Every event can notify a bot.",
+            eyebrow = "Automation",
         )
 
         notice?.let { Text(it, style = kfText(), color = tokens.muted, modifier = Modifier.padding(bottom = 8.dp)) }
@@ -2321,12 +2307,7 @@ fun SettingsScreen(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
             .padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 96.dp),
     ) {
-        if (tokens.eyebrow) KfLabel("System", modifier = Modifier.padding(bottom = 4.dp))
-        Text("Settings", style = kfDisplay(24))
-        Text(
-            "Appearance, storage, backups, and the danger zone".uppercase(),
-            style = kfMono11(), modifier = Modifier.padding(top = 4.dp, bottom = 24.dp),
-        )
+        KfHeading("Settings", subtitle = "Appearance, storage, backups, and the danger zone", eyebrow = "System")
 
         notice?.let { Text(it, style = kfText(), color = tokens.muted, modifier = Modifier.padding(bottom = 8.dp)) }
 

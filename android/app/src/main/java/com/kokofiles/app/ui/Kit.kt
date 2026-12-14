@@ -522,7 +522,7 @@ fun KfSection(title: String, detail: String, action: (@Composable () -> Unit)? =
 fun KfHeading(title: String, subtitle: String? = null, eyebrow: String? = null, actions: (@Composable () -> Unit)? = null) {
     val t = LocalTokens.current
     Column(Modifier.fillMaxWidth().padding(bottom = 20.dp)) {
-        if (eyebrow != null && t.id != "ink") KfLabel(eyebrow, modifier = Modifier.padding(bottom = 4.dp))
+        if (eyebrow != null && t.eyebrow) KfLabel(eyebrow, modifier = Modifier.padding(bottom = 4.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
                 Text(title, style = kfDisplay(24))
