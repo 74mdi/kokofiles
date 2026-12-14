@@ -465,5 +465,9 @@ private fun displayName(context: android.content.Context, uri: Uri): String {
             }
         }
     }
-    return uri.lastPathSegment?.substringAfterLast('/') ?: "shared-upload.bin"
+    // A content URI that ends in a slash gives an empty last segment, and File(dir, "")
+    // is the directory itself: the upload then failed trying to read a folder, and the
+    // row showed that folder's path.
+    val last = uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+    return last ?: "shared-upload.bin"
 }

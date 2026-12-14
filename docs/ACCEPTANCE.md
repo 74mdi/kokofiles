@@ -17,6 +17,27 @@ names something a person can run, or a CI run they can open.
 | FTP round-trips a file | `MKD, STOR, SIZE, RETR, LIST and DELE round-trip a real file`, `a transfer still works when every port in the configured passive window is taken`, and `python3 scripts/proof-ftp.py`, which stores over FTP, reads back over FTP, and then asks the HTTP API for the same file | 2026-12-14: 300,000 bytes stored and read back byte-identical, and the API listed the same file with the same sha256. Before this run the API recorded `e3b0c442...`, the hash of nothing, for every FTP upload because the STOR handler never fed its hasher; fixed in `aa5e0d7` |
 | Every performance budget passes in `bun run bench` | **Not met, deliberately.** 4 of 5 budgets pass. Idle RSS is 41.9 MB median of five boots (samples 40.4, 40.7, 41.9, 42.9, 42.9) against a 40 MB budget on a 1 vCPU machine, where the runtime floor alone is 28.5 MB. The budget is below what this stack costs and was left there on the owner's instruction of 2026-12-13 ("he does not mind... a budget quietly raised is worse than a budget missed"), so the row stays unmet and the measurement keeps running: a real regression still shows up as a bigger number. The other four budgets pass: RSS growth during a 1 GB upload 17.7 MB, dedup saved 8 MB on the second copy, resume resent 1 of 4 chunks, download returned 1024 MB | `bun run bench` on `f2f6341`, 2026-12-14 10:26Z. Where the number goes is measured in "What the idle RSS number is made of" in `RUNBOOK.md`
 
+## Findings that running the list turned up
+
+- **A failed transfer showed a filesystem path.** The transfer row printed the exception's
+  own message, and for an unreadable file that message is the path: the row read
+  `Failed at 0 B of 24 B · /data/user/0/com.kokofiles.app.debug/files/uploads/`, cut off
+  mid-path, which tells a person nothing they can act on. The cause underneath was a
+  content URI ending in a slash giving an empty display name, so the upload tried to read
+  the uploads directory itself. Both are fixed: a blank name falls back to
+  `shared-upload.bin`, and the row shows a reason ("the file could not be read from this
+  device; sharing it again usually fixes it") while the exception and its stack go to the
+  log. Found in run 49266002171, in the screenshot of the selection bar rather than by
+  reading the code.
+- **An FTP upload was recorded with the hash of nothing** (`e3b0c442…`), so dedupe never
+  hit and the stored hash was worthless. Found by `scripts/proof-ftp.py`, fixed in
+  `aa5e0d7`.
+- **Two writers on one upload collided.** Reusing an upload row for the same bytes made
+  two concurrent sends of the same chunk race on one temp file, and the loser's rename
+  threw ENOENT, which reached the phone as "The server hit an error handling that
+  request". Found in run 49266002171's server log, fixed with a per-writer temp name and
+  an idempotent rename, proven by `scripts/proof-concurrent-chunks.py`.
+
 The spec also asks for tests of upload (resumable and raw), download with Range, dedup,
 webhooks (inbound scope enforcement and outbound signature and retry), pairing, backup and
 FTP. Those are the 46 tests in `server/test`, and the ranges they cover are:
