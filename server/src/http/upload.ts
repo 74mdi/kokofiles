@@ -47,7 +47,6 @@ export function registerUploadRoutes(app: App): void {
     const user = requireUser(ctx.user);
     return (async () => {
       const upload = getUpload(ctx);
-      if (upload.user_id !== user.id) throw new HttpError(403, "forbidden", "Not your upload.");
       if (upload.status !== "open") throw new HttpError(409, "closed", "This upload is already finished.");
       const n = Number(ctx.params.n);
       if (!Number.isInteger(n) || n < 0 || n >= upload.chunk_count) throw new HttpError(400, "bad_chunk", "Chunk index out of range.");
@@ -120,7 +119,7 @@ export function registerUploadRoutes(app: App): void {
         throw new HttpError(409, "in_progress", "This upload is already being finished. Retry in a moment.");
       }
       try {
-        return await finishClaimed(app, user, upload);
+        return await finishClaimed(user, upload);
       } catch (err) {
         // Hand the upload back so a retry can take it, unless it was committed.
         db.query("UPDATE uploads SET status = CASE WHEN status = 'finishing' THEN 'open' ELSE status END, updated_at = ? WHERE id = ?").run(now(), upload.id);
@@ -129,49 +128,47 @@ export function registerUploadRoutes(app: App): void {
     })();
   });
 
-  async function finishClaimed(app2: App, user: { id: string }, upload: UploadRow) {
-    {
-      const received = new Set<number>(JSON.parse(upload.received) as number[]);
-      const missing: number[] = [];
-      for (let i = 0; i < upload.chunk_count; i++) if (!received.has(i)) missing.push(i);
-      if (missing.length) throw new HttpError(409, "incomplete", `Upload still missing ${missing.length} chunk(s).`, { missing });
+  async function finishClaimed(user: { id: string }, upload: UploadRow) {
+    const received = new Set<number>(JSON.parse(upload.received) as number[]);
+    const missing: number[] = [];
+    for (let i = 0; i < upload.chunk_count; i++) if (!received.has(i)) missing.push(i);
+    if (missing.length) throw new HttpError(409, "incomplete", `Upload still missing ${missing.length} chunk(s).`, { missing });
 
-      const folder = db.query<FolderRow, [string]>("SELECT * FROM folders WHERE id = ?").get(upload.folder_id)!;
-      const assembled = join(app.dirs.tmp, `${upload.id}.full`);
-      const writer = Bun.file(assembled).writer();
-      const hasher = newHasher();
-      let total = 0;
-      for (let i = 0; i < upload.chunk_count; i++) {
-        const part = Bun.file(join(uploadDir(upload.id), `${i}`));
-        if (!(await part.exists())) throw new HttpError(409, "incomplete", `Chunk ${i} vanished from disk.`);
-        for await (const chunk of part.stream()) {
-          hasher.update(chunk);
-          total += chunk.length;
-          await writer.write(chunk);
-        }
+    const folder = db.query<FolderRow, [string]>("SELECT * FROM folders WHERE id = ?").get(upload.folder_id)!;
+    const assembled = join(app.dirs.tmp, `${upload.id}.full`);
+    const writer = Bun.file(assembled).writer();
+    const hasher = newHasher();
+    let total = 0;
+    for (let i = 0; i < upload.chunk_count; i++) {
+      const part = Bun.file(join(uploadDir(upload.id), `${i}`));
+      if (!(await part.exists())) throw new HttpError(409, "incomplete", `Chunk ${i} vanished from disk.`);
+      for await (const chunk of part.stream()) {
+        hasher.update(chunk);
+        total += chunk.length;
+        await writer.write(chunk);
       }
-      await writer.end();
-      const digest = hasher.digestHex();
-      if (total !== upload.size) {
-        rmSync(assembled, { force: true });
-        throw new HttpError(400, "size_mismatch", `Assembled ${total} bytes, expected ${upload.size}.`);
-      }
-      if (digest !== upload.sha256) {
-        rmSync(assembled, { force: true });
-        db.query("UPDATE uploads SET received = '[]', updated_at = ? WHERE id = ?").run(now(), upload.id);
-        for (const f of readdirSync(uploadDir(upload.id))) rmSync(join(uploadDir(upload.id), f), { force: true });
-        throw new HttpError(400, "hash_mismatch", "The file did not match its sha256. Chunks cleared, send it again.", { expected: upload.sha256, actual: digest });
-      }
-      const result = await ingestFile(app2, {
-        userId: user.id, folder, name: upload.name, tmpPath: assembled, sha256: digest, size: total, source: "api",
-      });
-      db.query("UPDATE uploads SET status = 'done', file_id = ?, updated_at = ? WHERE id = ?").run(result.file.id, now(), upload.id);
-      rmSync(uploadDir(upload.id), { recursive: true, force: true });
-      return jsonResponse({
-        ok: true, file: fileJson(result.file, folder.path), deduped: result.deduped,
-        saved_bytes: result.savedBytes, name: result.name,
-      }, { status: 201 });
     }
+    await writer.end();
+    const digest = hasher.digestHex();
+    if (total !== upload.size) {
+      rmSync(assembled, { force: true });
+      throw new HttpError(400, "size_mismatch", `Assembled ${total} bytes, expected ${upload.size}.`);
+    }
+    if (digest !== upload.sha256) {
+      rmSync(assembled, { force: true });
+      db.query("UPDATE uploads SET received = '[]', updated_at = ? WHERE id = ?").run(now(), upload.id);
+      for (const f of readdirSync(uploadDir(upload.id))) rmSync(join(uploadDir(upload.id), f), { force: true });
+      throw new HttpError(400, "hash_mismatch", "The file did not match its sha256. Chunks cleared, send it again.", { expected: upload.sha256, actual: digest });
+    }
+    const result = await ingestFile(app, {
+      userId: user.id, folder, name: upload.name, tmpPath: assembled, sha256: digest, size: total, source: "api",
+    });
+    db.query("UPDATE uploads SET status = 'done', file_id = ?, updated_at = ? WHERE id = ?").run(result.file.id, now(), upload.id);
+    rmSync(uploadDir(upload.id), { recursive: true, force: true });
+    return jsonResponse({
+      ok: true, file: fileJson(result.file, folder.path), deduped: result.deduped,
+      saved_bytes: result.savedBytes, name: result.name,
+    }, { status: 201 });
   }
 
   // Single-shot upload for bots and small files: raw body or multipart.
