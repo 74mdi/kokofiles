@@ -237,8 +237,16 @@ private fun CameraPreview(onResult: (String) -> Unit, restartKey: Int) {
     )
 }
 
-/** One frame in, one decoded string out, then it stops reading. */
-private class QrAnalyzer(private val onResult: (String) -> Unit) : ImageAnalysis.Analyzer {
+/**
+ * One frame in, one decoded string out.
+ *
+ * This is the whole of the scanning logic, and it is separate from the camera on
+ * purpose: the analyzer below hands every frame to it, and the instrumented test hands
+ * it a frame built from a QR bitmap. That makes the payload path a measured claim
+ * without a camera, and it still does not make a real scan measured: a phone in hand is
+ * the only thing that can prove the camera, the autofocus and the person pointing it.
+ */
+object QrDecoder {
     private val reader = MultiFormatReader().apply {
         setHints(
             mapOf(
@@ -248,6 +256,29 @@ private class QrAnalyzer(private val onResult: (String) -> Unit) : ImageAnalysis
         )
     }
 
+    /**
+     * [data] is the frame's luminance plane and [stride] its row stride in bytes, which
+     * is usually wider than [width]: passing the width as the stride skews the image and
+     * the decode never fires.
+     */
+    fun decode(data: ByteArray, stride: Int, width: Int, height: Int): String? {
+        val source = PlanarYUVLuminanceSource(data, stride, height, 0, 0, width, height, false)
+        return try {
+            reader.decodeWithState(BinaryBitmap(HybridBinarizer(source))).text?.takeIf { it.isNotBlank() }
+        } catch (_: NotFoundException) {
+            // no code in this frame
+            null
+        } catch (_: Throwable) {
+            // a frame that cannot be read is not an error worth surfacing
+            null
+        } finally {
+            reader.reset()
+        }
+    }
+}
+
+/** One frame in, one decoded string out, then it stops reading. */
+private class QrAnalyzer(private val onResult: (String) -> Unit) : ImageAnalysis.Analyzer {
     @Volatile
     private var done = false
 
@@ -258,24 +289,17 @@ private class QrAnalyzer(private val onResult: (String) -> Unit) : ImageAnalysis
         }
         try {
             val plane = image.planes[0]
-            // The luminance plane's row stride is usually wider than the frame, so
-            // the buffer is copied whole and the stride is handed to zxing. Passing
-            // the width as the stride skews the image and the decode never fires.
+            // The plane's row stride is usually wider than the frame, so the buffer is
+            // copied whole and the stride is handed to zxing with it.
             val stride = plane.rowStride
             val data = ByteArray(stride * image.height)
             plane.buffer.get(data)
-            val source = PlanarYUVLuminanceSource(data, stride, image.height, 0, 0, image.width, image.height, false)
-            val text = reader.decodeWithState(BinaryBitmap(HybridBinarizer(source))).text
-            if (!text.isNullOrBlank()) {
+            val text = QrDecoder.decode(data, stride, image.width, image.height)
+            if (text != null) {
                 done = true
                 onResult(text)
             }
-        } catch (_: NotFoundException) {
-            // no code in this frame: keep looking
-        } catch (_: Throwable) {
-            // a frame that cannot be read is not an error worth surfacing
         } finally {
-            reader.reset()
             image.close()
         }
     }
