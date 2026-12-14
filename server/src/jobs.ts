@@ -51,9 +51,16 @@ export function startJobs(app: App) {
     // blob GC: any stored blob with no live or trashed file row pointing at it
     const referenced = new Set(db.query<{ sha256: string }, []>("SELECT DISTINCT sha256 FROM files").all().map((r) => r.sha256));
     let removed = 0;
+    // An upload commits its blob and only then inserts the row that points at it, so a blob
+    // can be unreferenced for a few milliseconds while it is perfectly alive. Anything younger
+    // than the grace window is left alone; a real orphan is minutes old, not seconds.
+    const graceCutoff = Date.now() - 10 * 60 * 1000;
     for (const path of walk(app.dirs.files)) {
       const sha = path.slice(path.lastIndexOf("/") + 1);
-      if (sha.length === 64 && !referenced.has(sha)) { rmSync(path, { force: true }); removed++; }
+      if (sha.length !== 64 || referenced.has(sha)) continue;
+      if (statSync(path).mtimeMs > graceCutoff) continue;
+      rmSync(path, { force: true });
+      removed++;
     }
     if (removed) console.log(`[kfiles] blob GC removed ${countOf(removed, "unreferenced blob")}`);
 
