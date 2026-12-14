@@ -131,7 +131,7 @@ fun KfRow(
             horizontalArrangement = Arrangement.spacedBy(t.rowPad.dp),
             content = content,
         )
-        if (!last) Divider(color = t.line)
+        if (!last) Divider(color = t.lineStrong)
     }
 }
 
@@ -485,7 +485,7 @@ fun KfEmpty(title: String, detail: String, action: (@Composable () -> Unit)? = n
 fun KfSettingRow(label: String, hint: String, control: @Composable () -> Unit) {
     val t = LocalTokens.current
     Column(Modifier.fillMaxWidth()) {
-        Divider(color = t.line)
+        Divider(color = t.lineStrong)
         Column(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 12.dp)) {
             Text(label, style = TextStyle(fontFamily = t.ui, fontSize = 13.sp), color = t.fg)
             Text(
@@ -712,7 +712,7 @@ fun KfCardRow(first: Boolean, last: Boolean, content: @Composable RowScope.() ->
             horizontalArrangement = Arrangement.spacedBy(t.rowPad.dp),
             content = content,
         )
-        if (!last) Divider(color = t.line)
+        if (!last) Divider(color = t.lineStrong)
     }
 }
 
