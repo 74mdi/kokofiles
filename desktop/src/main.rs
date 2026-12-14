@@ -29,6 +29,7 @@ fn main() {
     let mut refuse_probe: Option<PathBuf> = None;
     let mut move_probe: Option<PathBuf> = None;
     let mut upload_probe: Option<(PathBuf, PathBuf)> = None;
+    let mut resume_probe: Option<PathBuf> = None;
     let mut remote = String::from("/");
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -36,6 +37,8 @@ fn main() {
             "--server" => server = args.next().unwrap_or_default(),
             "--screenshot" => screenshot = args.next().map(PathBuf::from),
             "--upload" => upload = args.next().map(PathBuf::from),
+            // Review tool: prove a continued upload skips the chunks the server holds.
+            "--resume-probe" => resume_probe = args.next().map(PathBuf::from),
             // Review tool: walk the focus chain and capture every stop.
             "--tab-probe" => tab_probe = args.next().map(PathBuf::from),
             "--menu-probe" => menu_probe = args.next().map(PathBuf::from),
@@ -78,6 +81,19 @@ fn main() {
     if let Some(local) = upload {
         match app::upload_once(&server, &local, &remote) {
             Ok(()) => return,
+            Err(err) => {
+                eprintln!("kfiles-desktop: {}", err);
+                std::process::exit(1);
+            }
+        }
+    }
+
+    if let Some(dir) = resume_probe {
+        match app::resume_probe(&server, &dir) {
+            Ok(log) => {
+                print!("{}", log);
+                return;
+            }
             Err(err) => {
                 eprintln!("kfiles-desktop: {}", err);
                 std::process::exit(1);

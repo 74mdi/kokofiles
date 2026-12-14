@@ -187,6 +187,14 @@ pub struct Api {
     agent: ureq::Agent,
 }
 
+/// What an upload actually did on the wire. "It arrived" is not enough to tell a
+/// continued transfer from one that started over, so the counts come back too.
+#[derive(Debug, Clone, Copy)]
+pub struct UploadReport {
+    pub sent: usize,
+    pub skipped: usize,
+}
+
 impl Api {
     pub fn new(base: &str, cookie: Option<String>) -> Self {
         let config = ureq::Agent::config_builder()
@@ -759,7 +767,34 @@ impl Api {
     }
 
     pub fn download(&self, id: &str) -> Result<Vec<u8>> {
-        self.get(&format!("/api/files/{}", encode(id)))
+        self.get_whole_file(&format!("/api/files/{}", encode(id)))
+    }
+
+    /// A file can be any size and `read_to_vec` stops at 10 MiB, so saving a 20 MiB
+    /// file failed with "the response body is larger than request limit" and nothing
+    /// on screen said why. This reads the body to its end instead.
+    fn get_whole_file(&self, path: &str) -> Result<Vec<u8>> {
+        let mut req = self.agent.get(&format!("{}{}", self.base, path));
+        if let Some(cookie) = self.cookie() {
+            req = req.header("cookie", &cookie);
+        }
+        let mut res = req.call().map_err(ApiError::from)?;
+        let status = res.status().as_u16();
+        if !(200..300).contains(&status) {
+            let body = res.body_mut().read_to_vec().unwrap_or_default();
+            return Err(Self::error(status, &body));
+        }
+        let mut out = Vec::new();
+        std::io::Read::read_to_end(
+            &mut res.body_mut().with_config().limit(u64::MAX).reader(),
+            &mut out,
+        )
+        .map_err(|err| ApiError {
+            status: 0,
+            code: "read".into(),
+            message: err.to_string(),
+        })?;
+        Ok(out)
     }
 
     /// The server's 320 px JPEG preview, made on demand by ffmpeg. A type that has no
@@ -777,7 +812,7 @@ impl Api {
         local: &std::path::Path,
         remote_path: &str,
         progress: &mut dyn FnMut(f64),
-    ) -> Result<()> {
+    ) -> Result<UploadReport> {
         use sha2::{Digest, Sha256};
         let data = std::fs::read(local).map_err(|err| ApiError {
             status: 0,
@@ -812,6 +847,8 @@ impl Api {
         )?;
         let chunk = init.chunk_size.max(1) as usize;
         let already: std::collections::HashSet<i64> = init.received.iter().copied().collect();
+        let mut sent = 0usize;
+        let mut skipped = 0usize;
         for n in 0..init.chunk_count.max(1) {
             let start = n as usize * chunk;
             let end = (start + chunk).min(data.len());
@@ -819,38 +856,161 @@ impl Api {
             // line in the picker true: picking the same file again continues the
             // transfer instead of starting it over.
             if already.contains(&n) {
+                skipped += 1;
                 progress((end as f64 / data.len().max(1) as f64) * 100.0);
                 continue;
             }
-            let slice = &data[start.min(data.len())..end];
-            let mut h = Sha256::new();
-            h.update(slice);
-            let hash = h
-                .finalize()
-                .iter()
-                .map(|b| format!("{:02x}", b))
-                .collect::<String>();
-            let mut req = self.agent.put(&format!(
-                "{}/api/upload/{}/{}",
-                self.base,
-                encode(&init.id),
-                n
-            ));
-            if let Some(cookie) = self.cookie() {
-                req = req.header("cookie", &cookie);
-            }
-            let res = req
-                .header("x-chunk-sha256", &hash)
-                .send(slice)
-                .map_err(ApiError::from)?;
-            let (status, body) = self.finish(res)?;
-            if !(200..300).contains(&status) {
-                return Err(Self::error(status, &body));
-            }
+            self.put_chunk(&init.id, n, &data[start.min(data.len())..end])?;
+            sent += 1;
             progress((end as f64 / data.len().max(1) as f64) * 100.0);
         }
         self.post_empty(&format!("/api/upload/{}/finish", encode(&init.id)))?;
         progress(100.0);
+        Ok(UploadReport { sent, skipped })
+    }
+
+    /// One chunk of an upload, with the hash the server checks it against.
+    fn put_chunk(&self, id: &str, n: i64, slice: &[u8]) -> Result<()> {
+        use sha2::{Digest, Sha256};
+        let mut h = Sha256::new();
+        h.update(slice);
+        let hash = h
+            .finalize()
+            .iter()
+            .map(|b| format!("{:02x}", b))
+            .collect::<String>();
+        let mut req = self
+            .agent
+            .put(&format!("{}/api/upload/{}/{}", self.base, encode(id), n));
+        if let Some(cookie) = self.cookie() {
+            req = req.header("cookie", &cookie);
+        }
+        let res = req
+            .header("x-chunk-sha256", &hash)
+            .send(slice)
+            .map_err(ApiError::from)?;
+        let (status, body) = self.finish(res)?;
+        if !(200..300).contains(&status) {
+            return Err(Self::error(status, &body));
+        }
         Ok(())
     }
+
+    /// Proof rather than reasoning that a continued upload does not re-send the chunks
+    /// the server holds. It uploads part of a file, stops the way a dropped connection
+    /// stops, asks the server for the same upload again, then runs the client's own
+    /// path and prints how many chunks that second run actually sent, followed by the
+    /// server's stored bytes hashed against the local file. Reached only by
+    /// --resume-probe, which no normal launch passes.
+    pub fn resume_probe(&self, dir: &std::path::Path) -> Result<String> {
+        let mut log = String::new();
+        let name = "resume-probe.bin";
+        let path = dir.join(name);
+        // Several chunks whatever the server's chunk size is: 20 MiB is five chunks at
+        // the 4 MiB default and eighty at the 256 KiB floor. A one-chunk file proves
+        // nothing about skipping, which is how this probe first came back empty.
+        let data: Vec<u8> = (0..20 * 1024 * 1024usize)
+            .map(|i| (i % 251) as u8)
+            .collect();
+        std::fs::write(&path, &data).map_err(|err| ApiError {
+            status: 0,
+            code: "write".into(),
+            message: err.to_string(),
+        })?;
+        let sha256 = sha_of(&data);
+        #[derive(Deserialize)]
+        struct Init {
+            id: String,
+            chunk_size: i64,
+            chunk_count: i64,
+            #[serde(default)]
+            received: Vec<i64>,
+            #[serde(default)]
+            resumed: bool,
+        }
+        let body = serde_json::json!({
+            "path": "/",
+            "name": name,
+            "size": data.len(),
+            "sha256": sha256,
+        });
+        let first: Init = self.json_post("/api/upload/init", &body)?;
+        log.push_str(&format!(
+            "file: {} bytes, local sha256 {}
+",
+            data.len(),
+            sha256
+        ));
+        log.push_str(&format!(
+            "first init: chunk_size {}, chunk_count {}, held {:?}
+",
+            first.chunk_size, first.chunk_count, first.received
+        ));
+        let chunk = first.chunk_size.max(1) as usize;
+        let count = first.chunk_count.max(1) as usize;
+        // Half the chunks, so the server holds some and is missing some.
+        let cut = count / 2;
+        for n in 0..cut {
+            let start = n * chunk;
+            let end = (start + chunk).min(data.len());
+            self.put_chunk(&first.id, n as i64, &data[start..end])?;
+        }
+        log.push_str(&format!(
+            "cut after {} of {} chunks
+",
+            cut, count
+        ));
+        let second: Init = self.json_post("/api/upload/init", &body)?;
+        log.push_str(&format!(
+            "second init: resumed {}, held {} chunks {:?}
+",
+            second.resumed,
+            second.received.len(),
+            second.received
+        ));
+        let report = self.upload_file(&path, "/", &mut |_| {})?;
+        log.push_str(&format!(
+            "second run: sent {} chunks, skipped {} chunks
+",
+            report.sent, report.skipped
+        ));
+        let listing = self.list("/", "", "name", "asc")?;
+        let row = listing
+            .files
+            .iter()
+            .find(|f| f.name == name)
+            .ok_or_else(|| ApiError {
+                status: 0,
+                code: "probe".into(),
+                message: format!("{} is not in the listing after the upload", name),
+            })?;
+        let stored = self.download(&row.id)?;
+        let stored_sha = sha_of(&stored);
+        log.push_str(&format!(
+            "server: file {}, {} bytes, sha256 {}
+",
+            row.id,
+            stored.len(),
+            stored_sha
+        ));
+        log.push_str(&format!(
+            "hashes match: {} (local {})
+",
+            stored_sha == sha256,
+            sha256
+        ));
+        // Leave the folder as it was found, so a second run starts from zero.
+        let _ = self.trash_file(&row.id);
+        Ok(log)
+    }
+}
+
+fn sha_of(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    let mut h = Sha256::new();
+    h.update(bytes);
+    h.finalize()
+        .iter()
+        .map(|b| format!("{:02x}", b))
+        .collect::<String>()
 }

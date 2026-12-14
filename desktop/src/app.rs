@@ -1883,7 +1883,7 @@ fn start_uploads(ui: &AppWindow, ctx: &Arc<Ctx>, files: Vec<PathBuf>) {
                         let mut rows: Vec<crate::UploadRow> = state.get_uploads().iter().collect();
                         if let Some(row) = rows.get_mut(index) {
                             match &result {
-                                Ok(()) => {
+                                Ok(_) => {
                                     row.state = "done".into();
                                     row.detail = "done".into();
                                     row.pct = 100;
@@ -2975,6 +2975,21 @@ fn write_download(name: &str, bytes: &[u8]) -> Result<PathBuf, String> {
 
 /// Upload one file with the same code the window uses, and print the chunk progress.
 /// `--upload` exists so the transfer can be proved without a person clicking.
+/// Proof that a continued upload skips the chunks the server already holds. Behind
+/// --resume-probe; no normal launch reaches it. The log it returns is meant to be
+/// read: counts and hashes, not a pass mark.
+pub fn resume_probe(server: &str, dir: &std::path::Path) -> Result<String, String> {
+    let (saved_server, cookie, _) =
+        load_session().ok_or("no saved session; sign in once with the window first")?;
+    let server = if server.is_empty() {
+        saved_server
+    } else {
+        server.to_string()
+    };
+    let api = Api::new(&server, cookie);
+    api.resume_probe(dir).map_err(|err| err.message)
+}
+
 pub fn upload_once(server: &str, local: &std::path::Path, remote: &str) -> Result<(), String> {
     let (saved_server, cookie, _) =
         load_session().ok_or("no saved session; sign in once with the window first")?;
