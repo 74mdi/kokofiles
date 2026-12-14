@@ -508,11 +508,19 @@ shoot_tabs() {
     # trove-shares ended up as a photograph of Files. One retry, with the tap repeated,
     # turns that into a real capture instead of a screen that reads as missing.
     if [ -f "$OUT/$prefix$name-unverified.png" ]; then
-      echo "$prefix$name: retrying the tap, the first one did not land"
-      tap_label "$label" >/dev/null 2>&1 || true
-      sleep 2
-      rm -f "$OUT/$prefix$name-unverified.png"
-      capture "$prefix$name" "$want"
+      # Twice, with the bar checked before each: trove-shares failed this retry twice on
+      # 2026-12-14, and one attempt is not a retry when the app is coming back from a lost
+      # foreground.
+      local attempt
+      for attempt in 1 2; do
+        echo "$prefix$name: retrying the tap, attempt $attempt, the earlier one did not land"
+        ensure_nav_bar
+        tap_label "$label" >/dev/null 2>&1 || true
+        sleep 3
+        rm -f "$OUT/$prefix$name-unverified.png"
+        capture "$prefix$name" "$want"
+        [ -f "$OUT/$prefix$name-unverified.png" ] || break
+      done
     fi
     # Files has two views; the grid is the one that used to exist only on the site.
     if [ "$name" = "files" ]; then
@@ -917,9 +925,22 @@ except Exception:
     print(-1); raise SystemExit
 print(sum(1 for f in d.get('files', []) if f['name'].startswith('perf-')))" 2>/dev/null || echo -1
 }
-for i in $(seq 1 1000); do
-  curl -s -b "$COOKIE" -X POST --data-binary "@/tmp/tiny.txt" \
-    "http://127.0.0.1:8787/api/files/raw?path=/&name=perf-$i.txt" >/dev/null
+# Seeded to the count, not by firing a thousand requests and hoping: on 2026-12-14 the
+# loop landed 798 rows and the run went red on its own check, which is right, but a
+# thousand curls into a busy server is a request that can be refused and nobody reads the
+# reply. Each name is sent once, the list is counted, and the missing names are sent
+# again, up to three passes.
+for pass in 1 2 3; do
+  have=$(perf_rows)
+  [ "$have" = "1000" ] && break
+  curl -s -b "$COOKIE" "http://127.0.0.1:8787/api/files?path=/&limit=2000" > /tmp/perf-list.json
+  for i in $(seq 1 1000); do
+    if [ "$pass" -eq 1 ] || ! grep -q "\"name\":\"perf-$i.txt\"" /tmp/perf-list.json; then
+      curl -s -b "$COOKIE" -X POST --data-binary "@/tmp/tiny.txt" \
+        "http://127.0.0.1:8787/api/files/raw?path=/&name=perf-$i.txt" >/dev/null
+    fi
+  done
+  echo "perf seeding pass $pass: the list holds $(perf_rows) of 1000"
 done
 # Back to Ink, then leave Files and come back: the screen reloads its listing when
 # it is recreated, and a tab that is already showing Files does not reload. Without
