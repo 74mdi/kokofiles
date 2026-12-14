@@ -471,27 +471,41 @@ fun FilesScreen(
                     // there both duplicated the name and clipped it ("emptyfolde")
                     // against the header buttons.
                     val parents = path.trim('/').split('/').filter { it.isNotEmpty() }.dropLast(1)
-                    // One level down there is no parent to show, and a lone "/" under the
-                    // title read as stranded, so the trail is drawn only when it has
-                    // something in it. The chevron on the title line is the way out of
-                    // every folder.
-                    if (parents.isEmpty()) return@Column
+                    // The trail names the root the way the app names it, and it is drawn
+                    // one level down too: "Files" alone under the folder's name is the way
+                    // out, where a bare "/" was not a place anyone recognises. A deep path
+                    // keeps its two ends and elides the middle rather than running off the
+                    // row.
+                    val trail = if (parents.size <= 2) parents else listOf(parents.first(), "\u2026", parents.last())
                     Row(
                         Modifier.padding(top = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
-                        Text("/", style = kfMono11(), modifier = Modifier.clickable { path = "/" })
-                        for ((index, segment) in parents.withIndex()) {
+                        Text(
+                            context.getString(R.string.files_title),
+                            style = kfMono11(), color = tokens.muted,
+                            modifier = Modifier.clickable { path = "/" }.padding(vertical = 4.dp),
+                        )
+                        for ((index, segment) in trail.withIndex()) {
                             Icon(
                                 painterResource(R.drawable.kf_chevron), contentDescription = null,
                                 tint = tokens.muted, modifier = Modifier.size(10.dp),
                             )
-                            Text(
-                                segment,
-                                style = kfMono11(), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.clickable { path = "/" + parents.take(index + 1).joinToString("/") },
-                            )
+                            if (segment == "\u2026") {
+                                Text(segment, style = kfMono11(), color = tokens.muted, modifier = Modifier.padding(vertical = 4.dp))
+                            } else {
+                                val target = if (index == trail.lastIndex) {
+                                    parents.joinToString("/", prefix = "/")
+                                } else {
+                                    "/" + parents.first()
+                                }
+                                Text(
+                                    segment,
+                                    style = kfMono11(), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.clickable { path = target }.padding(vertical = 4.dp),
+                                )
+                            }
                         }
                     }
                 }
