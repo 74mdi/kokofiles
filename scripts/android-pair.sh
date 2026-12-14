@@ -235,7 +235,11 @@ if [ -n "$xy" ]; then
   sleep 4
   adb exec-out screencap -p > "$OUT/pair-wrong-code.png" || true
   dump
-  wrong=$(grep -o 'text="[^"]*"' "$UI" 2>/dev/null | sed 's/text="//;s/"$//' | grep -iE "code|valid|expired|used|pair" | grep -viE "pair this phone|pairing code field|connect server" | head -1)
+  # Only a line that says what went wrong. The first version matched the field's own
+  # hint - "PASTE THE CODE THE WEB CLIENT SHOWS..." - and reported it as the app's
+  # answer, which is a green tick over the wrong sentence.
+  wrong=$(grep -o 'text="[^"]*"' "$UI" 2>/dev/null | sed 's/text="//;s/"$//' \
+    | grep -iE "not valid|invalid|expired|already been used|already used|did not work" | head -1)
   if [ -n "$wrong" ]; then
     echo "WRONG CODE: the app said [$wrong] (pair-wrong-code.png)"
   else
