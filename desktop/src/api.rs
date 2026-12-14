@@ -187,6 +187,10 @@ pub struct Api {
     agent: ureq::Agent,
 }
 
+/// How much of a JSON answer to read. A listing of 2000 files and a token log are the
+/// biggest documents the client asks for; neither is close to this.
+const JSON_BODY_LIMIT: u64 = 64 * 1024 * 1024;
+
 /// What an upload actually did on the wire. "It arrived" is not enough to tell a
 /// continued transfer from one that started over, so the counts come back too.
 #[derive(Debug, Clone, Copy)]
@@ -236,7 +240,15 @@ impl Api {
                 }
             }
         }
-        let body = res.body_mut().read_to_vec().map_err(ApiError::from)?;
+        // Every JSON answer goes through here, and a folder with 2000 files is a big
+        // document. ureq stops at 10 MiB by default, which would surface as the same
+        // opaque "response body is larger than request limit" a large download gave.
+        let body = res
+            .body_mut()
+            .with_config()
+            .limit(JSON_BODY_LIMIT)
+            .read_to_vec()
+            .map_err(ApiError::from)?;
         Ok((status, body))
     }
 
@@ -770,6 +782,13 @@ impl Api {
         self.get_whole_file(&format!("/api/files/{}", encode(id)))
     }
 
+    /// A download whose address is the endpoint itself, not a file id. Export all and
+    /// Backup all used `download()`, which builds `/api/files/{id}`, so they were
+    /// asking for `/api/files/%2Fapi%2Fsettings%2Fexport-all` and getting a 404.
+    pub fn download_path(&self, path: &str) -> Result<Vec<u8>> {
+        self.get_whole_file(path)
+    }
+
     /// A file can be any size and `read_to_vec` stops at 10 MiB, so saving a 20 MiB
     /// file failed with "the response body is larger than request limit" and nothing
     /// on screen said why. This reads the body to its end instead.
@@ -1003,6 +1022,34 @@ impl Api {
         let _ = self.trash_file(&row.id);
         Ok(log)
     }
+}
+
+/// The two downloads that are a whole server in a zip. They went through
+/// `download()`, which expects a file id, so they were 404s with a message about a
+/// missing file. This prints what each one actually returns now.
+pub fn downloads_probe(api: &Api, dir: &std::path::Path) -> Result<String> {
+    let mut log = String::new();
+    for (path, name) in [
+        ("/api/settings/export-all", "kfiles-export.zip"),
+        ("/api/backup/all", "kfiles-backup.zip"),
+    ] {
+        let bytes = api.download_path(path)?;
+        let zip = bytes.starts_with(b"PK\x03\x04");
+        let written = dir.join(name);
+        std::fs::write(&written, &bytes).map_err(|err| ApiError {
+            status: 0,
+            code: "write".into(),
+            message: err.to_string(),
+        })?;
+        log.push_str(&format!(
+            "{}: {} bytes, zip header {}, saved {}\n",
+            path,
+            bytes.len(),
+            zip,
+            written.display()
+        ));
+    }
+    Ok(log)
 }
 
 fn sha_of(bytes: &[u8]) -> String {

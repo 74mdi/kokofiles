@@ -2923,7 +2923,7 @@ fn wire_rest(ui: &AppWindow, ctx: &Arc<Ctx>) {
             let ctx2 = ctx.clone();
             spawn(
                 &ui,
-                move || api.download("/api/settings/export-all"),
+                move || api.download_path("/api/settings/export-all"),
                 move |ui, result| match result {
                     Ok(bytes) => match write_download("kfiles-export.zip", &bytes) {
                         Ok(path) => {
@@ -2944,7 +2944,7 @@ fn wire_rest(ui: &AppWindow, ctx: &Arc<Ctx>) {
             let ctx2 = ctx.clone();
             spawn(
                 &ui,
-                move || api.download("/api/backup/all"),
+                move || api.download_path("/api/backup/all"),
                 move |ui, result| match result {
                     Ok(bytes) => match write_download("kfiles-backup.zip", &bytes) {
                         Ok(path) => toast(
@@ -2978,6 +2978,19 @@ fn write_download(name: &str, bytes: &[u8]) -> Result<PathBuf, String> {
 /// Proof that a continued upload skips the chunks the server already holds. Behind
 /// --resume-probe; no normal launch reaches it. The log it returns is meant to be
 /// read: counts and hashes, not a pass mark.
+/// Prints what Export all and Backup all actually return. Behind --downloads-probe.
+pub fn downloads_probe(server: &str, dir: &std::path::Path) -> Result<String, String> {
+    let (saved_server, cookie, _) =
+        load_session().ok_or("no saved session; sign in once with the window first")?;
+    let server = if server.is_empty() {
+        saved_server
+    } else {
+        server.to_string()
+    };
+    let api = Api::new(&server, cookie);
+    crate::api::downloads_probe(&api, dir).map_err(|err| err.message)
+}
+
 pub fn resume_probe(server: &str, dir: &std::path::Path) -> Result<String, String> {
     let (saved_server, cookie, _) =
         load_session().ok_or("no saved session; sign in once with the window first")?;
