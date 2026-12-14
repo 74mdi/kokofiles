@@ -1,0 +1,36 @@
+name: kvm probe
+
+# One question, answered with output rather than opinion: can a GitHub-hosted
+# ubuntu-latest runner run the Android emulator with hardware acceleration? The
+# emulator falls back to software rendering without KVM, which is slow enough that
+# the capture's own gate would fail on timeouts rather than on the app.
+on:
+  workflow_dispatch:
+
+jobs:
+  kvm:
+    runs-on: ubuntu-latest
+    steps:
+      - name: what the runner says about KVM
+        run: |
+          echo "=== 1. does /dev/kvm exist"
+          ls -l /dev/kvm || echo "NO /dev/kvm"
+          echo "=== 2. can this user open it"
+          id
+          if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then echo "READABLE and WRITABLE by $(id -un)"; else echo "NOT openable by $(id -un)"; fi
+          python3 - <<'PY'
+import os
+try:
+    fd = os.open("/dev/kvm", os.O_RDWR)
+    print("opened /dev/kvm, fd", fd)
+    os.close(fd)
+    print("OPEN OK")
+except Exception as err:
+    print("OPEN FAILED:", type(err).__name__, err)
+PY
+          echo "=== 3. what the CPU and the kernel report"
+          grep -m1 -oE 'vmx|svm' /proc/cpuinfo || echo "no vmx/svm in cpu flags"
+          lsmod 2>/dev/null | grep -i kvm || echo "no kvm module listed"
+          systemd-detect-virt || true
+          (command -v kvm-ok >/dev/null && kvm-ok) || echo "kvm-ok not installed"
+          nproc
