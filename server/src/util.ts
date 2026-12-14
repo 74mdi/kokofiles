@@ -68,7 +68,12 @@ export function countOf(n: number, one: string, many?: string): string {
 }
 
 export function csvEscape(v: unknown): string {
-  const s = v === null || v === undefined ? "" : String(v);
+  let s = v === null || v === undefined ? "" : String(v);
+  // A cell a spreadsheet would run as a formula. Every value here is something a person or a
+  // bot put in a name, and a file called =HYPERLINK("http://example.test","open").pdf becomes
+  // a live formula in the export the moment someone opens it in Excel. The apostrophe is the
+  // standard neutraliser and it stays visible in the cell.
+  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
