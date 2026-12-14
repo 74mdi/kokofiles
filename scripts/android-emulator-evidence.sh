@@ -293,6 +293,31 @@ shoot_tabs() {
   done
 }
 
+# Back is a claim a screenshot can test, so it is tested rather than reasoned about:
+# open a destination, press system back, and read the screen that comes back. A tap
+# that misses is SKIPPED (a harness fault); a screen that comes back wrong is FAIL.
+BACK_FAIL=0
+back_probe() {
+  local where=$1 want=$2 shot=$3
+  if ! tap_label "$where"; then
+    echo "BACK PROBE SKIPPED: could not open $where"
+    return 0
+  fi
+  sleep 2
+  adb shell input keyevent 4 >/dev/null 2>&1 || true
+  sleep 2
+  adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-back.xml" || true
+  adb exec-out screencap -p > "$OUT/$shot.png" || true
+  if grep -qF "$want" "$OUT/ui-back.xml"; then
+    echo "BACK PROBE PASS: back from $where showed [$want] ($shot.png)"
+  else
+    echo "BACK PROBE FAIL: back from $where did not show [$want] ($shot.png)"
+    BACK_FAIL=1
+  fi
+}
+
 # Settings, then the two screens that live behind it.
 shoot_settings() {
   local prefix=$1
@@ -334,6 +359,32 @@ if share_test; then
 fi
 
 shoot_tabs ""
+# Back from a primary tab lands on Files, which is where the app opens; back from a
+# screen that lives behind Settings lands on Settings. "Search this folder" is only
+# on Files and "Design" is only on Settings, so each assertion names one screen.
+back_probe "Trash" "Search this folder" "back-from-trash"
+back_probe "Settings" "Search this folder" "back-from-settings"
+tap_label "Settings" >/dev/null 2>&1 || true
+sleep 2
+if tap_label "Webhooks"; then
+  sleep 2
+  adb shell input keyevent 4 >/dev/null 2>&1 || true
+  sleep 2
+  adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-back-webhooks.xml" || true
+  adb exec-out screencap -p > "$OUT/back-from-webhooks.png" || true
+  if grep -qF "Design" "$OUT/ui-back-webhooks.xml"; then
+    echo "BACK PROBE PASS: back from Webhooks showed [Design] (back-from-webhooks.png)"
+  else
+    echo "BACK PROBE FAIL: back from Webhooks did not show [Design] (back-from-webhooks.png)"
+    BACK_FAIL=1
+  fi
+else
+  echo "BACK PROBE SKIPPED: could not open Webhooks from Settings"
+fi
+tap_label "Files" >/dev/null 2>&1 || true
+sleep 2
 shoot_settings ""
 tap_label "Files" || true
 sleep 2
@@ -579,4 +630,8 @@ GATE=$?
 [ $GATE -ne 0 ] && STATUS=1
 
 kill $SERVER 2>/dev/null || true
+if [ "$BACK_FAIL" = "1" ]; then
+  echo "BACK PROBE FAILED: system back did not land where the nav bar says it should"
+  STATUS=1
+fi
 exit $STATUS
