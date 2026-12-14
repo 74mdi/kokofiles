@@ -153,3 +153,5 @@ The phone notes live in the release body; these belong beside them.
 - Web: on a phone the Files search box gets its own row instead of being cut to "Search this fol".
 - Web: counts read as sentences ("1 file", "2 files") instead of "1 file(s)" and "0 folders".
 - Web: a screen that is still loading says "Loading…" instead of showing a blank page.
+- Web: a paired device's platform reads "Android" or "iOS" instead of the word the app sent.
+- Server: a test reads every error sentence in the source and fails if one is not written for a person.

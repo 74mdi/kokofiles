@@ -3,6 +3,14 @@ import { api, type Device } from "../api.ts";
 import { confirmDialog, countdown, emptyState, h, icon, personMessage, relativeTime, toast } from "../ui.ts";
 import { copyAndSay } from "../main.ts";
 
+/** The app sends a word like "android" or "ios"; a sentence capitalises it and knows iOS. */
+function platformName(raw: string): string {
+  const word = raw.trim().toLowerCase();
+  if (word === "ios") return "iOS";
+  if (!word) return "Phone";
+  return word[0].toUpperCase() + word.slice(1);
+}
+
 export async function connectView(outlet: HTMLElement): Promise<void> {
   let qr: { code: string; svg: string; expires_at: number; fingerprint: string; url: string } | null = null;
   let devices: Device[] = [];
@@ -78,7 +86,7 @@ export async function connectView(outlet: HTMLElement): Promise<void> {
               h("div", { class: "flex-1 min-w-0" },
                 h("p", { class: "text-[13px] truncate" }, device.name),
                 h("p", { class: "kf-mono text-[11px]", style: "color: var(--kf-muted)" },
-                  `${device.platform} · paired ${relativeTime(device.created_at)}${device.last_seen_at ? ` · seen ${relativeTime(device.last_seen_at)}` : ""}${device.revoked_at ? " · revoked" : ""}`),
+                  `${platformName(device.platform)} · paired ${relativeTime(device.created_at)}${device.last_seen_at ? ` · seen ${relativeTime(device.last_seen_at)}` : ""}${device.revoked_at ? " · revoked" : ""}`),
               ),
               device.revoked_at
                 ? h("span", { class: "kf-badge" }, "revoked")

@@ -277,3 +277,23 @@ it awaits the view and takes it away when the view has drawn or failed. Measured
 A request that runs past the client's own timeout already says so in a notice above the page:
 "The server did not answer in time. Check the connection and try again." with the error code
 underneath, and it is dismissible. `docs/design-audit-shots-web/timeout-notice-360.png`
+
+## The copy that was generated rather than written
+
+`countOf()` covered the counts. The rest of the sweep, one pass over every string a person
+can read in `web/src` and every message the server sends:
+
+- **The server's own sentences.** `server/test/messages.test.ts` now reads every
+  `errorResponse(...)` and `new HttpError(...)` in `server/src` straight out of the source and
+  fails if one does not end in a full stop, carries an errno or a SCREAMING_CONSTANT, leaks
+  `undefined`, or is a bare code like `not_found`. 40 messages, all of them sentences, which
+  is the property the client relies on when it shows an `HttpError` message as it is. It also
+  pins the five a person meets most often, so a reword that loses them is caught.
+- **A device's platform.** The paired-device row printed the word the app sent, so a phone
+  read "android · paired just now". It reads "Android", and "iOS" where it used to read "ios".
+- **The last hand-built count.** The move-to-trash confirmation said "1 folder(s) and
+  everything in them"; it uses `countOf()` like the rest now.
+
+Nothing else in the sweep was generated: toasts interpolate counts (through `countOf()`), a
+status or a name, never a raw enum, and the remaining interpolations in the client are file
+names, paths, bytes and relative times.

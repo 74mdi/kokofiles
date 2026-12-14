@@ -183,7 +183,7 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
         h("button", { class: "kf-btn kf-btn-danger", onClick: async () => {
           const what = [
             fileIds.length ? countOf(fileIds.length, "file") : "",
-            folderIds.length ? `${folderIds.length} folder(s) and everything in them` : "",
+            folderIds.length ? `${countOf(folderIds.length, "folder")} and everything in them` : "",
           ].filter(Boolean).join(" and ");
           if (!(await confirmDialog("Move to trash", `Move ${what} to the trash?`, "Move to trash"))) return;
           for (const id of folderIds) await api.trashFolder(id);
