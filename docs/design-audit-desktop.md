@@ -241,6 +241,10 @@ The same shape appeared in toasts for a failed share, a failed delete and a fail
 **Why it matters:** Two icons floating high in a row is the kind of thing that reads as "unfinished" without anyone being able to name it. It is the only remaining visual defect from the earlier pass.
 **Direction:** Already documented in `desktop/README.md` with the six approaches that did not move it. The one left is to draw this row's cells without a `HorizontalLayout`: a plain `Rectangle` per row with explicit `x`/`y`/`width`/`height` on each cell, which removes the layout from the question.
 
+**Correction, and the fix.** The cause was not this row's cell height. `IconButton` did get the height it asked for: painting it red showed the box at y 124-178, the full row. The nine pixels were inside `Btn`: a square button draws its glyph through the text layout, and that glyph sat about eight pixels high in the button. The row was only where it showed, because the table's rows are short enough that the same offset read as centred there.
+
+`Btn` now places a square button's glyph from its own box, `x`/`y` at half the difference, which cannot drift with a layout. Measured after: the copy glyph's ink is at y 147-156, centre 151.5, against a row centre of 151. Before it was 137-146.
+
 #### M3. Webhook token state is a word inside a meta line
 **Where:** `desktop/ui/screens.slint:127-195`; `Dot` exists at `desktop/ui/components.slint:209` and is used for endpoints but not for the token's enabled/paused state.
 **What:** `enabled · 0 B` and `paused · 0 B` differ by one word at 11 px, with no dot, badge or colour difference.

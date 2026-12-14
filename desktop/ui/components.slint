@@ -92,7 +92,7 @@ export component Btn inherits Rectangle {
         padding-right: root.square ? 0px : 12px;
         alignment: center;
         spacing: 8px;
-        if root.has-icon : Icon {
+        if root.has-icon && !root.square : Icon {
             source: root.icon;
             size: root.icon-size;
             tint: root.primary || root.pressed ? Theme.accent-fg : (root.danger ? Theme.fg : Theme.fg);
@@ -106,6 +106,17 @@ export component Btn inherits Rectangle {
             vertical-alignment: center;
             visible: !root.square;
         }
+    }
+
+    // A square button draws no text, and the glyph it drew through the text layout rode
+    // about eight pixels high inside the button: that is the nine pixels the Shares row
+    // was showing. Placed from the button's own box instead, which cannot drift.
+    if root.square && root.has-icon : Icon {
+        x: (root.width - root.icon-size) / 2;
+        y: (root.height - root.icon-size) / 2;
+        source: root.icon;
+        size: root.icon-size;
+        tint: root.primary || root.pressed ? Theme.accent-fg : (root.danger ? Theme.fg : Theme.fg);
     }
 
     property <bool> hovered: touch.has-hover;
@@ -486,11 +497,18 @@ export component IconButton inherits Rectangle {
     // the button is placed from it. Text centres itself; a Rectangle does not.
     in property <length> cell-height: Theme.row-height;
     width: Theme.btn-height;
-    height: root.cell-height;
+    // A layout assigns a child's height from its constraints and ignores a plain
+    // `height`, which is why the Shares row's buttons rode nine pixels high in a row
+    // taller than the table's. min and max are constraints, so they are honoured.
+    min-height: root.cell-height;
+    max-height: root.cell-height;
     background: transparent;
     Btn {
         x: 0px;
-        y: (parent.height - Theme.btn-height) / 2;
+        // Placed from the cell height the button was told to occupy, not from
+        // parent.height: the parent is a layout child and reports the height it asked
+        // for, not the height the layout gave it.
+        y: (root.cell-height - Theme.btn-height) / 2;
         width: Theme.btn-height;
         height: Theme.btn-height;
         text: root.label;
