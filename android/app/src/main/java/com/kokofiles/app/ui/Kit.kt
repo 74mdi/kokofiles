@@ -598,7 +598,7 @@ fun KfBadge(text: String, dot: Color? = null, color: Color? = null) {
         if (dot != null) {
             Box(Modifier.size(6.dp).clip(RoundedCornerShape(999.dp)).background(dot))
         }
-        Text(text, style = TextStyle(fontFamily = t.mono, fontSize = 11.sp), color = color ?: t.muted, maxLines = 1)
+        Text(text, style = TextStyle(fontFamily = t.mono, fontSize = 11.sp), color = color ?: t.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

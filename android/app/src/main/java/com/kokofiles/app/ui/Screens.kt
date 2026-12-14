@@ -1559,6 +1559,7 @@ fun SharesScreen(api: Api) {
     var fileOpen by remember { mutableStateOf(false) }
     var password by remember { mutableStateOf("") }
     var revoke by remember { mutableStateOf<ShareDto?>(null) }
+    var shareMenu by remember { mutableStateOf<ShareDto?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
 
     suspend fun reload() {
@@ -1588,8 +1589,11 @@ fun SharesScreen(api: Api) {
             Column(Modifier.weight(1f)) {
                 if (!plain) KfLabel("Sharing", modifier = Modifier.padding(bottom = 4.dp))
                 Text("Shares", style = kfDisplay(24))
+                // "Links anyone can open": the expiry and password clauses were a second
+                // and third line of tracked capitals at 200%, and the rows already say
+                // which link expires and which is protected.
                 Text(
-                    "Links anyone can open, with optional expiry and password".uppercase(),
+                    "Links anyone can open".uppercase(),
                     style = kfMono11(), modifier = Modifier.padding(top = 4.dp),
                 )
             }
@@ -1652,20 +1656,44 @@ fun SharesScreen(api: Api) {
                                 style = kfMono11(), maxLines = 1, overflow = TextOverflow.Ellipsis,
                             )
                         }
+                        // Copy stays one tap because it is what a share row is for. Open
+                        // and Revoke moved into this row's sheet: three 48dp targets left
+                        // the name and the state line about a third of the row.
                         KfIconBtn(R.drawable.kf_copy, "Copy link") {
                             clipboard.setText(AnnotatedString(url))
                             notice = "Link copied"
                         }
-                        KfIconBtn(R.drawable.kf_chevron, "Open link") {
-                            runCatching {
-                                context.startActivity(
-                                    android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)),
-                                )
-                            }
-                        }
-                        KfIconBtn(R.drawable.kf_trash, "Revoke link") { revoke = share }
+                        KfIconBtn(R.drawable.kf_more, "More about this link") { shareMenu = share }
                     }
                 }
+            }
+        }
+    }
+
+    shareMenu?.let { share ->
+        val link = shareUrl(share)
+        KfDialog(
+            share.name.ifBlank { share.slug },
+            onDismiss = { shareMenu = null },
+            actions = { KfBtn("Close") { shareMenu = null } },
+        ) {
+            Text("\u2026/s/" + share.slug, style = kfMono11())
+            KfBtn("Copy link", modifier = Modifier.fillMaxWidth(), iconRes = R.drawable.kf_copy, center = true) {
+                clipboard.setText(AnnotatedString(link))
+                notice = "Link copied"
+                shareMenu = null
+            }
+            KfBtn("Open link", modifier = Modifier.fillMaxWidth(), iconRes = R.drawable.kf_chevron, center = true) {
+                runCatching {
+                    context.startActivity(
+                        android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(link)),
+                    )
+                }
+                shareMenu = null
+            }
+            KfBtn("Revoke link", modifier = Modifier.fillMaxWidth(), danger = true, iconRes = R.drawable.kf_trash, center = true) {
+                shareMenu = null
+                revoke = share
             }
         }
     }
