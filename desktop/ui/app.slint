@@ -317,10 +317,16 @@ component FilesPage inherits Rectangle {
             }
             // The key is named and the menu lists the rest: the cycle this replaced
             // changed its own label under the cursor and hid two of the four keys.
+            // The web's sort is `<select style="width:132px;flex:0 0 132px">`: a fixed
+            // 132 px whatever the window. Left to the layout it stretched instead, and at
+            // 1280 it drew 511 px wide with "Name" floating in the middle of it, which
+            // reads as an empty field rather than a control that has a value.
             sort-btn := Btn {
                 text: State.sort == "name" ? "Name" : State.sort == "date" ? "Modified" : State.sort == "size" ? "Size" : "Type";
                 icon: @image-url("../assets/icons/more.svg");
                 has-icon: true;
+                min-width: 132px;
+                max-width: 132px;
                 clicked => { State.sort-menu-open = !State.sort-menu-open; }
             }
             // The menu is drawn over the page, so it needs the button's place on it.
@@ -350,6 +356,9 @@ component FilesPage inherits Rectangle {
                     text: State.sort == "name" ? "Name" : State.sort == "date" ? "Modified" : State.sort == "size" ? "Size" : "Type";
                     icon: @image-url("../assets/icons/more.svg");
                     has-icon: true;
+                    // The web's 132 px at every width, the narrow row included.
+                    min-width: 132px;
+                    max-width: 132px;
                     clicked => { State.sort-menu-open = !State.sort-menu-open; }
                 }
                 Btn { square: true; icon: State.grid ? @image-url("../assets/icons/list.svg") : @image-url("../assets/icons/grid.svg"); has-icon: true; clicked => { Logic.set-grid(!State.grid); } }
