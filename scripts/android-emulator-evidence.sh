@@ -833,6 +833,19 @@ h=${size#*x}
 COOKIE=$(curl -s -i -X POST -H 'content-type: application/json' -d '{"password":"benchpass"}' \
   http://127.0.0.1:8787/api/auth/login | awk 'tolower($1)=="set-cookie:"{print $2}' | cut -d';' -f1)
 printf 'x' > /tmp/tiny.txt
+# How many rows the list actually holds. The frame numbers below describe whatever the app
+# was showing, so a seeding loop that half failed would measure four files and print a
+# beautiful 60 fps under a shot named perf-1000-files.
+SETUP_FAIL=0
+perf_rows() {
+  curl -s -b "$COOKIE" "http://127.0.0.1:8787/api/files?path=/&limit=2000" \
+    | python3 -c "import json,sys
+try:
+    d = json.load(sys.stdin)
+except Exception:
+    print(-1); raise SystemExit
+print(sum(1 for f in d.get('files', []) if f['name'].startswith('perf-')))" 2>/dev/null || echo -1
+}
 for i in $(seq 1 1000); do
   curl -s -b "$COOKIE" -X POST --data-binary "@/tmp/tiny.txt" \
     "http://127.0.0.1:8787/api/files/raw?path=/&name=perf-$i.txt" >/dev/null
@@ -848,6 +861,12 @@ tap_label "Shares" || true
 sleep 2
 tap_label "Files" || true
 sleep 4
+seeded=$(perf_rows)
+echo "perf rows the app can list: $seeded (asked for 1000)"
+if [ "$seeded" != "1000" ]; then
+  echo "PERF SETUP FAILED: $seeded of 1000 rows landed, so the frame numbers below describe a different list"
+  SETUP_FAIL=1
+fi
 capture "perf-1000-files" "perf-1.txt"
 
 # Jank is read from the app's own frame statistics rather than a stopwatch: reset,
@@ -881,6 +900,12 @@ tap_label "Shares" || true
 sleep 2
 tap_label "Files" || true
 sleep 4
+capped=$(perf_rows)
+echo "perf rows after the extra 1200: $capped (the notice needs more than 2000)"
+if [ "$capped" -lt 2200 ] 2>/dev/null; then
+  echo "PERF SETUP FAILED: only $capped rows exist, so the cap notice has nothing to say and the shot claims one"
+  SETUP_FAIL=1
+fi
 capture "perf-cap-notice" "Showing the first"
 
 adb shell dumpsys meminfo "$PKG" > "$OUT/meminfo.txt" || true
@@ -1072,6 +1097,10 @@ fi
 # gate, which is the one thing the sweep exists to decide.
 if [ "$RECT_CHECKED" = "0" ]; then
   echo "TEXT SWEEP FAILED: no screen produced a dump, so nothing was checked ($RECT_SKIPPED skipped)"
+  STATUS=1
+fi
+if [ "$SETUP_FAIL" != "0" ]; then
+  echo "PERF SETUP FAILED: the list the frame numbers and the perf shots describe was not the list that was asked for"
   STATUS=1
 fi
 if [ -n "$PROOFS_SKIPPED" ]; then
