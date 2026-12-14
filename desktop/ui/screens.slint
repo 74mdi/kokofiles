@@ -163,8 +163,11 @@ export component SharesPage inherits Rectangle {
                         }
                         MonoText { text: share.url; font-size: 11px; overflow: elide; }
                     }
-                    MonoText { text: share.expires; width: 110px; horizontal-alignment: right; }
-                    MonoText { text: "\{share.downloads}"; width: 96px; horizontal-alignment: right; }
+                    // The headers for these two drop below 767, as the web does; the
+                    // cells have to drop with them or the row keeps their width and
+                    // lands its icon buttons on top of the name.
+                    if (!Theme.compact-table) : MonoText { text: share.expires; width: 110px; horizontal-alignment: right; }
+                    if (!Theme.compact-table) : MonoText { text: "\{share.downloads}"; width: 96px; horizontal-alignment: right; }
                     IconButton { label: "Copy link"; cell-height: Theme.row-height + 12px; icon: @image-url("../assets/icons/copy.svg"); clicked => { Logic.copy-text(share.url); } }
                     IconButton { label: "Revoke link"; cell-height: Theme.row-height + 12px; icon: @image-url("../assets/icons/trash.svg"); clicked => { Logic.revoke-share(index); } }
                 }
