@@ -102,6 +102,11 @@ The phone notes live in the release body; these belong beside them.
   and below 360px the phone tabs show their icons with the name kept for a screen reader
   and on hover, instead of six cut-off words.
 
+- The server sent the web client uncompressed: the first visit downloaded 333,196 bytes
+  where the same files compressed come to 140,441. Text now goes out gzipped above 1 KB,
+  files that are already compressed (woff2, images, zips) go out untouched, and every
+  response that varies says so with `Vary: accept-encoding`.
+
 ## Changed
 
 - An empty or unreadable request body on the endpoints that need one now answers

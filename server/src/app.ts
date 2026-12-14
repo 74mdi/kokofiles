@@ -69,7 +69,7 @@ export function createApp(cfg: Config, db: DB, dirs: Dirs): App {
       if (pathname.startsWith("/api/")) return errorResponse(404, "not_found", "No such endpoint.");
       if (pathname.startsWith("/hook/")) return errorResponse(404, "not_found", "No such webhook.");
 
-      return serveStatic(pathname);
+      return serveStatic(req, pathname);
     },
     emit(type: string, data: Record<string, unknown>): void {
       const id = uid();
@@ -85,7 +85,31 @@ export function createApp(cfg: Config, db: DB, dirs: Dirs): App {
     },
   };
 
-  async function serveStatic(pathname: string): Promise<Response> {
+  // Text goes out compressed and everything already compressed goes out as it is: a woff2,
+  // a png or a zip gains nothing from gzip and the attempt costs CPU on both ends. The
+  // threshold keeps tiny responses (a favicon, a two-line html) from growing a header and
+  // a round of work for no saving.
+  const COMPRESSIBLE = /^(?:text\/|application\/(?:json|javascript|xml|manifest\+json)|image\/svg\+xml)/i;
+  const GZIP_MIN_BYTES = 1024;
+  // The client's own files never change under a given name, so the compressed bytes are
+  // kept per file rather than recomputed on every request.
+  const gzCache = new Map<string, { stamp: string; bytes: Uint8Array }>();
+
+  function acceptsGzip(req: Request): boolean {
+    const header = req.headers.get("accept-encoding") ?? "";
+    return /(?:^|,)\s*gzip\s*(?:;|,|$)/i.test(header);
+  }
+
+  async function gzipped(filePath: string, file: ReturnType<typeof Bun.file>): Promise<Uint8Array> {
+    const stamp = `${file.size}:${file.lastModified}`;
+    const hit = gzCache.get(filePath);
+    if (hit && hit.stamp === stamp) return hit.bytes;
+    const bytes = Bun.gzipSync(await file.bytes()) as Uint8Array;
+    gzCache.set(filePath, { stamp, bytes });
+    return bytes;
+  }
+
+  async function serveStatic(req: Request, pathname: string): Promise<Response> {
     const index = join(webDist, "index.html");
     if (!existsSync(index)) {
       return new Response("KFiles web client is not built yet. Run: bun run build\n", {
@@ -94,18 +118,27 @@ export function createApp(cfg: Config, db: DB, dirs: Dirs): App {
     }
     const rel = pathname === "/" ? "/index.html" : pathname;
     const filePath = join(webDist, rel);
-    if (!filePath.startsWith(webDist) || !existsSync(filePath)) {
+    const exists = filePath.startsWith(webDist) && existsSync(filePath);
+    if (!exists) {
       if (pathname.includes(".")) return errorResponse(404, "not_found", "Not found.");
-      return new Response(Bun.file(index), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" } });
     }
-    const f = Bun.file(filePath);
-    const immutable = /\.[0-9a-f]{8}\./.test(rel) || rel.startsWith("/assets/");
-    return new Response(f, {
-      headers: {
-        "content-type": f.type || "application/octet-stream",
-        "cache-control": immutable ? "public, max-age=31536000, immutable" : "no-cache",
-      },
-    });
+    const servePath = exists ? filePath : index;
+    const f = Bun.file(servePath);
+    const type = f.type || "application/octet-stream";
+    const immutable = exists && (/\.[0-9a-f]{8}\./.test(rel) || rel.startsWith("/assets/"));
+    const headers: Record<string, string> = {
+      "content-type": type,
+      "cache-control": immutable ? "public, max-age=31536000, immutable" : "no-cache",
+    };
+    const compressible = COMPRESSIBLE.test(type);
+    if (compressible) headers["vary"] = "accept-encoding";
+    if (compressible && f.size >= GZIP_MIN_BYTES && acceptsGzip(req)) {
+      const bytes = await gzipped(servePath, f);
+      headers["content-encoding"] = "gzip";
+      // The DOM types for BodyInit do not admit a plain Uint8Array; the runtime does.
+      return new Response(bytes as unknown as BodyInit, { headers });
+    }
+    return new Response(f, { headers });
   }
 
   return app;
