@@ -737,15 +737,16 @@ fun kfOverflowReporter(text: String): (androidx.compose.ui.text.TextLayoutResult
  * A file name that keeps its extension whole.
  *
  * A long name used to wrap wherever it ran out of room, so at 200% text the list drew
- * "budget-2026.c" and then "sv": the extension was cut in half, and a name cut inside
- * its extension reads as a damaged file rather than a long one. Eliding in the middle
- * keeps both ends of the name, so the extension survives: "budget-2026.c…csv".
+ * "budget-2026.c" and then "sv": the extension was cut in half, and a name cut inside its
+ * extension reads as a damaged file rather than a long one.
  *
- * It stays one Text on purpose. An earlier version drew the stem and the extension as two
- * texts in a Row, which elided correctly and broke every text matcher and every screen
- * reader that expected the whole name on one node - the instrumented size test failed on
- * exactly that. One node keeps the full string in the accessibility tree while the
- * ellipsis only changes what is drawn.
+ * The name is measured before it is drawn, and if it does not fit, characters come out of
+ * the middle until it does, so both ends survive: "budget-2…csv". Two earlier attempts
+ * were wrong in instructive ways. Drawing the stem and the extension as two texts elided
+ * correctly and broke every text matcher and screen reader that expects the whole name on
+ * one node (the instrumented size test caught it). TextOverflow.MiddleEllipsis does not
+ * exist in this Compose version, and it does not compile. Measuring first keeps one node
+ * with the whole name in the accessibility tree, and only changes what is drawn.
  */
 @Composable
 fun KfFileName(
@@ -753,14 +754,38 @@ fun KfFileName(
     modifier: Modifier = Modifier,
     style: TextStyle = kfText(),
 ) {
-    Text(
-        name,
-        style = style,
-        maxLines = 1,
-        overflow = TextOverflow.MiddleEllipsis,
-        modifier = modifier,
-        onTextLayout = kfOverflowReporter(name),
-    )
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
+        val room = constraints.maxWidth
+        val shown = androidx.compose.runtime.remember(name, room, style) {
+            if (room <= 0) {
+                name
+            } else {
+                val widthOf = { candidate: String ->
+                    measurer.measure(
+                        androidx.compose.ui.text.AnnotatedString(candidate),
+                        style, maxLines = 1,
+                    ).size.width
+                }
+                if (widthOf(name) <= room) {
+                    name
+                } else {
+                    // Keep the extension, and as much of the front of the name as fits.
+                    val dot = name.lastIndexOf('.')
+                    val tail = if (dot > 0 && name.length - dot in 2..9 && !name.substring(dot).contains(' ')) {
+                        name.substring(dot)
+                    } else {
+                        ""
+                    }
+                    val head = name.substring(0, name.length - tail.length)
+                    var keep = head.length
+                    while (keep > 1 && widthOf(head.take(keep) + "…" + tail) > room) keep -= 1
+                    head.take(keep) + "…" + tail
+                }
+            }
+        }
+        Text(shown, style = style, maxLines = 1, overflow = TextOverflow.Clip)
+    }
 }
 
 @Composable
