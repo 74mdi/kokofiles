@@ -41,6 +41,12 @@ The phone notes live in the release body; these belong beside them.
 
 ### Web client
 
+- A failure could put a bug's own text in front of you: a `TypeError` or a browser's
+  "Script error." appeared where a sentence should be, in the notice, the screen-load
+  panel, the upload row, the preview, the share dialog and the sign-in form. The server's
+  own sentence still shows exactly as written; anything that is a bug in the client now
+  says what failed and keeps its detail in the console. `docs/error-messages.md` lists
+  every site.
 - A keyboard user could not see where they were on the Upload button or in the file list:
   the focus ring was drawn in the same colour as the control it surrounded, and inside the
   list card it was clipped away. Focus is now two bands, paper then ink, so it is visible

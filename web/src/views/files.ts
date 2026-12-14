@@ -4,7 +4,7 @@ import { copyAndSay, refreshChrome, nav } from "../main.ts";
 import { store } from "../state.ts";
 import { uploads, type UploadItem } from "../upload.ts";
 import {
-  absoluteTime, confirmDialog, copyText, emptyState, failureNotice, formatBytes, h, icon, prefersReducedMotion, relativeTime, relativeTimeCompact, sheet, staggerIn, toast,
+  absoluteTime, confirmDialog, copyText, emptyState, failureNotice, formatBytes, h, icon, personMessage, prefersReducedMotion, relativeTime, relativeTimeCompact, sheet, staggerIn, toast,
 } from "../ui.ts";
 import { gsap } from "gsap";
 
@@ -18,7 +18,7 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
   try {
     listing = await api.list(path, { q: query, sort: viewState.sort, dir: viewState.dir });
   } catch (err) {
-    outlet.append(emptyState("That folder is not there", err instanceof Error ? err.message : "Could not load this folder."));
+    outlet.append(emptyState("That folder is not there", personMessage(err, "Could not load this folder.")));
     return;
   }
 
@@ -415,7 +415,7 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
           return r.text();
         })
         .then((text) => { pre.textContent = text.slice(0, 200_000); })
-        .catch((err) => { pre.textContent = `This file could not be read: ${err instanceof Error ? err.message : String(err)}.`; });
+        .catch((err) => { pre.textContent = `This file could not be read. ${personMessage(err, "The preview failed.")}`; });
     } else {
       body.append(h("p", { class: "text-[13px]", style: "color: var(--kf-muted)" }, "No preview for this type. Download it instead."));
     }
@@ -544,7 +544,7 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
                 h("button", { class: "kf-btn", onClick: async () => { await copyAndSay(url, "Link copied"); } }, icon("copy", 14)),
               ));
             } catch (err) {
-              result.append(h("p", { class: "text-[12px]", style: "color: var(--kf-danger)" }, err instanceof Error ? err.message : "Could not create the link"));
+              result.append(h("p", { class: "text-[12px]", style: "color: var(--kf-danger)" }, personMessage(err, "Could not create the link.")));
             }
           }
         } },

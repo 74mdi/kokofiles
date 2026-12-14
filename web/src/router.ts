@@ -1,4 +1,5 @@
 // Hash-free routing with the View Transitions API when the browser has it.
+import { personMessage } from "./ui.ts";
 export type RouteContext = { params: Record<string, string>; query: URLSearchParams };
 export type RouteHandler = (outlet: HTMLElement, ctx: RouteContext) => void | Promise<void>;
 
@@ -49,7 +50,7 @@ export class Router {
       } catch (err) {
         // A screen that cannot load says so and offers a retry. A blank page
         // looks like the server is down when it is one bad record.
-        const message = err instanceof Error ? err.message : String(err);
+        const message = personMessage(err, "Something on this screen failed. Try again, and if it keeps happening, the server log will say why.");
         const panel = document.createElement("div");
         panel.className = "kf-card p-6 max-w-lg";
         const title = document.createElement("p");

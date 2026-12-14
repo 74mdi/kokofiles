@@ -1,5 +1,6 @@
 // DOM helpers, the inline icon set, formatting, and the small interaction primitives.
 import { gsap } from "gsap";
+import { ApiError } from "./api.ts";
 
 export function h<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -181,10 +182,32 @@ export function dismissNotice(id: string): void {
   renderNotices();
 }
 
+/**
+ * The sentence a person should see for a failure.
+ *
+ * An ApiError carries the server's own sentence, which is written for a person. A
+ * timeout or an offline fetch has its own sentence already. Anything else is a bug in
+ * the client: its text ("Cannot read properties of undefined", "x is not a function")
+ * goes to the console, where it helps, and the screen gets the caller's sentence, where
+ * a stack trace would only alarm someone who cannot act on it.
+ */
+export function personMessage(err: unknown, fallback: string): string {
+  if (err instanceof ApiError) return err.message;
+  if (err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError")) {
+    return "The server did not answer in time. Check the connection and try again.";
+  }
+  // A plain Error is thrown on purpose by this client, with a sentence written for a
+  // person. A TypeError, RangeError, ReferenceError or SyntaxError is the engine
+  // reporting a bug in this code, and its text belongs in the console.
+  if (err instanceof Error && err.name === "Error") return err.message;
+  console.error("[kfiles] unexpected failure:", err);
+  return fallback;
+}
+
 /** A failed action, said in full: what was being done, what the server answered, and
  *  the code, which is the part a person can quote when they ask for help. */
 export function failureNotice(err: unknown, what: string, retry?: () => unknown): void {
-  const message = err instanceof Error ? err.message : String(err);
+  const message = personMessage(err, "something went wrong in the client");
   const code = (err as { code?: string } | null)?.code;
   // The API's own messages are written as sentences for a person, so when there is
   // nothing useful to add in front of them, they are the title on their own.

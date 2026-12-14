@@ -1,6 +1,6 @@
 // Webhooks: tokens that let a bot upload with one curl, and endpoints that receive signed events.
 import { api, type Delivery, type Endpoint, type WebhookHit, type WebhookToken } from "../api.ts";
-import { absoluteTime, confirmDialog, emptyState, formatBytes, h, icon, relativeTime, sheet, toast } from "../ui.ts";
+import { absoluteTime, confirmDialog, emptyState, formatBytes, h, icon, personMessage, relativeTime, sheet, toast } from "../ui.ts";
 import { copyAndSay } from "../main.ts";
 
 export async function webhooksView(outlet: HTMLElement): Promise<void> {
@@ -191,7 +191,7 @@ export async function webhooksView(outlet: HTMLElement): Promise<void> {
                 render();
               } }],
             });
-          } catch (err) { toast(err instanceof Error ? err.message : "Could not create the token", { tone: "bad" }); }
+          } catch (err) { toast(personMessage(err, "Could not create the token."), { tone: "bad" }); }
         } },
       ],
     });
@@ -232,7 +232,7 @@ export async function webhooksView(outlet: HTMLElement): Promise<void> {
                 render();
               } }],
             });
-          } catch (err) { toast(err instanceof Error ? err.message : "Could not add the endpoint", { tone: "bad" }); }
+          } catch (err) { toast(personMessage(err, "Could not add the endpoint."), { tone: "bad" }); }
         } },
       ],
     });

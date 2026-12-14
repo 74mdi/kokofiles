@@ -1,0 +1,61 @@
+# What a person reads when something fails
+
+A sweep of every place an error string can reach someone on the web client and the server:
+one row per site, with the line it lives on, what it used to show, and what it shows now.
+The rule is the same everywhere:
+
+- **The server's own sentence** is shown, because the API writes its errors for a person
+  (`{ error: "bad_json", message: "The request body was not valid JSON." }`).
+- **A sentence this client threw on purpose** is shown, because it was written to be read.
+- **Anything else** — a `TypeError`, a `ReferenceError`, a worker's `"Script error."`, a
+  thrown non-Error — is a bug in this code. It goes to the console, where it helps
+  whoever fixes it, and the screen gets the caller's sentence, because a stack trace only
+  alarms someone who cannot act on it.
+
+The web half of that rule is one function, `personMessage(err, fallback)` in
+`web/src/ui.ts`, and it is covered by `web/test/messages.test.ts`.
+
+## Web client: changed
+
+| Site | Used to show | Shows now |
+| --- | --- | --- |
+| `web/src/ui.ts:210` `failureNotice` | `err.message` for any error, so a `TypeError` printed its own text | `personMessage`, with the error code beside it |
+| `web/src/router.ts:53` screen load failure | the raw message in a mono line | the server's sentence, or "Something on this screen failed…" and the detail in the console |
+| `web/src/upload.ts:138` progress lookup failed | the raw message inside the notice | the same notice with a readable reason |
+| `web/src/upload.ts:177` transfer failed | the raw message as the row's error | `personMessage` with "The upload failed. Try again." |
+| `web/src/upload.ts:54` hash worker crashed | the browser's `"Script error."` | "This browser could not read the file to hash it.", detail logged |
+| `web/src/worker/hash.ts:16` worker caught an error | the raw message posted to the page | a sentence, detail logged in the worker's console |
+| `web/src/views/files.ts:21` folder did not load | the raw message, or a bare fallback | `personMessage` |
+| `web/src/views/files.ts:418` preview could not be read | the raw message after a colon | a sentence, then the readable reason |
+| `web/src/views/files.ts:547` share could not be created | the raw message | `personMessage` |
+| `web/src/views/login.ts:22` sign-in failed | the raw message | `personMessage` |
+| `web/src/views/webhooks.ts:194` token could not be created | the raw message in a toast | `personMessage` |
+| `web/src/views/webhooks.ts:235` endpoint could not be added | the raw message in a toast | `personMessage` |
+
+## Web client: already clean, and why
+
+| Site | Why it was already right |
+| --- | --- |
+| `web/src/api.ts:63` `request` | Turns an HTTP failure into an `ApiError` carrying the server's sentence, and an offline or timed-out fetch into its own sentence. This is the reason most call sites were only ever passing a sentence along |
+| `web/src/views/connect.ts` countdown | "expired, make a new code" is authored, and the timer stops when its line leaves the page |
+| `web/src/views/shares.ts`, `webhooks.ts` rows | status text comes from the server (`delivered`, `dead`, `HTTP 404`), which is the fact, not an exception |
+| `failureNotice`'s detail line | prints `error <code>`, a code a person can quote, not an exception |
+
+## Server: already clean, and why
+
+| Site | Why it was already right |
+| --- | --- |
+| `server/src/app.ts:55` | An `HttpError` carries a sentence written for a person and passes through unchanged |
+| `server/src/app.ts:57-70` | A raw exception is *classified* (ENOSPC, EACCES, EROFS) and answered with a fixed sentence — "The disk is full. Nothing was saved for this request." — while the original goes to the log |
+| `server/src/http/webhooks.ts:91` | The message comes from `assertSafeTarget`, whose errors are authored: "not a valid URL", "private host blocked", "the host did not resolve in 5 s" |
+| `server/src/ftp/server.ts:318` | The `550` reasons in that path are authored: "already exists", or the reason the name cannot be stored |
+| `server/src/thumbs.ts:29` | The raw ffmpeg error is logged, and the response is an authored 503 sentence |
+
+## The one deliberate exception
+
+`server/src/webhooks/dispatch.ts:95` and `server/src/http/webhooks.ts:161` store the raw
+network error in a delivery's `last_error` ("connect ECONNREFUSED", "the operation timed
+out"). That field is a diagnostic for whoever owns the bot on the other end: a sentence
+would hide the one fact they need. It is stored, not rendered — the delivery log selects
+`last_error` but shows only the state and the status, which is a loose end of its own
+(a query field nothing reads) and is listed here rather than quietly changed.

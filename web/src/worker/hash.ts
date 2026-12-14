@@ -13,6 +13,9 @@ self.onmessage = async (event: MessageEvent) => {
     }
     (self as unknown as Worker).postMessage({ type: "done", sha256: toHex(hasher.digest()) });
   } catch (err) {
-    (self as unknown as Worker).postMessage({ type: "error", message: err instanceof Error ? err.message : String(err) });
+    // The person cannot act on "Cannot read properties of null": the detail goes to the
+    // console and the screen gets a sentence about what to do.
+    console.error("[kfiles] hash worker failed:", err);
+    (self as unknown as Worker).postMessage({ type: "error", message: "This browser could not read the file to hash it." });
   }
 };

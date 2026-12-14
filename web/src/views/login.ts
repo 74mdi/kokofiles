@@ -1,6 +1,6 @@
 // Sign-in. One owner account; the first password is in data/INITIAL_PASSWORD on the server.
 import { api } from "../api.ts";
-import { h } from "../ui.ts";
+import { h, personMessage } from "../ui.ts";
 
 export function renderLogin(root: HTMLElement, onSuccess: () => void | Promise<void>): void {
   const error = h("p", { class: "text-[12px] min-h-[16px]", style: "color: var(--kf-danger)", role: "alert" });
@@ -19,7 +19,7 @@ export function renderLogin(root: HTMLElement, onSuccess: () => void | Promise<v
         await api.login(username.value.trim() || "owner", password.value);
         await onSuccess();
       } catch (err) {
-        error.textContent = err instanceof Error ? err.message : "Could not sign in.";
+        error.textContent = personMessage(err, "Could not sign in.");
       } finally {
         submit.disabled = false;
         submit.textContent = "Sign in";

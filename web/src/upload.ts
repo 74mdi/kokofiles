@@ -1,6 +1,7 @@
 // Chunked, resumable uploads: hash in a worker, register, send 4 MiB chunks, resume after a reload.
 import { api } from "./api.ts";
 import { toHex } from "./sha256.ts";
+import { personMessage } from "./ui.ts";
 
 export type UploadState = "queued" | "hashing" | "uploading" | "done" | "error";
 
@@ -49,7 +50,8 @@ function hashFile(file: File, onProgress: (hashed: number) => void): Promise<str
       else if (data.type === "done") { worker.terminate(); resolve(data.sha256!); }
       else if (data.type === "error") { worker.terminate(); reject(new Error(data.message)); }
     };
-    worker.onerror = (err) => { worker.terminate(); reject(new Error(err.message)); };
+    // A worker error is a bug in this page, not something the person can act on.
+    worker.onerror = (err) => { worker.terminate(); console.error("[kfiles] hash worker failed:", err.message); reject(new Error("This browser could not read the file to hash it.")); };
     worker.postMessage({ file });
   });
 }
@@ -133,7 +135,7 @@ export class Uploads {
         } catch (err) {
           // The lookup failed, so this transfer starts at the first chunk. Say so: an
           // upload that silently begins again reads as lost progress.
-          item.notice = `could not read the upload's progress (${err instanceof Error ? err.message : String(err)}); sending from the start`;
+          item.notice = `could not read the upload's progress (${personMessage(err, "the server did not answer usefully")}); sending from the start`;
           uploadId = undefined;
         }
       }
@@ -172,7 +174,7 @@ export class Uploads {
       this.emit();
     } catch (err) {
       item.state = "error";
-      item.error = err instanceof Error ? err.message : String(err);
+      item.error = personMessage(err, "The upload failed. Try again.");
       this.emit();
     }
   }
