@@ -529,8 +529,15 @@ fun FilesScreen(
 
         // Where the person started it: the transfer sits at the top of the list it
         // will land in, not in a banner over another screen.
-        if (uploads.isNotEmpty()) {
-            item(key = "uploads") {
+        //
+        // The item is always emitted, and draws nothing when there is no transfer. Adding
+        // and removing a whole item changes the list's item count, and the queue settles
+        // asynchronously (a task finishes, a re-enqueued one starts): when that landed
+        // between a measure pass and its key lookup, Compose threw
+        // "IndexOutOfBoundsException: Index 6, size 6" and took the Files screen with it.
+        // A fixed item count removes the race rather than narrowing it.
+        item(key = "uploads") {
+            if (uploads.isNotEmpty()) {
                 Column(Modifier.padding(top = tokens.space3.dp), verticalArrangement = Arrangement.spacedBy(tokens.space2.dp)) {
                     for (task in uploads) {
                         KfTransferRow(
