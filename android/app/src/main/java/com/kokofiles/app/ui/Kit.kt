@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
+import com.kokofiles.app.R
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -740,19 +741,30 @@ private fun speedLabel(bytesPerSecond: Double): String =
     if (bytesPerSecond <= 0.0) "" else humanSize(bytesPerSecond.toLong()) + "/s"
 
 /** The mono line under the bar: how far, how long, and what happened at the end. */
-private fun transferState(task: UploadTask): String = when (task.phase) {
+private fun transferState(context: android.content.Context, task: UploadTask): String = when (task.phase) {
     UploadPhase.Running ->
-        humanSize(task.moved) + " / " + humanSize(task.total) + " \u00b7 " + clockLabel(task.elapsedMs)
+        context.getString(
+            R.string.kit_transfer_running,
+            humanSize(task.moved), humanSize(task.total), clockLabel(task.elapsedMs),
+        )
     UploadPhase.Done ->
-        humanSize(task.total) + " uploaded in " + clockLabel(task.elapsedMs) +
+        context.getString(R.string.kit_transfer_done, humanSize(task.total), clockLabel(task.elapsedMs)) +
             // A resumed upload did not send the bytes the server already had, so the
             // end state says how much was already there instead of implying the whole
             // file travelled in that time.
-            (if (task.alreadyThere > 0L) " \u00b7 " + humanSize(task.alreadyThere) + " was already there" else "")
+            (if (task.alreadyThere > 0L) {
+                context.getString(R.string.kit_transfer_already_there, humanSize(task.alreadyThere))
+            } else {
+                ""
+            })
     UploadPhase.Cancelled ->
-        "Cancelled at " + humanSize(task.moved) + " of " + humanSize(task.total) + " \u00b7 the server keeps what arrived"
+        context.getString(R.string.kit_transfer_cancelled, humanSize(task.moved), humanSize(task.total))
     UploadPhase.Failed ->
-        "Failed at " + humanSize(task.moved) + " of " + humanSize(task.total) + " \u00b7 " + (task.error ?: "unknown error")
+        context.getString(
+            R.string.kit_transfer_failed,
+            humanSize(task.moved), humanSize(task.total),
+            task.error ?: context.getString(R.string.kit_unknown_error),
+        )
 }
 
 /**
@@ -765,6 +777,7 @@ private fun transferState(task: UploadTask): String = when (task.phase) {
 @Composable
 fun KfTransferRow(task: UploadTask, onCancel: () -> Unit, onDismiss: () -> Unit) {
     val t = LocalTokens.current
+    val context = LocalContext.current
     val shape = RoundedCornerShape(t.radiusLg.dp)
     val barColor = if (task.phase == UploadPhase.Failed) t.danger else t.accent
     Column(
@@ -776,10 +789,12 @@ fun KfTransferRow(task: UploadTask, onCancel: () -> Unit, onDismiss: () -> Unit)
             .padding(14.dp)
             .semantics {
                 contentDescription = when (task.phase) {
-                    UploadPhase.Running -> "Uploading ${task.name}, ${(task.fraction * 100).toInt()} percent"
-                    UploadPhase.Done -> "Uploaded ${task.name}"
-                    UploadPhase.Cancelled -> "Upload of ${task.name} cancelled"
-                    UploadPhase.Failed -> "Upload of ${task.name} failed"
+                    UploadPhase.Running -> context.getString(
+                        R.string.kit_a11y_uploading, task.name, (task.fraction * 100).toInt(),
+                    )
+                    UploadPhase.Done -> context.getString(R.string.kit_a11y_uploaded, task.name)
+                    UploadPhase.Cancelled -> context.getString(R.string.kit_a11y_cancelled, task.name)
+                    UploadPhase.Failed -> context.getString(R.string.kit_a11y_failed, task.name)
                 }
             },
     ) {
@@ -806,14 +821,14 @@ fun KfTransferRow(task: UploadTask, onCancel: () -> Unit, onDismiss: () -> Unit)
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                transferState(task), style = kfMono11(),
+                transferState(context, task), style = kfMono11(),
                 color = if (task.phase == UploadPhase.Failed) t.danger else t.muted,
                 maxLines = 2, modifier = Modifier.weight(1f),
             )
             if (task.phase == UploadPhase.Running) {
-                KfBtn("Cancel", small = true, onClick = onCancel)
+                KfBtn(context.getString(R.string.cancel), small = true, onClick = onCancel)
             } else {
-                KfBtn("Dismiss", small = true, onClick = onDismiss)
+                KfBtn(context.getString(R.string.kit_dismiss), small = true, onClick = onDismiss)
             }
         }
     }
