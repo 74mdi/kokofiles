@@ -48,6 +48,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalContext
 import com.kokofiles.app.ShareIntake
+import com.kokofiles.app.UploadPhase
 import com.kokofiles.app.UploadQueue
 import com.kokofiles.app.Uploads
 import com.kokofiles.app.data.Api
@@ -276,6 +277,10 @@ fun KFilesRoot(prefs: Prefs) {
                 uploadQueue.remove(entry.name)
                 continue
             }
+            // A share intake can already be sending this exact file. Starting a second
+            // upload of the same bytes put two rows in the list and two writers on one
+            // upload; the server tolerates that now, but a person should not see it.
+            if (Uploads.tasks.value.any { it.name == entry.name && it.phase == UploadPhase.Running }) continue
             Uploads.start(scope, api, file, entry.remotePath) { uploaded ->
                 uploadQueue.remove(entry.name)
                 file.delete()
