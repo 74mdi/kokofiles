@@ -279,4 +279,10 @@ done
 # that in mind instead of turning into a hunt for a fault that is not there.
 echo "AUDIT NOTE a dead result on an option that is already selected is expected: tapping the value in use changes nothing"
 echo "AUDIT SUMMARY screens=$(echo $SCREENS | wc -w | tr -d ' ') controls=$total dead=$dead"
+# This script exits 0 whatever it found, and it is a report a person reads, not a gate.
+# The rule for making it a gate, decided and not yet implemented: fail on a dead tap that
+# is not the option already selected. That needs the audit to know which option is chosen
+# on each segmented control, which is a change to the audit rather than a line here - a
+# blanket "dead > 0 fails" would fail every run on the selected option, and an
+# unconditional pass would be worse than no gate at all.
 exit 0
