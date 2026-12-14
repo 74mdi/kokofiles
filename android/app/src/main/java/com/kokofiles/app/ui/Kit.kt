@@ -192,12 +192,12 @@ fun KfBtn(
             .background(fill)
             .border(1.dp, edge, shape)
             .clickable { onClick() }
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = t.space3.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = if (center) {
-            Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
+            Arrangement.spacedBy(t.space2.dp, Alignment.CenterHorizontally)
         } else {
-            Arrangement.spacedBy(8.dp)
+            Arrangement.spacedBy(t.space2.dp)
         },
     ) {
         if (iconRes != null) {
@@ -280,16 +280,16 @@ fun KfDialog(
                 .padding(KFilesDimens.page),
         ) {
             Text(title, style = kfDisplay(17), maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Box(Modifier.padding(top = 12.dp)) {
+            Box(Modifier.padding(top = t.space3.dp)) {
                 Column(
                     Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(t.space2.dp),
                     content = content,
                 )
             }
             Row(
                 Modifier.fillMaxWidth().padding(top = KFilesDimens.page),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                horizontalArrangement = Arrangement.spacedBy(t.space2.dp, Alignment.End),
                 verticalAlignment = Alignment.CenterVertically,
                 content = actions,
             )
@@ -324,10 +324,10 @@ fun KfAlertDialog(
                 .padding(KFilesDimens.page),
         ) {
             title()
-            Box(Modifier.fillMaxWidth().padding(top = 12.dp)) { text() }
+            Box(Modifier.fillMaxWidth().padding(top = t.space3.dp)) { text() }
             Row(
                 Modifier.fillMaxWidth().padding(top = KFilesDimens.page),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                horizontalArrangement = Arrangement.spacedBy(t.space2.dp, Alignment.End),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 dismissButton?.invoke()
@@ -407,7 +407,7 @@ fun KfSelect(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, style = TextStyle(fontFamily = t.ui, fontSize = 13.sp), color = t.fg, modifier = Modifier.weight(1f), maxLines = 1)
-        Icon(painterResource(com.kokofiles.app.R.drawable.kf_chevron), contentDescription = null, tint = t.muted, modifier = Modifier.size(12.dp))
+        Icon(painterResource(com.kokofiles.app.R.drawable.kf_chevron), contentDescription = null, tint = t.muted, modifier = Modifier.size(t.space3.dp))
     }
 }
 
@@ -447,9 +447,9 @@ fun KfDropZone(
             color = t.muted,
             textAlign = TextAlign.Center,
         )
-        Text(mono, style = kfMono11(), textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp))
+        Text(mono, style = kfMono11(), textAlign = TextAlign.Center, modifier = Modifier.padding(top = t.space1.dp))
         note?.let {
-            Text(it, style = kfMono11(), color = t.muted, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp))
+            Text(it, style = kfMono11(), color = t.muted, textAlign = TextAlign.Center, modifier = Modifier.padding(top = t.space1.dp))
         }
     }
 }
@@ -481,9 +481,9 @@ fun KfEmpty(title: String, detail: String, action: (@Composable () -> Unit)? = n
             style = TextStyle(fontFamily = LocalTokens.current.ui, fontSize = 13.sp),
             color = LocalTokens.current.muted,
             textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = 4.dp),
+            modifier = Modifier.padding(top = t.space1.dp),
         )
-        if (action != null) Box(Modifier.padding(top = 16.dp)) { action() }
+        if (action != null) Box(Modifier.padding(top = t.space4.dp)) { action() }
     }
 }
 
@@ -501,7 +501,7 @@ fun KfSettingRow(label: String, hint: String, control: @Composable () -> Unit) {
     val t = LocalTokens.current
     Column(Modifier.fillMaxWidth()) {
         Divider(color = t.lineStrong)
-        Column(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 12.dp)) {
+        Column(Modifier.fillMaxWidth().padding(top = t.space3.dp, bottom = t.space3.dp)) {
             Text(label, style = TextStyle(fontFamily = t.ui, fontSize = 13.sp), color = t.fg)
             Text(
                 hint,
@@ -509,7 +509,7 @@ fun KfSettingRow(label: String, hint: String, control: @Composable () -> Unit) {
                 color = t.muted,
                 modifier = Modifier.padding(top = 2.dp),
             )
-            Box(Modifier.padding(top = 8.dp)) { control() }
+            Box(Modifier.padding(top = t.space2.dp)) { control() }
         }
     }
 }
@@ -518,7 +518,7 @@ fun KfSettingRow(label: String, hint: String, control: @Composable () -> Unit) {
 @Composable
 fun KfSection(title: String, detail: String, action: (@Composable () -> Unit)? = null) {
     val t = LocalTokens.current
-    Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), verticalAlignment = Alignment.Top) {
+    Row(Modifier.fillMaxWidth().padding(bottom = t.space3.dp), verticalAlignment = Alignment.Top) {
         Column(Modifier.weight(1f)) {
             Text(title, style = kfDisplay(17))
             Text(
@@ -536,8 +536,8 @@ fun KfSection(title: String, detail: String, action: (@Composable () -> Unit)? =
 @Composable
 fun KfHeading(title: String, subtitle: String? = null, eyebrow: String? = null, actions: (@Composable () -> Unit)? = null) {
     val t = LocalTokens.current
-    Column(Modifier.fillMaxWidth().padding(bottom = 20.dp)) {
-        if (eyebrow != null && t.eyebrow) KfLabel(eyebrow, modifier = Modifier.padding(bottom = 4.dp))
+    Column(Modifier.fillMaxWidth().padding(bottom = t.space5.dp)) {
+        if (eyebrow != null && t.eyebrow) KfLabel(eyebrow, modifier = Modifier.padding(bottom = t.space1.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
                 Text(title, style = kfDisplay(24))
@@ -546,12 +546,12 @@ fun KfHeading(title: String, subtitle: String? = null, eyebrow: String? = null, 
                         subtitle.uppercase(),
                         style = TextStyle(fontFamily = t.mono, fontSize = 11.sp, letterSpacing = 0.9.sp),
                         color = t.muted,
-                        modifier = Modifier.padding(top = 4.dp),
+                        modifier = Modifier.padding(top = t.space1.dp),
                     )
                 }
             }
             if (actions != null) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) { actions() }
+                Row(horizontalArrangement = Arrangement.spacedBy(t.space2.dp), verticalAlignment = Alignment.Top) { actions() }
             }
         }
     }
@@ -576,8 +576,8 @@ fun KfCheck(checked: Boolean, description: String, onChange: (Boolean) -> Unit) 
             Modifier
                 // The 12dp of the target sits where the row's own padding was, so the
                 // box draws exactly where it always drew and the target reaches 48dp.
-                .padding(start = 12.dp)
-                .size(16.dp)
+                .padding(start = t.space3.dp)
+                .size(t.space4.dp)
                 .clip(shape)
                 .background(if (checked) t.accent else t.surface)
                 .border(1.dp, if (checked) t.accent else t.lineStrong, shape),
@@ -603,10 +603,10 @@ fun KfBadge(text: String, dot: Color? = null, color: Color? = null) {
         Modifier
             // heightIn, not height: a pill has to be as tall as the word inside it,
             // and at 200% a fixed 20dp let "password" draw outside its own border.
-            .heightIn(min = 20.dp)
+            .heightIn(min = t.space5.dp)
             .clip(RoundedCornerShape(999.dp))
             .border(1.dp, t.lineStrong, RoundedCornerShape(999.dp))
-            .padding(horizontal = 8.dp, vertical = 2.dp),
+            .padding(horizontal = t.space2.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -620,7 +620,7 @@ fun KfBadge(text: String, dot: Color? = null, color: Color? = null) {
 /** The site's segmented control: the choice in use is the filled one. */
 @Composable
 fun KfSegmented(options: List<Pair<String, String>>, current: String, onPick: (String) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(t.space1.dp)) {
         for ((value, label) in options) {
             KfBtn(label, primary = value == current, small = true) { onPick(value) }
         }
@@ -820,11 +820,11 @@ fun KfTransferRow(task: UploadTask, onCancel: () -> Unit, onDismiss: () -> Unit)
             if (task.phase == UploadPhase.Running && task.bytesPerSecond > 0.0) {
                 Text(
                     speedLabel(task.bytesPerSecond), style = kfMono11(), color = t.muted,
-                    modifier = Modifier.padding(start = 8.dp),
+                    modifier = Modifier.padding(start = t.space2.dp),
                 )
             }
         }
-        Box(Modifier.fillMaxWidth().padding(top = 8.dp).height(3.dp).clip(RoundedCornerShape(2.dp)).background(t.line)) {
+        Box(Modifier.fillMaxWidth().padding(top = t.space2.dp).height(3.dp).clip(RoundedCornerShape(2.dp)).background(t.line)) {
             if (task.fraction > 0f) {
                 Box(Modifier.fillMaxWidth(task.fraction).height(3.dp).background(barColor))
             }
@@ -832,7 +832,7 @@ fun KfTransferRow(task: UploadTask, onCancel: () -> Unit, onDismiss: () -> Unit)
         Row(
             Modifier.fillMaxWidth().padding(top = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(t.space2.dp),
         ) {
             Text(
                 transferState(context, task), style = kfMono11(),
