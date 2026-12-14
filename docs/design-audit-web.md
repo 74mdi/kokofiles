@@ -331,6 +331,15 @@ zoom is 195 px, and four screens still assumed more`: the code box is `max-w-[28
 the code drawn to fit, the fingerprint wraps, and the button groups wrap. All seven screens
 now report **0 px** of horizontal overflow at that layout.
 
+A 360 px sweep of the five screens the audit treats as occasional (Webhooks, Shares, Trash,
+Connect, Settings) then found one more, and it was a regression from the zoom fix: Connect
+kept its QR box and its instructions in a flex row, so once the text column was allowed to
+shrink (`min-w-0`, needed at 195 px) it shrank to a 40 px gutter at 360 and the QR collapsed
+to an empty box beside it. It is a column until 768 now, with the QR at full width and the
+instructions under it. Measured at 360, 195 and 1440: nothing clipped, nothing under 4.5:1,
+and the pairing code, its countdown and both buttons all present at every width. The other
+four screens were already clean at both widths.
+
 **M4. The selection bar reflows.** At 390 px it becomes two rows and moves the list down
 ~90 px. The actions now match the selection (H3), so what is left here is the reflow, not
 a dead button. `files-selected-390.png`.

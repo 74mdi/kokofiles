@@ -41,6 +41,9 @@ The phone notes live in the release body; these belong beside them.
 
 ### Web client
 
+- Connect phone put the QR code and the instructions side by side, so on a 360px phone the
+  instructions were squeezed into a narrow strip and the code shrank to an empty box. They
+  are stacked until there is room for two columns.
 - The drop area said "A large upload carries on where it stopped if the connection drops."
   It does not carry on by itself: the same file has to be dropped again, and the sentence
   now says so.

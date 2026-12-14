@@ -83,9 +83,11 @@ export async function connectView(outlet: HTMLElement): Promise<void> {
         h("h1", { class: "kf-display text-[24px]" }, "Connect phone"),
       h("p", { class: "kf-subtitle" }, "Scan once. The app keeps a device token, not your password."),
     ),
-    h("div", { class: "flex flex-wrap gap-6 items-start mb-8" },
+    // Stacked until there is room for two columns. A flex row with a shrinking text
+    // column put the instructions in a 40px gutter at 360px, and the QR box beside them.
+    h("div", { class: "flex flex-col md:flex-row flex-wrap gap-6 items-start mb-8" },
       qrBox,
-      h("div", { class: "flex-1 min-w-0 space-y-3" },
+      h("div", { class: "flex-1 min-w-0 space-y-3 w-full" },
         h("p", { class: "text-[13px] leading-6" }, "In the KFiles app: ", h("span", { class: "kf-mono" }, "Connect"), " → ", h("span", { class: "kf-mono" }, "Scan QR"), ". The code works once and expires in five minutes."),
         fingerprintEl,
         h("div", { class: "flex flex-wrap gap-2" },
