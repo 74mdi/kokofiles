@@ -1198,6 +1198,20 @@ fn stop_name(n: usize) -> &'static str {
 /// `--screenshot` is how this client is reviewed on a machine with nobody in front of
 /// it, and how the layout audit runs at a second, narrower window size: a panel that
 /// looks right at 1280 wide can wrap, clip or lose its rhythm at 900.
+/// Problems the check knows about and does not fail on, each with the reason it is
+/// still there. Printed on every run so the list cannot grow quietly: a line that is
+/// not on this list fails the run.
+const KNOWN_LAYOUT: &[(&str, &str)] = &[
+    (
+        "files",
+        "a row's clickable area against a checkbox 24x23 apart; the two rects belong to different rows and the check cannot yet tell which row owns which control",
+    ),
+    (
+        "sheet-",
+        "any sheet: its buttons against the page's row controls under it, because the sheet is still laid out at its wide size in a 450 px window",
+    ),
+];
+
 /// Where a control says it landed: component name, x, y, width, height.
 type Rects = std::rc::Rc<std::cell::RefCell<Vec<(String, f32, f32, f32, f32)>>>;
 
@@ -1278,7 +1292,9 @@ fn capture(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf, rects: Rects) {
     let weak = ui.as_weak();
     let ctx = ctx.clone();
     let index = std::rc::Rc::new(std::cell::Cell::new(0usize));
+    let unknown = std::rc::Rc::new(std::cell::Cell::new(0usize));
     let timer = slint::Timer::default();
+    let counter = unknown.clone();
     timer.start(
         slint::TimerMode::Repeated,
         std::time::Duration::from_millis(900),
@@ -1316,9 +1332,17 @@ fn capture(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf, rects: Rects) {
                             problems.len()
                         );
                         for problem in &problems {
-                            eprintln!("  LAYOUT {}: {}", name, problem);
+                            match KNOWN_LAYOUT.iter().find(|(screen, _)| name.starts_with(screen)) {
+                                Some((_, reason)) => {
+                                    eprintln!("  KNOWN {}: {} ({})", name, problem, reason)
+                                }
+                                None => {
+                                    eprintln!("  LAYOUT {}: {}", name, problem);
+                                    unknown.set(unknown.get() + 1);
+                                }
+                            }
                         }
-                        if !problems.is_empty() {
+                        if !problems.is_empty() || std::env::var("KFILES_RECTS_DUMP").is_ok() {
                             // The offender is only useful with its neighbours in view.
                             for r in &collected {
                                 eprintln!(
@@ -1476,6 +1500,15 @@ fn capture(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf, rects: Rects) {
                     picker_list(&ui, &ctx, &PathBuf::from(home));
                 }
                 _ => {
+                    // A layout problem that is not on the known list fails the run.
+                    eprintln!(
+                        "layout check: {} unexplained problem(s); {} known entr(ies) listed above",
+                        counter.get(),
+                        KNOWN_LAYOUT.len()
+                    );
+                    if counter.get() > 0 {
+                        std::process::exit(1);
+                    }
                     let _ = slint::quit_event_loop();
                 }
             }
