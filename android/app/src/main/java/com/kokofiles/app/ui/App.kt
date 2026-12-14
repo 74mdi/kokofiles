@@ -213,6 +213,12 @@ fun KFilesRoot(prefs: Prefs) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val api = remember(paired, prefs.serverUrl, prefs.token) { Api(prefs.serverUrl, prefs.token) }
+    // Read here, above the callbacks that use them: a snackbar's text is a composable
+    // read, and the picker's result and the share intent are not composable context.
+    val couldNotReadFile = stringResource(R.string.could_not_read_file)
+    val couldNotUploadShared = stringResource(R.string.could_not_upload_shared)
+    val undoLabel = stringResource(R.string.undo)
+    val queuedMessage = stringResource(R.string.camera_backup_queued)
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
@@ -234,9 +240,7 @@ fun KFilesRoot(prefs: Prefs) {
                     cache.length()
                 }
                 if (copied.isFailure) {
-                    snackbar.showSnackbar(
-                        stringResource(R.string.could_not_read_file, reason(copied.exceptionOrNull() ?: IllegalStateException())),
-                    )
+                    snackbar.showSnackbar(couldNotReadFile.format(reason(copied.exceptionOrNull() ?: IllegalStateException())))
                     return@launch
                 }
                 Uploads.start(scope, api, cache, "/") { uploaded ->
@@ -276,7 +280,7 @@ fun KFilesRoot(prefs: Prefs) {
                 // The snackbar is the only trace a user sees; the log is what a test
                 // or a bug report can read when the snackbar has gone.
                 Log.e("KFiles", "shared upload failed for $uri: ${e.message}", e)
-                snackbar.showSnackbar(stringResource(R.string.could_not_upload_shared, reason(e)))
+                snackbar.showSnackbar(couldNotUploadShared.format(reason(e)))
             }
         }
         if (uris.isNotEmpty()) tab = Tab.Files
@@ -315,7 +319,6 @@ fun KFilesRoot(prefs: Prefs) {
             Triple(Tab.Trash, NavGlyph.Trash, stringResource(Tab.Trash.labelRes)),
             Triple(Tab.Settings, NavGlyph.Settings, stringResource(Tab.Settings.labelRes)),
         )
-        val queuedMessage = stringResource(R.string.camera_backup_queued)
         // The five destinations move to the side when the window is wide enough to have
         // a side. At 1280x720 the bar across the bottom left room for exactly one row of
         // files, which is worse than the phone.
@@ -365,7 +368,7 @@ fun KFilesRoot(prefs: Prefs) {
                             scope.launch {
                                 val result = snackbar.showSnackbar(
                                     message,
-                                    actionLabel = stringResource(R.string.undo),
+                                    actionLabel = undoLabel,
                                     duration = SnackbarDuration.Short,
                                 )
                                 if (result == SnackbarResult.ActionPerformed) undo()
