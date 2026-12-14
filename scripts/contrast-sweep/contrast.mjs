@@ -36,6 +36,10 @@ ws.addEventListener("message", (e) => {
   }
 });
 
+// Same two steps as capture.mjs, and they matter more here: a ratio measured while a route
+// transition is mid-fade reads text through a wash of the previous page, so the number is
+// about a frame nobody sees. Front the tab, and settle every animation before measuring.
+await send("Page.bringToFront");
 await send("Page.enable");
 await send("Runtime.enable");
 await send("Network.enable");
@@ -98,6 +102,8 @@ for (const item of spec) {
     await send("Runtime.evaluate", { expression: item.script, awaitPromise: true });
     await new Promise((res) => setTimeout(res, 600));
   }
+  await send("Runtime.evaluate", { expression: "document.getAnimations().forEach((a) => { try { a.finish(); } catch {} })" });
+  await new Promise((res) => setTimeout(res, 150));
   const m = await send("Runtime.evaluate", { expression: collect, returnByValue: true });
   const shot = await send("Page.captureScreenshot", { format: "png", captureBeyondViewport: false });
   const file = join(outdir, `${item.name}.png`);
