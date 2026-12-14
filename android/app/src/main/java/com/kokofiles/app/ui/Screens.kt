@@ -704,7 +704,6 @@ fun FilesScreen(
                         }
                     }
                     }
-                }
                 if (stacked) {
                     androidx.compose.foundation.layout.Column(
                         Modifier.fillMaxWidth().padding(horizontal = tokens.space3.dp, vertical = tokens.space2.dp),
