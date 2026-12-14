@@ -29,14 +29,22 @@ run() { # name, command...
 check_typecheck() { bun run typecheck; }
 
 check_tests() {
-  bun test server/test 2>&1 | tail -6
-  # bun test exits nonzero on failure, but the pipe swallows that: read the count too.
-  bun test server/test 2>&1 | grep -qE "^ *0 fail" || return 1
+  # Once, not twice: the row used to run the suite for the tail and then run it again to
+  # read the count, so a flaky second run could fail a row whose output said "0 fail", and
+  # the row cost twice the time it needed to.
+  local log=/tmp/verify-local-tests.log
+  bun test server/test > "$log" 2>&1
+  tail -6 "$log"
+  # bun test exits nonzero on failure, but the pipe to tail swallows that: read the count too.
+  grep -qE "^ *0 fail" "$log"
 }
 
 check_build() {
-  bun run build 2>&1 | tail -5
-  bun run build 2>&1 | grep -q "within the js budget"
+  # Same as the tests above: one build, read twice from its own output.
+  local log=/tmp/verify-local-build.log
+  bun run build > "$log" 2>&1
+  tail -5 "$log"
+  grep -q "within the js budget" "$log"
 }
 
 check_resume() { python3 scripts/proof-resume.py | tail -4; }
@@ -220,14 +228,16 @@ check_login_rate_limit() {
 
 run "typecheck" check_typecheck
 run "server tests" check_tests
-run "web bundle under 120 KiB" check_bundle
 run "web build and bundle budget" check_build
+# Defined before it is run: the run line used to sit above this definition, so the row
+# failed with "check_bundle: command not found" on every run and never measured anything.
 check_bundle() {
   # The row in docs/ACCEPTANCE.md is about a cold first visit's total, which is not the same
   # number as the build's js budget: fonts, the document and the API JSON all count.
   bash scripts/contrast-sweep/run.sh bundle | grep -E "total|budget"
 }
 
+run "web bundle under 120 KiB" check_bundle
 check_webhook_proof() { python3 scripts/proof-webhook.py | tail -6; }
 check_export_proof() { python3 scripts/proof-export.py | tail -5; }
 check_ftp_proof() { python3 scripts/proof-ftp.py | tail -5; }

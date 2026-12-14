@@ -65,7 +65,10 @@ for i in $(seq 1 40); do
   sleep 0.5
 done
 
-node scripts/a11y-audit.mjs "$B$page" "$C" "$out"
+# A fourth argument is passed through: "self-test" injects one unnamed control and one
+# 30 px target so the audit's refusal can be seen, which is the only way to know the
+# eight passes verify-local counts are capable of failing.
+node scripts/a11y-audit.mjs "$B$page" "$C" "$out" "${3:-}"
 rc=$?
 kill $CHROME 2>/dev/null || true
 kill $SRV 2>/dev/null || true

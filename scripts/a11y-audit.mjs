@@ -80,7 +80,12 @@ const expr = `(() => {
 
   // The spec's table rules: tabular numerals, right-aligned sizes, relative dates with
   // the absolute time available on hover. The last column only exists at desktop width.
-  const sizes = [...document.querySelectorAll('.col-size:not(.kf-label)')].map((el) => ({
+  // Only cells that carry a size. A folder row has an empty size cell, and counting it as
+  // "not right-aligned" made the table check fail on a page that was right: 5 of 6 when the
+  // sixth row was a folder with nothing to align.
+  const sizes = [...document.querySelectorAll('.col-size:not(.kf-label)')]
+    .filter((el) => (el.textContent || '').trim().length > 0)
+    .map((el) => ({
     align: getComputedStyle(el).textAlign,
     numeric: getComputedStyle(el).fontVariantNumeric,
   }));
@@ -123,9 +128,15 @@ for (const n of r.names) if (n.truncated) console.log("   clipped:", JSON.string
 
 // A real Tab press, not el.focus(): :focus-visible only draws for keyboard focus, so
 // calling focus() in script and reading the outline tests nothing.
-for (let i = 0; i < 3; i++) {
+// Up to six presses, and stop as soon as a control has focus: on a freshly loaded page the
+// first Tab sometimes lands on the document body, and a verdict read at that moment said
+// "no focus ring" about a page whose ring was fine.
+for (let i = 0; i < 6; i++) {
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
   await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
+  await new Promise((r) => setTimeout(r, 120));
+  const at = await send("Runtime.evaluate", { expression: "document.activeElement && document.activeElement.tagName.toLowerCase()", returnByValue: true });
+  if (at.result.value && at.result.value !== "body" && at.result.value !== "html") break;
 }
 await new Promise((r) => setTimeout(r, 250));
 const f = await send("Runtime.evaluate", { expression: `(() => {
@@ -139,6 +150,30 @@ const f = await send("Runtime.evaluate", { expression: `(() => {
            focusVisible: el.matches(':focus-visible') };
 })()`, returnByValue: true });
 console.log("after three Tab presses, the focused control:", JSON.stringify(f.result.value));
+
+// The verdict. Until this existed the audit printed numbers and always exited 0, so the
+// eight passes verify-local counts could not fail: a screen with an unnamed control, a
+// 30 px hit target or no focus ring at all would have been reported as a pass with the
+// numbers to one side of it. `self-test` injects one of each so the refusal can be shown.
+const problems = [];
+if (process.argv[5] === "self-test") {
+  r.unnamed.push({ el: "button.fake", name: "" });
+  r.small.push({ el: "button.fake", name: "tiny", w: 30, h: 30 });
+}
+if (r.total === 0) problems.push("no interactive elements: the page did not render");
+if (r.unnamed.length) problems.push(`${r.unnamed.length} interactive element(s) with no accessible name`);
+if (WIDTH < 768 && r.small.length) problems.push(`${r.small.length} control(s) under 44 px on the short side at a phone width`);
+const focusRing = f.result.value;
+if (!focusRing) problems.push("nothing took focus after three Tab presses");
+else if (focusRing.outlineStyle === "none" && /none|rgba\(0, 0, 0, 0\)/.test(focusRing.boxShadow)) {
+  problems.push(`the focused control draws no ring (${focusRing.el} ${JSON.stringify(focusRing.name)})`);
+}
+if (problems.length) {
+  console.log(`A11Y FAIL: ${problems.join("; ")}`);
+  process.exitCode = 1;
+} else {
+  console.log(`A11Y PASS: ${r.total} controls, every one named, ${WIDTH < 768 ? "44 px" : "no 44 px bar at this width"}, a visible focus ring`);
+}
 
 const shot = await send("Page.captureScreenshot", { format: "png" });
 const { writeFileSync } = await import("node:fs");
