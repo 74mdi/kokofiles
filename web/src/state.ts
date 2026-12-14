@@ -152,7 +152,3 @@ export async function saveSettings(patch: Partial<Settings>): Promise<void> {
     throw err;
   }
 }
-
-export function applyDesignPreview(design: "ink" | "trove"): void {
-  document.documentElement.dataset.design = design;
-}

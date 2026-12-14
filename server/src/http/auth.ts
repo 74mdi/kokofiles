@@ -1,6 +1,5 @@
 // Owner account, cookie sessions, API tokens. Single owner first; user_id columns are ready for multi-user.
 import type { DB } from "../db.ts";
-import { getSetting, setSetting } from "../db.ts";
 import type { Config } from "../config.ts";
 import type { User } from "../types.ts";
 import { constantTimeEqual, now, sha256Hex, uid } from "../util.ts";
@@ -129,8 +128,3 @@ export function loginBlocked(ip: string): boolean {
   const cur = failures.get(ip);
   return !!cur && cur.count >= 8 && cur.until > Date.now();
 }
-
-export function settingOr(db: DB, key: string, fallback: string): string {
-  return getSetting(db, key) ?? fallback;
-}
-export { setSetting, getSetting, constantTimeEqual };

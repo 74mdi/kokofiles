@@ -1,7 +1,6 @@
 // Content-addressed blob store plus a hard-linked, human-browsable tree.
 import { mkdirSync, rmSync, existsSync, statSync, renameSync, linkSync, copyFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { mimeFor } from "../util.ts";
 
 export class BlobStore {
   constructor(readonly root: string, readonly treeRoot: string) {}
@@ -59,9 +58,5 @@ export class BlobStore {
 
   async unlink(userId: string, folderPath: string, name: string): Promise<void> {
     rmSync(this.treePath(userId, folderPath, name), { force: true });
-  }
-
-  mimeOf(name: string): string {
-    return mimeFor(name);
   }
 }

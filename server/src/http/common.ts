@@ -1,5 +1,5 @@
 // Shared lookups and row shapes used by the HTTP modules.
-import type { App, User } from "../types.ts";
+import type { App } from "../types.ts";
 import { HttpError } from "./auth.ts";
 import { normalisePath, now, safeName, uid } from "../util.ts";
 
@@ -89,9 +89,4 @@ export function uniqueName(app: App, userId: string, folderId: string, name: str
     if (!app.db.query<{ id: string }, [string, string, string]>("SELECT id FROM files WHERE user_id = ? AND folder_id = ? AND name = ? AND deleted_at IS NULL").get(userId, folderId, candidate)) return candidate;
   }
   return `${stem}-${Date.now()}${ext}`;
-}
-
-export function requireOwner(user: User | undefined): User {
-  if (!user) throw new HttpError(401, "unauthorized", "Sign in first.");
-  return user;
 }
