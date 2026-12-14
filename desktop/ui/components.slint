@@ -424,7 +424,9 @@ export component EmptyState inherits Rectangle {
     in property <bool> has-action: false;
     callback acted;
     background: transparent;
-    height: content.preferred-height;
+    // min-height, not height: a fixed height pins the state to the top of whatever
+    // space it was given, which left "No matches" sitting under the search field.
+    min-height: content.preferred-height;
     content := VerticalLayout {
         alignment: center;
         spacing: 4px;
