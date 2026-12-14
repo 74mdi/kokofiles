@@ -10,6 +10,7 @@ import { ListView } from "std-widgets.slint";
 import { SharesPage, WebhooksPage, ConnectPage, TrashPage } from "screens.slint";
 import { SettingsPage } from "settings.slint";
 import { SheetOverlay } from "sheet.slint";
+import { SortMenu } from "menu.slint";
 
 // The host reads these, so they have to be public from the entry file: a global or
 // a struct that is only imported is not part of the generated API.
@@ -277,8 +278,16 @@ component FilesPage inherits Rectangle {
                 edited(t) => { State.query = t; }
                 accepted => { Logic.search(State.query); }
             }
-            Btn { text: State.sort == "name" ? "Name" : State.sort == "date" ? "Modified" : State.sort == "size" ? "Size" : "Type"; clicked => { Logic.set-sort(State.sort == "name" ? "size" : State.sort == "size" ? "date" : State.sort == "date" ? "type" : "name"); } }
-            Btn { text: State.sort-desc ? "Desc" : "Asc"; clicked => { Logic.toggle-sort-desc(); } }
+            // The key is named and the menu lists the rest: the cycle this replaced
+            // changed its own label under the cursor and hid two of the four keys.
+            sort-btn := Btn {
+                text: State.sort == "name" ? "Name" : State.sort == "date" ? "Modified" : State.sort == "size" ? "Size" : "Type";
+                icon: @image-url("../assets/icons/more.svg");
+                has-icon: true;
+                clicked => { State.sort-menu-open = !State.sort-menu-open; }
+            }
+            // The menu is drawn over the page, so it needs the button's place on it.
+            sort-anchor := Rectangle { width: 0px; height: 0px; }
             Btn { square: true; icon: State.grid ? @image-url("../assets/icons/list.svg") : @image-url("../assets/icons/grid.svg"); has-icon: true; clicked => { Logic.set-grid(!State.grid); } }
         }
         Rectangle { height: 12px; background: transparent; }
@@ -435,6 +444,12 @@ component FilesPage inherits Rectangle {
             has-action: true;
             acted => { Logic.upload(); }
         }
+    }
+
+    // Drawn last, so the menu sits over the table rather than under it.
+    if (State.sort-menu-open) : SortMenu {
+        anchor-x: sort-anchor.absolute-position.x - root.absolute-position.x;
+        anchor-y: sort-anchor.absolute-position.y - root.absolute-position.y;
     }
 }
 

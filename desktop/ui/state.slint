@@ -186,6 +186,8 @@ export global State {
     in-out property <string> title: "Files";
     in-out property <string> query: "";
     in-out property <string> sort: "name";
+    // The sort menu is open over the page. The keys are a set, so they are shown as one.
+    in-out property <bool> sort-menu-open: false;
     in-out property <bool> sort-desc: false;
     in-out property <bool> grid: false;
     in-out property <[Crumb]> crumbs: [];
@@ -265,6 +267,7 @@ export global Logic {
     callback select-all(bool);
     callback set-sort(string);
     callback toggle-sort-desc();
+    callback set-sort-desc(bool);
     callback set-grid(bool);
     callback search(string);
     callback new-folder();

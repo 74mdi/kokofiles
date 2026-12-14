@@ -23,6 +23,9 @@ pub struct Options {
     /// a feature: it exists so "there is a tab order" can be looked at instead of
     /// believed.
     pub tab_probe: Option<PathBuf>,
+    /// `--menu-probe DIR`: open the sort menu, photograph it, close it with Escape,
+    /// photograph that. Behind a flag no normal launch reaches, like the other probes.
+    pub menu_probe: Option<PathBuf>,
     /// Start a real upload and capture the window while it runs, so the progress the
     /// code computes can be seen rather than assumed.
     pub upload_probe: Option<(PathBuf, PathBuf)>,
@@ -402,6 +405,9 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     if let Some(dir) = opts.tab_probe.clone() {
         tab_probe(&ui, dir);
     }
+    if let Some(dir) = opts.menu_probe.clone() {
+        menu_probe(&ui, dir);
+    }
     if let Some((dir, file)) = opts.upload_probe.clone() {
         upload_probe(&ui, &ctx, dir, file);
     }
@@ -491,6 +497,17 @@ fn wire(ui: &AppWindow, ctx: &Arc<Ctx>) {
         logic.on_set_sort(move |sort| {
             let mut current = ctx.sort.lock().expect("state");
             current.0 = sort.to_string();
+            drop(current);
+            refresh_files(&ui, &ctx);
+        });
+    }
+
+    {
+        let ui = ui.clone_strong();
+        let ctx = ctx.clone();
+        logic.on_set_sort_desc(move |desc| {
+            let mut current = ctx.sort.lock().expect("state");
+            current.1 = desc;
             drop(current);
             refresh_files(&ui, &ctx);
         });
@@ -719,6 +736,59 @@ fn upload_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf, file: PathBuf) {
 /// Escape on the last two so the capture shows what those keys do. Every frame is
 /// the window's own pixels (`take_snapshot`), the same path `--screenshot` uses, so
 /// the proof does not depend on anything outside the app.
+/// Open the sort menu, photograph it, then press Escape and photograph the result.
+/// The menu is drawn over the page, so a screenshot of it has to come from the app
+/// that drew it: a copy of the source would not prove the position or the check mark.
+fn menu_probe(ui: &AppWindow, dir: PathBuf) {
+    let _ = std::fs::create_dir_all(&dir);
+    let weak = ui.as_weak();
+    let step = std::cell::Cell::new(0usize);
+    let timer = std::rc::Rc::new(slint::Timer::default());
+    let stopper = timer.clone();
+    timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(700),
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let n = step.get();
+            match n {
+                0 => {
+                    ui.global::<State>().set_sort_menu_open(true);
+                }
+                1 => {
+                    if let Ok(buffer) = ui.window().take_snapshot() {
+                        if let Some(image) = image::RgbaImage::from_raw(
+                            buffer.width(),
+                            buffer.height(),
+                            buffer.as_bytes().to_vec(),
+                        ) {
+                            let _ = image.save(dir.join("sort-menu.png"));
+                        }
+                    }
+                    ui.window()
+                        .dispatch_event(slint::platform::WindowEvent::KeyPressed {
+                            text: "\u{001b}".into(),
+                        });
+                }
+                _ => {
+                    if let Ok(buffer) = ui.window().take_snapshot() {
+                        if let Some(image) = image::RgbaImage::from_raw(
+                            buffer.width(),
+                            buffer.height(),
+                            buffer.as_bytes().to_vec(),
+                        ) {
+                            let _ = image.save(dir.join("sort-menu-escaped.png"));
+                        }
+                    }
+                    stopper.stop();
+                    slint::quit_event_loop().ok();
+                }
+            }
+            step.set(n + 1);
+        },
+    );
+}
+
 fn tab_probe(ui: &AppWindow, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
