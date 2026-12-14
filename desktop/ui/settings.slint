@@ -3,7 +3,7 @@
 // a control column, which is also the structure Trove gives them.
 
 import { Theme } from "theme.slint";
-import { State, Logic } from "state.slint";
+import { State, Logic, Probe } from "state.slint";
 import { Btn, Card, Label, MonoText, BodyText, Icon, Segmented, LoadError } from "components.slint";
 
 component SettingRow inherits Rectangle {
@@ -66,6 +66,9 @@ export component SettingsPage inherits Rectangle {
         // everything below the fold on this page was unreachable, including the four
         // action buttons at the bottom. The page is taller than the window by design.
         content-height: max(self.height, body.preferred-height);
+        // Reports itself so the check can fail on a scroll area that cannot scroll.
+        out property <string> flick-at: "\{Probe.tick}:\{self.height / 1px},\{self.content-height / 1px},\{body.preferred-height / 1px}";
+        changed flick-at => { Probe.flick("settings|" + self.flick-at); }
         body := VerticalLayout {
         padding-left: 32px; padding-right: 32px; padding-top: 24px; padding-bottom: 24px;
         spacing: 8px;

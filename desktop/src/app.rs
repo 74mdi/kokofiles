@@ -489,6 +489,12 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     // Every control reports where it landed. The screenshot run checks those next to
     // each PNG, so an overprint fails the run instead of waiting for an eye.
     let rects: Rects = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let flicks: std::rc::Rc<std::cell::RefCell<Vec<String>>> = Default::default();
+    {
+        let flicks = flicks.clone();
+        ui.global::<crate::slint_generatedAppWindow::Probe>()
+            .on_flick(move |line| flicks.borrow_mut().push(line.to_string()));
+    }
     {
         let rects = rects.clone();
         ui.global::<crate::slint_generatedAppWindow::Probe>()
@@ -519,7 +525,7 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     initial_load(&ui, &ctx);
 
     if let Some(dir) = opts.screenshot.clone() {
-        capture(&ui, &ctx, dir, rects.clone());
+        capture(&ui, &ctx, dir, rects.clone(), flicks.clone());
     }
     if let Some(dir) = opts.tab_probe.clone() {
         tab_probe(&ui, dir);
@@ -1275,7 +1281,13 @@ fn rect_problems(rects: &[(String, f32, f32, f32, f32)], win_w: f32) -> Vec<Stri
     out
 }
 
-fn capture(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf, rects: Rects) {
+fn capture(
+    ui: &AppWindow,
+    ctx: &Arc<Ctx>,
+    dir: PathBuf,
+    rects: Rects,
+    flicks: std::rc::Rc<std::cell::RefCell<Vec<String>>>,
+) {
     let _ = std::fs::create_dir_all(&dir);
     // Controls reported themselves while the window was still at its first size, and
     // those rects are stale the moment the window is resized. Start from empty: a
@@ -1324,7 +1336,29 @@ fn capture(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf, rects: Rects) {
                         let _ = image.save(&path);
                         eprintln!("wrote {}", path.display());
                         let collected = std::mem::take(&mut *rects.borrow_mut());
-                        let problems = rect_problems(&collected, state.get_win_w());
+                        let mut problems = rect_problems(&collected, state.get_win_w());
+                        // A scroll area whose content is taller than the viewport but
+                        // whose content height does not cover it cannot scroll, so
+                        // everything below the fold is unreachable rather than
+                        // off-screen. This is the assertion that stops the next scroll
+                        // area from shipping with that omission.
+                        for line in std::mem::take(&mut *flicks.borrow_mut()) {
+                            if let Some((who, rest)) = line.split_once('|') {
+                                let mut parts = rest.splitn(2, ':');
+                                let _tick = parts.next();
+                                let body = parts.next().unwrap_or(rest);
+                                let n: Vec<f32> = body
+                                    .split(',')
+                                    .filter_map(|v| v.trim().parse::<f32>().ok())
+                                    .collect();
+                                if n.len() == 3 && n[2] > n[0] + 0.5 && n[1] + 0.5 < n[2] {
+                                    problems.push(format!(
+                                        "scroll area {}: viewport {:.0}, content {:.0}, content wants {:.0}, so it cannot scroll",
+                                        who, n[0], n[1], n[2]
+                                    ));
+                                }
+                            }
+                        }
                         eprintln!(
                             "rects {}: {} controls reported, {} problem(s)",
                             name,

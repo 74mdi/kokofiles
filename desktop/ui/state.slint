@@ -350,6 +350,11 @@ export global Logic {
 // outside the window is outside its page.
 export global Probe {
     callback node(string);
+    // A scroll area reports itself: name, viewport height, content height, and the
+    // height its content actually wants. A scroll area whose content is taller than
+    // the viewport but whose content height is not must be failing to scroll, which
+    // makes everything below the fold unreachable.
+    callback flick(string);
     // Bumped by the capture just before it takes a picture. It is part of every
     // control's reported string, so bumping it makes every control publish again even
     // if nothing moved. Without this a static page reports almost nothing, which is
