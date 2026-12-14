@@ -617,12 +617,13 @@ fun FilesScreen(
                     KfBtn("Move to\u2026") { moveOpen = true }
                     KfBtn("Trash", danger = true, iconRes = R.drawable.kf_trash) {
                         val ids = selected.filter { !it.startsWith("folder:") }
+                        // Read in the composable, used inside the coroutine below.
+                        val trashLabel = pluralStringResource(R.plurals.moved_to_trash, ids.size, ids.size)
                         scope.attempt({ notice = "Could not move the selection to the trash: $it" }) {
                             api.batch(ids, "delete")
                             selected = emptySet()
                             refresh()
-                            val count = ids.size
-                            onUndoable(pluralStringResource(R.plurals.moved_to_trash, count, count)) {
+                            onUndoable(trashLabel) {
                                 scope.launch {
                                     for (id in ids) runCatching { api.restore(id) }
                                     refresh()
