@@ -54,9 +54,12 @@ def overlap(a, b):
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     expect = []
+    require = []
     for a in sys.argv[1:]:
         if a.startswith("--expect="):
             expect = [x.strip() for x in a.split("=", 1)[1].split(",") if x.strip()]
+        if a.startswith("--require="):
+            require = [x.strip() for x in a.split("=", 1)[1].split(",") if x.strip()]
     path, width, height = args[0], int(args[1]), int(args[2])
     screen = args[3] if len(args) > 3 else "screen"
     tree = ET.parse(path)
@@ -79,9 +82,16 @@ def main():
             l, t, r, b = box
             if not scrollable and (l < 0 or t < 0 or r > width or b > height):
                 findings.append(("EDGE", text, box))
-            if text.endswith("…") or text.endswith("..."):
+            # A label the app writes with an ellipsis on purpose - the selection bar's
+            # "Move to…" - is the same characters as a clipped label, and the difference
+            # is whether the words before the ellipsis are one of the screen's own labels.
+            bare = text[:-1].strip() if text.endswith("…") else (
+                text[:-3].strip() if text.endswith("...") else text)
+            deliberate = bare in expect
+            if (text.endswith("…") or text.endswith("...")) and not deliberate:
                 findings.append(("TRUNCATED", text, box))
-            # The screen is known to carry this label; the node shows only its start.
+            # A node showing the start of a known label. "Share" is a whole label of its
+            # own and also the start of "Shares", so an exact match is not a shortening.
             for want in expect:
                 if text != want and want.startswith(text) and len(text) >= 3:
                     findings.append(("PREFIX", f"{text!r} (label is {want!r})", box))
@@ -102,8 +112,11 @@ def main():
     # A label the screen is known to carry and that no node shows: the control is missing,
     # not shortened. Without this a dump of the wrong screen, or a screen whose control was
     # dropped, reported "RECT OK" because there was nothing there to be in the wrong place.
+    # Only the labels this screen is required to carry. The full label list is for
+    # recognising a shortened word; demanding all of it on every screen made nine
+    # "missing" findings on Files for labels that live on Settings.
     shown = {t for t, _ in texts}
-    for want in expect:
+    for want in require:
         if want not in shown and not any(want.startswith(t) and len(t) >= 3 for t in shown):
             findings.append(("MISSING", f"label {want!r} is not on the screen", (0, 0, 0, 0)))
 

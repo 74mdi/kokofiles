@@ -249,6 +249,10 @@ RECT_CHECKED=0
 RECT_SKIPPED=0
 rect_check() {
   local name=$1 size w h
+  # The third argument is what this screen is required to carry, not the whole label
+  # list: a Files screen does not carry Settings' rows, and demanding them made every
+  # screen fail with nine findings that were all about a different screen.
+  local must=${3:-}
   adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
   adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-$name.xml" || true
@@ -281,7 +285,7 @@ rect_check() {
     return 1
   fi
   RECT_CHECKED=$((RECT_CHECKED + 1))
-  if python3 scripts/android-rect-check.py "$OUT/ui-$name.xml" "$w" "$h" "$name" "--expect=$LABELS" | tee -a "$OUT/rect-findings.txt"; then
+  if python3 scripts/android-rect-check.py "$OUT/ui-$name.xml" "$w" "$h" "$name" "--expect=$LABELS" ${must:+--require=$must} | tee -a "$OUT/rect-findings.txt"; then
     return 0
   fi
   RECT_FAIL=$((RECT_FAIL + 1))
@@ -307,7 +311,7 @@ capture() {
     # The same rectangle check the 200% sweep runs, on the dump this capture already
     # took: until now a clipped word at the ordinary text scale was photographed and
     # never checked, so only the large-text pass could fail the build.
-    rect_check "$name" || true
+    rect_check "$name" "" "$want" || true
   else
     adb exec-out screencap -p > "$OUT/$name-unverified.png"
     # Kept, and counted: a run of unverified shots is a run with no evidence, and it used
@@ -383,8 +387,10 @@ sheet_sweep() {
 # set when it is called.
 text_sweep() {
   local prefix=$1 pair label name
-  for pair in "Files:files" "Shares:shares" "Connect:connect" "Trash:trash" "Settings:settings"; do
-    label=${pair%%:*}; name=${pair##*:}
+  for pair in "Files:files:Name" "Shares:shares:LINKS ANYONE CAN OPEN" "Connect:connect:Connect server" "Trash:trash:Trash" "Settings:settings:Design"; do
+    label=$(echo "$pair" | cut -d: -f1)
+    name=$(echo "$pair" | cut -d: -f2)
+    must=$(echo "$pair" | cut -d: -f3)
     ensure_nav_bar
     # The same retry the 1.0 tab sweep learned to do: a tap can land while the app is
     # coming back from a lost foreground, and in the Trove design at 200% that is how the
@@ -394,7 +400,7 @@ text_sweep() {
       tap_label "$label" >/dev/null 2>&1 || echo "sweep: could not open $label"
     fi
     sleep 2
-    rect_check "$prefix$name" || true
+    rect_check "$prefix$name" "" "$must" || true
   done
   tap_label "Settings" >/dev/null 2>&1 || true
   sleep 2
