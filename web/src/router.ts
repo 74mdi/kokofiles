@@ -1,7 +1,7 @@
 // Hash-free routing with the View Transitions API when the browser has it.
 import { personMessage } from "./ui.ts";
-export type RouteContext = { params: Record<string, string>; query: URLSearchParams };
-export type RouteHandler = (outlet: HTMLElement, ctx: RouteContext) => void | Promise<void>;
+type RouteContext = { params: Record<string, string>; query: URLSearchParams };
+type RouteHandler = (outlet: HTMLElement, ctx: RouteContext) => void | Promise<void>;
 
 type Route = { pattern: string; segments: string[]; handler: RouteHandler };
 
@@ -95,6 +95,8 @@ export class Router {
       await run();
       return;
     }
+    // `finished` rejects when the browser skips or interrupts the transition, which is not a
+    // failure: the DOM work already ran inside `run` and the page is correct either way.
     await (document.startViewTransition(run) as any).finished.catch(() => {});
   }
 
