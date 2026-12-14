@@ -302,3 +302,11 @@ The same shape one screen over: a wrong address rendered "That page does not exi
 nothing else, with no way back into the app. It offers "Open files" now.
 `docs/design-audit-shots-web/not-found-360.png`
 
+
+The public share page, which a stranger reads, printed the file's MIME type as it came from
+the server: "2.9 KB · application/pdf · expires 12/21/2026". It reads "2.9 KB · PDF" now, with
+Image, Video, Audio, Text and Zip for the common families and "File" for anything else. Its
+three failure states were already written for a person and needed nothing: the password form
+("This link is protected", "Enter the password the sender gave you."), the expired link and
+the missing one, each with the server's sentence underneath.
+`docs/design-audit-shots-web/share-page-360.png`

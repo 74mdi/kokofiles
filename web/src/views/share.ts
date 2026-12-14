@@ -1,6 +1,18 @@
 // Public share page: /s/:slug. No session needed; the password (if any) is asked for here.
 import { formatBytes, h, icon } from "../ui.ts";
 
+/** A file type as a word, for a page a stranger reads. "application/pdf" is a header. */
+function typeName(mime: string): string {
+  const type = (mime || "").toLowerCase();
+  if (type === "application/pdf") return "PDF";
+  if (type.startsWith("image/")) return "Image";
+  if (type.startsWith("video/")) return "Video";
+  if (type.startsWith("audio/")) return "Audio";
+  if (type.startsWith("text/")) return "Text";
+  if (type === "application/zip") return "Zip";
+  return "File";
+}
+
 export async function shareView(outlet: HTMLElement, slug: string): Promise<void> {
   let password = "";
 
@@ -36,7 +48,7 @@ export async function shareView(outlet: HTMLElement, slug: string): Promise<void
       h("p", { class: "kf-label mb-2" }, "Shared file"),
       h("h1", { class: "kf-display text-[20px] break-all mb-1" }, body.file.name),
       h("p", { class: "kf-mono text-[12px] mb-5", style: "color: var(--kf-muted)" },
-        `${formatBytes(body.file.size)} · ${body.file.mime}${body.share.expires_at ? ` · expires ${new Date(body.share.expires_at * 1000).toLocaleDateString()}` : ""}`),
+        `${formatBytes(body.file.size)} · ${typeName(body.file.mime)}${body.share.expires_at ? ` · expires ${new Date(body.share.expires_at * 1000).toLocaleDateString()}` : ""}`),
       h("a", { class: "kf-btn kf-btn-primary w-full justify-center", href: download, download: "" }, icon("download", 14), "Download"),
       h("p", { class: "kf-mono text-[11px] mt-4", style: "color: var(--kf-muted)" }, `served by KFiles · ${body.share.downloads} download${body.share.downloads === 1 ? "" : "s"}`),
     );
