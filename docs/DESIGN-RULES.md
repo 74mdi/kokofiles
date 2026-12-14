@@ -119,6 +119,10 @@ written down rather than a change. The colour never stands alone: the sentence n
 says what failed and what to do, which is the part a person reads. A coloured element with
 nothing to say - a green dot for "fine", a red button that already says Delete - is
 decoration, and in Ink decoration is grey.
+A capability lost is the same family as an error from the person's side: a transfer that can
+no longer be resumed, a backup that stopped short. It takes the same colour, and the sentence
+says what was lost and what can still be done about it. A third token between danger and
+nothing would be the design system bending around one sentence.
 
 **Form errors: what went wrong and how to fix it, plus a summary at the top.** The GOV.UK
 Design System's error message component says to "explain what went wrong and how to fix it",
