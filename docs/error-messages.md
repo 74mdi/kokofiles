@@ -224,3 +224,9 @@ Four defects, all fixed and photographed.
 - **Trash at 360.** The Deleted column is hidden below `md`, so a row lost the one fact the
   header promises ("stay 30 days"). The meta line carries it now: "900 B · deleted just
   now". `docs/design-audit-shots-web/trash-360-deleted.png`
+
+## A page that ends at its own sentence
+
+`/login` while already signed in was one line in `web/src/main.ts`, "You are signed in.", on an
+otherwise empty page: the nav was the only way out of it, and nothing said where to go. It
+now carries an "Open files" button. `docs/design-audit-shots-web/login-signed-in-360.png`

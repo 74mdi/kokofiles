@@ -164,7 +164,11 @@ async function bootApp(root: HTMLElement): Promise<void> {
   router.on("/trash", (el) => trashView(el));
   router.on("/settings", (el) => settingsView(el));
   router.on("/s/:slug", (el, ctx) => shareView(el, ctx.params.slug));
-  router.on("/login", (el) => el.append(h("div", { class: "p-8" }, "You are signed in.")));
+  // Signed in already: say so and give the person somewhere to go. The page used to end
+  // at the sentence, with the nav the only way out of it.
+  router.on("/login", (el) => el.append(h("div", { class: "p-8" },
+    h("p", { class: "text-[13px] mb-3" }, "You are signed in."),
+    h("a", { class: "kf-btn kf-btn-primary", href: "/files" }, "Open files"))));
 
   router.mount(outlet);
   await router.render();

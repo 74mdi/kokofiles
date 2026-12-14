@@ -149,3 +149,4 @@ The phone notes live in the release body; these belong beside them.
 - Web: a webhook token's expiry reads "expires in 29 d" rather than "just now", and a token past its expiry shows "expired" instead of "on".
 - Web: Connect says "Making a code…" and, if the pairing request fails, says so in the code box instead of leaving it blank.
 - Web: a file in the trash shows when it was deleted on a phone, where the Deleted column is hidden.
+- Web: opening /login while signed in offers a way to the files instead of a bare sentence on an empty page.
