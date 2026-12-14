@@ -1222,6 +1222,21 @@ const KNOWN_LAYOUT: &[(&str, &str)] = &[
     ),
 ];
 
+/// How many controls each screen must report at the narrow window. A screen that
+/// reports fewer than its floor is a screen the check is not really looking at, and a
+/// reporting regression has to fail here rather than read as a clean page. The numbers
+/// are today's counts with a small margin, so they can only be raised deliberately.
+const COVERAGE_FLOOR: &[(&str, usize)] = &[
+    ("files", 75),
+    ("files-grid", 30),
+    ("shares", 16),
+    ("webhooks", 19),
+    ("connect", 20),
+    ("trash", 12),
+    ("settings", 30),
+    ("sheet-", 15),
+];
+
 /// Where a control says it landed: component name, x, y, width, height.
 type Rects = std::rc::Rc<std::cell::RefCell<Vec<(String, f32, f32, f32, f32)>>>;
 
@@ -1351,6 +1366,24 @@ fn capture(
                         eprintln!("wrote {}", path.display());
                         let collected = std::mem::take(&mut *rects.borrow_mut());
                         let mut problems = rect_problems(&collected, state.get_win_w());
+                        // A screen that reports fewer controls than its floor is not
+                        // being checked, whatever its problem count says.
+                        // The longest matching key wins, so files-grid is not held to
+                        // the files floor.
+                        if let Some((screen, floor)) = COVERAGE_FLOOR
+                            .iter()
+                            .filter(|(screen, _)| name.starts_with(screen))
+                            .max_by_key(|(screen, _)| screen.len())
+                        {
+                            if collected.len() < *floor {
+                                problems.push(format!(
+                                    "coverage: {} reported {} controls, floor is {}",
+                                    screen,
+                                    collected.len(),
+                                    floor
+                                ));
+                            }
+                        }
                         // A scroll area whose content is taller than the viewport but
                         // whose content height does not cover it cannot scroll, so
                         // everything below the fold is unreachable rather than

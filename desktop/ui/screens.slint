@@ -15,9 +15,12 @@ component PageHeader inherits Rectangle {
     in property <image> action-icon;
     in property <bool> has-action: false;
     callback acted;
-    height: 56px;
+    // Tried leaving the height to the content in a narrow window: the toolbar then
+    // overlapped the rows below it, so it is back to a fixed height and the overlap
+    // is on the list of things to fix rather than half-fixed.
+    height: Theme.compact-table ? 92px : 56px;
     background: transparent;
-    HorizontalLayout {
+    if (!Theme.compact-table) : HorizontalLayout {
         spacing: 8px;
         VerticalLayout {
             horizontal-stretch: 1;
@@ -26,6 +29,26 @@ component PageHeader inherits Rectangle {
             Label { text: root.label; }
         }
         if (root.has-action) : Btn { text: root.action; icon: root.action-icon; has-icon: true; primary: true; clicked => { root.acted(); } }
+    }
+    // Narrow window: the title keeps its line and the action sits under it, so the
+    // button is inside the window instead of half past its edge.
+    if (Theme.compact-table) : VerticalLayout {
+        alignment: start;
+        spacing: 6px;
+        VerticalLayout {
+            alignment: start;
+            spacing: 2px;
+            Text { text: root.title; font-family: Theme.font-display; font-size: 24px; color: Theme.fg; }
+            // The description is one long line in the web client's header, and at these
+            // widths it was cut mid-sentence ("THE SERVER CLEA"). It wraps instead.
+            Label { text: root.label; wrap: word-wrap; }
+        }
+        // A button in a vertical layout takes the full width unless something holds
+        // it, which made the trash header's button 392 px wide in a 450 px window.
+        if (root.has-action) : HorizontalLayout {
+            alignment: start;
+            Btn { text: root.action; icon: root.action-icon; has-icon: true; primary: true; clicked => { root.acted(); } }
+        }
     }
 }
 
@@ -117,8 +140,8 @@ export component SharesPage inherits Rectangle {
                     padding-left: 12px; padding-right: 12px;
                     spacing: 12px;
                     Label { text: "FILE"; height: 32px; horizontal-stretch: 1; }
-                    Label { text: "EXPIRES"; height: 32px; width: 110px; horizontal-alignment: right; }
-                    Label { text: "DOWNLOADS"; height: 32px; width: 96px; horizontal-alignment: right; }
+                    if (!Theme.compact-table) : Label { text: "EXPIRES"; height: 32px; width: 110px; horizontal-alignment: right; }
+                    if (!Theme.compact-table) : Label { text: "DOWNLOADS"; height: 32px; width: 96px; horizontal-alignment: right; }
                     Rectangle { width: 92px; background: transparent; }
                 }
             }
@@ -202,10 +225,10 @@ export component WebhooksPage inherits Rectangle {
                             }
                         }
                     }
-                    MonoText { text: token.path; width: 120px; horizontal-alignment: right; }
-                    RowAction { text: "Log"; clicked => { Logic.token-log(index); } }
-                    RowAction { text: token.enabled ? "Pause" : "Resume"; clicked => { Logic.toggle-token(index); } }
-                    RowAction { text: "Delete"; danger: true; clicked => { Logic.delete-token(index); } }
+                    if (!Theme.compact-table) : MonoText { text: token.path; width: 120px; horizontal-alignment: right; }
+                    if (!Theme.compact-table) : RowAction { text: "Log"; clicked => { Logic.token-log(index); } }
+                    if (!Theme.compact-table) : RowAction { text: token.enabled ? "Pause" : "Resume"; clicked => { Logic.toggle-token(index); } }
+                    if (!Theme.compact-table) : RowAction { text: "Delete"; danger: true; clicked => { Logic.delete-token(index); } }
                 }
                 Rectangle { y: parent.height - 1px; height: 1px; width: 100%; background: Theme.line; }
             }
@@ -415,13 +438,13 @@ export component TrashPage inherits Rectangle {
                     spacing: 12px;
                     Rectangle { width: 24px; background: transparent; }
                     Label { text: "NAME"; height: 32px; horizontal-stretch: 1; }
-                    Label { text: "DELETED"; height: 32px; width: 110px; horizontal-alignment: right; }
-                    Label { text: "ACTIONS"; height: 32px; width: 150px; horizontal-alignment: right; }
+                    if (!Theme.compact-table) : Label { text: "DELETED"; height: 32px; width: 110px; horizontal-alignment: right; }
+                    if (!Theme.compact-table) : Label { text: "ACTIONS"; height: 32px; width: 150px; horizontal-alignment: right; }
                 }
             }
             for item[index] in State.trash : Rectangle {
-                height: Theme.row-height;
-                HorizontalLayout {
+                height: Theme.compact-table ? 76px : Theme.row-height;
+                if (!Theme.compact-table) : HorizontalLayout {
                     // Fills the row so its buttons land on the row's centre line.
                     height: Theme.row-height;
                     padding-left: 12px; padding-right: 12px;
@@ -437,9 +460,29 @@ export component TrashPage inherits Rectangle {
                         Text { text: item.name; font-family: Theme.font-ui; font-size: 13px; color: Theme.fg; vertical-alignment: center; overflow: elide; }
                         MonoText { text: item.detail; font-size: 11px; }
                     }
-                    MonoText { text: item.deleted; width: 110px; horizontal-alignment: right; }
-                    RowAction { text: "Restore"; clicked => { Logic.restore-item(index); } }
-                    RowAction { text: "Delete"; danger: true; clicked => { Logic.purge-item(index); } }
+                    if (!Theme.compact-table) : MonoText { text: item.deleted; width: 110px; horizontal-alignment: right; }
+                    if (!Theme.compact-table) : RowAction { text: "Restore"; clicked => { Logic.restore-item(index); } }
+                    if (!Theme.compact-table) : RowAction { text: "Delete"; danger: true; clicked => { Logic.purge-item(index); } }
+                }
+                // Narrow window: the name and size keep the first line and the two
+                // buttons sit under them, where they are inside the card.
+                if (Theme.compact-table) : VerticalLayout {
+                    height: 76px;
+                    padding-left: 12px; padding-right: 12px; padding-top: 8px; padding-bottom: 8px;
+                    spacing: 4px;
+                    alignment: start;
+                    VerticalLayout {
+                        alignment: start;
+                        spacing: 0px;
+                        Text { text: item.name; font-family: Theme.font-ui; font-size: 13px; color: Theme.fg; overflow: elide; }
+                        MonoText { text: item.detail; font-size: 11px; }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+                        RowAction { text: "Restore"; clicked => { Logic.restore-item(index); } }
+                        RowAction { text: "Delete"; danger: true; clicked => { Logic.purge-item(index); } }
+                    }
                 }
                 Rectangle { y: parent.height - 1px; height: 1px; width: 100%; background: Theme.line; }
             }
