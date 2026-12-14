@@ -1,6 +1,7 @@
 // Connect phone: a QR the app scans, the server fingerprint, and the paired device list.
 import { api, type Device } from "../api.ts";
-import { confirmDialog, copyText, countdown, emptyState, h, icon, relativeTime, toast } from "../ui.ts";
+import { confirmDialog, countdown, emptyState, h, icon, relativeTime, toast } from "../ui.ts";
+import { copyAndSay } from "../main.ts";
 
 export async function connectView(outlet: HTMLElement): Promise<void> {
   let qr: { code: string; svg: string; expires_at: number; fingerprint: string; url: string } | null = null;
@@ -40,7 +41,7 @@ export async function connectView(outlet: HTMLElement): Promise<void> {
       h("p", { class: "kf-label mb-1" }, "Pairing code"),
       h("div", { class: "flex items-center gap-2" },
         h("p", { class: "kf-mono kf-pair flex-1" }, qr.code),
-        h("button", { class: "kf-btn kf-icon-btn", "aria-label": "Copy code", onClick: async () => { await copyText(qr!.code); toast("Code copied"); } }, icon("copy", 14)),
+        h("button", { class: "kf-btn kf-icon-btn", "aria-label": "Copy code", onClick: async () => { await copyAndSay(qr!.code, "Code copied"); } }, icon("copy", 14)),
       ),
       expiryLine(qr.expires_at),
       h("p", { class: "kf-mono text-[11px] mt-1 break-all", style: "color: var(--kf-muted)" }, qr.url),

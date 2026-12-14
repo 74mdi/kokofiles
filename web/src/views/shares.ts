@@ -1,6 +1,7 @@
 // Share links: what exists, when it expires, how many downloads, and revoke.
 import { api, type FileRow, type Share } from "../api.ts";
 import { confirmDialog, copyText, emptyState, formatBytes, h, icon, relativeTime, sheet, timeUntil, toast } from "../ui.ts";
+import { copyAndSay } from "../main.ts";
 
 export async function sharesView(outlet: HTMLElement): Promise<void> {
   const { shares } = await api.shares();
@@ -49,7 +50,7 @@ export async function sharesView(outlet: HTMLElement): Promise<void> {
         share.revoked ? "revoked" : share.expires_at ? timeUntil(share.expires_at) : "no expiry"),
       h("div", { class: "kf-mono text-[12px] w-24 text-right hidden md:block" }, String(share.downloads)),
       h("div", { class: "flex items-center gap-1" },
-        h("button", { class: "kf-btn kf-icon-btn kf-btn-quiet", "aria-label": "Copy link", onClick: async () => { await copyText(url); toast("Link copied"); } }, icon("copy", 14)),
+        h("button", { class: "kf-btn kf-icon-btn kf-btn-quiet", "aria-label": "Copy link", onClick: async () => { await copyAndSay(url, "Link copied"); } }, icon("copy", 14)),
         h("a", { class: "kf-btn kf-icon-btn kf-btn-quiet", href: url, target: "_blank", rel: "noopener", "aria-label": "Open link" }, icon("chevron", 14)),
         h("button", { class: "kf-btn kf-icon-btn kf-btn-quiet", "aria-label": "Revoke link", onClick: async () => {
           if (!(await confirmDialog("Revoke link", "Anyone holding this link loses access immediately.", "Revoke"))) return;
@@ -97,8 +98,8 @@ export async function sharesView(outlet: HTMLElement): Promise<void> {
             expires_hours: Number(hours.value) || undefined,
             password: password.value || undefined,
           });
-          await copyText(`${location.origin}/s/${made.share.slug}`);
-          toast("Link created and copied");
+          const copied = await copyText(`${location.origin}/s/${made.share.slug}`);
+          toast(copied ? "Link created and copied" : "Link created; copy it from the row", { tone: copied ? "ok" : "bad" });
           close();
           const again = await api.shares();
           shares.splice(0, shares.length, ...again.shares);

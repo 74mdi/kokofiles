@@ -1,6 +1,7 @@
 // Webhooks: tokens that let a bot upload with one curl, and endpoints that receive signed events.
 import { api, type Delivery, type Endpoint, type WebhookHit, type WebhookToken } from "../api.ts";
-import { absoluteTime, confirmDialog, copyText, emptyState, formatBytes, h, icon, relativeTime, sheet, toast } from "../ui.ts";
+import { absoluteTime, confirmDialog, emptyState, formatBytes, h, icon, relativeTime, sheet, toast } from "../ui.ts";
+import { copyAndSay } from "../main.ts";
 
 export async function webhooksView(outlet: HTMLElement): Promise<void> {
   const [tokenRes, endpointRes] = await Promise.all([api.webhookTokens(), api.endpoints()]);
@@ -93,7 +94,7 @@ export async function webhooksView(outlet: HTMLElement): Promise<void> {
   function codeBlock(text: string): HTMLElement {
     const pre = h("pre", { class: "kf-mono text-[11px] p-3 overflow-auto", style: "background: var(--kf-surface-2); border-radius: var(--kf-radius); max-height: 240px; white-space: pre-wrap; word-break: break-all" }, text);
     return h("div", { class: "space-y-2" }, pre,
-      h("button", { class: "kf-btn", onClick: async () => { await copyText(text); toast("Copied"); } }, icon("copy", 14), "Copy"));
+      h("button", { class: "kf-btn", onClick: async () => { await copyAndSay(text, "Copied"); } }, icon("copy", 14), "Copy"));
   }
 
   function showCurl(token: WebhookToken): void {

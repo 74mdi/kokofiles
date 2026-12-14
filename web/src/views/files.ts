@@ -1,6 +1,6 @@
 // Files: browse, search, sort, select, upload (chunked + resumable), preview, rename, move, delete.
 import { api, type FileRow, type FolderRow, type Listing } from "../api.ts";
-import { refreshChrome, nav } from "../main.ts";
+import { copyAndSay, refreshChrome, nav } from "../main.ts";
 import { store } from "../state.ts";
 import { uploads, type UploadItem } from "../upload.ts";
 import {
@@ -386,7 +386,7 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
       title: file.name,
       body,
       actions: [
-        { label: "Copy link", onClick: async () => { await copyText(location.origin + api.downloadUrl(file.id)); toast("Link copied"); } },
+        { label: "Copy link", onClick: async () => { await copyAndSay(location.origin + api.downloadUrl(file.id), "Link copied"); } },
         { label: "Download", primary: true, onClick: () => { location.href = api.downloadUrl(file.id); } },
       ],
     });
@@ -423,7 +423,7 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
         h("div", { class: "flex flex-wrap gap-2" },
           h("button", { class: "kf-btn", onClick: () => { close(); openPreview(file); } }, icon("play", 14), "Preview"),
           h("a", { class: "kf-btn", href: api.downloadUrl(file.id), download: file.name }, icon("download", 14), "Download"),
-          h("button", { class: "kf-btn", onClick: async () => { await copyText(location.origin + api.downloadUrl(file.id)); toast("Link copied"); } }, icon("copy", 14), "Copy link"),
+          h("button", { class: "kf-btn", onClick: async () => { await copyAndSay(location.origin + api.downloadUrl(file.id), "Link copied"); } }, icon("copy", 14), "Copy link"),
           h("button", { class: "kf-btn", onClick: () => openShare(file) }, icon("share", 14), "Share link"),
         ),
       ),
@@ -473,7 +473,7 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
               const url = `${location.origin}/s/${made.share.slug}`;
               result.append(h("div", { class: "flex items-center gap-2" },
                 h("input", { class: "kf-input", value: url, readOnly: true, "aria-label": "Share URL" }),
-                h("button", { class: "kf-btn", onClick: async () => { await copyText(url); toast("Link copied"); } }, icon("copy", 14)),
+                h("button", { class: "kf-btn", onClick: async () => { await copyAndSay(url, "Link copied"); } }, icon("copy", 14)),
               ));
             } catch (err) {
               result.append(h("p", { class: "text-[12px]", style: "color: var(--kf-danger)" }, err instanceof Error ? err.message : "Could not create the link"));

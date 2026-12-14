@@ -2,7 +2,7 @@
 import { api } from "./api.ts";
 import { Router } from "./router.ts";
 import { applyAppearance, loadSession, saveSettings, store } from "./state.ts";
-import { formatBytes, h, icon, toast } from "./ui.ts";
+import { copyText, formatBytes, h, icon, toast } from "./ui.ts";
 import { filesView } from "./views/files.ts";
 import { sharesView } from "./views/shares.ts";
 import { webhooksView } from "./views/webhooks.ts";
@@ -25,6 +25,12 @@ const router = new Router();
 
 export function nav(href: string): void {
   void router.navigate(href);
+}
+
+/** Copy, then say which of the two happened: a "copied" toast that lied is worse than none. */
+export async function copyAndSay(text: string, done: string): Promise<void> {
+  const copied = await copyText(text);
+  toast(copied ? done : "Could not copy: select it and copy by hand", { tone: copied ? "ok" : "bad" });
 }
 
 export function refreshChrome(): void {

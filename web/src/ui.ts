@@ -225,15 +225,24 @@ export function emptyState(title: string, detail: string, action?: Node): HTMLEl
   );
 }
 
-export function copyText(text: string): Promise<void> {
-  return navigator.clipboard.writeText(text).catch(() => {
+/** Copy to the clipboard and say whether it worked: a toast that says "copied" when
+ *  nothing was copied is worse than no toast. */
+export async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    // No async clipboard on an insecure origin or an older browser; a selection and
+    // execCommand is the only route there, and it can fail too.
     const ta = h("textarea", { style: "position:fixed;opacity:0" });
     ta.value = text;
     document.body.append(ta);
     ta.select();
-    document.execCommand("copy");
+    let ok = false;
+    try { ok = document.execCommand("copy"); } catch { ok = false; }
     ta.remove();
-  });
+    return ok;
+  }
 }
 
 export const prefersReducedMotion = (): boolean =>
