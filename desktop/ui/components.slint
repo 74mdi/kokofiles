@@ -27,6 +27,10 @@ export component Label inherits Text {
     // The web uppercases its labels; Slint has no text-transform, so the host
     // sends them as they read and this keeps the tracking that makes them scan.
     height: Theme.fs-label + 6px;
+    // A label that cannot shrink sets its row's minimum width, and at 320 that was the
+    // whole page: "OUTBOUND ENDPOINTS" alone made the Webhooks page 258 px wide in a
+    // 200 px column. It elides when there is no room instead of widening the page.
+    overflow: elide;
 }
 
 export component DisplayText inherits Text {
@@ -365,10 +369,23 @@ export component Segmented inherits Rectangle {
     in property <[string]> labels: root.options;
     in property <string> value;
     callback picked(string);
-    height: Theme.btn-height;
-    width: seg.preferred-width;
+    // Below 480 the options stack. Four options on one line are wider than a settings
+    // row has left at 320 and 400 - Slate was laid out at x 384 in a 400 px window and
+    // the whole control ran past the edge - and a control that cannot fit its row has
+    // to change its own shape rather than push the page wider. Above it nothing changes.
+    property <bool> narrow: State.win-w <= 480px;
+    height: root.narrow ? root.options.length * (Theme.btn-height + 4px) - 4px : Theme.btn-height;
     background: transparent;
-    seg := HorizontalLayout {
+    if (!root.narrow) : HorizontalLayout {
+        spacing: 4px;
+        alignment: start;
+        for option[index] in root.options : Btn {
+            text: index < root.labels.length ? root.labels[index] : option;
+            pressed: option == root.value;
+            clicked => { root.picked(option); }
+        }
+    }
+    if (root.narrow) : VerticalLayout {
         spacing: 4px;
         alignment: start;
         for option[index] in root.options : Btn {
