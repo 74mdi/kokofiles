@@ -1777,10 +1777,6 @@ fun SharesScreen(api: Api) {
                                     context.getString(R.string.share_url_tail, share.slug), style = kfMono11(), maxLines = 1,
                                     overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                                 )
-                                if (share.password) {
-                                    Spacer(Modifier.width(8.dp))
-                                    KfBadge(context.getString(R.string.shares_password_badge))
-                                }
                             }
                             // The site gives these two their own columns; a phone has no
                             // room for columns, so they share one mono line.
@@ -1803,6 +1799,12 @@ fun SharesScreen(api: Api) {
                                 ),
                                 style = kfMono11(), maxLines = 1, overflow = TextOverflow.Ellipsis,
                             )
+                        }
+                        // The badge is a status, so it gets its own column: inside the URL
+                        // line it truncated the URL to make room for itself.
+                        if (share.password) {
+                            KfBadge(context.getString(R.string.shares_password_badge))
+                            Spacer(Modifier.width(8.dp))
                         }
                         // Copy stays one tap because it is what a share row is for. Open
                         // and Revoke moved into this row's sheet: three 48dp targets left
