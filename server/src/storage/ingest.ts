@@ -5,7 +5,7 @@ import { uniqueName } from "../http/common.ts";
 import { mimeFor, now, uid, isImageMime, isVideoMime } from "../util.ts";
 import { rmSync } from "node:fs";
 
-export type IngestResult = { file: FileRow; deduped: boolean; savedBytes: number; name: string };
+type IngestResult = { file: FileRow; deduped: boolean; savedBytes: number; name: string };
 
 export async function ingestFile(app: App, opts: {
   userId: string;

@@ -18,7 +18,7 @@ export const store: Store = {
 
 const media = window.matchMedia("(prefers-color-scheme: dark)");
 
-export function resolvedTheme(): "light" | "dark" {
+function resolvedTheme(): "light" | "dark" {
   return store.settings.theme === "system" ? (media.matches ? "dark" : "light") : store.settings.theme;
 }
 
@@ -43,7 +43,7 @@ export type DesignTokens = {
  * app.css stay as the fallback for the moment before the json arrives, so a cold
  * load never flashes an unstyled page.
  */
-export function applyDesignTokens(): void {
+function applyDesignTokens(): void {
   const root = document.documentElement;
   // A saved design the server no longer serves (removed, renamed, or a json that
   // failed to load) falls back to the first one instead of leaving the page with

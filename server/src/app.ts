@@ -8,7 +8,7 @@ import { errorResponse, now, uid } from "./util.ts";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
-export type Dirs = { root: string; files: string; tree: string; tmp: string; thumbs: string; db: string };
+type Dirs = { root: string; files: string; tree: string; tmp: string; thumbs: string; db: string };
 
 export function makeDirs(root: string): Dirs {
   const abs = root.startsWith("/") ? root : join(process.cwd(), root);

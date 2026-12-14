@@ -1,6 +1,6 @@
 import type { Ctx } from "../types.ts";
 
-export type Handler = (ctx: Ctx) => Response | Promise<Response>;
+type Handler = (ctx: Ctx) => Response | Promise<Response>;
 
 type Route = { method: string; segs: string[]; handler: Handler; publicRoute: boolean };
 

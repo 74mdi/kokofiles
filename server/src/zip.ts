@@ -11,7 +11,7 @@ const CRC_TABLE = (() => {
   return t;
 })();
 
-export class Crc32 {
+class Crc32 {
   private state = 0xffffffff;
   update(chunk: Uint8Array): void {
     let c = this.state;
@@ -152,7 +152,7 @@ async function* generate(entries: ZipEntries): AsyncGenerator<Uint8Array> {
 }
 
 /** A plain array or an async generator; for-await walks both. */
-export type ZipEntries = Iterable<ZipEntry> | AsyncIterable<ZipEntry>;
+type ZipEntries = Iterable<ZipEntry> | AsyncIterable<ZipEntry>;
 
 /** Pull-based stream with one chunk in flight, so memory stays flat for any archive size. */
 export function zipStream(entries: ZipEntries): ReadableStream<Uint8Array> {

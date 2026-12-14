@@ -3,7 +3,7 @@ import type { App } from "../types.ts";
 import { now, uid } from "../util.ts";
 import { ID_HEADER, SIGNATURE_HEADER, TIMESTAMP_HEADER, sign } from "./sign.ts";
 
-export type WebhookPayload = { type: string; timestamp: string; data: Record<string, unknown> };
+type WebhookPayload = { type: string; timestamp: string; data: Record<string, unknown> };
 
 const PRIVATE_V4 = [
   /^10\./, /^127\./, /^169\.254\./, /^192\.168\./, /^172\.(1[6-9]|2\d|3[01])\./, /^0\./, /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./,
@@ -56,7 +56,7 @@ export function enqueueEvent(app: App, type: string, payload: WebhookPayload): v
   }
 }
 
-export function backoffMs(attempt: number): number {
+function backoffMs(attempt: number): number {
   const base = Math.min(60_000, 1000 * 2 ** attempt);
   return base + Math.floor(Math.random() * 250);
 }

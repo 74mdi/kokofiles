@@ -22,7 +22,7 @@ const DEFAULTS: Config = {
 };
 
 /** Minimal TOML reader: sections, key = value, strings, numbers, booleans, arrays, # comments. */
-export function parseToml(src: string): Record<string, any> {
+function parseToml(src: string): Record<string, any> {
   const out: Record<string, any> = {};
   let table = out;
   for (const rawLine of src.split(/\r?\n/)) {

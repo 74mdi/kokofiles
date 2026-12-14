@@ -10,7 +10,7 @@ import { startFtp } from "./ftp/server.ts";
 import { startJobs } from "./jobs.ts";
 import { uid, now } from "./util.ts";
 
-export type StartOverrides = {
+type StartOverrides = {
   port?: number;
   dataDir?: string;
   config?: { [K in keyof Config]?: Partial<Config[K]> };

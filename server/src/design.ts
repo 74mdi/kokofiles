@@ -1,6 +1,6 @@
 // The single token layer both designs plug into. Design B (Trove) tokens come from trove_design_system.md;
 // Design A (Ink) is generated to the spec's monochrome rules. Same keys in both, so switching is pure data.
-export type DesignTokens = {
+type DesignTokens = {
   // A design is a name and a bag of tokens. `sheet` is optional: a design that
   // needs structure the tokens cannot express names a stylesheet here, and the
   // client loads it because the json says so. Nothing in the code matches on a
@@ -16,7 +16,7 @@ export type DesignTokens = {
   density: { row: string; pad: string };
 };
 
-export const INK_TOKENS: DesignTokens = {
+const INK_TOKENS: DesignTokens = {
   id: "ink",
   name: "Ink",
   blurb: "Strict monochrome, Space Grotesk, hairlines, compact rows.",
@@ -45,7 +45,7 @@ export const INK_TOKENS: DesignTokens = {
   density: { row: "44px", pad: "12px" },
 };
 
-export const TROVE_TOKENS: DesignTokens = {
+const TROVE_TOKENS: DesignTokens = {
   id: "trove",
   sheet: "trove",
   name: "Trove",

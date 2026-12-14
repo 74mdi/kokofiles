@@ -149,7 +149,7 @@ export function toast(message: string, opts: { tone?: "ok" | "bad" } = {}): void
   }, 2600);
 }
 
-export type Notice = {
+type Notice = {
   id: string;
   tone: "ok" | "bad";
   title: string;
@@ -261,7 +261,7 @@ function renderNotices(): void {
   );
 }
 
-export type SheetOptions = { title: string; body: Node; actions?: { label: string; primary?: boolean; danger?: boolean; onClick: () => void | Promise<void> }[]; onClose?: () => void };
+type SheetOptions = { title: string; body: Node; actions?: { label: string; primary?: boolean; danger?: boolean; onClick: () => void | Promise<void> }[]; onClose?: () => void };
 
 export function sheet(opts: SheetOptions): () => void {
   const scrim = h("div", { class: "kf-scrim" });
