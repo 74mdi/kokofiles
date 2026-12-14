@@ -158,3 +158,4 @@ The phone notes live in the release body; these belong beside them.
 - Web: an address that does not exist offers a way back to the files instead of one sentence.
 - Web: a share page names the file type as a word ("PDF") instead of its MIME type.
 - Web: a folder card says when the folder last changed ("changed 2 d ago") instead of the word "folder", which the icon beside it already said; the list view no longer repeats that word in its size column.
+- Web: "Share link" in a file's actions sheet opens the share form on its own instead of on top of the sheet you just left, which left that sheet's Cancel and Save name clipped underneath and two dialogs claiming to be modal.

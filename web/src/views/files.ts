@@ -497,7 +497,10 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
           h("button", { class: "kf-btn", onClick: () => { close(); openPreview(file); } }, icon("play", 14), "Preview"),
           h("a", { class: "kf-btn", href: api.downloadUrl(file.id), download: file.name }, icon("download", 14), "Download"),
           h("button", { class: "kf-btn", onClick: async () => { await copyAndSay(location.origin + api.downloadUrl(file.id), "Link copied"); } }, icon("copy", 14), "Copy link"),
-          h("button", { class: "kf-btn", onClick: () => openShare(file) }, icon("share", 14), "Share link"),
+          // The other three buttons in this sheet close it first; this one opened a second
+          // sheet on top, so a phone showed the share form with the actions sheet's own
+          // Cancel and Save name clipped underneath it, and two dialogs claimed to be modal.
+          h("button", { class: "kf-btn", onClick: () => { close(); openShare(file); } }, icon("share", 14), "Share link"),
           // The folder menu has had this since M1; a file could only be trashed by
           // selecting it first, which made the two menus look alike and act differently.
           h("button", { class: "kf-btn kf-btn-danger", onClick: async () => {
