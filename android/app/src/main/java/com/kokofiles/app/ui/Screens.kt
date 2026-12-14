@@ -1378,13 +1378,13 @@ fun TransfersScreen(prefs: Prefs, onMessage: (String) -> Unit) {
         if (granted) {
             prefs.cameraBackup = true
             reschedule()
-            onMessage("Camera backup on")
+            onMessage(context.getString(R.string.backup_on))
         } else {
             // Refused access is a real answer: the switch stays off and the screen says
             // why, rather than showing a backup that would find no photos.
             prefs.cameraBackup = false
             tick++
-            onMessage("Photo access was refused, so camera backup stays off")
+            onMessage(context.getString(R.string.backup_photo_refused))
         }
     }
 
@@ -1392,7 +1392,7 @@ fun TransfersScreen(prefs: Prefs, onMessage: (String) -> Unit) {
         if (!on) {
             prefs.cameraBackup = false
             reschedule()
-            onMessage("Camera backup off")
+            onMessage(context.getString(R.string.backup_off))
             return
         }
         val permission = if (android.os.Build.VERSION.SDK_INT >= 33) {
@@ -1405,7 +1405,7 @@ fun TransfersScreen(prefs: Prefs, onMessage: (String) -> Unit) {
         if (granted) {
             prefs.cameraBackup = true
             reschedule()
-            onMessage("Camera backup on")
+            onMessage(context.getString(R.string.backup_on))
         } else {
             photoPermission.launch(permission)
         }
@@ -1424,7 +1424,7 @@ fun TransfersScreen(prefs: Prefs, onMessage: (String) -> Unit) {
     val lastError = tick.let { prefs.lastBackupError }
 
     fun relative(millis: Long): String =
-        if (millis == 0L) "Never"
+        if (millis == 0L) context.getString(R.string.backup_never)
         else android.text.format.DateUtils.getRelativeTimeSpanString(millis).toString()
 
     val statusLine = BackupStatus.line(
@@ -1438,21 +1438,24 @@ fun TransfersScreen(prefs: Prefs, onMessage: (String) -> Unit) {
         rel = { relative(it) },
     )
 
-    val subtitle = "camera backup \u00b7 " + (if (on) "on" else "off") +
-        (if (wifiOnly) ", Wi-Fi only" else "") +
-        (if (chargingOnly) ", charging only" else "")
+    val subtitle = context.getString(
+        R.string.backups_subtitle,
+        context.getString(if (on) R.string.backups_on else R.string.backups_off),
+        context.getString(if (wifiOnly) R.string.backups_wifi_only_suffix else R.string.backup_empty),
+        context.getString(if (chargingOnly) R.string.backups_charging_only_suffix else R.string.backup_empty),
+    )
 
     fun backUpNow() {
         if (!on) {
-            onMessage("Turn camera backup on first")
+            onMessage(context.getString(R.string.backup_turn_on_first))
             return
         }
         CameraBackupWorker.enqueueNow(context, prefs)
         onMessage(
             when {
-                chargingOnly -> "Queued. It runs when the phone is charging."
-                wifiOnly -> "Queued. It runs on Wi-Fi."
-                else -> "Queued."
+                chargingOnly -> context.getString(R.string.backup_queued_charging)
+                wifiOnly -> context.getString(R.string.backup_queued_wifi)
+                else -> context.getString(R.string.backup_queued)
             },
         )
     }
@@ -1461,34 +1464,66 @@ fun TransfersScreen(prefs: Prefs, onMessage: (String) -> Unit) {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
             .padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 96.dp),
     ) {
-        KfHeading("Backups", subtitle = subtitle, eyebrow = "Backups")
+        KfHeading(
+            context.getString(R.string.backups_title),
+            subtitle = subtitle,
+            eyebrow = context.getString(R.string.backups_eyebrow),
+        )
 
         Spacer(Modifier.height(16.dp))
 
         if (tokens.rowRules) {
             Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("SETTING", style = kfMono11(), color = tokens.muted, modifier = Modifier.weight(1f))
-                Text("STATE", style = kfMono11(), color = tokens.muted)
+                Text(context.getString(R.string.backups_setting), style = kfMono11(), color = tokens.muted, modifier = Modifier.weight(1f))
+                Text(context.getString(R.string.backups_state), style = kfMono11(), color = tokens.muted)
             }
             Divider(color = tokens.fg, thickness = 1.dp)
-            BackupSwitchRow("Camera backup", "Uploads new photos from this phone", on) { setCameraBackup(it) }
+            BackupSwitchRow(
+                context.getString(R.string.backup_camera_name),
+                context.getString(R.string.backup_camera_hint),
+                on,
+            ) { setCameraBackup(it) }
             BackupFolderRow(folder) { folderDraft = folder; folderOpen = true }
-            BackupSwitchRow("Wi-Fi only", "Never upload over mobile data", wifiOnly) {
-                prefs.wifiOnly = it; reschedule(); onMessage(if (it) "Wi-Fi only on" else "Wi-Fi only off, mobile data allowed")
+            BackupSwitchRow(
+                context.getString(R.string.backup_wifi_name),
+                context.getString(R.string.backup_wifi_hint),
+                wifiOnly,
+            ) {
+                prefs.wifiOnly = it; reschedule()
+                onMessage(context.getString(if (it) R.string.backup_wifi_on else R.string.backup_wifi_off))
             }
-            BackupSwitchRow("Charging only", "Only run while the phone is charging", chargingOnly) {
-                prefs.chargingOnly = it; reschedule(); onMessage(if (it) "Charging only on" else "Charging only off")
+            BackupSwitchRow(
+                context.getString(R.string.backup_charging_name),
+                context.getString(R.string.backup_charging_hint),
+                chargingOnly,
+            ) {
+                prefs.chargingOnly = it; reschedule()
+                onMessage(context.getString(if (it) R.string.backup_charging_on else R.string.backup_charging_off))
             }
         } else {
             KfCard {
                 Column(Modifier.padding(16.dp)) {
-                    BackupSwitchRow("Camera backup", "Uploads new photos from this phone", on) { setCameraBackup(it) }
+                    BackupSwitchRow(
+                context.getString(R.string.backup_camera_name),
+                context.getString(R.string.backup_camera_hint),
+                on,
+            ) { setCameraBackup(it) }
                     BackupFolderRow(folder) { folderDraft = folder; folderOpen = true }
-                    BackupSwitchRow("Wi-Fi only", "Never upload over mobile data", wifiOnly) {
-                        prefs.wifiOnly = it; reschedule(); onMessage(if (it) "Wi-Fi only on" else "Wi-Fi only off, mobile data allowed")
+                    BackupSwitchRow(
+                        context.getString(R.string.backup_wifi_name),
+                        context.getString(R.string.backup_wifi_hint),
+                        wifiOnly,
+                    ) {
+                        prefs.wifiOnly = it; reschedule()
+                        onMessage(context.getString(if (it) R.string.backup_wifi_on else R.string.backup_wifi_off))
                     }
-                    BackupSwitchRow("Charging only", "Only run while the phone is charging", chargingOnly) {
-                        prefs.chargingOnly = it; reschedule(); onMessage(if (it) "Charging only on" else "Charging only off")
+                    BackupSwitchRow(
+                        context.getString(R.string.backup_charging_name),
+                        context.getString(R.string.backup_charging_hint),
+                        chargingOnly,
+                    ) {
+                        prefs.chargingOnly = it; reschedule()
+                        onMessage(context.getString(if (it) R.string.backup_charging_on else R.string.backup_charging_off))
                     }
                 }
             }
@@ -1498,12 +1533,12 @@ fun TransfersScreen(prefs: Prefs, onMessage: (String) -> Unit) {
         Text(statusLine, style = if (tokens.statusMono) kfMono11() else kfText(), color = tokens.muted)
         lastError?.let {
             Spacer(Modifier.height(6.dp))
-            Text("Stopped short: $it", style = kfText(), color = tokens.danger)
+            Text(context.getString(R.string.backup_stopped_short, it), style = kfText(), color = tokens.danger)
         }
 
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            KfBtn("Back up now", primary = true, iconRes = R.drawable.kf_upload) { backUpNow() }
+            KfBtn(context.getString(R.string.backup_now), primary = true, iconRes = R.drawable.kf_upload) { backUpNow() }
         }
 
         Spacer(Modifier.height(16.dp))
@@ -1513,8 +1548,7 @@ fun TransfersScreen(prefs: Prefs, onMessage: (String) -> Unit) {
         // skipped, and why a shared name does not merge two photos. Everything else
         // about older builds belongs in the release notes, not on a daily screen.
         Text(
-            "Photos are compared by content, so a photo is skipped only when the server already holds those exact bytes. " +
-                "Two photos with the same name are both backed up.",
+            context.getString(R.string.backup_compare_note),
             style = if (tokens.statusMono) kfMono11() else kfText(), color = tokens.muted,
         )
     }
@@ -1522,24 +1556,27 @@ fun TransfersScreen(prefs: Prefs, onMessage: (String) -> Unit) {
     if (folderOpen) {
         KfAlertDialog(
             onDismissRequest = { folderOpen = false },
-            title = { Text("Backup folder", style = kfDisplay(17)) },
+            title = { Text(context.getString(R.string.backup_folder_title), style = kfDisplay(17)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    KfLabel("Server folder")
-                    KfInput(folderDraft, { folderDraft = it }, "/Camera Roll", modifier = Modifier.fillMaxWidth())
-                    Text("Photos upload here. The app creates it if the server does not have it.", style = kfText(), color = tokens.muted)
+                    KfLabel(context.getString(R.string.backup_server_folder))
+                    KfInput(
+                        folderDraft, { folderDraft = it }, context.getString(R.string.backup_folder_hint),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Text(context.getString(R.string.backup_folder_note), style = kfText(), color = tokens.muted)
                 }
             },
             confirmButton = {
-                KfBtn("Save", primary = true) {
+                KfBtn(context.getString(R.string.backup_save), primary = true) {
                     val next = folderDraft.trim().ifBlank { "/Camera Roll" }
                     prefs.cameraFolder = if (next.startsWith("/")) next else "/$next"
                     folderOpen = false
                     tick++
-                    onMessage("Backup folder is now ${prefs.cameraFolder}")
+                    onMessage(context.getString(R.string.backup_folder_now, prefs.cameraFolder))
                 }
             },
-            dismissButton = { KfBtn("Cancel") { folderOpen = false } },
+            dismissButton = { KfBtn(context.getString(R.string.cancel)) { folderOpen = false } },
         )
     }
 }
@@ -1565,17 +1602,21 @@ private fun BackupSwitchRow(name: String, hint: String, checked: Boolean, onChan
 @Composable
 private fun BackupFolderRow(folder: String, onEdit: () -> Unit) {
     val tokens = LocalTokens.current
+    val context = LocalContext.current
     Row(
         Modifier.fillMaxWidth().padding(vertical = 10.dp).clickable { onEdit() },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text("Folder", style = kfText())
-            Text("Where the photos land on the server", style = kfMono11(), color = tokens.muted, modifier = Modifier.padding(top = 2.dp))
+            Text(context.getString(R.string.backup_folder_row), style = kfText())
+            Text(
+                context.getString(R.string.backup_folder_row_hint),
+                style = kfMono11(), color = tokens.muted, modifier = Modifier.padding(top = 2.dp),
+            )
         }
         Text(folder, style = kfMono11())
         Spacer(Modifier.width(6.dp))
-        Icon(painterResource(R.drawable.kf_chevron), contentDescription = "Change the backup folder", tint = tokens.muted, modifier = Modifier.size(12.dp))
+        Icon(painterResource(R.drawable.kf_chevron), contentDescription = context.getString(R.string.backup_change_folder), tint = tokens.muted, modifier = Modifier.size(12.dp))
     }
     if (tokens.rowRules) Divider(color = tokens.line)
 }
