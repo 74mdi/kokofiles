@@ -252,3 +252,28 @@ sentences, `countOf(n, one, many?)` in `web/src/ui.ts`, and the seven sites that
 hand use it: the settings trash note and backup confirmation, the selection bar, the upload
 toast, the move toast and its failure sentence, and the trash footer, which drops the empty
 half instead of saying zero. Pinned in `web/test/messages.test.ts`.
+
+## The three states, page by page
+
+**Empty** was already there on every list: Files ("This folder is empty" / "No matches here"
+with an Upload button), Shares ("No share links" with Create a link), Webhooks ("No tokens
+yet", "No endpoints", each with its own button), Trash ("Trash is empty" with Open files),
+Connect ("No devices paired" with the two steps), Settings (no empty state to have). The
+buttons in those states all do the thing they name.
+
+**Error** is the router's job, and it does it once for every screen: a failed view renders
+"This screen could not load", the sentence the failure carried, and a Try again button
+(`web/src/router.ts`). What it could not cover was a screen that fails *after* it has drawn,
+which is how Connect ended up blank, and that is fixed at the source: the code box and the
+device list now say what went wrong where they stand.
+
+**Loading** did not exist. Every screen reads its data before it draws and the router clears
+the outlet first, so between the click and the answer the page was blank, and on a slow link
+a blank page reads as a dead one. The router now puts a "Loading…" line in the outlet before
+it awaits the view and takes it away when the view has drawn or failed. Measured by delaying
+`/api/shares` by six seconds and reading the page 1.6 s in: the line is present, visible, and
+`role="status"` so a screen reader hears it. `docs/design-audit-shots-web/loading-360.png`
+
+A request that runs past the client's own timeout already says so in a notice above the page:
+"The server did not answer in time. Check the connection and try again." with the error code
+underneath, and it is dismissible. `docs/design-audit-shots-web/timeout-notice-360.png`

@@ -44,10 +44,21 @@ export class Router {
         outlet.append(Object.assign(document.createElement("div"), { className: "p-10 text-center", textContent: "That page does not exist." }));
         return;
       }
+      // Every screen reads its data before it draws, so between the click and the answer
+      // there was nothing at all on the page. A slow link looked like a dead one.
+      const loading = document.createElement("div");
+      loading.className = "p-10 text-center kf-mono text-[12px]";
+      loading.style.color = "var(--kf-muted)";
+      loading.setAttribute("data-kf-loading", "");
+      loading.setAttribute("role", "status");
+      loading.textContent = "Loading…";
+      outlet.append(loading);
       try {
         await match.route.handler(outlet, { params: match.params, query: new URLSearchParams(location.search) });
+        loading.remove();
         this.current = path;
       } catch (err) {
+        loading.remove();
         // A screen that cannot load says so and offers a retry. A blank page
         // looks like the server is down when it is one bad record.
         const message = personMessage(err, "Something on this screen failed. Try again, and if it keeps happening, the server log will say why.");

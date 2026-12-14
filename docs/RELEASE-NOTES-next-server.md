@@ -152,3 +152,4 @@ The phone notes live in the release body; these belong beside them.
 - Web: opening /login while signed in offers a way to the files instead of a bare sentence on an empty page.
 - Web: on a phone the Files search box gets its own row instead of being cut to "Search this fol".
 - Web: counts read as sentences ("1 file", "2 files") instead of "1 file(s)" and "0 folders".
+- Web: a screen that is still loading says "Loading…" instead of showing a blank page.
