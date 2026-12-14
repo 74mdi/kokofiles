@@ -282,6 +282,8 @@ seed_server
 # top of each other. Nodes inside a scrollable list are exempt from the edge check: a row
 # below the fold is off the screen on purpose.
 RECT_FAIL=0
+RECT_CHECKED=0
+RECT_SKIPPED=0
 rect_check() {
   local name=$1 size w h
   adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
@@ -293,6 +295,7 @@ rect_check() {
   adb exec-out screencap -p > "$OUT/$name.png" || true
   if [ ! -s "$OUT/ui-$name.xml" ]; then
     echo "RECT SKIPPED [$name] the dump came back empty"
+    RECT_SKIPPED=$((RECT_SKIPPED + 1))
     return 0
   fi
   # What the dump cannot see: a word Compose drew clipped or ellipsised. The dump reports
@@ -302,7 +305,7 @@ rect_check() {
   size=$(adb shell wm size 2>/dev/null | tr -d '\r' | sed -n 's/.*: //p' | head -1)
   w=${size%x*}; h=${size#*x}
   case "$w$h" in
-    ''|*[!0-9]*) echo "RECT SKIPPED [$name] could not read the display size"; return 0 ;;
+    ''|*[!0-9]*) echo "RECT SKIPPED [$name] could not read the display size"; RECT_SKIPPED=$((RECT_SKIPPED + 1)); return 0 ;;
   esac
   # The labels these screens are known to carry. A node showing the start of one of them
   # is truncation even when the app drew no ellipsis.
@@ -314,6 +317,7 @@ rect_check() {
     RECT_FAIL=$((RECT_FAIL + 1))
     return 1
   fi
+  RECT_CHECKED=$((RECT_CHECKED + 1))
   if python3 scripts/android-rect-check.py "$OUT/ui-$name.xml" "$w" "$h" "$name" "--expect=$LABELS" | tee -a "$OUT/rect-findings.txt"; then
     return 0
   fi
@@ -495,10 +499,16 @@ shoot_tabs() {
 # times. "Upload" is the Files header's action and exists nowhere else, so it is
 # what the probe asserts on; the label it prints stays readable.
 BACK_FAIL=0
+# A proof that could not run produced no evidence. Every skip is recorded here and fails the
+# run at the end: this script exists to say whether a build's screens are evidence, and "we
+# did not get that far" is not an answer to that question.
+PROOFS_SKIPPED=""
+skip_proof() { PROOFS_SKIPPED="${PROOFS_SKIPPED}${PROOFS_SKIPPED:+, }$1"; }
 back_probe() {
   local where=$1 want=$2 shot=$3 label=${4:-$2}
   if ! tap_label "$where"; then
     echo "BACK PROBE SKIPPED: could not open $where"
+    skip_proof "back probe ($where)"
     return 0
   fi
   sleep 2
@@ -571,7 +581,7 @@ resume_test() {
   # the log claimed a dropped network. The check below makes that impossible to repeat.
   head -c 268435456 /dev/urandom > "/tmp/$name"
   local_sha=$(sha256sum "/tmp/$name" | cut -d' ' -f1)
-  adb push "/tmp/$name" "/data/local/tmp/$name" >/dev/null 2>&1 || { echo "RESUME SKIPPED: could not push the file"; return 0; }
+  adb push "/tmp/$name" "/data/local/tmp/$name" >/dev/null 2>&1 || { echo "RESUME SKIPPED: could not push the file"; skip_proof "resume proof (could not push the file)"; return 0; }
   adb shell "run-as $PKG mkdir -p files/share" >/dev/null 2>&1 || true
   adb shell "run-as $PKG sh -c 'cat /data/local/tmp/$name > files/share/$name'" >/dev/null 2>&1 || true
   echo "resume: device file sha256 $local_sha"
@@ -775,6 +785,7 @@ if tap_label "Webhooks"; then
   fi
 else
   echo "BACK PROBE SKIPPED: could not open Webhooks from Settings"
+  skip_proof "back probe (Webhooks from Settings)"
 fi
 tap_label "Files" >/dev/null 2>&1 || true
 sleep 2
@@ -1051,8 +1062,20 @@ if [ -f "$OUT/wrong-code-failed" ]; then
   echo "PAIRING MESSAGE FAILED: a wrong pairing code drew nothing a person could act on (pair-wrong-code.png)"
   STATUS=1
 fi
+echo "TEXT SWEEP checked=$RECT_CHECKED skipped=$RECT_SKIPPED failed=$RECT_FAIL"
 if [ "$RECT_FAIL" != "0" ]; then
   echo "TEXT SWEEP FAILED: $RECT_FAIL screen(s) at 200% text could not show their own words (rect-findings.txt)"
+  STATUS=1
+fi
+# A skipped screen produced no evidence at all. Every screen skipping - a crashed app, a
+# dead uiautomator, an emulator that never drew - used to leave RECT_FAIL at 0 and pass this
+# gate, which is the one thing the sweep exists to decide.
+if [ "$RECT_CHECKED" = "0" ]; then
+  echo "TEXT SWEEP FAILED: no screen produced a dump, so nothing was checked ($RECT_SKIPPED skipped)"
+  STATUS=1
+fi
+if [ -n "$PROOFS_SKIPPED" ]; then
+  echo "PROOFS SKIPPED: $PROOFS_SKIPPED - this run produced no evidence for them"
   STATUS=1
 fi
 exit $STATUS
