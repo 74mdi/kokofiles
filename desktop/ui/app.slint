@@ -115,8 +115,11 @@ component Rail inherits Rectangle {
             Rectangle { height: 1px; background: Theme.line; }
             VerticalLayout {
                 spacing: 3px;
+                // A heading with nothing under it is a third way of saying "the fetch
+                // failed" without saying it. The rail says it once, quietly.
                 Label { text: "STORAGE"; }
-                MonoText { text: State.storage-summary; font-size: 12px; color: Theme.fg; }
+                if (State.storage-summary != "") : MonoText { text: State.storage-summary; font-size: 12px; color: Theme.fg; }
+                if (State.storage-summary == "") : MonoText { text: "Storage unavailable"; font-size: 11px; }
                 if (State.dedup-saved != "") : MonoText { text: State.dedup-saved; font-size: 11px; }
                 if (Theme.trove) : Progress { pct: State.stored-pct; }
                 if (Theme.trove) : MonoText { text: State.storage-detail; font-size: 10px; }
