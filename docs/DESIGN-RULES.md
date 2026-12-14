@@ -110,6 +110,16 @@ codes; do not write "An error occurred", which has no context; offer a remedy; k
 non-blaming tone and avoid humour, which goes stale on the tenth encounter; and do not fire
 an error while someone is still exploring a field. <https://www.nngroup.com/articles/error-message-guidelines/>
 
+**Colour is for state that words cannot carry, not for decoration.** Ink is a monochrome
+design: ink on paper, hairlines, one accent for selection and focus. The one colour that
+stays is `--kf-danger` (#B42318 on paper, #FF8A80 in the dark), used on error text and on
+the control that destroys something. Both clients already carry the same two values
+(`web/src/tokens.css`, `android/.../ui/theme/Theme.kt`), so this is a rule the code follows,
+written down rather than a change. The colour never stands alone: the sentence next to it
+says what failed and what to do, which is the part a person reads. A coloured element with
+nothing to say - a green dot for "fine", a red button that already says Delete - is
+decoration, and in Ink decoration is grey.
+
 **Form errors: what went wrong and how to fix it, plus a summary at the top.** The GOV.UK
 Design System's error message component says to "explain what went wrong and how to fix it",
 prefixed with a visually hidden "Error:" so a screen reader hears it, and the error summary
