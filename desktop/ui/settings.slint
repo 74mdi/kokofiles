@@ -5,7 +5,7 @@
 import { Theme } from "theme.slint";
 import { Probe } from "state.slint";
 import { State, Logic, Probe } from "state.slint";
-import { Btn, Card, Label, MonoText, BodyText, Icon, Segmented, SegmentedStack, LoadError, ListSkeleton } from "components.slint";
+import { Btn, Card, Label, Subtitle, MonoText, BodyText, Icon, Segmented, SegmentedStack, LoadError, ListSkeleton } from "components.slint";
 
 component SettingRow inherits Rectangle {
     in property <string> title;
@@ -85,7 +85,7 @@ export component SettingsPage inherits Rectangle {
         VerticalLayout {
             spacing: 2px;
             Text { text: "Settings"; font-family: Theme.font-display; font-size: 24px; color: Theme.fg; }
-            Label { text: "APPEARANCE, STORAGE, BACKUPS, AND THE DANGER ZONE"; }
+            Subtitle { text: "Appearance, storage, backups, and the danger zone"; }
         }
         // Settings was the one screen with no error state: a failed fetch left it
         // showing an empty storage box and nothing about why.

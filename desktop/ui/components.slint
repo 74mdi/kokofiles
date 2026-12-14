@@ -18,6 +18,19 @@ export component Icon inherits Image {
     image-fit: contain;
 }
 
+// The web client's .kf-subtitle: 13 px, muted, sentence case, wrapping, 62ch wide at
+// most. The uppercase tracked Label is for the words that name a column or a section -
+// NAME, PAIRED DEVICES - not for a sentence a person reads: on Trash the subtitle was
+// the loudest thing on the screen after the title, and it is a sentence.
+export component Subtitle inherits Text {
+    font-family: Theme.font-ui;
+    font-size: 13px;
+    color: Theme.muted;
+    wrap: word-wrap;
+    // 62ch at 13 px, measured on the web's own font stack.
+    max-width: 460px;
+}
+
 export component Label inherits Text {
     font-family: Theme.font-mono;
     font-size: Theme.fs-label;

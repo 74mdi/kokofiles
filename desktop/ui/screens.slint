@@ -7,7 +7,7 @@
 import { Theme } from "theme.slint";
 import { Probe } from "state.slint";
 import { State, Logic, View } from "state.slint";
-import { Btn, Card, Label, MonoText, BodyText, Badge, Dot, Icon, RowIcon, IconButton, EmptyState, LoadError, ListSkeleton } from "components.slint";
+import { Btn, Card, Label, Subtitle, MonoText, BodyText, Badge, Dot, Icon, RowIcon, IconButton, EmptyState, LoadError, ListSkeleton } from "components.slint";
 
 component PageHeader inherits Rectangle {
     in property <string> title;
@@ -34,7 +34,7 @@ component PageHeader inherits Rectangle {
             horizontal-stretch: 1;
             spacing: 2px;
             Text { text: root.title; font-family: Theme.font-display; font-size: 24px; color: Theme.fg; }
-            Label { text: root.label; }
+            Subtitle { text: root.label; }
         }
         if (root.has-action) : Btn { text: root.action; icon: root.action-icon; has-icon: true; primary: true; clicked => { root.acted(); } }
     }
@@ -53,17 +53,12 @@ component PageHeader inherits Rectangle {
     // needs two. Label has a fixed height of one line, so a wrapping Label drew its second
     // line outside its own box and under the button; this is the same type in a Text whose
     // height the header reads.
-    description := Text {
+    description := Subtitle {
         x: 0;
         y: 24px + 2px;
         width: root.width;
         visible: Theme.compact-table;
         text: root.label;
-        font-family: Theme.font-mono;
-        font-size: Theme.fs-label;
-        letter-spacing: 0.9px;
-        color: Theme.muted;
-        wrap: word-wrap;
     }
     // A button in a vertical layout takes the full width unless something holds it, which
     // made the trash header's button 392 px wide in a 450 px window.
@@ -194,7 +189,7 @@ export component SharesPage inherits Rectangle {
             alignment: start;
             PageHeader {
                 title: "Shares";
-                label: "LINKS ANYONE CAN OPEN, WITH OPTIONAL EXPIRY AND PASSWORD";
+                label: "Links anyone can open, with optional expiry and password";
                 action: "New link";
                 action-icon: @image-url("../assets/icons/plus.svg");
                 has-action: true;
@@ -283,7 +278,7 @@ export component WebhooksPage inherits Rectangle {
             alignment: start;
             PageHeader {
                 title: "Webhooks";
-                label: "BOT UPLOADS IN, SIGNED EVENTS OUT";
+                label: "Bots upload with a token. Every event can notify a bot.";
                 action: "New token";
                 action-icon: @image-url("../assets/icons/plus.svg");
                 has-action: true;
@@ -492,7 +487,7 @@ export component ConnectPage inherits Rectangle {
             // they act on, rather than in the page header.
             PageHeader {
                 title: "Connect phone";
-                label: "SCAN ONCE. THE APP KEEPS A DEVICE TOKEN, NOT YOUR PASSWORD";
+                label: "Scan once. The app keeps a device token, not your password.";
             }
             // Two columns on a wide window, stacked when the window is narrow: the web
             // stacks the same pair at 767 (web/src/app.css). A 280 px card plus a column of
@@ -572,7 +567,7 @@ export component TrashPage inherits Rectangle {
             alignment: start;
             PageHeader {
                 title: "Trash";
-                label: "DELETED FILES STAY A WHILE, THEN THE SERVER CLEARS THEM";
+                label: "Deleted files stay \{State.retention}, then the server clears them";
                 action: "Empty trash";
                 action-icon: @image-url("../assets/icons/trash.svg");
                 has-action: State.trash.length > 0;
