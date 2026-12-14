@@ -616,7 +616,10 @@ export component TrashPage inherits Rectangle {
                             alignment: center;
                             spacing: 0px;
                             Text { text: item.name; font-family: Theme.font-ui; font-size: 13px; color: Theme.fg; vertical-alignment: center; overflow: elide; }
-                            MonoText { text: item.detail; font-size: 11px; }
+                            // The web's second line is "6 B · deleted 2 h ago"; the
+                            // DELETED column only exists at the wide layout, so without
+                            // this a phone-sized window never said when it was deleted.
+                            MonoText { text: item.detail + " \u{00b7} deleted " + item.deleted; font-size: 11px; }
                         }
                         if (!Theme.compact-table) : MonoText { text: item.deleted; width: 110px; horizontal-alignment: right; }
                         RowActions {
