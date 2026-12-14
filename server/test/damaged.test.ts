@@ -77,3 +77,33 @@ describe("a blob that lost bytes", () => {
     expect(body.message).toContain("damaged on the server");
   });
 });
+
+describe("a share link follows the file it points at", () => {
+  test("trashing the file ends the link, and restoring it brings the link back", async () => {
+    const data = new Uint8Array(4096);
+    for (let i = 0; i < data.length; i++) data[i] = (i * 3 + 1) % 251;
+    const up = await c.raw("/api/files/raw?path=%2F&name=trash-share.bin", { method: "POST", body: data });
+    expect(up.status).toBe(201);
+    const file = (await up.json()) as { file: { id: string } };
+    const created = await c.call("POST", "/api/shares", { file_id: file.file.id, expires_hours: 24 });
+    expect(created.status).toBe(201);
+    const slug = created.json.share.slug as string;
+
+    const before = await fetch(`${s.url}/api/share/${slug}/download`);
+    expect(before.status).toBe(200);
+    expect((await before.arrayBuffer()).byteLength).toBe(data.length);
+
+    const trashed = await c.call("DELETE", `/api/files/${file.file.id}`);
+    expect(trashed.status).toBe(200);
+    const after = await fetch(`${s.url}/api/share/${slug}/download`);
+    expect(after.status).toBe(404);
+    const body = (await after.json()) as { message: string };
+    expect(body.message).toBe("The file behind this link is gone.");
+
+    const restored = await c.call("POST", `/api/trash/${file.file.id}/restore`);
+    expect(restored.status).toBe(200);
+    const back = await fetch(`${s.url}/api/share/${slug}/download`);
+    expect(back.status).toBe(200);
+    expect((await back.arrayBuffer()).byteLength).toBe(data.length);
+  });
+});

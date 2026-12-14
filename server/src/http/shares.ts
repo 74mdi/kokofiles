@@ -56,8 +56,11 @@ export function registerShareRoutes(app: App): void {
         const ok = await Bun.password.verify(pw, share.password_hash);
         if (!ok) return errorResponse(403, "wrong_password", "That password did not work.");
       }
+      // A file in the trash is one its owner has said is gone, so its public link stops working
+      // with it. Restoring the file restores the link; a revoked share stays revoked, because
+      // that is a separate flag on the share itself.
       const file = db.query<{ id: string; name: string; size: number; mime: string; sha256: string }, [string]>(
-        "SELECT id, name, size, mime, sha256 FROM files WHERE id = ?",
+        "SELECT id, name, size, mime, sha256 FROM files WHERE id = ? AND deleted_at IS NULL",
       ).get(share.file_id);
       if (!file) return errorResponse(404, "not_found", "The file behind this link is gone.");
       if (!download) {

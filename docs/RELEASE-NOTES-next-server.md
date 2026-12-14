@@ -167,3 +167,4 @@ The phone notes live in the release body; these belong beside them.
 - Server: the five-minute housekeeping now walks the blobs once and logs any whose length disagrees with the file record, once per path and again only if the length changes. One stat per blob; on this machine 10,000 blobs take 13 ms.
 - Server: the FTP login compares the configured password in constant time and ends the connection after five wrong attempts, with a quarter second of delay on each, the same protections the web login already had.
 - Server: the blob GC leaves alone anything younger than ten minutes. An upload commits its blob before it inserts the row that points at it, so a pass landing in that window could delete a blob belonging to a file that had just been written.
+- Server: moving a file to the trash ends its public share link, and restoring the file brings the link back. A revoked share stays revoked.
