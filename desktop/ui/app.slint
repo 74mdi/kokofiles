@@ -325,6 +325,36 @@ component FilesPage inherits Rectangle {
             }
         }
 
+        // Uploads were invisible: the model was filled per chunk in src/app.rs and no
+        // screen drew it, so a large upload looked like a frozen window. One line per
+        // file, the same restraint the web client uses.
+        if (State.uploads.length > 0) : Card {
+            // Hugs its content: a card that stretches would put one upload's bar at
+            // the bottom of a half-empty page.
+            vertical-stretch: 0;
+            VerticalLayout {
+                padding: 12px;
+                spacing: 8px;
+                for up[index] in State.uploads : VerticalLayout {
+                    spacing: 4px;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text {
+                            text: up.name;
+                            font-family: Theme.font-ui;
+                            font-size: 13px;
+                            color: Theme.fg;
+                            horizontal-stretch: 1;
+                            overflow: elide;
+                            vertical-alignment: center;
+                        }
+                        MonoText { text: up.detail; font-size: 11px; }
+                    }
+                    Progress { pct: up.pct; }
+                }
+            }
+        }
+
         // The table: head, then rows. With nothing to list the card is gone, so the
         // empty state below is the only thing on the page and the only thing to do.
         if (!State.grid && State.rows.length > 0) : Card {

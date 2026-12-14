@@ -23,6 +23,9 @@ pub struct Options {
     /// a feature: it exists so "there is a tab order" can be looked at instead of
     /// believed.
     pub tab_probe: Option<PathBuf>,
+    /// Start a real upload and capture the window while it runs, so the progress the
+    /// code computes can be seen rather than assumed.
+    pub upload_probe: Option<(PathBuf, PathBuf)>,
 }
 
 struct Ctx {
@@ -364,6 +367,9 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     if let Some(dir) = opts.tab_probe.clone() {
         tab_probe(&ui, dir);
     }
+    if let Some((dir, file)) = opts.upload_probe.clone() {
+        upload_probe(&ui, &ctx, dir, file);
+    }
 
     ui.run()
 }
@@ -630,6 +636,45 @@ fn initial_load(ui: &AppWindow, ctx: &Arc<Ctx>) {
                     let settings = crate::api::Settings::default();
                     crate::theme::apply(ui, &ctx.designs.lock().expect("state"), &settings);
                 }
+            }
+        },
+    );
+}
+
+/// Upload one file through the same code the picker uses, capturing the window every
+/// 400 ms while it runs. This is the proof for the upload strip: real bytes, real
+/// progress, the window's own pixels.
+fn upload_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf, file: PathBuf) {
+    let _ = std::fs::create_dir_all(&dir);
+    let weak = ui.as_weak();
+    let ctx = ctx.clone();
+    let index = std::cell::Cell::new(0usize);
+    let started = std::cell::Cell::new(false);
+    let timer = std::rc::Rc::new(slint::Timer::default());
+    let stopper = timer.clone();
+    timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(400),
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            if !started.get() {
+                started.set(true);
+                start_uploads(&ui, &ctx, vec![file.clone()]);
+            }
+            let n = index.get();
+            if let Ok(buffer) = ui.window().take_snapshot() {
+                if let Some(image) = image::RgbaImage::from_raw(
+                    buffer.width(),
+                    buffer.height(),
+                    buffer.as_bytes().to_vec(),
+                ) {
+                    let _ = image.save(dir.join(format!("{:02}.png", n)));
+                }
+            }
+            index.set(n + 1);
+            if n + 1 >= 14 {
+                stopper.stop();
+                slint::quit_event_loop().ok();
             }
         },
     );
@@ -1341,6 +1386,33 @@ fn start_uploads(ui: &AppWindow, ctx: &Arc<Ctx>, files: Vec<PathBuf>) {
         let _ = slint::invoke_from_event_loop(move || {
             if let Some(ui) = weak.upgrade() {
                 load_view(&ui, &ctx);
+                // The strip is for work in flight. Once every file is done it goes,
+                // rather than leaving a row of full bars under a finished upload; a
+                // failed row stays until the next upload so its message can be read.
+                let state = ui.global::<State>();
+                let failed = state
+                    .get_uploads()
+                    .iter()
+                    .any(|row| row.state.as_str() == "error");
+                if !failed {
+                    let weak = ui.as_weak();
+                    let timer = std::rc::Rc::new(slint::Timer::default());
+                    let stopper = timer.clone();
+                    timer.start(
+                        slint::TimerMode::SingleShot,
+                        std::time::Duration::from_millis(1200),
+                        move || {
+                            if let Some(ui) = weak.upgrade() {
+                                ui.global::<State>()
+                                    .set_uploads(ModelRc::new(VecModel::from(Vec::<
+                                        crate::UploadRow,
+                                    >::new(
+                                    ))));
+                            }
+                            stopper.stop();
+                        },
+                    );
+                }
             }
         });
     });
