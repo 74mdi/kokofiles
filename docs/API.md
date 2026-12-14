@@ -84,6 +84,12 @@ Resumable, integrity-checked, chunked. The client hashes the file, splits it int
 | PATCH | `/api/devices/:id` | `{ seen: true }` heartbeat, or `{ name }`. |
 | DELETE | `/api/devices/:id` | Revoke the device and its token. |
 
+The `fingerprint` is the server's identity: a digest of the server's public key, in the same
+form for every client. The phone shows it under the pairing code and the desktop client puts
+it on screen so a person can check the two match before they trust the pairing. It changes
+only if the server's key does, so a changed fingerprint on a familiar server is worth
+stopping for. `serverFingerprint` in `server/src/http/pair.ts` is where it is derived.
+
 ## Settings, export, backup
 
 | Method | Path | Notes |

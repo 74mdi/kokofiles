@@ -7,6 +7,14 @@ import { errorResponse, jsonResponse, now } from "../util.ts";
 
 type ServerKey = { public_raw_b64: string; private_pem: string };
 
+/** The server's identity as the other clients show it. Nothing in this repository imports it:
+ *  the phone draws it under the pairing code and the desktop client puts it on screen for a
+ *  person to compare with what the phone says, both in their own languages, against the
+ *  `fingerprint` field these endpoints return. It stays exported because it is the one place
+ *  that name is derived, and a reader following docs/API.md here should find a name, not a
+ *  one-line expression inlined at three call sites. */
+export async function serverFingerprint(app: App): Promise<string> { return (await serverKey(app)).fingerprint; }
+
 async function serverKey(app: App): Promise<{ publicRaw: string; fingerprint: string }> {
   let key = getJsonSetting<ServerKey | null>(app.db, "server_key", null);
   if (!key) {
@@ -21,7 +29,6 @@ async function serverKey(app: App): Promise<{ publicRaw: string; fingerprint: st
   return { publicRaw: key.public_raw_b64, fingerprint: fp };
 }
 
-export async function serverFingerprint(app: App): Promise<string> { return (await serverKey(app)).fingerprint; }
 
 export function registerPairRoutes(app: App): void {
   const db = app.db;
