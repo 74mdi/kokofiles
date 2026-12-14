@@ -1270,13 +1270,20 @@ fn stop_name(n: usize) -> &'static str {
 /// Problems the check knows about and does not fail on, each with the reason it is
 /// still there. Printed on every run so the list cannot grow quietly: a line that is
 /// not on this list fails the run.
-const KNOWN_LAYOUT: &[(&str, &str)] = &[
+/// Each entry is the screen it applies to, the words a problem must contain to be
+/// covered, and the reason it is still there. The words matter: an entry keyed on the
+/// screen name alone silenced every problem on that screen, so the Files entry written
+/// for one checkbox overlap was also hiding fourteen real "runs past the window"
+/// problems at 320. A known entry has to describe the problem it covers.
+const KNOWN_LAYOUT: &[(&str, &str, &str)] = &[
     (
         "files",
+        "overlap by",
         "a row's clickable area against a checkbox 24x23 apart; the two rects belong to different rows and the check cannot yet tell which row owns which control",
     ),
     (
         "sheet-",
+        "overlap by",
         "any sheet: its buttons against the page's row controls under it, because the sheet is still laid out at its wide size in a 450 px window",
     ),
 ];
@@ -1549,8 +1556,13 @@ fn capture(
                             problems.len()
                         );
                         for problem in &problems {
-                            match KNOWN_LAYOUT.iter().find(|(screen, _)| name.starts_with(screen)) {
-                                Some((_, reason)) => {
+                            match KNOWN_LAYOUT
+                                .iter()
+                                .find(|(screen, words, _)| {
+                                    name.starts_with(screen) && problem.contains(words)
+                                })
+                            {
+                                Some((_, _, reason)) => {
                                     eprintln!("  KNOWN {}: {} ({})", name, problem, reason)
                                 }
                                 None => {
