@@ -385,6 +385,58 @@ sheet_sweep() {
   ensure_nav_bar
 }
 
+# The screens behind a tap: the storage row inside Settings, a file's details sheet, and an
+# empty folder made on the spot. Each is checked like any other screen.
+deep_sweep() {
+  local prefix=$1
+  ensure_nav_bar
+  tap_label "Settings" >/dev/null 2>&1 || true
+  sleep 2
+  scroll_to_label "Storage" >/dev/null 2>&1 || true
+  sleep 1
+  if tap_label "Storage"; then
+    sleep 2
+    rect_check "$prefix-settings-storage" "" "Storage" || true
+    adb shell input keyevent 4 >/dev/null 2>&1 || true
+    sleep 2
+  else
+    echo "sweep: could not open the storage row"
+  fi
+  tap_label "Files" >/dev/null 2>&1 || true
+  sleep 2
+  if tap_label "budget-2026.csv"; then
+    sleep 2
+    rect_check "$prefix-file-details" "" "budget-2026.csv" || true
+    adb shell input keyevent 4 >/dev/null 2>&1 || true
+    sleep 2
+  else
+    echo "sweep: could not open a file's details"
+  fi
+  # An empty folder, made here: the empty state is where a layout most often breaks and
+  # the only empty screen the gate had was captured before the server was seeded.
+  if tap_label "Folder"; then
+    sleep 2
+    adb shell input text "empty-at-200" >/dev/null 2>&1 || true
+    sleep 1
+    if tap_label "Create"; then
+      sleep 3
+      if tap_label "empty-at-200"; then
+        sleep 2
+        rect_check "$prefix-empty-folder" "" "This folder is empty" || true
+        adb shell input keyevent 4 >/dev/null 2>&1 || true
+        sleep 2
+      else
+        echo "sweep: the empty folder was made but could not be opened"
+      fi
+    else
+      echo "sweep: could not create the empty folder"
+    fi
+  else
+    echo "sweep: could not open the new folder sheet for the empty state"
+  fi
+  ensure_nav_bar
+}
+
 # Every screen the bar carries, plus the two behind Settings, at whatever text scale is
 # set when it is called.
 text_sweep() {
@@ -817,6 +869,10 @@ select_bar_shot "font200-selection"
 # dialog of the twenty-four the app has, and never at a large text scale, so a sheet could
 # clip its own words and no run would say so.
 sheet_sweep "font200"
+# Batch three: the screens behind a tap, at 200%. The storage row and a file's details
+# were photographed at 1.0 and never checked at a large scale, and the empty folder -
+# where our own layout defects have been - was only ever captured before the seed.
+deep_sweep "font200"
 # Every screen at 200% text, checked rather than looked at. The selection bar was found
 # by looking at one screenshot, which is a way to find exactly one defect: the same
 # picture also had "Conne…" and "Settin…" in the bar and names breaking through their
