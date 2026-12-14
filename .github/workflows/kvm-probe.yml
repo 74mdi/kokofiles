@@ -6,6 +6,11 @@ name: kvm probe
 # the capture's own gate would fail on timeouts rather than on the app.
 on:
   workflow_dispatch:
+  # A workflow that is not on the default branch cannot be dispatched by name, so the
+  # push is the trigger for the throwaway run this exists to make.
+  push:
+    paths:
+      - .github/workflows/kvm-probe.yml
 
 jobs:
   kvm:
