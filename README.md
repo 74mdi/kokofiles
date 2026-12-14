@@ -1,3 +1,7 @@
+![KFiles in the browser and on a phone: one file list, ten files, 474 KB, 74 KB saved by dedup](docs/screens/readme-hero.png)
+
+*Real captures of the running client. The dedup figure is measured, not rounded up. All screens: [docs/screens](docs/screens/).*
+
 # KFiles (KokoFiles)
 
 Self-hosted personal cloud: one Bun process that stores files, serves a monochrome web client, speaks FTP, and takes uploads from bots through signed webhooks. A native Android app (Kotlin + Jetpack Compose) pairs with the server by QR.

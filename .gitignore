@@ -16,3 +16,6 @@ android/.kotlin/
 # Python bytecode from the proof and gate scripts.
 __pycache__/
 *.pyc
+
+# Raw client captures; docs/screens holds the framed ones.
+screens-raw/
