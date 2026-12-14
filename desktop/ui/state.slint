@@ -12,6 +12,10 @@ export enum View {
     connect,
     trash,
     settings,
+    // Draws nothing. The screenshot run switches to it while it measures a sheet:
+    // a modal is the only thing a person can reach, so the page underneath it is not
+    // part of the measurement. Nothing sets this outside that run.
+    blank,
 }
 
 export enum SheetKind {

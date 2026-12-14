@@ -1331,20 +1331,6 @@ const KNOWN_LAYOUT: &[(&str, &str, &str)] = &[
         "overlap by",
         "a row's clickable area against a checkbox 24x23 apart; the two rects belong to different rows and the check cannot yet tell which row owns which control",
     ),
-    (
-        "sheet-",
-        "overlap by",
-        "a sheet's buttons against the page's own buttons underneath it. The modal covers \
-         the page, the page is still laid out and still reports, and a control's report \
-         carries no layer, so the check cannot tell the two apart. Four ways to give it \
-         one have been tried and do not work: matching on the tick a control was first \
-         seen (names repeat across sheets), a Probe global set from the host (the Slint \
-         expression building the report name never saw it, even forced true), keeping only \
-         controls inside the modal's rectangle (the page's are inside it too), and dropping \
-         controls the page's own picture already reported at the same place (they do not \
-         match within 4 px either). What would work is a per-control layer in the report \
-         that Slint actually propagates; that is where the next attempt should start",
-    ),
 ];
 
 /// How many controls each screen must report at the narrow window. A screen that
@@ -1359,7 +1345,14 @@ const COVERAGE_FLOOR: &[(&str, usize)] = &[
     ("connect", 12),
     ("trash", 8),
     ("settings", 18),
-    ("sheet-", 20),
+    // Each sheet reports only its own controls now that the page underneath it is not
+    // counted: a title, a close button, the fields, and the two buttons at the bottom.
+    ("sheet-newfolder", 4),
+    ("sheet-rename", 4),
+    ("sheet-move", 4),
+    ("sheet-share", 9),
+    ("sheet-details", 4),
+    ("sheet-picker", 7),
 ];
 
 /// Where a control says it landed: component name, x, y, width, height.
@@ -1540,6 +1533,27 @@ fn capture(
                         let path = dir.join(format!("{}.png", name));
                         let _ = image.save(&path);
                         eprintln!("wrote {}", path.display());
+                        // A sheet is photographed over the page it was opened from,
+                        // because that is what the window draws. It is measured with the
+                        // page gone: a modal is the only thing a person can reach, and
+                        // the page's own rows and buttons underneath it are dimmed and
+                        // covered. Counting them against the sheet's reported overlaps
+                        // nobody can see or press, and the sheet's own defects were lost
+                        // in them.
+                        let measured_view = state.get_view();
+                        let sheet_open = state.get_sheet() != crate::SheetKind::None;
+                        if sheet_open {
+                            state.set_view(crate::slint_generatedAppWindow::View::Blank);
+                            state.set_view_tag("blank".into());
+                            rects.borrow_mut().clear();
+                            flicks.borrow_mut().clear();
+                            probe.set_tick(probe.get_tick() + 1);
+                            // A control publishes its rect when the window draws, not
+                            // when the property changes, so this render is what makes the
+                            // sheet report itself a second time. Its pixels are thrown
+                            // away: the picture above is the one kept.
+                            let _ = ui.window().take_snapshot();
+                        }
                         let now = ui
                             .global::<crate::slint_generatedAppWindow::Probe>()
                             .get_tick();
@@ -1679,6 +1693,13 @@ fn capture(
                                     unknown.set(unknown.get() + 1);
                                 }
                             }
+                        }
+                        if sheet_open {
+                            state.set_view(measured_view);
+                            state.set_view_tag(
+                                format!("{:?}", measured_view).to_lowercase().into(),
+                            );
+                            probe.set_tick(probe.get_tick() + 1);
                         }
                         if !problems.is_empty() || std::env::var("KFILES_RECTS_DUMP").is_ok() {
                             // The offender is only useful with its neighbours in view.
@@ -2053,7 +2074,9 @@ fn fetch_view(
         }
         V::Trash => Loaded::Trash(api.trash()?, api.me()?),
         V::Settings => Loaded::Settings(api.stats()?, api.me()?),
-        V::Login => Loaded::Files(Listing::default(), api.me()?),
+        // Blank draws nothing and is only ever set by the screenshot run while it
+        // measures a sheet, so it never asks the server for anything.
+        V::Login | V::Blank => Loaded::Files(Listing::default(), api.me()?),
     })
 }
 

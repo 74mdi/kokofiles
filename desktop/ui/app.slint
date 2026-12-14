@@ -662,7 +662,7 @@ export component AppWindow inherits Window {
     in property <bool> capture: false;
 
     if (State.view == View.login) : LoginPage {}
-    if (State.view != View.login) : HorizontalLayout {
+    if (State.view != View.login && State.view != View.blank) : HorizontalLayout {
         Rail {}
         if (State.view == View.files) : FilesPage {}
         if (State.view == View.shares) : SharesPage {}
