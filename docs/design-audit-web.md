@@ -252,6 +252,13 @@ the eye crosses the whole screen to pair them. In Settings a setting's label and
 control are 850 px apart (label at x 236, control at x 1088), which turns a settings list
 into a two-column scan with nothing in the middle. `files-1440.png`, `settings-1440.png`.
 
+**Fixed** in `web: settings reads as a form instead of two columns`. The settings page is
+capped at a 880 px measure (`.kf-page-measure`), so a label and the control it sets sit
+about 660 px apart instead of 850, and the hint text no longer has an empty band between it
+and its control. The file table is left at full width on purpose: a table of names, sizes
+and times is scanned in columns, and the column headers carry the pairing. Measured at
+1440, 768 and 390: nothing under 4.5:1, nothing clipped, no horizontal overflow.
+
 **H5. The drop zone is a desktop affordance on every screen, with implementation copy.**
 Always rendered, full width, dashed, about 100 px, on the phone too, where drag and drop
 cannot happen. Its second line is a note about chunk size and hashing, which is the

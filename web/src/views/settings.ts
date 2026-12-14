@@ -113,7 +113,10 @@ export async function settingsView(outlet: HTMLElement): Promise<void> {
     ),
   );
 
+  // Settings is a form, not a table: at 1440 the label and its control used to sit 850px
+  // apart with nothing between them, so the eye had to cross an empty band to pair them.
   outlet.replaceChildren(
+   h("div", { class: "kf-page-measure" },
     h("header", { class: "mb-6" },
       h("p", { class: "kf-eyebrow mb-1 trove-only" }, "System"),
         h("h1", { class: "kf-display text-[24px]" }, "Settings"),
@@ -187,5 +190,6 @@ export async function settingsView(outlet: HTMLElement): Promise<void> {
       } }, "Empty trash")),
       row("Sign out", "Ends this browser session. Paired devices keep their own tokens.", h("button", { class: "kf-btn", onClick: () => signOut() }, "Sign out")),
     ),
+   ),
   );
 }

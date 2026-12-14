@@ -300,6 +300,11 @@ body {
   max-width: 62ch;
 }
 
+/* A page whose job is reading one label and setting one control keeps them together. */
+.kf-page-measure {
+  max-width: 880px;
+}
+
 .kf-rule {
   border-top: 1px solid var(--kf-line);
 }
