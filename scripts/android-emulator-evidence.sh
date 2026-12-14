@@ -535,10 +535,23 @@ resume_test() {
   if on_server; then
     echo "resume: the upload finished on its own $waited s after the network came back"
   else
-    echo "resume: it did not finish on its own in ${waited}s; choosing the same file again"
-    share_big
+    # The acceptance item says "reload, finish", so the reload is tested before any
+    # human step: the app is killed and started again with the network up, and the
+    # queue written to disk is what has to pick the upload back up.
+    echo "resume: it did not finish on its own in ${waited}s; reloading the app"
+    adb shell am force-stop "$PKG" >/dev/null 2>&1 || true
+    sleep 2
+    adb shell am start -W -n "$PKG/com.kokofiles.app.MainActivity" >/dev/null 2>&1 || true
     waited=0
     while [ $waited -lt 90 ] && ! on_server; do sleep 3; waited=$((waited + 3)); done
+    if on_server; then
+      echo "resume: it finished $waited s after the app was reloaded"
+    else
+      echo "resume: it did not finish after the reload in ${waited}s; choosing the same file again"
+      share_big
+      waited=0
+      while [ $waited -lt 90 ] && ! on_server; do sleep 3; waited=$((waited + 3)); done
+    fi
   fi
   adb exec-out screencap -p > "$OUT/resume-finished.png" || true
   echo "captured resume-finished.png (the end state a person sees)"
