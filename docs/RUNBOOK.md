@@ -360,6 +360,21 @@ is. Adding a design needs no desktop change.
 `web/src/ui.ts`. Run it whenever an icon changes in the web client; `--check` fails on a
 stale file.
 
+## The emulator, and KVM on a hosted runner
+
+GitHub's `ubuntu-latest` runners do have KVM. Measured on 2026-12-14 with a throwaway
+job that printed three things: `/dev/kvm` exists (`crw-rw---- root kvm 10,232`), the
+`vmx` flag is present and the `kvm` and `kvm_intel` modules are loaded, and the runner
+user is **not** in the `kvm` group, so opening the node fails with `PermissionError:
+[Errno 13]`. The device is there and the default user cannot use it.
+
+That is why `android-instrumented.yml` carries an "Enable KVM" step that writes a udev
+rule giving the node mode 0666. With it, the emulator runs with hardware acceleration,
+which is the difference between a capture that finishes and one that times out.
+
+So an emulator run is not infrastructure this repository lacks. It runs on every push to
+main that touches `android/`, on every tag, and by hand, and its own gate fails the build.
+
 ## Pushing
 
 Every push goes through `bash scripts/safe-push.sh master:main`. It refuses a dirty

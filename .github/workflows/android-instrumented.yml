@@ -9,6 +9,18 @@ on:
   push:
     tags:
       - "v*"
+    # Every push to main that touches the app or its capture runs this, and the capture
+    # fails the build on its own gate: a short run, a skipped step, a missing numbers
+    # file, a clipped word or a failed smoke test. It used to run on tags and by hand,
+    # which meant a broken screen could reach main and wait there for the next release.
+    # Path-filtered, because a docs commit does not need an emulator boot.
+    branches:
+      - main
+    paths:
+      - "android/**"
+      - "scripts/android-*.sh"
+      - "scripts/android-rect-check.py"
+      - ".github/workflows/android-instrumented.yml"
 
 jobs:
   smoke:
