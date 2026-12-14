@@ -44,7 +44,9 @@ from PIL import Image
 Image.new("RGB", (1200, 800), (120, 140, 160)).save("/tmp/wa-photo-sunset.jpg", quality=85)
 Image.new("RGB", (900, 600), (80, 90, 70)).save("/tmp/wa-roof-photo.jpg", quality=85)
 
-# Every seeded file is a real file of the type its name claims. The seed used to write
+# Every seeded file is a real file of the type its name claims. The same generator is
+# scripts/contrast-sweep/fixtures.py, used by scripts/a11y-audit.sh; this block keeps the wa-
+# names the screenshots and docs already quote, so the two sets do not collide in /tmp. The seed used to write
 # /dev/urandom into every .pdf and .txt, so the library held files that were only named
 # like a type: the PDF preview handed Chromium noise and the viewer correctly said it
 # could not load the document, and the text preview showed replacement characters. A

@@ -26,14 +26,28 @@ for i in $(seq 1 40); do
   [ "$(curl -s -o /dev/null -w '%{http_code}' $B/api/health)" = "200" ] && break
   sleep 0.5
 done
+if [ "$(curl -s -o /dev/null -w '%{http_code}' $B/api/health)" != "200" ]; then
+  echo "the server did not come up; last lines of /tmp/a11y-server.log:" >&2
+  tail -20 /tmp/a11y-server.log >&2
+  exit 1
+fi
 C=$(curl -s -i -X POST -H 'content-type: application/json' -d '{"password":"a11ypass"}' $B/api/auth/login \
   | awk 'tolower($1)=="set-cookie:"{print $2}' | cut -d';' -f1)
+# Real files of the type they claim, from the same generator the capture harness uses: a
+# measurement against files named .pdf that are noise is a measurement of nothing.
+python3 scripts/contrast-sweep/fixtures.py /tmp/a11y-fixtures >/dev/null || exit 1
+put() { # localfile  path  name
+  local code
+  code=$(curl -s -o /dev/null -w '%{http_code}' -b "$C" -X POST "$B/api/files/raw?path=$2&name=$3" --data-binary "@$1")
+  if [ "$code" != "201" ]; then
+    echo "seed failed: $3 was not stored (HTTP $code)" >&2
+    exit 1
+  fi
+}
 for n in invoice-2026.pdf notes.txt contract.pdf photo-sunset.jpg roof-photo.jpg; do
-  head -c 40000 /dev/urandom > "/tmp/a11y-$n"
-  curl -s -o /dev/null -b "$C" -X POST "$B/api/files/raw?path=/&name=$n" --data-binary "@/tmp/a11y-$n"
+  put "/tmp/a11y-fixtures/$n" / "$n"
 done
-head -c 2000 /dev/urandom > /tmp/a11y-inside.bin
-curl -s -o /dev/null -b "$C" -X POST "$B/api/files/raw?path=%2Fproj&name=inside.txt" --data-binary "@/tmp/a11y-inside.bin"
+put /tmp/a11y-fixtures/inside.txt %2Fproj inside.txt
 
 # KF_DESIGN=trove audits the other design. The tokens are the same keys, so the same
 # numbers should come out; that is the point of checking rather than assuming.
