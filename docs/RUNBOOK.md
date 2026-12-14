@@ -389,6 +389,17 @@ config). That is why the same check also runs on GitHub: `.github/workflows/guar
 fails a push to main whose android tree no successful android build has compiled, and
 the release workflow will not build an APK until that job passes.
 
+**A proof that stops at its first success leaves the rest unproven.** The interrupted
+upload check tries its rungs in order - does it finish by itself, then after a reload,
+then after the file is chosen again - and prints which rung finished it and how long it
+took. That is deliberate. The first version of the same proof passed while the upload had
+never been interrupted at all, and a later run that stopped at "it finished by itself"
+would have answered the reload question with silence. When a check has more than one way
+to succeed, it has to say which way it went, and the note that goes to a person has to
+name the rungs still untested. The same trap produced the vacuous 3 MiB probe and the ink
+column: a test that cannot fail is not evidence, and a test that stops early is evidence
+about one rung only.
+
 Two rules that came from real mistakes, and the reason the guard exists:
 
 - Cherry-pick a range, not one commit out of a multi-commit branch. Picking the
