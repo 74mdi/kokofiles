@@ -715,6 +715,39 @@ fun StaggerIn(index: Int, enabled: Boolean, content: @Composable () -> Unit) {
  * its own two sides. Visually it is the same card, and the list stays lazy, which is
  * the whole point: a thousand composed rows cost a thousand rows of memory.
  */
+/**
+ * A file name that keeps its extension whole.
+ *
+ * A long name used to wrap wherever it ran out of room, so at 200% text the list drew
+ * "budget-2026.c" and then "sv": the extension was cut in half, and a name cut inside
+ * its extension reads as a damaged file rather than a long one. Here the stem takes what
+ * is left and elides, and the extension is drawn beside it and never broken.
+ */
+@Composable
+fun KfFileName(
+    name: String,
+    modifier: Modifier = Modifier,
+    style: TextStyle = kfText(),
+    maxLines: Int = 2,
+) {
+    val dot = name.lastIndexOf('.')
+    val tail = if (dot > 0) name.substring(dot) else ""
+    // An extension, not a dot in the middle of a sentence: one to eight characters, no
+    // spaces, and not the whole name.
+    val hasExtension = tail.length in 2..9 && !tail.contains(' ') && dot < name.length - 1
+    if (!hasExtension) {
+        Text(name, style = style, maxLines = maxLines, overflow = TextOverflow.Ellipsis, modifier = modifier)
+        return
+    }
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            name.substring(0, dot), style = style, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        Text(tail, style = style, maxLines = 1)
+    }
+}
+
 @Composable
 fun KfCardRow(first: Boolean, last: Boolean, content: @Composable RowScope.() -> Unit) {
     val t = LocalTokens.current

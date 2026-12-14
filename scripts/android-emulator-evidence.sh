@@ -296,7 +296,10 @@ rect_check() {
   case "$w$h" in
     ''|*[!0-9]*) echo "RECT SKIPPED [$name] could not read the display size"; return 0 ;;
   esac
-  if python3 scripts/android-rect-check.py "$OUT/ui-$name.xml" "$w" "$h" "$name" | tee -a "$OUT/rect-findings.txt"; then
+  # The labels these screens are known to carry. A node showing the start of one of them
+  # is truncation even when the app drew no ellipsis.
+  LABELS="Files,Shares,Connect,Trash,Settings,Webhooks,Backups,Design,Storage,New link,Upload,Folder,Zip,Name,Share,Move to,Continue,Dismiss"
+  if python3 scripts/android-rect-check.py "$OUT/ui-$name.xml" "$w" "$h" "$name" "--expect=$LABELS" | tee -a "$OUT/rect-findings.txt"; then
     return 0
   fi
   RECT_FAIL=$((RECT_FAIL + 1))

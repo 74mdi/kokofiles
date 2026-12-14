@@ -5,10 +5,13 @@
 
 Three things are reported, and each one is a way a person loses information:
 
-  EDGE       a text node whose box leaves the screen, so part of the words is not
-             drawn at all
+  EDGE       a node whose box leaves the screen, so part of it is not drawn at all:
+             text, or an icon button a person has to hit
   TRUNCATED  a node whose text ends in an ellipsis: the app is showing a shortened
              name or label and the full one is somewhere else
+  PREFIX     a node whose text is the beginning of a label the screen is known to
+             carry, with the rest missing: "Conne" where the label is "Connect". An
+             ellipsis is one way to lose the end of a word, not the only one.
   OVERLAP    two text nodes drawn on top of each other, which makes both unreadable
 
 Nodes inside a scrollable container are exempt from the EDGE check, because a list
@@ -49,8 +52,13 @@ def overlap(a, b):
 
 
 def main():
-    path, width, height = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
-    screen = sys.argv[4] if len(sys.argv) > 4 else "screen"
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    expect = []
+    for a in sys.argv[1:]:
+        if a.startswith("--expect="):
+            expect = [x.strip() for x in a.split("=", 1)[1].split(",") if x.strip()]
+    path, width, height = args[0], int(args[1]), int(args[2])
+    screen = args[3] if len(args) > 3 else "screen"
     tree = ET.parse(path)
     root = tree.getroot()
 
@@ -60,13 +68,24 @@ def main():
     def walk(node, in_scroll):
         scrollable = in_scroll or node.get("scrollable") == "true"
         text = (node.get("text") or "").strip()
+        desc = (node.get("content-desc") or "").strip()
+        clickable = node.get("clickable") == "true"
         box = rect(node)
+        if box and (text or desc or clickable):
+            l, t, r, b = box
+            if not scrollable and (l < 0 or t < 0 or r > width or b > height):
+                findings.append(("EDGE", text or desc or "(unlabelled control)", box))
         if text and box:
             l, t, r, b = box
             if not scrollable and (l < 0 or t < 0 or r > width or b > height):
                 findings.append(("EDGE", text, box))
             if text.endswith("…") or text.endswith("..."):
                 findings.append(("TRUNCATED", text, box))
+            # The screen is known to carry this label; the node shows only its start.
+            for want in expect:
+                if text != want and want.startswith(text) and len(text) >= 3:
+                    findings.append(("PREFIX", f"{text!r} (label is {want!r})", box))
+                    break
             texts.append((text, box))
         for child in node:
             walk(child, scrollable)

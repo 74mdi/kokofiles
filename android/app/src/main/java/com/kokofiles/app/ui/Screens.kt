@@ -823,8 +823,8 @@ fun FilesScreen(
                         Box(Modifier.width(tokens.space6.dp), contentAlignment = Alignment.Center) {
                             Icon(painterResource(R.drawable.kf_folder), contentDescription = null, tint = tokens.muted, modifier = Modifier.size(tokens.space4.dp))
                         }
-                        Text(
-                            folder.name, style = kfText(), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        KfFileName(
+                            folder.name,
                             modifier = Modifier.weight(1f).clickable { path = folder.path },
                         )
                         // One action per row. Three icons, one of them a play button
@@ -867,7 +867,7 @@ fun FilesScreen(
                         Column(Modifier.weight(1f).clickable { details = file }) {
                             // Two lines, because the name is the row. At 200% one line
                             // held "bot-uploa..." and the list became a column of ellipses.
-                            Text(file.name, style = kfText(), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            KfFileName(file.name)
                             Text(
                                 humanSize(file.size) + " \u00b7 " + relativeTimeCompact(file.createdAt),
                                 style = kfMono11(), maxLines = 1, overflow = TextOverflow.Ellipsis,
