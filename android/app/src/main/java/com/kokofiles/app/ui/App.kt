@@ -341,13 +341,22 @@ fun KFilesRoot(prefs: Prefs) {
                     targetState = tab,
                     transitionSpec = {
                         if (motion) {
+                            // The bar is a line of destinations, so a move along it is
+                            // horizontal: to a later tab enters from the right, to an
+                            // earlier one from the left. Every tab used to rise from below
+                            // whichever way the person moved.
+                            val forward = targetState.ordinal > initialState.ordinal
+                            val shift = if (forward) 1 else -1
                             (
-                                androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)) +
-                                    androidx.compose.animation.slideInVertically(
-                                        animationSpec = androidx.compose.animation.core.tween(180),
-                                    ) { it / 40 }
+                                androidx.compose.animation.fadeIn(
+                                    androidx.compose.animation.core.tween(KfMotion.EnterMs),
+                                ) + androidx.compose.animation.slideInHorizontally(
+                                    animationSpec = androidx.compose.animation.core.tween(KfMotion.EnterMs),
+                                ) { full -> shift * full / 12 }
                                 ).togetherWith(
-                                androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)),
+                                androidx.compose.animation.fadeOut(
+                                    androidx.compose.animation.core.tween(KfMotion.ExitMs),
+                                ),
                             )
                         } else {
                             androidx.compose.animation.EnterTransition.None.togetherWith(

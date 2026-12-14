@@ -632,14 +632,14 @@ fun FilesScreen(
         androidx.compose.animation.AnimatedVisibility(
             visible = selected.isNotEmpty(),
             enter = if (motion) {
-                androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(160)) +
+                androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(KfMotion.StaggerMs)) +
                     androidx.compose.animation.slideInVertically(
-                        animationSpec = androidx.compose.animation.core.tween(160),
+                        animationSpec = androidx.compose.animation.core.tween(KfMotion.StaggerMs),
                     ) { -it / 3 }
             } else {
                 androidx.compose.animation.EnterTransition.None
             },
-            exit = if (motion) androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)) else androidx.compose.animation.ExitTransition.None,
+            exit = if (motion) androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(KfMotion.ExitMs)) else androidx.compose.animation.ExitTransition.None,
         ) {
             Column {
                 Spacer(Modifier.height(12.dp))
