@@ -1,0 +1,271 @@
+# Design audit: KFiles web client
+
+Read-only audit. Nothing in `web/` was changed to produce it. Every screenshot is in
+`docs/design-audit-shots-web/`, shot from a local server holding six files (one with a
+95-character name, two real JPEGs), three folders, three shares (one password-protected),
+one webhook token, one endpoint and one trashed file, signed in as `owner`.
+
+Method: the question set from `android-audit/references/checklist.md` with the Compose
+specifics dropped (insets, focus, targets, states, type, contrast), and
+`no-ai-design-slop` as the quality gate. Contrast is measured from the rendered pixels,
+not from the CSS values: inside each glyph box the darkest pixel is the ink and the
+lightest is the paper, so the number is what the screen actually paints. Line references
+are to the committed tree at `46e31cc`.
+
+Severities: **Critical**, **High**, **Medium**, **Polish**. Nothing else.
+
+All shots are the light theme. Dark was not audited (see section 6).
+
+---
+
+## 1. Context
+
+The person is the owner of their own KFiles server, signed in as `owner`, on a phone at
+390 px, a tablet at 768 and a desktop at 1440. The primary task is finding a file and
+doing something to it: download, preview, share, move, rename, delete. The second is
+uploading. Shares, Webhooks, Connect, Trash and Settings are visited weekly or less.
+
+Frequency drives the density question: Files is a many-times-a-day screen and should be
+dense, fast and keyboard-complete. Settings is a once-a-month screen and should be
+readable rather than compact. The client is hand-rolled DOM with a token layer, so no
+framework is doing focus management, hit targets or text scaling for it.
+
+This client is also the reference the Android and desktop clients are supposed to match,
+which is why the states and the type scale matter more here than the pixel count.
+
+## 2. Verdict
+
+The visual system holds. The monochrome palette, the hairline rules, the mono numerals,
+the 44 px targets and the row rhythm are consistent across all seven screens at all three
+widths, and the two designs really are one token layer. Nothing in the layout looks
+generated: the table, the sheets and the empty states are specific to a file server.
+
+What is missing is the layer a person relies on when something goes wrong or when they are
+not using a mouse. **A keyboard user cannot see where they are on the two most important
+controls in the product**, because the focus ring is painted in the colour of the thing it
+surrounds and the list's ring is clipped by the card it lives in. **Every confirmation and
+every failure in the client is a 2.6-second toast with no record**, so a person who looks
+away has no way to know whether the thing happened. And the smallest type on the screen is
+the type that carries navigation, at 3.49–4.11:1.
+
+The single highest-leverage change: make focus visible and make failures persistent. Both
+are small, both are in the same two files (`web/src/app.css`, `web/src/ui.ts`), and both
+fix the class of problem the rest of the audit is a variation on.
+
+## 3. Component by component
+
+Three columns: what the tokens and the spec say it should be, what the code does, and what
+the screen draws.
+
+### Focus ring (`:focus-visible`)
+
+| Should be | Code | Screen draws |
+| --- | --- | --- |
+| A ring that is never the colour of the thing it surrounds, visible on a filled button, a segmented control and a row | `app.css:252`: `outline: var(--kf-focus-width) solid var(--kf-focus, var(--kf-fg))`, offset 2 px; `--kf-focus` is set from the design's `focus` token, which is `#1C1917` in Ink light, the same value as `accent` | On a filled control the ring and the fill are the same pixels. On a row the ring is clipped to a hairline at the top and bottom edges. `files-focus-upload-1440.png`, `files-focus-row-1440.png`, `settings-focus-segment-1440.png` |
+
+### Primary button
+
+| Should be | Code | Screen draws |
+| --- | --- | --- |
+| Filled with accent, label in `accent_fg`, 34 px tall, 12 px padding | `app.css:303-311` | Correct. Filled `#1C1917` on `#FAFAF9`, 16.7:1. The 44 px height at 390 comes from the phone rule, not the base rule |
+
+### Segmented control (`aria-pressed`)
+
+| Should be | Code | Screen draws |
+| --- | --- | --- |
+| The set value filled, the others outlined, and focus visible on either | `app.css:313`: `.kf-btn[aria-pressed="true"]` fills with accent | The value is unmistakable when not focused. When focused, the ring is the same colour as the fill: 1.00:1 |
+
+### File row
+
+| Should be | Code | Screen draws |
+| --- | --- | --- |
+| 44–46 px tall, checkbox, glyph, name, size, modified, actions; keyboard openable | `views/files.ts:155-195`: `role="row"`, `tabindex="0"`, Enter and Space open details, ring from the global rule | Geometry correct at all three widths. Focus ring clipped by `.kf-card overflow-hidden` at `views/files.ts:247`, so only a 2 px line along the top and bottom edges is painted, which reads as a divider between rows |
+
+### Page header and subtitle
+
+| Should be | Code | Screen draws |
+| --- | --- | --- |
+| Display title 24 px, one short subtitle | `views/*.ts`: `h1` plus `.kf-label` subtitle | Title correct. The subtitle is a full sentence set in label typography (uppercase, 0.08 em tracking, 11 px mono), so on a phone it wraps to two or three lines and shouts the least important text on the screen. `webhooks-390.png`, `shares-390.png` |
+
+### Selection bar
+
+| Should be | Code | Screen draws |
+| --- | --- | --- |
+| Appears when something is selected, says what is selected, offers the actions that apply | `views/files.ts:135-153` | Appears correctly and counts correctly. At 390 it wraps: Share and Move to… on one line, Trash alone below, pushing the list down about 90 px. Share does nothing at all when only folders are selected (`views/files.ts:448-450`). `files-selected-390.png` |
+
+### Drop zone
+
+| Should be | Code | Screen draws |
+| --- | --- | --- |
+| A drop target where dragging exists | `views/files.ts:277-280`: always rendered, full width, dashed | ~100 px on every Files screen, including phones where nothing can be dropped, carrying implementation copy: "4 MiB chunks, sha256 per chunk, resumes after a reload" |
+
+### Bottom navigation
+
+| Should be | Code | Screen draws |
+| --- | --- | --- |
+| Six destinations, 44 px targets, labels legible, clear of the home indicator | `main.ts:mobileNav()`: `fixed bottom-0`, `py-2`, 10 px labels, no `env(safe-area-inset-bottom)` although `index.html` sets `viewport-fit=cover` | Targets pass (the repo's own a11y gate measures 0 under 44 px). Labels measure 3.49:1 on the current item and 3.99–4.11:1 on the others. The row sits flush against the bottom edge |
+
+## 4. Findings by severity
+
+Each finding is listed once. Where it repeats across screens the count is in the finding,
+not in a second entry.
+
+### Critical
+
+**C1. A keyboard user cannot see focus on the two controls they need most.**
+Two mechanisms, one outcome.
+*Filled controls:* `app.css:252` draws the ring with `--kf-focus`, and in both designs
+`focus` is the same colour as `accent`, which is what fills the primary button and the
+`aria-pressed` segmented controls. Measured from the rendered pixels on
+`files-focus-upload-1440.png`: ring `rgb(28,25,23)`, fill `rgb(28,25,23)`, **1.00:1**. The
+same on `settings-focus-segment-1440.png`. The 2 px `outline-offset` leaves a hairline of
+page colour between them, so the ring is not literally invisible, but it carries no colour
+signal of its own: it reads as a doubled edge, not as focus, and it disappears the moment
+anything behind it is also ink.
+*Rows:* the file list lives inside `.kf-card overflow-hidden` (`views/files.ts:247`), so
+the outline that extends outside the row's box is clipped. A pixel scan across
+`files-focus-row-1440.png` at the row's left edge finds the card border and no ring; the
+only ring pixels are a 2 px line along the top and bottom edges, which reads as a rule
+between rows rather than as focus.
+A person tabbing through Files therefore gets one faint hairline somewhere in a list of
+eight rows, and no indication at all on Upload.
+
+**C2. Every confirmation and every failure exists only as a 2.6-second toast.**
+`ui.ts:133-146` shows one line for 2600 ms and keeps no record. These all live there and
+nowhere else: "Folder created", "Moved to trash", "Folder moved to trash", "Link copied",
+"Link created and copied", "Link revoked", "Trash emptied", "Device revoked",
+"Moved 3 file(s)", "Backup download started", and the failure path of rename, folder
+creation, move, share creation, endpoint creation and token creation. Settings save
+instantly with no save button and no confirmation beyond the control redrawing, so a
+person cannot tell a saved change from a failed one. The upload panel is the one surface
+with a persistent row, and its "Clear done" button removes the only evidence that a
+transfer failed. Reload, or look away, and the answer is gone.
+
+### High
+
+**H1. Body text is below 4.5:1 on every screen, at both widths.**
+Measured ink-against-paper inside the glyph box, 100 % zoom, 24 pages, 876 elements
+sampled, 129 under 4.5:1. The worst of each distinct case:
+3.49:1 the current bottom-nav label (10 px), 3.99–4.11:1 the other five;
+3.68:1 the breadcrumb slash on Files (13 px); 4.40:1 the table headers and the `koko`
+workspace label (11 px); 4.40:1 "folder" in the size column (12 px); 4.42:1 a webhook URL
+(11 px); 4.59:1 the sign-in and share-page subtitles (11 px). Antialiasing means a 10 px
+stroke never reaches the token's full ink, so these are the numbers a person actually
+sees; the token pair (`muted` `#78716C` on `#FAFAF9`) is only 4.4:1 to begin with.
+
+**H2. The subtitle is a sentence in label typography.**
+`.kf-label` is uppercase, 0.08 em tracking, 11 px mono. It is the right treatment for
+"NAME", "SIZE", "MODIFIED". It is the wrong treatment for "Bots upload with a token. Every
+event can notify a bot.", which at 390 px takes two lines directly under the heading and
+is the loudest thing in the top third of the screen. Webhooks and Shares both do this;
+Files and Trash keep it to one short line. `webhooks-390.png`, `shares-390.png`.
+
+**H3. Share does nothing when only folders are selected.**
+`views/files.ts:448-450` builds the id list and returns early when it is empty, and the
+filter before it drops every `folder:` id. So: select a folder, press Share, and there is
+no sheet, no toast, no message — the button is a no-op. Move to… at least surfaces the
+server's 400. `files-selected-390.png` shows a folder selected with Share offered.
+
+**H4. Nothing limits the reading width at 1440.**
+The file table spans 1094 px, so a row's name and its modified time are 700 px apart and
+the eye crosses the whole screen to pair them. In Settings a setting's label and its
+control are 850 px apart (label at x 236, control at x 1088), which turns a settings list
+into a two-column scan with nothing in the middle. `files-1440.png`, `settings-1440.png`.
+
+**H5. The drop zone is a desktop affordance on every screen, with implementation copy.**
+Always rendered, full width, dashed, about 100 px, on the phone too, where drag and drop
+cannot happen. Its second line is a note about chunk size and hashing, which is the
+server's business, not the person's. It is also the largest decorative element on the
+screen. `files-390.png`, `files-320.png`.
+
+### Medium
+
+**M1. Two kinds of row in one list offer different affordances.** Folder rows carry
+download and trash buttons; file rows carry play, download and an overflow menu. Same
+list, same weight, different rules. `files-1440.png`.
+
+**M2. The bottom navigation ignores the safe area.** `index.html` sets
+`viewport-fit=cover` and `main.ts:mobileNav()` puts the bar at `bottom-0` with no
+`env(safe-area-inset-bottom)`, so on a phone with a home indicator the six 10 px labels
+sit inside the system gesture area.
+
+**M3. At 200 % zoom the layout overflows instead of reflowing.** On a 390 px viewport at
+200 % (a 195 CSS px layout) the toolbar runs past the right edge, the Upload button, the
+file names and the six nav labels are clipped, and a horizontal scrollbar appears. At
+320 px and 100 % the same screen reflows correctly, so this is specific to zoom: content
+is lost when text is resized, which is what WCAG 1.4.4 asks about.
+`files-390-zoom200.png` against `files-320.png`.
+
+**M4. The selection bar reflows and does not say what it will do.** At 390 px it becomes
+two rows, moves the list down ~90 px, and offers "Share" on a selection Share cannot act
+on (H3). `files-selected-390.png`.
+
+**M5. The accent control has no verb.** It reads `Custom ▮ design default` — a word, a
+swatch and a state, with nothing saying that clicking opens a colour picker or that
+"design default" is the reset. `settings-1440.png`.
+
+**M6. A build-time choice sits in the product's navigation.** The Ink/Trove switcher is
+pinned to the bottom of the rail on every screen. It is a design-review affordance in the
+chrome a person uses to navigate, and it is the only control in the rail that changes
+nothing about the files. `files-1440.png`.
+
+### Polish
+
+**P1. Files root shows a breadcrumb of one slash.** At the root the breadcrumb renders a
+single "/" at 13 px and 3.68:1. It is the least readable text on the first screen and it
+says nothing. `files-390.png`.
+
+**P2. The empty-folder copy offers a webhook as a way to fill the folder.** "Upload files
+or create a webhook for your bots" — a webhook is a way for a bot to fill it, not
+something this screen does, and it is offered as an equal alternative to the primary
+action.
+
+## 5. What is already good
+
+- **Hit targets.** At 390 px every interactive element is at least 44 px on the short
+  side, including the 13 px checkbox, because the label around it is the target. That is
+  measured by `scripts/a11y-audit.sh`, not assumed, and it passes.
+- **Tabular numerals, right-aligned sizes, absolute time on hover.** The table does the
+  three things that make a file list scannable, and the relative time has the exact time
+  behind it.
+- **The sheet.** Focus moves in, Tab cycles inside, Escape closes, focus returns to where
+  it came from (`ui.ts:150-206`). Most hand-rolled dialogs do not do this.
+- **Reduced motion is honoured everywhere**, including the route transition, and the
+  preference is a setting as well as a media query.
+- **One token layer, two designs, identical keys**, enforced by a check in
+  `scripts/verify-local.sh` rather than by memory.
+- **Truncation is deliberate**: names ellipsize in a column that has a width, and the
+  phone row puts the size and the age on their own line instead of hiding them.
+- **The two signed-out screens.** Sign-in and Connect each have one job, one primary
+  action and a single line of subtitle, and they are the calmest screens in the product
+  (`login-390.png`, `connect-390.png`).
+
+## 6. What could not be checked
+
+- **Dark theme.** Every screenshot here is light. The same measurements need a second
+  pass with `theme: dark`, and the muted greys are different values there.
+- **A real screen reader.** No AT is installed in this environment, so "the label is
+  announced" is inferred from the accessible names the repo's own audit collects, not
+  heard.
+- **Drag and drop** was not exercised; the drop zone finding is about its presence and its
+  copy, not about whether a drop works.
+- **200 % zoom** was measured on three screens (Files, Shares, Settings), not all seven.
+- **A real phone.** 390 px is an emulated viewport; the safe-area finding follows from the
+  CSS, not from a device with a home indicator.
+
+## 7. Suggested sequence
+
+1. **C1, the focus ring.** One rule in `app.css`: a two-tone ring (a hair of paper, then a
+   hair of ink) that survives on a filled button, a segmented control and a row, plus
+   removing the `overflow-hidden` clip from the list's focus path. Nothing else changes.
+2. **H1 and H2, contrast and the subtitle.** Darken `muted` until it clears 4.5:1 on the
+   surface it sits on, lift the nav label from 10 px to 11–12 px with the tracking pulled
+   in, and stop setting sentences in `.kf-label`.
+3. **C2, persistent state.** A confirmation line that survives the action (in the page,
+   not over it), and an error surface that keeps the last failure with its reason and a
+   retry.
+4. **H3, Share on a folder.** Either disable the button with a reason or make it explain
+   that a folder has to be zipped first.
+5. **H4 and H5, width and the drop zone.** A max reading width at expanded sizes, and the
+   drop zone only where a drag exists, with the chunk note moved to the docs.
+6. The rest: M1–M6, then P1–P2.
