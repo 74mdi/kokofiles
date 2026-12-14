@@ -1483,7 +1483,14 @@ fn capture(
                         // of its 20 controls, and the four it lost were the last option
                         // of each segmented control). The view filter and the clear
                         // before the first bump still keep the previous page out.
-                        let collected: Vec<Rect> = std::mem::take(&mut *rects.borrow_mut())
+                        let all: Vec<Rect> = std::mem::take(&mut *rects.borrow_mut());
+                        if std::env::var("KFILES_RECTS_RAW").is_ok() {
+                            eprintln!("raw: {} reports, now={}", all.len(), now);
+                            for r in &all {
+                                eprintln!("raw {} {} {} {}", r.0, r.2, r.3, r.1);
+                            }
+                        }
+                        let collected: Vec<Rect> = all
                             .into_iter()
                             .filter(|r| r.2 == view)
                             .filter(|r| {
