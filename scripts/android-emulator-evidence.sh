@@ -238,6 +238,8 @@ focused_is_app() {
 # A screenshot is only written under its real name when the screen it is meant to
 # show is on screen. Otherwise it is kept and reported as unverified, because a
 # mislabeled screenshot is worse than a missing one.
+CAPTURES_OK=0
+CAPTURES_UNVERIFIED=""
 capture() {
   local name=$1 want=$2
   clear_anr || true
@@ -252,9 +254,13 @@ capture() {
   if wait_text "$want" 15; then
     sleep 1
     adb exec-out screencap -p > "$OUT/$name.png"
+    CAPTURES_OK=$((CAPTURES_OK + 1))
     echo "captured $name, screen showed [$want]"
   else
     adb exec-out screencap -p > "$OUT/$name-unverified.png"
+    # Kept, and counted: a run of unverified shots is a run with no evidence, and it used
+    # to end green with a folder full of "-unverified" files that looked like evidence.
+    CAPTURES_UNVERIFIED="${CAPTURES_UNVERIFIED}${CAPTURES_UNVERIFIED:+, }$name"
     echo "UNVERIFIED $name: [$want] was not on screen, kept as $name-unverified.png"
   fi
 }
@@ -1106,6 +1112,11 @@ fi
 # gate, which is the one thing the sweep exists to decide.
 if [ "$RECT_CHECKED" = "0" ]; then
   echo "TEXT SWEEP FAILED: no screen produced a dump, so nothing was checked ($RECT_SKIPPED skipped)"
+  STATUS=1
+fi
+echo "CAPTURES verified=$CAPTURES_OK unverified=${CAPTURES_UNVERIFIED:-none}"
+if [ -n "$CAPTURES_UNVERIFIED" ]; then
+  echo "CAPTURES UNVERIFIED: $CAPTURES_UNVERIFIED - the screen each was meant to show was not on screen"
   STATUS=1
 fi
 if [ "$SHARE_FAIL" != "0" ]; then
