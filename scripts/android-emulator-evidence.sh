@@ -469,11 +469,30 @@ resume_test() {
     curl -s -b "$cookie" "http://127.0.0.1:8787/api/files?path=/" | grep -q "$name"
   }
   share_big
-  sleep 1
+  # Wait until the transfer row is actually on screen: the first version photographed
+  # the file list one second in, before the row existed, so the "progress before the
+  # drop" evidence showed no progress at all.
+  for i in $(seq 1 20); do
+    adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+    adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-resume.xml" || true
+    if grep -qF "$name" "$OUT/ui-resume.xml"; then break; fi
+    sleep 0.5
+  done
   adb exec-out screencap -p > "$OUT/resume-before-drop.png" || true
   echo "captured resume-before-drop.png (the transfer while it is moving)"
+  # Both radios. Turning off wifi alone left the emulator's mobile data up, so the
+  # upload could keep going over 3G and "recovered after the network came back" would
+  # have been a claim about a network that never went away.
   adb shell svc wifi disable >/dev/null 2>&1 || true
-  echo "resume: network disabled mid-upload"
+  adb shell svc data disable >/dev/null 2>&1 || true
+  sleep 2
+  if adb shell "ping -c 1 -W 1 10.0.2.2" >/dev/null 2>&1; then
+    echo "RESUME PROOF INVALID: the device can still reach the server after the network was cut"
+    RESUME_FAIL=1
+    return 1
+  fi
+  echo "resume: wifi and mobile data off, and the device cannot reach the host"
   # The interruption has to interrupt something. If the whole file is already on the
   # server, the drop proved nothing and saying PASS would be a lie with a screenshot.
   if on_server; then
@@ -484,6 +503,7 @@ resume_test() {
   sleep 6
   adb exec-out screencap -p > "$OUT/resume-dropped.png" || true
   echo "captured resume-dropped.png (what the app says with the network gone)"
+  adb shell svc data enable >/dev/null 2>&1 || true
   adb shell svc wifi enable >/dev/null 2>&1 || true
   echo "resume: network back"
   # Does it pick itself up? Give it a minute before any human step.
