@@ -440,8 +440,11 @@ resume_test() {
   local name=resume-big.bin cookie local_sha bytes got id i waited
   cookie=$(curl -s -i -X POST -H 'content-type: application/json' -d '{"password":"benchpass"}' \
     http://127.0.0.1:8787/api/auth/login | awk 'tolower($1)=="set-cookie:"{print $2}' | cut -d';' -f1)
-  # 8 MiB, so the upload is still moving when the network goes away
-  head -c 8388608 /dev/urandom > "/tmp/$name"
+  # 256 MiB, so the upload is still moving when the network goes away. At 8 MiB the
+  # first version of this proof finished the upload before the cut and then "passed" a
+  # resume that never happened: the screenshot showed "8.0 MB uploaded in 00:01" while
+  # the log claimed a dropped network. The check below makes that impossible to repeat.
+  head -c 268435456 /dev/urandom > "/tmp/$name"
   local_sha=$(sha256sum "/tmp/$name" | cut -d' ' -f1)
   adb push "/tmp/$name" "/data/local/tmp/$name" >/dev/null 2>&1 || { echo "RESUME SKIPPED: could not push the file"; return 0; }
   adb shell "run-as $PKG mkdir -p files/share" >/dev/null 2>&1 || true
@@ -456,11 +459,18 @@ resume_test() {
     curl -s -b "$cookie" "http://127.0.0.1:8787/api/files?path=/" | grep -q "$name"
   }
   share_big
-  sleep 3
+  sleep 1
   adb exec-out screencap -p > "$OUT/resume-before-drop.png" || true
   echo "captured resume-before-drop.png (the transfer while it is moving)"
   adb shell svc wifi disable >/dev/null 2>&1 || true
   echo "resume: network disabled mid-upload"
+  # The interruption has to interrupt something. If the whole file is already on the
+  # server, the drop proved nothing and saying PASS would be a lie with a screenshot.
+  if on_server; then
+    echo "RESUME PROOF INVALID: the upload had already finished before the network was cut"
+    RESUME_FAIL=1
+    return 1
+  fi
   sleep 6
   adb exec-out screencap -p > "$OUT/resume-dropped.png" || true
   echo "captured resume-dropped.png (what the app says with the network gone)"
@@ -496,7 +506,7 @@ print(next((f['id'] for f in files if f.get('name')=='$name'), ''))" 2>/dev/null
   got=$(sha256sum "/tmp/$name.back" | cut -d' ' -f1)
   bytes=$(stat -c%s "/tmp/$name.back")
   echo "resume: server holds $bytes bytes, sha256 $got"
-  if [ "$got" = "$local_sha" ] && [ "$bytes" = "8388608" ]; then
+  if [ "$got" = "$local_sha" ] && [ "$bytes" = "268435456" ]; then
     echo "RESUME PROOF PASS: the bytes on the server are the bytes that were on the phone"
     return 0
   fi
