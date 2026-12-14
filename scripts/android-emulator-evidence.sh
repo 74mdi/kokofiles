@@ -240,49 +240,6 @@ focused_is_app() {
 # mislabeled screenshot is worse than a missing one.
 CAPTURES_OK=0
 CAPTURES_UNVERIFIED=""
-capture() {
-  local name=$1 want=$2
-  clear_anr || true
-  if ! focused_is_app; then
-    # The app lost the foreground: bring it back rather than photograph whatever
-    # replaced it. A cold start is cheap next to a screenshot that lies.
-    echo "$name: the app is not in front, bringing it back"
-    adb shell am start -W -n "$PKG/com.kokofiles.app.MainActivity" >/dev/null 2>&1 || true
-    sleep 3
-    clear_anr || true
-  fi
-  if wait_text "$want" 15; then
-    sleep 1
-    adb exec-out screencap -p > "$OUT/$name.png"
-    CAPTURES_OK=$((CAPTURES_OK + 1))
-    echo "captured $name, screen showed [$want]"
-  else
-    adb exec-out screencap -p > "$OUT/$name-unverified.png"
-    # Kept, and counted: a run of unverified shots is a run with no evidence, and it used
-    # to end green with a folder full of "-unverified" files that looked like evidence.
-    CAPTURES_UNVERIFIED="${CAPTURES_UNVERIFIED}${CAPTURES_UNVERIFIED:+, }$name"
-    echo "UNVERIFIED $name: [$want] was not on screen, kept as $name-unverified.png"
-  fi
-}
-
-# The empty state needs a server with nothing on it, so it is captured before
-# the seed, in both designs, and the seeded screens follow.
-capture "0-files-empty" "Name"
-
-switch_design() {
-  tap_label "Settings" || return 1
-  sleep 2
-  tap_label "$1" || return 1
-  sleep 2
-  tap_label "Files" || return 1
-  sleep 2
-}
-switch_design "Trove" || echo "could not switch to Trove for the empty state"
-capture "trove-0-files-empty" "Name"
-switch_design "Ink" || echo "could not switch back to Ink"
-
-seed_server
-
 # What the screen cannot show. A dump plus the display size is enough to catch text that
 # leaves the screen, text the app has shortened with an ellipsis, and two labels drawn on
 # top of each other. Nodes inside a scrollable list are exempt from the edge check: a row
@@ -330,6 +287,54 @@ rect_check() {
   RECT_FAIL=$((RECT_FAIL + 1))
   return 1
 }
+
+capture() {
+  local name=$1 want=$2
+  clear_anr || true
+  if ! focused_is_app; then
+    # The app lost the foreground: bring it back rather than photograph whatever
+    # replaced it. A cold start is cheap next to a screenshot that lies.
+    echo "$name: the app is not in front, bringing it back"
+    adb shell am start -W -n "$PKG/com.kokofiles.app.MainActivity" >/dev/null 2>&1 || true
+    sleep 3
+    clear_anr || true
+  fi
+  if wait_text "$want" 15; then
+    sleep 1
+    adb exec-out screencap -p > "$OUT/$name.png"
+    CAPTURES_OK=$((CAPTURES_OK + 1))
+    echo "captured $name, screen showed [$want]"
+    # The same rectangle check the 200% sweep runs, on the dump this capture already
+    # took: until now a clipped word at the ordinary text scale was photographed and
+    # never checked, so only the large-text pass could fail the build.
+    rect_check "$name" || true
+  else
+    adb exec-out screencap -p > "$OUT/$name-unverified.png"
+    # Kept, and counted: a run of unverified shots is a run with no evidence, and it used
+    # to end green with a folder full of "-unverified" files that looked like evidence.
+    CAPTURES_UNVERIFIED="${CAPTURES_UNVERIFIED}${CAPTURES_UNVERIFIED:+, }$name"
+    echo "UNVERIFIED $name: [$want] was not on screen, kept as $name-unverified.png"
+  fi
+}
+
+# The empty state needs a server with nothing on it, so it is captured before
+# the seed, in both designs, and the seeded screens follow.
+capture "0-files-empty" "Name"
+
+switch_design() {
+  tap_label "Settings" || return 1
+  sleep 2
+  tap_label "$1" || return 1
+  sleep 2
+  tap_label "Files" || return 1
+  sleep 2
+}
+switch_design "Trove" || echo "could not switch to Trove for the empty state"
+capture "trove-0-files-empty" "Name"
+switch_design "Ink" || echo "could not switch back to Ink"
+
+seed_server
+
 
 # Every screen the bar carries, plus the two behind Settings, at whatever text scale is
 # set when it is called.
