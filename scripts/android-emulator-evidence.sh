@@ -537,6 +537,19 @@ resume_test() {
   fi
   sleep 6
   adb exec-out screencap -p > "$OUT/resume-dropped.png" || true
+  # What the row actually says with the network gone. Read from the dump rather than
+  # described, because the copy in this report has to be the copy on the screen.
+  adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-dropped.xml" || true
+  paused_line=$(tr '<' '\n' < "$OUT/ui-dropped.xml" 2>/dev/null \
+    | grep -o 'text="Paused[^"]*"' | head -1 | sed 's/^text="//;s/"$//')
+  if [ -n "$paused_line" ]; then
+    echo "resume: the row says \"$paused_line\""
+  else
+    echo "resume: the row shows no paused state; here is what it does show"
+    tr '<' '\n' < "$OUT/ui-dropped.xml" 2>/dev/null | grep -o 'text="[^"]*"' | head -12 | sed 's/^/  /'
+  fi
   echo "captured resume-dropped.png (what the app says with the network gone)"
   adb shell svc data enable >/dev/null 2>&1 || true
   adb shell svc wifi enable >/dev/null 2>&1 || true
@@ -546,6 +559,16 @@ resume_test() {
   while [ $waited -lt 60 ] && ! on_server; do sleep 3; waited=$((waited + 3)); done
   if on_server; then
     echo "resume: the upload finished on its own $waited s after the network came back"
+  elif tap_label "Continue"; then
+    # The button the paused row offers, pressed the way a person would press it.
+    echo "resume: the row offered Continue; pressing it"
+    waited=0
+    while [ $waited -lt 60 ] && ! on_server; do sleep 3; waited=$((waited + 3)); done
+    if on_server; then
+      echo "resume: it finished $waited s after Continue was pressed"
+    else
+      echo "resume: Continue did not finish it in ${waited}s"
+    fi
   else
     # The acceptance item says "reload, finish", so the reload is tested before any
     # human step: the app is killed and started again with the network up, and the

@@ -81,9 +81,13 @@ object Uploads {
     ): String {
         val id = file.name + "@" + System.nanoTime()
         val total = file.length()
-        val started = System.currentTimeMillis()
+        // Time is counted in the runs that were actually moving: a paused upload does
+        // not add its downtime to the "uploaded in" figure a person reads at the end.
+        var started = System.currentTimeMillis()
+        var carried = 0L
         upsert(UploadTask(id = id, name = file.name, total = total))
         val run: () -> Unit = run@{
+        started = System.currentTimeMillis()
         jobs[id] = scope.launch {
             var alreadyThere = 0L
             var first = true
@@ -95,14 +99,14 @@ object Uploads {
                     if (first) { alreadyThere = moved; first = false }
                     upsert(
                         UploadTask(
-                            id, file.name, total, moved, System.currentTimeMillis() - started,
+                            id, file.name, total, moved, carried + (System.currentTimeMillis() - started),
                             UploadPhase.Running, null, alreadyThere,
                         ),
                     )
                 }
                 upsert(
                     UploadTask(
-                        id, file.name, total, total, System.currentTimeMillis() - started,
+                        id, file.name, total, total, carried + (System.currentTimeMillis() - started),
                         UploadPhase.Done, null, alreadyThere,
                     ),
                 )
@@ -116,7 +120,7 @@ object Uploads {
                 // that must not rewrite "Uploaded" as "Cancelled".
                 val now = _tasks.value.firstOrNull { it.id == id }
                 if (now != null && now.phase == UploadPhase.Running) {
-                    upsert(now.copy(elapsedMs = System.currentTimeMillis() - started, phase = UploadPhase.Cancelled))
+                    upsert(now.copy(elapsedMs = carried + (System.currentTimeMillis() - started), phase = UploadPhase.Cancelled))
                 }
                 throw e
             } catch (e: Exception) {
@@ -126,10 +130,11 @@ object Uploads {
                 // the server holds stay there, so the row says it paused and offers to
                 // continue, and it continues by itself when a network comes back.
                 val paused = e is java.io.IOException && e !is java.io.FileNotFoundException
+                if (paused) carried += System.currentTimeMillis() - started
                 if (now != null) {
                     upsert(
                         now.copy(
-                            elapsedMs = System.currentTimeMillis() - started,
+                            elapsedMs = carried,
                             phase = if (paused) UploadPhase.Paused else UploadPhase.Failed,
                             // What a person reads is a reason, not an exception: the raw
                             // message here was a filesystem path, clipped to the width of
