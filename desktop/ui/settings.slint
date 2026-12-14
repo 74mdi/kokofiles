@@ -68,7 +68,7 @@ export component SettingsPage inherits Rectangle {
         // everything below the fold on this page was unreachable, including the four
         // action buttons at the bottom. The page is taller than the window by design.
         content-height: max(self.height, body.preferred-height);
-        viewport-y: root.scroll;
+        content-y: root.scroll;
         // Reports itself so the check can fail on a scroll area that cannot scroll.
         out property <string> flick-at: "\{Probe.tick}:\{self.height / 1px},\{self.content-height / 1px},\{body.preferred-height / 1px}";
         changed flick-at => { Probe.flick("settings|" + self.flick-at); }

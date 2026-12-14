@@ -322,7 +322,7 @@ component FilesPage inherits Rectangle {
             // vertical content to scroll, so every row past the first screen was
             // unreachable rather than merely off-screen.
             content-height: max(self.height, grid.preferred-height);
-            viewport-y: State.probe-scroll;
+            content-y: State.probe-scroll;
             // Same self-report as the Settings page.
             out property <string> flick-at: "\{Probe.tick}:\{self.height / 1px},\{self.content-height / 1px},\{grid.preferred-height / 1px}";
             changed flick-at => { Probe.flick("files-grid|" + self.flick-at); }

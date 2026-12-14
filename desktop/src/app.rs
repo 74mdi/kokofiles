@@ -507,20 +507,36 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
                     // "tick:x,y,w,h". The tick is kept: a report that arrives late,
                     // after the picture for the screen it belongs to, must not be
                     // counted against the screen that is now showing.
-                    let mut parts = rest.splitn(2, ':');
+                    // "tick:visible:x,y,w,h". Visible is part of the report because a
+                    // hidden control is still laid out and still publishes, which is
+                    // how an invisible button showed up as an overlap.
+                    let mut parts = rest.splitn(4, ':');
                     let tick = parts
                         .next()
                         .and_then(|v| v.trim().parse::<i32>().ok())
                         .unwrap_or(-1);
+                    let visible = parts
+                        .next()
+                        .and_then(|v| v.trim().parse::<i32>().ok())
+                        .unwrap_or(1)
+                        == 1;
+                    let view = parts.next().unwrap_or("").trim().to_string();
                     let body = parts.next().unwrap_or(rest);
                     let n: Vec<f32> = body
                         .split(',')
                         .filter_map(|v| v.trim().parse::<f32>().ok())
                         .collect();
                     if n.len() == 4 {
-                        rects
-                            .borrow_mut()
-                            .push((tick, name.to_string(), n[0], n[1], n[2], n[3]));
+                        rects.borrow_mut().push((
+                            tick,
+                            visible,
+                            view,
+                            name.to_string(),
+                            n[0],
+                            n[1],
+                            n[2],
+                            n[3],
+                        ));
                     }
                 }
             });
@@ -1242,42 +1258,45 @@ const COVERAGE_FLOOR: &[(&str, usize)] = &[
 ];
 
 /// Where a control says it landed: component name, x, y, width, height.
-type Rect = (i32, String, f32, f32, f32, f32);
+/// tick, visible, the view the control belongs to, component name, x, y, w, h.
+type Rect = (i32, bool, String, String, f32, f32, f32, f32);
 type Rects = std::rc::Rc<std::cell::RefCell<Vec<Rect>>>;
 
 /// Two interactive controls drawn on top of each other, or a control outside the
 /// window. Both are defects that a picture catches and a rightmost-column count does
 /// not, so the capture reports them and says which two.
-fn rect_problems(rects: &[(i32, String, f32, f32, f32, f32)], win_w: f32) -> Vec<String> {
+fn rect_problems(rects: &[Rect], win_w: f32) -> Vec<String> {
     let controls = ["Btn", "RowAction", "IconButton", "Check"];
     let mut out = Vec::new();
-    let live: Vec<&(i32, String, f32, f32, f32, f32)> = rects
+    // A hidden control is laid out and publishes, but nothing draws it, so it can
+    // never overlap anything a person sees.
+    let live: Vec<Rect> = rects
         .iter()
-        .filter(|r| controls.contains(&r.1.as_str()) && r.4 > 0.0 && r.5 > 0.0)
+        .filter(|r| r.1 && controls.contains(&r.3.as_str()) && r.6 > 0.0 && r.7 > 0.0)
+        .cloned()
         .collect();
-    let mut seen: Vec<(i32, String, f32, f32, f32, f32)> = Vec::new();
-    let live: Vec<&(i32, String, f32, f32, f32, f32)> = live
+    let mut seen: Vec<Rect> = Vec::new();
+    let live: Vec<Rect> = live
         .into_iter()
         .filter(|r| {
-            let key = (r.0, r.1.clone(), r.2, r.3, r.4, r.5);
-            if seen.contains(&key) {
+            if seen.contains(r) {
                 false
             } else {
-                seen.push(key);
+                seen.push(r.clone());
                 true
             }
         })
         .collect();
     for (i, a) in live.iter().enumerate() {
-        if a.2 + a.4 > win_w + 0.5 {
+        if a.4 + a.6 > win_w + 0.5 {
             out.push(format!(
                 "{} at x {:.0} w {:.0} runs past the window ({} wide)",
-                a.1, a.2, a.4, win_w
+                a.3, a.4, a.6, win_w
             ));
         }
         for b in live.iter().skip(i + 1) {
-            let overlap_x = (a.2 + a.4).min(b.2 + b.4) - a.2.max(b.2);
-            let overlap_y = (a.3 + a.5).min(b.3 + b.5) - a.3.max(b.3);
+            let overlap_x = (a.4 + a.6).min(b.4 + b.6) - a.4.max(b.4);
+            let overlap_y = (a.5 + a.7).min(b.5 + b.7) - a.5.max(b.5);
             // One control drawn inside another is composition, not a collision: an
             // icon button wraps its own button, a row wraps its actions. Only a
             // partial overlap, where neither rect contains the other, is an overprint.
@@ -1286,18 +1305,18 @@ fn rect_problems(rects: &[(i32, String, f32, f32, f32, f32)], win_w: f32) -> Vec
             // rather than exactly. Without the margin every nested control reads as a
             // collision, which is the noise that makes a check ignorable.
             const SLACK: f32 = 8.0;
-            let a_in_b = a.2 >= b.2 - SLACK
-                && a.3 >= b.3 - SLACK
-                && a.2 + a.4 <= b.2 + b.4 + SLACK
-                && a.3 + a.5 <= b.3 + b.5 + SLACK;
-            let b_in_a = b.2 >= a.2 - SLACK
-                && b.3 >= a.3 - SLACK
-                && b.2 + b.4 <= a.2 + a.4 + SLACK
-                && b.3 + b.5 <= a.3 + a.5 + SLACK;
+            let a_in_b = a.4 >= b.4 - SLACK
+                && a.5 >= b.5 - SLACK
+                && a.4 + a.6 <= b.4 + b.6 + SLACK
+                && a.5 + a.7 <= b.5 + b.7 + SLACK;
+            let b_in_a = b.4 >= a.4 - SLACK
+                && b.5 >= a.5 - SLACK
+                && b.4 + b.6 <= a.4 + a.6 + SLACK
+                && b.5 + b.7 <= a.5 + a.7 + SLACK;
             if overlap_x > 1.0 && overlap_y > 1.0 && !a_in_b && !b_in_a {
                 out.push(format!(
                     "{} at {:.0},{:.0} and {} at {:.0},{:.0} overlap by {:.0}x{:.0}",
-                    a.1, a.2, a.3, b.1, b.2, b.3, overlap_x, overlap_y
+                    a.3, a.4, a.5, b.3, b.4, b.5, overlap_x, overlap_y
                 ));
             }
         }
@@ -1361,6 +1380,7 @@ fn capture(
                 // buttons of the page before it and read as overlapping itself.
                 rects.borrow_mut().clear();
                 flicks.borrow_mut().clear();
+                state.set_view_tag(format!("{:?}", state.get_view()).to_lowercase().into());
                 let probe = ui.global::<crate::slint_generatedAppWindow::Probe>();
                 probe.set_tick(probe.get_tick() + 1);
                 if scroll > 0.0 {
@@ -1378,9 +1398,12 @@ fn capture(
                         let now = ui
                             .global::<crate::slint_generatedAppWindow::Probe>()
                             .get_tick();
+                        // Only this view's reports: a page that is still laid out
+                        // behind the one being photographed is not this screen.
+                        let view = format!("{:?}", state.get_view()).to_lowercase();
                         let collected: Vec<Rect> = std::mem::take(&mut *rects.borrow_mut())
                             .into_iter()
-                            .filter(|r| r.0 == now)
+                            .filter(|r| r.0 == now && r.2 == view)
                             .collect();
                         let mut problems = rect_problems(&collected, state.get_win_w());
                         // A screen that reports fewer controls than its floor is not
@@ -1445,7 +1468,7 @@ fn capture(
                             for r in &collected {
                                 eprintln!(
                                     "  rect {}: {} at {:.0},{:.0} {:.0}x{:.0}",
-                                    name, r.1, r.2, r.3, r.4, r.5
+                                    name, r.3, r.4, r.5, r.6, r.7
                                 );
                             }
                         }

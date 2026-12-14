@@ -154,6 +154,9 @@ export global State {
     // How far a tall page is scrolled for a review shot. The capture sets it so the
     // bottom of the page can be photographed and its controls checked.
     in-out property <length> probe-scroll: 0px;
+    // The view on screen, as a word, so a control's report can say which page it
+    // belongs to. Slint cannot format an enum into a string, so the host sets it.
+    in-out property <string> view-tag: "";
     in-out property <View> view: View.login;
     // The window's size, published so a page can work out a column width without
     // reading its own width back from the layout that gives it that width.
