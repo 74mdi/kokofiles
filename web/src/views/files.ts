@@ -1,5 +1,5 @@
 // Files: browse, search, sort, select, upload (chunked + resumable), preview, rename, move, delete.
-import { api, type FileRow, type FolderRow, type Listing } from "../api.ts";
+import { api, ApiError, type FileRow, type FolderRow, type Listing } from "../api.ts";
 import { copyAndSay, refreshChrome, nav } from "../main.ts";
 import { store } from "../state.ts";
 import { uploads, type UploadItem } from "../upload.ts";
@@ -23,7 +23,18 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
   try {
     listing = await api.list(path, { q: query, sort: viewState.sort, dir: viewState.dir });
   } catch (err) {
-    outlet.append(emptyState("That folder is not there", personMessage(err, "Could not load this folder.")));
+    // Only a 404 means the folder is gone. Every other failure - a dropped connection, a
+    // server that answered 500 - used to print the same "That folder is not there", which
+    // told a person their files had been deleted when the network had merely blinked.
+    const missing = err instanceof ApiError && err.status === 404;
+    // A failed re-render used to leave the previous folder's rows on screen with the
+    // sentence appended under them, so a person reading the list saw nothing wrong at all.
+    outlet.replaceChildren();
+    outlet.append(emptyState(
+      missing ? "That folder is not there" : "This folder could not be loaded",
+      missing ? personMessage(err, "It may have been moved or deleted.") : personMessage(err, "Could not load this folder."),
+      missing ? undefined : h("button", { class: "kf-btn", onClick: () => void filesView(outlet, ctx, path) }, "Try again"),
+    ));
     return;
   }
 
