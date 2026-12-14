@@ -177,6 +177,9 @@ export global State {
 
     // Storage, shown in the rail the way the web client's rail shows it.
     in-out property <string> storage-summary: "";
+    // The storage figures failed to load. Distinct from a library with nothing in it:
+    // the two used to be the same empty box, so neither could be said out loud.
+    in-out property <bool> storage-failed: false;
     in-out property <string> storage-detail: "";
     in-out property <string> dedup-saved: "";
     in-out property <int> stored-pct: 0;

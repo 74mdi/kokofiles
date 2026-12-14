@@ -94,23 +94,23 @@ export component SettingsPage inherits Rectangle {
             Segmented { options: ["auto", "reduce"]; labels: ["Follow system", "Reduce"]; value: State.motion; picked(v) => { Logic.set-motion(v); } }
         }
         Rectangle { height: 8px; background: transparent; }
-        Label { text: "STORAGE"; }
+        if (State.load-error == "") : Label { text: "STORAGE"; }
         // With no figures the card used to draw as an empty white box, which says
         // nothing about whether the storage is empty or the fetch failed.
-        Card {
+        if (State.load-error == "") : Card {
             height: 72px;
             if (State.storage-stats.length == 0) : HorizontalLayout {
                 padding: 16px;
                 spacing: 12px;
                 alignment: start;
                 Text {
-                    text: "Storage figures didn't load.";
+                    text: State.storage-failed ? "Storage figures didn't load." : "Nothing stored yet.";
                     font-family: Theme.font-ui;
                     font-size: 13px;
                     color: Theme.muted;
                     vertical-alignment: center;
                 }
-                Btn { text: "Try again"; clicked => { Logic.refresh(); } }
+                if (State.storage-failed) : Btn { text: "Try again"; clicked => { Logic.refresh(); } }
             }
             if (State.storage-stats.length > 0) : HorizontalLayout {
                 padding: 16px;
@@ -124,8 +124,8 @@ export component SettingsPage inherits Rectangle {
             }
         }
         Rectangle { height: 8px; background: transparent; }
-        Label { text: "BY TYPE"; }
-        Card {
+        if (State.load-error == "") : Label { text: "BY TYPE"; }
+        if (State.load-error == "") : Card {
             for stat in State.type-stats : Rectangle {
                 height: 26px;
                 HorizontalLayout {

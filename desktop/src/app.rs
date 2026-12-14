@@ -1244,6 +1244,7 @@ fn apply_trash(ui: &AppWindow, trash: &Trash) {
 
 fn apply_settings(ui: &AppWindow, stats: &Stats, me: &Me) {
     let state = ui.global::<State>();
+    state.set_storage_failed(false);
     let storage_rows = vec![
         crate::StatItem {
             label: "Files".into(),
@@ -1365,6 +1366,11 @@ fn load_view(ui: &AppWindow, ctx: &Arc<Ctx>) {
                 let (sentence, detail) = explain(&err);
                 state.set_load_error(sentence.into());
                 state.set_load_error_detail(detail.into());
+                // The storage figures come from this same fetch, so a failure here is
+                // why they are missing, and the panel does not have to guess.
+                if view == crate::slint_generatedAppWindow::View::Settings {
+                    state.set_storage_failed(true);
+                }
                 clear_list(&state, view);
             }
         },
