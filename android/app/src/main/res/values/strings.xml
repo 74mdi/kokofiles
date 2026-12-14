@@ -346,7 +346,7 @@
     <string name="files_sorted_by">Sorted by %1$s</string>
     <string name="files_share">Share</string>
     <string name="files_move_to">Move to\u2026</string>
-    <string name="files_trash">Trash</string>
+    <string name="files_trash">Move to trash</string>
     <string name="files_could_not_trash_selection">Could not move the selection to the trash: %1$s</string>
     <string name="files_showing_first">Showing the first %1$d of %2$d items. Move some into folders to see the rest.</string>
     <string name="files_pinned">Pinned</string>
