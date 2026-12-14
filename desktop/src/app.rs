@@ -1961,7 +1961,18 @@ fn apply_connect(ui: &AppWindow, qr: &crate::api::PairQr, devices: &[Device], fi
     let state = ui.global::<State>();
     state.set_pair_code(qr.code.clone().into());
     state.set_pair_url(qr.url.clone().into());
-    state.set_pair_expiry(crate::format::time_until(qr.expires_at).into());
+    // The web's line is "expires in 5 min", and "expired, make a new code" once it has:
+    // a bare "in 5 min" in mono reads as another code fragment rather than a sentence
+    // about the code above it.
+    let left = crate::format::time_until(qr.expires_at);
+    state.set_pair_expiry(
+        if left == "expired" {
+            "expired, make a new code".to_string()
+        } else {
+            format!("expires {left}")
+        }
+        .into(),
+    );
     state.set_pair_has_code(!qr.code.is_empty());
     state.set_fingerprint(fingerprint.into());
     state.set_fingerprint_display(crate::format::grouped_fingerprint(fingerprint).into());

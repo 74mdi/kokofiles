@@ -444,7 +444,16 @@ component PairCard inherits Card {
                 color: Theme.fg;
                 horizontal-stretch: 1;
             }
-            IconButton { label: "Copy code"; icon: @image-url("../assets/icons/copy.svg"); clicked => { Logic.copy-text(State.pair-code); } }
+            // The web keeps an icon-only copy button beside the code. Under the code on
+            // its own line the same icon reads as an orphan glyph with a gap above and
+            // below it, and there is no room to put it back beside a 20 px code in a
+            // 168 px box, so at this width it says what it does.
+            Btn {
+                text: "Copy code";
+                icon: @image-url("../assets/icons/copy.svg");
+                has-icon: true;
+                clicked => { Logic.copy-text(State.pair-code); }
+            }
         }
         MonoText { text: State.pair-expiry; font-size: 11px; }
         MonoText { text: State.pair-url; font-size: 10px; overflow: elide; }
