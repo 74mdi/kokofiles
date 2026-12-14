@@ -99,6 +99,20 @@ def main():
             if shared and shared > 0.2 * min(area(ba), area(bb)):
                 findings.append(("OVERLAP", f"{ta!r} / {tb!r}", ba))
 
+    # A label the screen is known to carry and that no node shows: the control is missing,
+    # not shortened. Without this a dump of the wrong screen, or a screen whose control was
+    # dropped, reported "RECT OK" because there was nothing there to be in the wrong place.
+    shown = {t for t, _ in texts}
+    for want in expect:
+        if want not in shown and not any(want.startswith(t) and len(t) >= 3 for t in shown):
+            findings.append(("MISSING", f"label {want!r} is not on the screen", (0, 0, 0, 0)))
+
+    # A dump with no text at all is a screen that did not draw: a crashed app, the launcher,
+    # a capture taken a second too early. Every check below would pass on it.
+    if not texts:
+        print(f"RECT NOTHING [{screen}] the dump has no text nodes: this is not the app's screen")
+        return 1
+
     seen = set()
     for kind, text, box in findings:
         key = (kind, text)
