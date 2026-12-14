@@ -76,9 +76,12 @@ export component Btn inherits Rectangle {
     in property <bool> has-icon: false;
     callback clicked;
     // A screen reader has only what is declared here: the window paints its own
-    // pixels, so a button with no label is an unlabelled button.
+    // pixels, so a button with no label is an unlabelled button. A button that draws
+    // only an icon in a narrow window still has to say what it does, so the name can be
+    // given separately from the visible text.
+    in property <string> accessible-name: "";
     accessible-role: button;
-    accessible-label: root.text;
+    accessible-label: root.accessible-name != "" ? root.accessible-name : root.text;
 
     height: Theme.btn-height;
     // `.kf-btn` pads 12 px a side and the inner layout already carries that padding,

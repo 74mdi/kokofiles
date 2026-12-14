@@ -276,6 +276,7 @@ component FilesPage inherits Rectangle {
             // icons and accessible labels and drop the words, so both actions stay.
             Btn {
                 text: State.win-w <= 400px ? "" : "Folder";
+                accessible-name: "New folder";
                 square: State.win-w <= 400px;
                 icon: @image-url("../assets/icons/plus.svg");
                 has-icon: true;
@@ -283,6 +284,7 @@ component FilesPage inherits Rectangle {
             }
             Btn {
                 text: State.win-w <= 400px ? "" : "Upload";
+                accessible-name: "Upload";
                 square: State.win-w <= 400px;
                 primary: true;
                 icon: @image-url("../assets/icons/upload.svg");
