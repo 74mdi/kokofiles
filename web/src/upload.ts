@@ -34,11 +34,20 @@ function keyFor(path: string, file: File): string {
   return `${path}\u0000${file.name}\u0000${file.size}\u0000${file.lastModified}`;
 }
 
-function readPending(): Record<string, string> {
-  try { return JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}"); } catch { return {}; }
+/** The record that lets a reload pick an upload up where it stopped. `null` means the
+ *  record could not be read, which is not the same as no record: the difference is a
+ *  resumed transfer and one that starts again. */
+function readPending(): Record<string, string> | null {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY) ?? "{}";
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : null;
+  } catch { return null; }
 }
-function writePending(map: Record<string, string>): void {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(map)); } catch {}
+/** False when the browser refused to store it - a full quota, or storage blocked in
+ *  private mode - which means this transfer cannot be resumed after a reload. */
+function writePending(map: Record<string, string>): boolean {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(map)); return true; } catch { return false; }
 }
 
 function hashFile(file: File, onProgress: (hashed: number) => void): Promise<string> {
@@ -116,7 +125,11 @@ export class Uploads {
       this.emit();
       const sha256 = await hashFile(item.file, (hashed) => { item.hashed = hashed; this.emit(); });
 
-      const pending = readPending();
+      const stored = readPending();
+      const pending = stored ?? {};
+      if (stored === null) {
+        item.notice = "this browser's saved progress record could not be read, so this file starts from the beginning";
+      }
       let uploadId: string | undefined = pending[item.key];
       let startChunk = 0;
 
@@ -148,7 +161,12 @@ export class Uploads {
         item.chunkCount = init.chunk_count;
         item.chunkSize = init.chunk_size;
         pending[item.key] = uploadId;
-        writePending(pending);
+        // The drop zone promises that dropping the same file again continues from the last
+        // chunk kept. That promise needs this record: without it a reload starts at zero, so
+        // say so now rather than after the work is lost.
+        if (!writePending(pending)) {
+          item.notice = "this browser would not save the transfer's progress, so it cannot be resumed after a reload; keep this tab open until it finishes";
+        }
       }
 
       item.uploadId = uploadId;
@@ -166,9 +184,12 @@ export class Uploads {
 
       const done = await api.finishUpload(uploadId);
       item.state = "done";
+      // The row is finished, so a warning about losing its progress on reload is no longer
+      // true of anything a person can do: the file is on the server.
+      item.notice = undefined;
       item.deduped = done.deduped;
       item.savedBytes = done.saved_bytes;
-      const map = readPending();
+      const map = readPending() ?? {};
       delete map[item.key];
       writePending(map);
       this.emit();
