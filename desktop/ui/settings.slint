@@ -81,8 +81,40 @@ export component SettingsPage inherits Rectangle {
         }
         SettingRow { title: "Accent"; hint: "Used only for selection, focus and active indicators.";
             HorizontalLayout {
-                spacing: 6px;
-                Row2 := Btn { text: State.accent-label; clicked => { Logic.set-accent(); } }
+                spacing: 8px;
+                alignment: end;
+                // The web shows a colour swatch and the value in mono (settings.ts),
+                // not a pill. A filled pill in a column of filled pills read as a value
+                // that had gone wrong rather than as the way to pick a colour.
+                Rectangle {
+                    height: 30px;
+                    border-radius: Theme.radius;
+                    border-width: 1px;
+                    border-color: Theme.line;
+                    background: Theme.surface;
+                    HorizontalLayout {
+                        padding-left: 9px;
+                        padding-right: 11px;
+                        spacing: 7px;
+                        alignment: center;
+                        Rectangle {
+                            width: 12px;
+                            height: 12px;
+                            border-radius: 3px;
+                            border-width: 1px;
+                            border-color: Theme.line;
+                            background: Theme.accent;
+                        }
+                        Text {
+                            text: State.accent-label;
+                            font-family: Theme.font-mono;
+                            font-size: 11px;
+                            color: Theme.muted;
+                            vertical-alignment: center;
+                        }
+                    }
+                    TouchArea { mouse-cursor: pointer; clicked => { Logic.set-accent(); } }
+                }
                 if (State.accent != "") : Btn { text: "Reset"; quiet: true; clicked => { Logic.clear-accent(); } }
             }
         }
