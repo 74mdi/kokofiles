@@ -51,7 +51,8 @@ function rail(): HTMLElement {
     h("div", { class: "px-4 pt-5 pb-4" },
       h("a", { href: "/files", "data-link": "", class: "flex items-baseline gap-2 ink-only" },
         h("span", { class: "kf-display text-[19px] tracking-tight" }, "KFiles"),
-        h("span", { class: "kf-label" }, "koko"),
+        // Branding, not a name: a screen reader reading the link aloud should say "KFiles".
+        h("span", { class: "kf-label", "aria-hidden": "true" }, "koko"),
       ),
       h("a", { href: "/files", "data-link": "", class: "block trove-only" },
         h("span", { class: "kf-display text-[20px] tracking-tight block" }, "Trove"),
