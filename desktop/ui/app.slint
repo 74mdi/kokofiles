@@ -88,7 +88,10 @@ component Rail inherits Rectangle {
             alignment: start;
             height: 28px;
             Text { text: "KFiles"; font-family: Theme.font-display; font-size: 19px; color: Theme.fg; letter-spacing: -0.4px; vertical-alignment: bottom; }
-            Label { text: "koko"; vertical-alignment: bottom; }
+            // Branding, and the web draws the same span (web/src/main.ts). Decorative
+            // rather than a label, so it is kept out of the accessibility tree instead
+            // of being announced as a stray word next to the product name.
+            Label { text: "koko"; vertical-alignment: bottom; accessible-role: none; }
         }
         if (Theme.trove) : VerticalLayout {
             spacing: 2px;
