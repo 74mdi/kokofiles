@@ -58,6 +58,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.material3.RadioButton
@@ -1655,7 +1657,16 @@ private fun BackupSwitchRow(name: String, hint: String, checked: Boolean, onChan
             Text(name, style = kfText())
             Text(hint, style = kfMono11(), color = tokens.muted, modifier = Modifier.padding(top = 2.dp))
         }
-        Switch(checked = checked, onCheckedChange = onChange)
+        // A switch that changes a setting answers in the thumb, so the state change
+        // is felt as well as seen.
+        val haptics = LocalHapticFeedback.current
+        Switch(
+            checked = checked,
+            onCheckedChange = {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                onChange(it)
+            },
+        )
     }
     if (tokens.rowRules) Divider(color = tokens.line)
 }
