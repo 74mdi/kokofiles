@@ -11,6 +11,10 @@ import { Btn, Card, Field, Label, MonoText, Icon, RowIcon, IconButton, Hairline,
 import { ListView } from "std-widgets.slint";
 
 export component SheetOverlay inherits Rectangle {
+    // The first field is what the sheet is about: a folder's name, a new name, a path.
+    // With it empty the host would fall back to a default of its own, which put files
+    // somewhere the person had not chosen. The button waits instead.
+    property <bool> primary-empty: State.fields.length > 0 && State.fields[0].kind != "options" && State.fields[0].value == "";
     width: 100%;
     height: 100%;
     background: transparent;
@@ -154,6 +158,7 @@ export component SheetOverlay inherits Rectangle {
                     text: State.sheet-primary;
                     primary: !State.sheet-danger;
                     danger: State.sheet-danger;
+                    enabled: !root.primary-empty;
                     clicked => { Logic.sheet-submit(); }
                 }
             }

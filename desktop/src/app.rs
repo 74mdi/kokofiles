@@ -1764,6 +1764,14 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
     let path = ctx.path.lock().expect("state").clone();
     let sel: Vec<String> = ctx.sel.lock().expect("state").iter().cloned().collect();
     let name = field_value(ui, "name");
+    // Enter in the field goes straight to submit, so a disabled button is not the only
+    // guard: a sheet that is about a name does nothing at all without one, rather than
+    // quietly choosing a default of its own.
+    if matches!(kind, crate::SheetKind::NewFolder | crate::SheetKind::Rename)
+        && name.trim().is_empty()
+    {
+        return;
+    }
     let dest = field_value(ui, "path");
     let password = field_value(ui, "password");
     let expires = field_value(ui, "expires");
