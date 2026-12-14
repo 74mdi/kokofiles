@@ -47,13 +47,11 @@ export function createApp(cfg: Config, db: DB, dirs: Dirs): App {
       const match = router.match(req.method, pathname);
       if (match) {
         const auth = authenticate(db, req);
-        if (process.env.KFILES_DEBUG) console.log("[debug]", req.method, pathname, "auth=", auth ? auth.kind : "none", "cookie=", req.headers.get("cookie")?.slice(0, 20));
         const ctx: Ctx = { req, url, params: match.params, user: auth?.user, authKind: auth?.kind ?? "none", app };
         if (!match.publicRoute && !ctx.user) return errorResponse(401, "unauthorized", "Sign in first.");
         try {
           return await match.handler(ctx);
         } catch (err) {
-          if (process.env.KFILES_DEBUG) console.error("[kfiles] handler threw", err);
           if (err instanceof HttpError) return errorResponse(err.status, err.code, err.message, err.extra);
           const code = (err as { code?: string } | null)?.code ?? "";
           const message = err instanceof Error ? err.message : "";
@@ -79,7 +77,11 @@ export function createApp(cfg: Config, db: DB, dirs: Dirs): App {
       db.query("INSERT INTO events(id, user_id, type, data, created_at) VALUES(?,?,?,?,?)").run(
         id, (data.ownerId as string) ?? "", type, JSON.stringify(payload), now(),
       );
-      void import("./webhooks/dispatch.ts").then((m) => m.enqueueEvent(app, type, payload)).catch((e) => console.error("[kfiles] webhook enqueue failed", e));
+      // A webhook that cannot be queued leaves this event row with no delivery, so the
+      // failure is logged against the id that did get written.
+      void import("./webhooks/dispatch.ts")
+        .then((m) => m.enqueueEvent(app, type, payload))
+        .catch((err) => console.error(`[kfiles] webhook enqueue failed for event ${id} (${type})`, err));
     },
   };
 

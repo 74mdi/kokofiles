@@ -80,7 +80,7 @@ export async function startServer(overrides: StartOverrides = {}) {
     jobs.stop();
     ftp?.stop();
     try { await server.stop(false); } catch (err) { console.error("[kfiles] stop failed", err); }
-    try { db.close(); } catch {}
+    try { db.close(); } catch (err) { console.error("[kfiles] could not close the database", err); }
     console.log("[kfiles] stopped");
     process.exit(0);
   };
@@ -105,7 +105,9 @@ function cleanStaleTemp(dir: string): void {
         rmSync(path, { recursive: true, force: true });
         removed++;
       }
-    } catch {}
+    } catch (err) {
+      console.warn(`[kfiles] could not clear ${path}`, err);
+    }
   }
   if (removed) console.log(`[kfiles] cleared ${removed} stale temp item(s)`);
 }
