@@ -106,9 +106,9 @@ fun QrScanner(onCode: (String) -> Unit, onClose: () -> Unit) {
         Modifier.fillMaxWidth().padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("Scan the pairing code", style = kfDisplay(17))
+        Text(context.getString(R.string.qr_scan_title), style = kfDisplay(17))
         Text(
-            "Point the camera at the QR code on the web client's Connect screen.",
+            context.getString(R.string.qr_point_camera),
             style = TextStyle(fontFamily = tokens.ui, fontSize = 13.sp),
             color = tokens.muted,
         )
@@ -116,24 +116,24 @@ fun QrScanner(onCode: (String) -> Unit, onClose: () -> Unit) {
         when {
             !hasCamera -> {
                 Text(
-                    "This device has no camera, so there is nothing to scan. Type the code in the field instead.",
+                    context.getString(R.string.qr_no_camera),
                     style = TextStyle(fontFamily = tokens.ui, fontSize = 13.sp),
                     color = tokens.danger,
                 )
-                KfBtn("Close", primary = true) { onClose() }
+                KfBtn(context.getString(R.string.qr_close), primary = true) { onClose() }
             }
 
             !granted -> {
                 Text(
-                    "KFiles needs the camera only to read the pairing code. Nothing is recorded or uploaded.",
+                    context.getString(R.string.qr_needs_camera),
                     style = TextStyle(fontFamily = tokens.ui, fontSize = 13.sp),
                     color = tokens.muted,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    KfBtn("Allow camera", primary = true, iconRes = R.drawable.kf_qr) {
+                    KfBtn(context.getString(R.string.qr_allow_camera), primary = true, iconRes = R.drawable.kf_qr) {
                         permission.launch(Manifest.permission.CAMERA)
                     }
-                    KfBtn("App settings") {
+                    KfBtn(context.getString(R.string.qr_app_settings)) {
                         runCatching {
                             context.startActivity(
                                 Intent(
@@ -145,11 +145,11 @@ fun QrScanner(onCode: (String) -> Unit, onClose: () -> Unit) {
                     }
                 }
                 Text(
-                    "If you turned the camera off for KFiles, Android will not ask again: the app settings page is where it goes back on.",
+                    context.getString(R.string.qr_camera_off),
                     style = TextStyle(fontFamily = tokens.ui, fontSize = 12.sp),
                     color = tokens.muted,
                 )
-                KfBtn("Close") { onClose() }
+                KfBtn(context.getString(R.string.qr_close)) { onClose() }
             }
 
             else -> {
