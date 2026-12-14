@@ -240,7 +240,7 @@
     <string name="settings_danger">Danger zone</string>
     <string name="settings_empty_trash_hint">Deletes everything in the trash for good.</string>
     <string name="settings_unpair">Unpair this phone</string>
-    <string name="settings_unpair_hint">Ends this device's token. The server keeps its files.</string>
+    <string name="settings_unpair_hint">Ends this device\'s token. The server keeps its files.</string>
     <string name="settings_unpair_action">Unpair</string>
     <string name="settings_camera_backup">Camera backup</string>
     <string name="settings_camera_backup_hint">Uploads new camera photos while charging.</string>
