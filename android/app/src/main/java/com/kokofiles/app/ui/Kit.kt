@@ -456,6 +456,21 @@ fun KfDropZone(
 
 /** emptyState: 64dp of air, a 16px display title, one muted line, an action. */
 @Composable
+/**
+ * One place for how long a change takes. The four values used to be literals in three
+ * files: 180 in, 120 out, and 160 for the row stagger, which is the same class of change
+ * answering three different questions about pace.
+ */
+object KfMotion {
+    /** A screen or a row arriving. */
+    const val EnterMs = 180
+    /** One leaving, which is always quicker than the thing that replaces it. */
+    const val ExitMs = 120
+    /** The row stagger inside a list. */
+    const val StaggerMs = 160
+}
+
+@Composable
 fun KfEmpty(title: String, detail: String, action: (@Composable () -> Unit)? = null) {
     Column(
         Modifier.fillMaxWidth().padding(vertical = 64.dp),
@@ -654,12 +669,12 @@ fun StaggerIn(index: Int, enabled: Boolean, content: @Composable () -> Unit) {
     }
     val alpha by androidx.compose.animation.core.animateFloatAsState(
         targetValue = if (shown) 1f else 0f,
-        animationSpec = androidx.compose.animation.core.tween(180),
+        animationSpec = androidx.compose.animation.core.tween(KfMotion.EnterMs),
         label = "row-alpha",
     )
     val offset by androidx.compose.animation.core.animateFloatAsState(
         targetValue = if (shown) 0f else 8f,
-        animationSpec = androidx.compose.animation.core.tween(180),
+        animationSpec = androidx.compose.animation.core.tween(KfMotion.EnterMs),
         label = "row-offset",
     )
     Box(
