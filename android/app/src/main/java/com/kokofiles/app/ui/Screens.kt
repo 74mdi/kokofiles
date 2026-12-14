@@ -1370,10 +1370,6 @@ private fun typeBadge(name: String): String {
 }
 
 
-// Every list screen says what it is when it is empty and offers the one action
-// that fills it.
-@Composable
-
 // A name and a mono value on one line, hairline under it: the Ink row for the
 // screens that are settings rather than files.
 @Composable
