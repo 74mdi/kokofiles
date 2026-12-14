@@ -64,6 +64,13 @@ const measure = `(() => {
     })(),
     rows: document.querySelectorAll('.kf-row[data-file]').length,
     folderRows: document.querySelectorAll('.kf-row a[href^="/files/"]').length,
+    probe: (() => {
+      const sel = __PROBE__;
+      if (!sel) return null;
+      const el = document.querySelector(sel);
+      if (!el) return { missing: true };
+      return { text: (el.textContent || '').trim().slice(0, 90), hidden: el.getClientRects().length === 0 };
+    })(),
     sheets: document.querySelectorAll('.kf-sheet').length,
     notices: document.querySelectorAll('.kf-notice').length,
     toasts: document.querySelectorAll('.kf-toast').length,
@@ -184,7 +191,12 @@ for (const item of spec) {
     }
     await new Promise((r) => setTimeout(r, 120));
   }
-  const m = await send("Runtime.evaluate", { expression: measure, returnByValue: true });
+  // An item may name one selector to read back, which is how a state change (a badge that
+  // should flip, a code that should change, a row that should disappear) is measured
+  // rather than assumed.
+  const probe = JSON.stringify(item.probe ?? null);
+  const expr = measure.replace("__PROBE__", probe);
+  const m = await send("Runtime.evaluate", { expression: expr, returnByValue: true });
   const shot = await send("Page.captureScreenshot", { format: "png", captureBeyondViewport: false });
   const file = join(outdir, `${item.name}.png`);
   writeFileSync(file, Buffer.from(shot.data, "base64"));

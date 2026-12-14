@@ -80,6 +80,16 @@ disabled state in the web client, and whether a person can see why:
 | `web/src/ui.ts:299` a sheet's action button | **Fixed.** It greyed out while its work ran and kept its label, so on a slow server Save looked like a dead click. It now reads "Save name…", carries `aria-busy="true"` for a screen reader, ignores a second click while busy, and restores both on the way out. `docs/design-audit-shots-web/sheet-busy.png` is the state with the request held open by a delayed fetch |
 | `web/src/ui.ts:271` the focus trap's selector | Not a control: it excludes disabled elements from the Tab cycle, which is what keeps a keyboard user out of a button that cannot be pressed |
 
+Three controls whose whole value is a visible state change were measured rather than read,
+by clicking them in the real client and reading the thing that should have changed
+(`scripts/contrast-sweep/capture.mjs` now takes a `probe` selector for exactly this):
+
+| Control | Before | After the click |
+| --- | --- | --- |
+| Webhooks, disable a token | badge reads `on` | badge reads `off` |
+| Trash, Restore a file | the row is there | the row is gone, one toast |
+| Connect phone, New code | code `B9539F2976` | code `B60C4C2034` |
+
 The other shape, a label that promises an action the handler does not perform, was checked
 on every control that could be mistaken for one: the toolbar's Zip button downloads the
 folder, Refresh devices re-reads the device list, Test delivers a real ping and reports
