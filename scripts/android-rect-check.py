@@ -115,10 +115,22 @@ def main():
     # Only the labels this screen is required to carry. The full label list is for
     # recognising a shortened word; demanding all of it on every screen made nine
     # "missing" findings on Files for labels that live on Settings.
-    shown = {t for t, _ in texts}
+    # A requirement is met when its words are on the screen, wherever they are: at a large
+    # text scale a heading wraps into two nodes, and an icon-only button carries its name
+    # in the content description rather than as text. Demanding one exact node failed the
+    # Shares header and the trash button for being split and icon-only.
+    words = set()
+    for t, _ in texts:
+        words.update(w for w in t.upper().split() if w)
+    for node in root.iter("node"):
+        for w in (node.get("content-desc") or "").upper().split():
+            words.add(w)
     for want in require:
-        if want not in shown and not any(want.startswith(t) and len(t) >= 3 for t in shown):
-            findings.append(("MISSING", f"label {want!r} is not on the screen", (0, 0, 0, 0)))
+        missing = [w for w in want.upper().split() if w not in words]
+        if missing:
+            findings.append(
+                ("MISSING", f"label {want!r} is not on the screen (no {', '.join(missing)!r})", (0, 0, 0, 0)),
+            )
 
     # A dump with no text at all is a screen that did not draw: a crashed app, the launcher,
     # a capture taken a second too early. Every check below would pass on it.
