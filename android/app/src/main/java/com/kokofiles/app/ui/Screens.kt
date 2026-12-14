@@ -1711,16 +1711,14 @@ private fun DesignSpecimen(tokens: KFilesTokens, modifier: Modifier = Modifier) 
             )
         }
         if (tokens.pinned) {
-            // Above the row, because that is where the app puts it: a pinned grid sits
-            // over the list on Files, so a card beside the row would show a layout the
-            // app does not have.
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(tokens.radiusLg.dp))
-                    .background(tokens.surface)
-                    .border(1.dp, tokens.line, RoundedCornerShape(tokens.radiusLg.dp))
-                    .padding(tokens.space2.dp),
+            // One line, not a card: a card inside the specimen inside the design card is
+            // three boxes nested in each other, which reads as a diagram rather than a
+            // sample. The tracked label and the folder name carry the same fact and cost
+            // one line, which also keeps Trove's card within a row of Ink's.
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(tokens.space2.dp),
             ) {
                 Text(
                     context.getString(R.string.files_pinned).uppercase(),
