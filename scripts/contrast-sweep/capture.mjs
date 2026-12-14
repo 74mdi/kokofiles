@@ -39,6 +39,10 @@ ws.addEventListener("message", (e) => {
   }
 });
 
+// The tab is created in the background, where requestAnimationFrame is throttled: a route
+// transition's 180 ms cross-fade never advances, so the outgoing page stays painted under
+// the new one and a screenshot of a failed screen showed the previous screen behind it.
+await send("Page.bringToFront");
 await send("Page.enable");
 await send("Runtime.enable");
 await send("Network.enable");
@@ -192,6 +196,13 @@ for (const item of spec) {
     await new Promise((r) => setTimeout(r, 120));
   }
   // An item may name one selector to read back, which is how a state change (a badge that
+  // A route transition's cross-fade is a compositor animation, and in a headless tab it can
+  // stop advancing: the outgoing page then stays painted under the new one and the shot shows
+  // a screen that no longer exists. Finishing every animation first makes the shot show the
+  // page as it settles, which is what every reader of these pictures assumes it is.
+  await send("Runtime.evaluate", { expression: "document.getAnimations().forEach((a) => { try { a.finish(); } catch {} })" });
+  await new Promise((r) => setTimeout(r, 150));
+
   // should flip, a code that should change, a row that should disappear) is measured
   // rather than assumed.
   const probe = JSON.stringify(item.probe ?? null);
