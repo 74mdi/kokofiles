@@ -101,4 +101,43 @@
         <item quantity="one">%d item</item>
         <item quantity="other">%d items</item>
     </plurals>
+    <!-- Shares: the links this server has handed out. -->
+    <string name="shares_title">Shares</string>
+    <string name="shares_subtitle">Links anyone can open</string>
+    <string name="shares_eyebrow">Sharing</string>
+    <string name="shares_new_link">New link</string>
+    <string name="shares_upload_a_file_first">Upload a file first</string>
+    <string name="shares_empty_title">No share links</string>
+    <string name="shares_empty_body">Pick a file and create a link that expires when you say.</string>
+    <string name="share_url_tail">\u2026/s/%1$s</string>
+    <string name="shares_password_badge">password</string>
+    <string name="shares_revoked">revoked</string>
+    <string name="shares_no_expiry">No expiry</string>
+    <plurals name="shares_state_line">
+        <item quantity="one">%1$s \u00b7 %2$d download</item>
+        <item quantity="other">%1$s \u00b7 %2$d downloads</item>
+    </plurals>
+    <string name="shares_copy_link">Copy link</string>
+    <string name="shares_link_copied">Link copied</string>
+    <string name="shares_more_about_this_link">More about this link</string>
+    <string name="shares_close">Close</string>
+    <string name="shares_open_link">Open link</string>
+    <string name="shares_revoke_link">Revoke link</string>
+    <string name="shares_new_share_link">New share link</string>
+    <string name="shares_create">Create</string>
+    <string name="shares_link_created_copied">Link created and copied</string>
+    <string name="shares_could_not_create">Could not create the link: %1$s</string>
+    <string name="shares_file">File</string>
+    <string name="shares_pick_a_file">Pick a file</string>
+    <string name="shares_expires">Expires</string>
+    <string name="shares_one_day">1 day</string>
+    <string name="shares_seven_days">7 days</string>
+    <string name="shares_thirty_days">30 days</string>
+    <string name="shares_password">Password</string>
+    <string name="shares_optional_password">Optional password</string>
+    <string name="shares_revoke_body">Anyone holding this link loses access immediately.</string>
+    <string name="shares_revoke">Revoke</string>
+    <string name="shares_could_not_revoke">Could not revoke the link: %1$s</string>
+    <string name="shares_link_revoked">Link revoked</string>
+    <string name="share_file_and_size">%1$s \u00b7 %2$s</string>
 </resources>

@@ -1613,7 +1613,7 @@ fun SharesScreen(api: Api) {
                 pickable = list
                 chosen = list.firstOrNull()?.id
                 newOpen = list.isNotEmpty()
-                if (list.isEmpty()) notice = "Upload a file first"
+                if (list.isEmpty()) notice = context.getString(R.string.shares_upload_a_file_first)
             }
         }
     }
@@ -1623,13 +1623,15 @@ fun SharesScreen(api: Api) {
             .padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 96.dp),
     ) {
         KfHeading(
-            "Shares",
+            context.getString(R.string.shares_title),
             // "Links anyone can open": the expiry and password clauses were a second
             // and third line of tracked capitals at 200%, and the rows already say
             // which link expires and which is protected.
-            subtitle = "Links anyone can open",
-            eyebrow = "Sharing",
-            actions = { KfBtn("New link", primary = true, iconRes = R.drawable.kf_plus) { openNewLink() } },
+            subtitle = context.getString(R.string.shares_subtitle),
+            eyebrow = context.getString(R.string.shares_eyebrow),
+            actions = {
+                KfBtn(context.getString(R.string.shares_new_link), primary = true, iconRes = R.drawable.kf_plus) { openNewLink() }
+            },
         )
 
         notice?.let { Text(it, style = kfText(), color = tokens.muted, modifier = Modifier.padding(bottom = 8.dp)) }
@@ -1637,7 +1639,7 @@ fun SharesScreen(api: Api) {
         if (loaded && shares.isEmpty()) {
             // No button here: "New link" in the header is the same action, always on
             // screen, and two of them made the screen look like it had two ways in.
-            KfEmpty("No share links", "Pick a file and create a link that expires when you say.")
+            KfEmpty(context.getString(R.string.shares_empty_title), context.getString(R.string.shares_empty_body))
         }
 
         if (shares.isNotEmpty()) {
@@ -1664,12 +1666,12 @@ fun SharesScreen(api: Api) {
                                 // prints the part that survives a narrow row, and the whole URL
                                 // is still what Copy link and Open link use.
                                 Text(
-                                    "\u2026/s/" + share.slug, style = kfMono11(), maxLines = 1,
+                                    context.getString(R.string.share_url_tail, share.slug), style = kfMono11(), maxLines = 1,
                                     overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                                 )
                                 if (share.password) {
                                     Spacer(Modifier.width(8.dp))
-                                    KfBadge("password")
+                                    KfBadge(context.getString(R.string.shares_password_badge))
                                 }
                             }
                             // The site gives these two their own columns; a phone has no
@@ -1681,21 +1683,27 @@ fun SharesScreen(api: Api) {
                             // the site marks it, where it cannot be pushed out of the row by
                             // a long name or a long URL.
                             Text(
-                                (if (share.revoked) "revoked"
-                                else if (share.expiresAt != null) timeUntil(share.expiresAt)
-                                else "no expiry") +
-                                    " \u00b7 " + share.downloads + " download" + (if (share.downloads == 1) "" else "s"),
+                                context.resources.getQuantityString(
+                                    R.plurals.shares_state_line,
+                                    share.downloads,
+                                    when {
+                                        share.revoked -> context.getString(R.string.shares_revoked)
+                                        share.expiresAt != null -> timeUntil(share.expiresAt)
+                                        else -> context.getString(R.string.shares_no_expiry)
+                                    },
+                                    share.downloads,
+                                ),
                                 style = kfMono11(), maxLines = 1, overflow = TextOverflow.Ellipsis,
                             )
                         }
                         // Copy stays one tap because it is what a share row is for. Open
                         // and Revoke moved into this row's sheet: three 48dp targets left
                         // the name and the state line about a third of the row.
-                        KfIconBtn(R.drawable.kf_copy, "Copy link") {
+                        KfIconBtn(R.drawable.kf_copy, context.getString(R.string.shares_copy_link)) {
                             clipboard.setText(AnnotatedString(url))
-                            notice = "Link copied"
+                            notice = context.getString(R.string.shares_link_copied)
                         }
-                        KfIconBtn(R.drawable.kf_more, "More about this link") { shareMenu = share }
+                        KfIconBtn(R.drawable.kf_more, context.getString(R.string.shares_more_about_this_link)) { shareMenu = share }
                     }
                 }
             }
@@ -1707,15 +1715,15 @@ fun SharesScreen(api: Api) {
         KfDialog(
             share.name.ifBlank { share.slug },
             onDismiss = { shareMenu = null },
-            actions = { KfBtn("Close") { shareMenu = null } },
+            actions = { KfBtn(context.getString(R.string.shares_close)) { shareMenu = null } },
         ) {
-            Text("\u2026/s/" + share.slug, style = kfMono11())
-            KfBtn("Copy link", modifier = Modifier.fillMaxWidth(), iconRes = R.drawable.kf_copy, center = true) {
+            Text(context.getString(R.string.share_url_tail, share.slug), style = kfMono11())
+            KfBtn(context.getString(R.string.shares_copy_link), modifier = Modifier.fillMaxWidth(), iconRes = R.drawable.kf_copy, center = true) {
                 clipboard.setText(AnnotatedString(link))
-                notice = "Link copied"
+                notice = context.getString(R.string.shares_link_copied)
                 shareMenu = null
             }
-            KfBtn("Open link", modifier = Modifier.fillMaxWidth(), iconRes = R.drawable.kf_chevron, center = true) {
+            KfBtn(context.getString(R.string.shares_open_link), modifier = Modifier.fillMaxWidth(), iconRes = R.drawable.kf_chevron, center = true) {
                 runCatching {
                     context.startActivity(
                         android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(link)),
@@ -1723,7 +1731,7 @@ fun SharesScreen(api: Api) {
                 }
                 shareMenu = null
             }
-            KfBtn("Revoke link", modifier = Modifier.fillMaxWidth(), danger = true, iconRes = R.drawable.kf_trash, center = true) {
+            KfBtn(context.getString(R.string.shares_revoke_link), modifier = Modifier.fillMaxWidth(), danger = true, iconRes = R.drawable.kf_trash, center = true) {
                 shareMenu = null
                 revoke = share
             }
@@ -1732,11 +1740,11 @@ fun SharesScreen(api: Api) {
 
     if (newOpen) {
         KfDialog(
-            "New share link",
+            context.getString(R.string.shares_new_share_link),
             onDismiss = { newOpen = false },
             actions = {
-                KfBtn("Cancel") { newOpen = false }
-                KfBtn("Create", primary = true) {
+                KfBtn(context.getString(R.string.cancel)) { newOpen = false }
+                KfBtn(context.getString(R.string.shares_create), primary = true) {
                     val fileId = chosen
                     val hours = expiry.toIntOrNull()?.takeIf { it > 0 }
                     val pass = password.ifBlank { null }
@@ -1749,64 +1757,70 @@ fun SharesScreen(api: Api) {
                                 .onSuccess {
                                     val url = api.baseUrl.trimEnd('/') + "/s/" + it.slug
                                     clipboard.setText(AnnotatedString(url))
-                                    notice = "Link created and copied"
+                                    notice = context.getString(R.string.shares_link_created_copied)
                                     reload()
                                 }
-                                .onFailure { notice = it.message ?: "Could not create the link" }
+                                .onFailure { notice = context.getString(R.string.shares_could_not_create, reason(it)) }
                         }
                     }
                 }
             },
         ) {
-                    KfLabel("File")
+                    KfLabel(context.getString(R.string.shares_file))
                     Box {
                         // Every field on this sheet fills the width. They used to be
                         // 240, 180 and full, so one form had three right edges.
                         KfSelect(
-                            pickable.firstOrNull { it.id == chosen }?.name ?: "Pick a file",
+                            pickable.firstOrNull { it.id == chosen }?.name ?: context.getString(R.string.shares_pick_a_file),
                             fill = true,
                         ) { fileOpen = true }
                         DropdownMenu(expanded = fileOpen, onDismissRequest = { fileOpen = false }) {
                             for (file in pickable.take(20)) {
                                 DropdownMenuItem(
-                                    text = { Text(file.name + " \u00b7 " + humanSize(file.size)) },
+                                    text = { Text(context.getString(R.string.share_file_and_size, file.name, humanSize(file.size))) },
                                     onClick = { fileOpen = false; chosen = file.id },
                                 )
                             }
                         }
                     }
-                    KfLabel("Expires")
+                    KfLabel(context.getString(R.string.shares_expires))
                     Box {
                         KfSelect(expiryLabel(expiry), fill = true) { expiryOpen = true }
                         DropdownMenu(expanded = expiryOpen, onDismissRequest = { expiryOpen = false }) {
                             for ((value, label) in listOf(
-                                "0" to "No expiry", "24" to "1 day", "168" to "7 days", "720" to "30 days",
+                                "0" to context.getString(R.string.shares_no_expiry),
+                                "24" to context.getString(R.string.shares_one_day),
+                                "168" to context.getString(R.string.shares_seven_days),
+                                "720" to context.getString(R.string.shares_thirty_days),
                             )) {
                                 DropdownMenuItem(text = { Text(label) }, onClick = { expiryOpen = false; expiry = value })
                             }
                         }
                     }
-                    KfLabel("Password")
-                    KfInput(password, { password = it }, "Optional password", modifier = Modifier.fillMaxWidth())
+                    KfLabel(context.getString(R.string.shares_password))
+                    KfInput(
+                        password, { password = it }, context.getString(R.string.shares_optional_password),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
         }
     }
 
     revoke?.let { share ->
         KfAlertDialog(
             onDismissRequest = { revoke = null },
-            title = { Text("Revoke link", style = kfDisplay(17)) },
-            text = { Text("Anyone holding this link loses access immediately.", style = kfText()) },
+            title = { Text(context.getString(R.string.shares_revoke_link), style = kfDisplay(17)) },
+            text = { Text(context.getString(R.string.shares_revoke_body), style = kfText()) },
             confirmButton = {
-                KfBtn("Revoke", danger = true, primary = true) {
+                KfBtn(context.getString(R.string.shares_revoke), danger = true, primary = true) {
                     revoke = null
-                    scope.attempt({ notice = "Could not revoke the link: $it" }) {
+                    scope.attempt({ notice = context.getString(R.string.shares_could_not_revoke, it) }) {
                         api.revokeShare(share.id)
-                        notice = "Link revoked"
+                        notice = context.getString(R.string.shares_link_revoked)
                         reload()
                     }
                 }
             },
-            dismissButton = { KfBtn("Cancel") { revoke = null } },
+            dismissButton = { KfBtn(context.getString(R.string.cancel)) { revoke = null } },
         )
     }
 }
