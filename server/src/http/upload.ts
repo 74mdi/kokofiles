@@ -73,7 +73,12 @@ export function registerUploadRoutes(app: App): void {
       const expected = ctx.req.headers.get("x-chunk-sha256");
       const dir = uploadDir(upload.id);
       mkdirSync(dir, { recursive: true });
-      const partPath = join(dir, `${n}.part`);
+      // One name per writer. Two clients can be sending the same chunk of the same
+      // upload at once (the app re-enqueues a task while a share intake is still
+      // running, or a person shares the same file twice), and with a shared `n.part`
+      // the first rename wins and the second throws ENOENT, which surfaced as a 500 in
+      // the transfer row. Each write gets its own file and the rename is idempotent.
+      const partPath = join(dir, `${n}.${Math.random().toString(36).slice(2)}.part`);
       const writer = Bun.file(partPath).writer();
       const hasher = newHasher();
       let bytes = 0;
@@ -97,7 +102,17 @@ export function registerUploadRoutes(app: App): void {
       }
       // Both paths are in this upload's own temp directory, so a rename is the whole
       // move; shelling out to mv blocked the event loop once per chunk.
-      renameSync(partPath, join(dir, `${n}`));
+      try {
+        renameSync(partPath, join(dir, `${n}`));
+      } catch (err) {
+        // The other writer already put this chunk in place. Same bytes, same chunk
+        // index, verified against the same hash: that is the result either way.
+        if (!existsSync(join(dir, `${n}`))) {
+          rmSync(partPath, { force: true });
+          throw err;
+        }
+        rmSync(partPath, { force: true });
+      }
       // Re-read `received` here, after every await in this handler. The row read at the top is
       // stale once a second chunk is in flight, and merging into it drops that request's index,
       // which leaves the upload permanently "missing" a chunk it has on disk. Read, merge and

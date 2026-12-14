@@ -667,7 +667,18 @@ fun FilesScreen(
                         shareFor = files.firstOrNull { it.id in selected }
                     }
                     KfBtn(context.getString(R.string.files_move_to)) { moveOpen = true }
-                    KfBtn(context.getString(R.string.files_trash), danger = true, iconRes = R.drawable.kf_trash) {
+                    // Icon only, with the full name as its accessibility label. The
+                    // words "Move to trash" did not fit: at 1.0 text scale the button
+                    // drew "Move" and a trash glyph, which is the same action with a
+                    // clipped name, and the two buttons beside it read "Move to…" and
+                    // "Move". The glyph is the one every selection bar uses for this, and
+                    // TalkBack still says "Move to trash".
+                    KfIconBtn(
+                        R.drawable.kf_trash,
+                        context.getString(R.string.files_trash),
+                        tint = tokens.danger,
+                        bordered = true,
+                    ) {
                         val ids = selected.filter { !it.startsWith("folder:") }
                         scope.attempt({
                             notice = context.getString(R.string.files_could_not_trash_selection, it)
