@@ -16,12 +16,17 @@ component PageHeader inherits Rectangle {
     in property <image> action-icon;
     in property <bool> has-action: false;
     callback acted;
-    // Leaving the height to the content in a narrow window let the toolbar overlap the
-    // rows below it, so the compact height stays fixed and is simply tall enough.
-    // A narrow header stacks the title, a description that can run to two lines, and
-    // the action button under them. 92 px was shorter than that, so the description
-    // was clipped and the button sat on top of it; 116 px holds all three.
-    height: Theme.compact-table ? 116px : 56px;
+    // A narrow window stacks the title, a description that can run to two lines and the
+    // action button under them, so the header is as tall as those three need. The height
+    // is read from the description Text itself (below), which is laid out at the header's
+    // width whether or not it is shown, so a one-line description gets a tight header and
+    // a two-line one gets what it needs. Two earlier tries are worth not repeating: a
+    // fixed 92 px clipped the second line and put the button on top of it, and leaving the
+    // height to a layout nested in the page's layout under-reported the text box, so the
+    // rows below overlapped the button. The wide header is one line of each and is 56 px.
+    height: Theme.compact-table
+        ? 24px + 2px + description.preferred-height + 6px + (root.has-action ? Theme.btn-height : 0px)
+        : 56px;
     background: transparent;
     if (!Theme.compact-table) : HorizontalLayout {
         spacing: 8px;
@@ -33,34 +38,42 @@ component PageHeader inherits Rectangle {
         }
         if (root.has-action) : Btn { text: root.action; icon: root.action-icon; has-icon: true; primary: true; clicked => { root.acted(); } }
     }
-    // Narrow window: the title keeps its line and the action sits under it, so the
-    // button is inside the window instead of half past its edge.
-    if (Theme.compact-table) : VerticalLayout {
+    // Narrow window: the title keeps its line and the action sits under the description,
+    // so the button is inside the window instead of half past its edge.
+    if (Theme.compact-table) : Text {
+        x: 0;
+        y: 0;
+        width: root.width;
+        text: root.title;
+        font-family: Theme.font-display;
+        font-size: 24px;
+        color: Theme.fg;
+    }
+    // The description is one long line in the web client's header, and at these widths it
+    // needs two. Label has a fixed height of one line, so a wrapping Label drew its second
+    // line outside its own box and under the button; this is the same type in a Text whose
+    // height the header reads.
+    description := Text {
+        x: 0;
+        y: 24px + 2px;
+        width: root.width;
+        visible: Theme.compact-table;
+        text: root.label;
+        font-family: Theme.font-mono;
+        font-size: Theme.fs-label;
+        letter-spacing: 0.9px;
+        color: Theme.muted;
+        wrap: word-wrap;
+    }
+    // A button in a vertical layout takes the full width unless something holds it, which
+    // made the trash header's button 392 px wide in a 450 px window.
+    if (Theme.compact-table && root.has-action) : HorizontalLayout {
+        x: 0;
+        y: 24px + 2px + description.preferred-height + 6px;
+        width: root.width;
+        height: Theme.btn-height;
         alignment: start;
-        spacing: 6px;
-        VerticalLayout {
-            alignment: start;
-            spacing: 2px;
-            Text { text: root.title; font-family: Theme.font-display; font-size: 24px; color: Theme.fg; }
-            // The description is one long line in the web client's header, and at these
-            // widths it needs two. Label has a fixed height of one line, so a wrapping
-            // Label drew its second line outside its own box and under the button; this
-            // is the same type in a Text that is as tall as its lines.
-            Text {
-                text: root.label;
-                font-family: Theme.font-mono;
-                font-size: Theme.fs-label;
-                letter-spacing: 0.9px;
-                color: Theme.muted;
-                wrap: word-wrap;
-            }
-        }
-        // A button in a vertical layout takes the full width unless something holds
-        // it, which made the trash header's button 392 px wide in a 450 px window.
-        if (root.has-action) : HorizontalLayout {
-            alignment: start;
-            Btn { text: root.action; icon: root.action-icon; has-icon: true; primary: true; clicked => { root.acted(); } }
-        }
+        Btn { text: root.action; icon: root.action-icon; has-icon: true; primary: true; clicked => { root.acted(); } }
     }
 }
 
