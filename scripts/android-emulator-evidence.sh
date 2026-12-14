@@ -291,6 +291,10 @@ rect_check() {
     echo "RECT SKIPPED [$name] the dump came back empty"
     return 0
   fi
+  # What the dump cannot see: a word Compose drew clipped or ellipsised. The dump reports
+  # the string the app was given ("Connect") even when the pixels show "Conne…", so the
+  # app logs every text component whose layout overflowed and the log is read here.
+  adb logcat -c >/dev/null 2>&1 || true
   size=$(adb shell wm size 2>/dev/null | tr -d '\r' | sed -n 's/.*: //p' | head -1)
   w=${size%x*}; h=${size#*x}
   case "$w$h" in
@@ -299,6 +303,13 @@ rect_check() {
   # The labels these screens are known to carry. A node showing the start of one of them
   # is truncation even when the app drew no ellipsis.
   LABELS="Files,Shares,Connect,Trash,Settings,Webhooks,Backups,Design,Storage,New link,Upload,Folder,Zip,Name,Share,Move to,Continue,Dismiss"
+  local overflow
+  overflow=$(adb logcat -d -s KFiles:W 2>/dev/null | grep -a "KF_TEXT_OVERFLOW" | sed 's/.*KF_TEXT_OVERFLOW //' | sort -u)
+  if [ -n "$overflow" ]; then
+    echo "$overflow" | sed "s/^/RECT OVERFLOW [$name] /" | tee -a "$OUT/rect-findings.txt"
+    RECT_FAIL=$((RECT_FAIL + 1))
+    return 1
+  fi
   if python3 scripts/android-rect-check.py "$OUT/ui-$name.xml" "$w" "$h" "$name" "--expect=$LABELS" | tee -a "$OUT/rect-findings.txt"; then
     return 0
   fi
