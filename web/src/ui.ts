@@ -53,7 +53,7 @@ const ICONS: Record<string, string> = {
   power: '<path d="M12 4v8"/><path d="M7.5 6.8a7 7 0 1 0 9 0"/>',
 };
 
-export function icon(name: keyof typeof ICONS | string, size = 16): SVGSVGElement {
+export function icon(name: keyof typeof ICONS, size = 16): SVGSVGElement {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", "0 0 24 24");
   svg.setAttribute("width", String(size));
@@ -64,7 +64,7 @@ export function icon(name: keyof typeof ICONS | string, size = 16): SVGSVGElemen
   svg.setAttribute("stroke-linecap", "round");
   svg.setAttribute("stroke-linejoin", "round");
   svg.setAttribute("aria-hidden", "true");
-  svg.innerHTML = ICONS[name] ?? ICONS.file;
+  svg.innerHTML = ICONS[name];
   return svg;
 }
 

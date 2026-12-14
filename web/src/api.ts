@@ -49,7 +49,7 @@ export function setUnauthorizedHandler(fn: () => void) {
 
 export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
-  if (init.body && !(init.body instanceof Blob) && !(init.body instanceof ArrayBuffer) && typeof init.body === "string" && !headers.has("content-type")) {
+  if (init.body && typeof init.body === "string" && !headers.has("content-type")) {
     headers.set("content-type", "application/json");
   }
   const res = await fetch(path, { ...init, headers, credentials: "same-origin" });
