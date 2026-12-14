@@ -14,6 +14,9 @@ import java.io.IOException
  */
 fun reason(e: Throwable): String = when (e) {
     is Api.ApiException -> e.message?.takeIf { it.isNotBlank() } ?: "the server refused"
+    // A file that cannot be opened is not a network problem, and the row used to print
+    // the exception's own message, which is a filesystem path cut off mid-path.
+    is java.io.FileNotFoundException -> "the file could not be read from this device; sharing it again usually fixes it"
     is IOException -> "no connection to the server"
     else -> "something went wrong"
 }

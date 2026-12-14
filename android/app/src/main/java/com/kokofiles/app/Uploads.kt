@@ -108,13 +108,17 @@ object Uploads {
                 }
                 throw e
             } catch (e: Exception) {
+                android.util.Log.e("KFiles", "upload failed for ${file.name}", e)
                 val now = _tasks.value.firstOrNull { it.id == id }
                 if (now != null) {
                     upsert(
                         now.copy(
                             elapsedMs = System.currentTimeMillis() - started,
                             phase = UploadPhase.Failed,
-                            error = e.message ?: "Upload failed",
+                            // What a person reads is a reason, not an exception: the raw
+                            // message here was a filesystem path, clipped to the width of
+                            // the row. The detail still goes to the log for a bug report.
+                            error = com.kokofiles.app.data.reason(e),
                         ),
                     )
                 }
