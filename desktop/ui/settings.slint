@@ -4,7 +4,7 @@
 
 import { Theme } from "theme.slint";
 import { State, Logic } from "state.slint";
-import { Btn, Card, Label, MonoText, BodyText, Icon, Segmented } from "components.slint";
+import { Btn, Card, Label, MonoText, BodyText, Icon, Segmented, LoadError } from "components.slint";
 
 component SettingRow inherits Rectangle {
     in property <string> title;
@@ -47,6 +47,13 @@ export component SettingsPage inherits Rectangle {
             Text { text: "Settings"; font-family: Theme.font-display; font-size: 24px; color: Theme.fg; }
             Label { text: "APPEARANCE, STORAGE, BACKUPS, AND THE DANGER ZONE"; }
         }
+        // Settings was the one screen with no error state: a failed fetch left it
+        // showing an empty storage box and nothing about why.
+        if (State.load-error != "") : LoadError {
+            message: State.load-error;
+            detail: State.load-error-detail;
+            retry => { Logic.refresh(); }
+        }
         Rectangle { height: 8px; background: transparent; }
         Label { text: "DESIGN"; }
         HorizontalLayout {
@@ -88,9 +95,24 @@ export component SettingsPage inherits Rectangle {
         }
         Rectangle { height: 8px; background: transparent; }
         Label { text: "STORAGE"; }
+        // With no figures the card used to draw as an empty white box, which says
+        // nothing about whether the storage is empty or the fetch failed.
         Card {
             height: 72px;
-            HorizontalLayout {
+            if (State.storage-stats.length == 0) : HorizontalLayout {
+                padding: 16px;
+                spacing: 12px;
+                alignment: start;
+                Text {
+                    text: "Storage figures didn't load.";
+                    font-family: Theme.font-ui;
+                    font-size: 13px;
+                    color: Theme.muted;
+                    vertical-alignment: center;
+                }
+                Btn { text: "Try again"; clicked => { Logic.refresh(); } }
+            }
+            if (State.storage-stats.length > 0) : HorizontalLayout {
                 padding: 16px;
                 spacing: 24px;
                 for stat in State.storage-stats : VerticalLayout {
