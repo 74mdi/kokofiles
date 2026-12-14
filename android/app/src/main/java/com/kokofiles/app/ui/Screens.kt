@@ -338,6 +338,7 @@ fun ConnectScreen(prefs: Prefs, onPaired: () -> Unit) {
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun FilesScreen(
     api: Api,
@@ -664,13 +665,13 @@ fun FilesScreen(
                     selected.count { !it.startsWith("folder:") },
                 )
                 KfCard {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = tokens.space3.dp, vertical = tokens.space2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(tokens.space2.dp),
-                ) {
-                    KfLabel(pluralStringResource(R.plurals.selected_count, selected.size, selected.size))
-                    Spacer(Modifier.weight(1f))
+                // The three actions have fixed widths, so at a large text scale the row
+                // cannot fit them beside the count: at 2.0 the second button was drawn as
+                // "Mo" and the trash button was pushed off the screen entirely. Above 1.4
+                // the count gets its own line and the actions wrap under it; at the
+                // ordinary scale the bar is exactly the row it has always been.
+                val stacked = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.4f
+                val actions: @androidx.compose.runtime.Composable () -> Unit = {
                     KfBtn(context.getString(R.string.files_share), iconRes = R.drawable.kf_share) {
                         shareFor = files.firstOrNull { it.id in selected }
                     }
@@ -702,6 +703,28 @@ fun FilesScreen(
                             }
                         }
                     }
+                    }
+                }
+                if (stacked) {
+                    androidx.compose.foundation.layout.Column(
+                        Modifier.fillMaxWidth().padding(horizontal = tokens.space3.dp, vertical = tokens.space2.dp),
+                        verticalArrangement = Arrangement.spacedBy(tokens.space2.dp),
+                    ) {
+                        KfLabel(pluralStringResource(R.plurals.selected_count, selected.size, selected.size))
+                        androidx.compose.foundation.layout.FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(tokens.space2.dp),
+                            verticalArrangement = Arrangement.spacedBy(tokens.space2.dp),
+                        ) { actions() }
+                    }
+                } else {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = tokens.space3.dp, vertical = tokens.space2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(tokens.space2.dp),
+                    ) {
+                        KfLabel(pluralStringResource(R.plurals.selected_count, selected.size, selected.size))
+                        Spacer(Modifier.weight(1f))
+                        actions()
                     }
                 }
             }
