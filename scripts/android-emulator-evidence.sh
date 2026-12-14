@@ -277,6 +277,62 @@ switch_design "Ink" || echo "could not switch back to Ink"
 
 seed_server
 
+# What the screen cannot show. A dump plus the display size is enough to catch text that
+# leaves the screen, text the app has shortened with an ellipsis, and two labels drawn on
+# top of each other. Nodes inside a scrollable list are exempt from the edge check: a row
+# below the fold is off the screen on purpose.
+RECT_FAIL=0
+rect_check() {
+  local name=$1 size w h
+  adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-$name.xml" || true
+  if [ ! -s "$OUT/ui-$name.xml" ]; then
+    echo "RECT SKIPPED [$name] the dump came back empty"
+    return 0
+  fi
+  size=$(adb shell wm size 2>/dev/null | tr -d '\r' | sed -n 's/.*: //p' | head -1)
+  w=${size%x*}; h=${size#*x}
+  case "$w$h" in
+    ''|*[!0-9]*) echo "RECT SKIPPED [$name] could not read the display size"; return 0 ;;
+  esac
+  if python3 scripts/android-rect-check.py "$OUT/ui-$name.xml" "$w" "$h" "$name" | tee -a "$OUT/rect-findings.txt"; then
+    return 0
+  fi
+  RECT_FAIL=$((RECT_FAIL + 1))
+  return 1
+}
+
+# Every screen the bar carries, plus the two behind Settings, at whatever text scale is
+# set when it is called.
+text_sweep() {
+  local prefix=$1 pair label name
+  for pair in "Files:files" "Shares:shares" "Connect:connect" "Trash:trash" "Settings:settings"; do
+    label=${pair%%:*}; name=${pair##*:}
+    ensure_nav_bar
+    tap_label "$label" >/dev/null 2>&1 || echo "sweep: could not open $label"
+    sleep 2
+    rect_check "$prefix$name" || true
+  done
+  tap_label "Settings" >/dev/null 2>&1 || true
+  sleep 2
+  for pair in "Webhooks:webhooks" "Backups:backups"; do
+    label=${pair%%:*}; name=${pair##*:}
+    scroll_to_label "$label" >/dev/null 2>&1 || true
+    sleep 1
+    if tap_label "$label"; then
+      sleep 2
+      rect_check "$prefix$name" || true
+      adb shell input keyevent 4 >/dev/null 2>&1 || true
+      sleep 2
+    else
+      echo "sweep: could not open $label from Settings"
+    fi
+  done
+  tap_label "Files" >/dev/null 2>&1 || true
+  sleep 1
+}
+
 # The screens are photographed next, so the numbers have to be captured now: the
 # 1,200-file cap test later in this run changes what the server holds, and a figure
 # compared against the wrong moment is a figure checked against nothing.
@@ -656,6 +712,12 @@ sleep 4
 tap_label "Files" >/dev/null 2>&1 || true
 sleep 2
 select_bar_shot "font200-selection"
+# Every screen at 200% text, checked rather than looked at. The selection bar was found
+# by looking at one screenshot, which is a way to find exactly one defect: the same
+# picture also had "Conne…" and "Settin…" in the bar and names breaking through their
+# extensions. This walks the screens and reports what clips, so the next one is found by
+# the check and not by whoever happens to open the picture.
+text_sweep "font200-"
 adb shell settings put system font_scale 1.0 >/dev/null 2>&1 || true
 sleep 2
 adb shell am force-stop "$PKG" >/dev/null 2>&1 || true
@@ -707,6 +769,22 @@ shoot_trove() {
   shoot_settings "trove-"
 }
 shoot_trove || echo "trove capture incomplete"
+
+# The other design at 200% text, because both designs ship and a screen is not checked
+# until it has been checked in the design the person is actually using.
+adb shell settings put system font_scale 2.0 >/dev/null 2>&1 || true
+sleep 2
+adb shell am force-stop "$PKG" >/dev/null 2>&1 || true
+adb shell am start -W -n "$PKG/com.kokofiles.app.MainActivity" >/dev/null 2>&1 || true
+sleep 4
+tap_label "Files" >/dev/null 2>&1 || true
+sleep 2
+text_sweep "trove-font200-"
+adb shell settings put system font_scale 1.0 >/dev/null 2>&1 || true
+sleep 2
+adb shell am force-stop "$PKG" >/dev/null 2>&1 || true
+adb shell am start -W -n "$PKG/com.kokofiles.app.MainActivity" >/dev/null 2>&1 || true
+sleep 4
 
 tap_label "Files" || true
 sleep 2
@@ -943,6 +1021,10 @@ if [ "$BACK_FAIL" = "1" ]; then
 fi
 if [ "$RESUME_FAIL" = "1" ]; then
   echo "RESUME PROOF FAILED: an upload did not survive a dropped network and a reload"
+  STATUS=1
+fi
+if [ "$RECT_FAIL" != "0" ]; then
+  echo "TEXT SWEEP FAILED: $RECT_FAIL screen(s) at 200% text could not show their own words (rect-findings.txt)"
   STATUS=1
 fi
 exit $STATUS
