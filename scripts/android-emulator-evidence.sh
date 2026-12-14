@@ -250,7 +250,7 @@ capture "1-files" "Name"
 # one design only is a hole nobody notices until the comparison.
 shoot_tabs() {
   local prefix=$1
-  for pair in "Files:files:Name" "Shares:shares:LINKS ANYONE CAN OPEN" "Connect:connect:Connect server" "Trash:trash:Trash"; do
+  for pair in "Files:files:Name" "Shares:shares:Links anyone can open" "Connect:connect:Connect server" "Trash:trash:Trash"; do
     label=$(echo "$pair" | cut -d: -f1)
     name=$(echo "$pair" | cut -d: -f2)
     want=$(echo "$pair" | cut -d: -f3)
