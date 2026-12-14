@@ -156,6 +156,9 @@ export global State {
     in-out property <length> win-h: 860px;
     in-out property <bool> signed-in: false;
     in-out property <bool> busy: false;
+    // Set when a list load fails, so the screen can say so and offer a retry instead of
+    // showing an empty list and a toast that disappears.
+    in-out property <string> load-error: "";
     in-out property <string> server: "";
     in-out property <string> server-host: "";
     in-out property <string> version: "";

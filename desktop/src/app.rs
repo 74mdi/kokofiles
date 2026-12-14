@@ -1153,6 +1153,8 @@ fn fetch_view(
 }
 
 fn apply_loaded(ui: &AppWindow, ctx: &Arc<Ctx>, loaded: Loaded) {
+    // The load worked, so the screen stops saying it failed.
+    ui.global::<State>().set_load_error("".into());
     match loaded {
         Loaded::Files(listing, me) => {
             apply_me(ui, ctx, &me);
@@ -1194,9 +1196,40 @@ fn load_view(ui: &AppWindow, ctx: &Arc<Ctx>) {
         move || fetch_view(&api, view, &path, &query, &sort, dir),
         move |ui, result| match result {
             Ok(loaded) => apply_loaded(ui, &ctx, loaded),
-            Err(err) => toast(ui, &ctx, &err.message, true),
+            Err(err) => {
+                // A failed load is a state, not an event: the list is cleared rather
+                // than left showing rows from before the failure, and the screen says
+                // what went wrong with a way to try again.
+                let state = ui.global::<State>();
+                state.set_load_error(format!("Could not load this list: {}", err.message).into());
+                clear_list(&state, view);
+            }
         },
     );
+}
+
+/// Empty the model the failing view draws, so nothing stale sits under the error.
+fn clear_list(state: &State, view: crate::slint_generatedAppWindow::View) {
+    use crate::slint_generatedAppWindow::View;
+    match view {
+        View::Files => state.set_rows(ModelRc::new(VecModel::from(Vec::<crate::FileItem>::new()))),
+        View::Shares => {
+            state.set_shares(ModelRc::new(VecModel::from(Vec::<crate::ShareItem>::new())))
+        }
+        View::Trash => {
+            state.set_trash(ModelRc::new(VecModel::from(Vec::<crate::TrashItem>::new())))
+        }
+        View::Webhooks => {
+            state.set_tokens(ModelRc::new(VecModel::from(Vec::<crate::TokenItem>::new())));
+            state.set_endpoints(ModelRc::new(VecModel::from(
+                Vec::<crate::EndpointItem>::new(),
+            )));
+        }
+        View::Connect => state.set_devices(ModelRc::new(VecModel::from(
+            Vec::<crate::DeviceItem>::new(),
+        ))),
+        _ => {}
+    }
 }
 
 // ---- sheets, picker, uploads ----

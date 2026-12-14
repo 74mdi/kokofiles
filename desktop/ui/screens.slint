@@ -6,7 +6,7 @@
 
 import { Theme } from "theme.slint";
 import { State, Logic, View } from "state.slint";
-import { Btn, Card, Label, MonoText, BodyText, Badge, Icon, RowIcon, IconButton, EmptyState } from "components.slint";
+import { Btn, Card, Label, MonoText, BodyText, Badge, Icon, RowIcon, IconButton, EmptyState, LoadError } from "components.slint";
 
 component PageHeader inherits Rectangle {
     in property <string> title;
@@ -95,7 +95,11 @@ export component SharesPage inherits Rectangle {
             has-action: true;
             acted => { Logic.new-share(); }
         }
-        if (State.shares.length == 0) : EmptyState {
+        if (State.load-error != "") : LoadError {
+            message: State.load-error;
+            retry => { Logic.refresh(); }
+        }
+        if (State.shares.length == 0 && State.load-error == "") : EmptyState {
             title: "No share links";
             detail: "Pick a file and create a link that expires when you say.";
             height: 180px;
@@ -160,6 +164,10 @@ export component WebhooksPage inherits Rectangle {
             acted => { Logic.new-token(); }
         }
         Label { text: "INBOUND TOKENS"; }
+        if (State.load-error != "") : LoadError {
+            message: State.load-error;
+            retry => { Logic.refresh(); }
+        }
         Card {
             for token[index] in State.tokens : Rectangle {
                 height: Theme.row-height;
@@ -273,7 +281,11 @@ export component ConnectPage inherits Rectangle {
         Label { text: "PAIRED DEVICES"; }
         Card {
             vertical-stretch: 1;
-            if (State.devices.length == 0) : EmptyState {
+            if (State.load-error != "") : LoadError {
+            message: State.load-error;
+            retry => { Logic.refresh(); }
+        }
+        if (State.devices.length == 0 && State.load-error == "") : EmptyState {
                 title: "No devices paired";
                 detail: "Open KFiles on the phone, choose Connect, and scan the code.";
                 height: 140px;
@@ -316,7 +328,11 @@ export component TrashPage inherits Rectangle {
             has-action: State.trash.length > 0;
             acted => { Logic.empty-trash(); }
         }
-        if (State.trash.length == 0) : EmptyState {
+        if (State.load-error != "") : LoadError {
+            message: State.load-error;
+            retry => { Logic.refresh(); }
+        }
+        if (State.trash.length == 0 && State.load-error == "") : EmptyState {
             title: "Trash is empty";
             detail: "Deleted files land here first.";
             height: 180px;

@@ -16,7 +16,7 @@ import { SheetOverlay } from "sheet.slint";
 export { State, Logic }
 export { Theme }
 export { FileItem, Crumb, DesignItem, DetailRow, FormField, PickItem, LogItem, ShareItem, DeviceItem, TrashItem, TokenItem, EndpointItem, UploadRow, StatItem, SheetKind, Tone, View }
-import { Btn, Field, Icon, RowIcon, IconButton, Label, DisplayText, BodyText, MonoText, Card, Hairline, Badge, Dot, Progress, Check, EmptyState } from "components.slint";
+import { Btn, Field, Icon, RowIcon, IconButton, Label, DisplayText, BodyText, MonoText, Card, Hairline, Badge, Dot, Progress, Check, EmptyState, LoadError } from "components.slint";
 
 component RailLink inherits Rectangle {
     in property <string> text;
@@ -325,6 +325,11 @@ component FilesPage inherits Rectangle {
             }
         }
 
+        if (State.load-error != "") : LoadError {
+            message: State.load-error;
+            retry => { Logic.refresh(); }
+        }
+
         // Uploads were invisible: the model was filled per chunk in src/app.rs and no
         // screen drew it, so a large upload looked like a frozen window. One line per
         // file, the same restraint the web client uses.
@@ -420,7 +425,7 @@ component FilesPage inherits Rectangle {
                 }
             }
         }
-        if (State.rows.length == 0) : EmptyState {
+        if (State.rows.length == 0 && State.load-error == "") : EmptyState {
             vertical-stretch: 1;
             title: "This folder is empty";
             detail: "Upload files or create a webhook for your bots.";

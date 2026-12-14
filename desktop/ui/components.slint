@@ -334,6 +334,34 @@ export component Segmented inherits Rectangle {
 }
 
 // The empty state every list falls back to.
+// What a list says when its load failed: the message, and the one thing worth doing.
+export component LoadError inherits Rectangle {
+    in property <string> message;
+    callback retry;
+    height: 120px;
+    border-width: 1px;
+    border-color: Theme.line;
+    border-radius: Theme.radius-lg;
+    background: Theme.surface;
+    VerticalLayout {
+        padding: 20px;
+        spacing: 12px;
+        alignment: center;
+        Text {
+            text: root.message;
+            font-family: Theme.font-ui;
+            font-size: 13px;
+            color: Theme.fg;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+        HorizontalLayout {
+            alignment: center;
+            Btn { text: "Try again"; clicked => { root.retry(); } }
+        }
+    }
+}
+
 export component EmptyState inherits Rectangle {
     in property <string> title;
     in property <string> detail;
