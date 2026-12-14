@@ -23,7 +23,7 @@ type CtrlState = {
 };
 type DataState = { kind: "data"; ctrl: CtrlState; size: number };
 type DataSock = any;
-type Pending = { mode: "stor" | "retr" | "list"; writer?: any; chunks?: string[]; onDone?: () => void };
+type Pending = { mode: "stor" | "retr" | "list"; writer?: any; chunks?: string[]; hasher?: { update: (b: Uint8Array) => void }; onDone?: () => void };
 
 export function startFtp(app: App) {
   if (!app.cfg.ftp.enabled) return null;
@@ -60,7 +60,13 @@ export function startFtp(app: App) {
                 const ds = (sock.data as any) as DataState;
                 ds.size += chunk.length;
                 const pending = ds.ctrl.pending;
-                if (pending?.mode === "stor" && pending.writer) await pending.writer.write(chunk);
+                if (pending?.mode === "stor" && pending.writer) {
+                  // The bytes have to reach the hash as well as the file: an FTP upload
+                  // used to be recorded with the sha256 of nothing, so the store held
+                  // the file but called it e3b0c442... and dedupe could never hit.
+                  pending.hasher?.update(chunk);
+                  await pending.writer.write(chunk);
+                }
               },
               close(sock) {
                 const ds = (sock.data as any) as DataState | undefined;
@@ -107,7 +113,10 @@ export function startFtp(app: App) {
         if (st.kind === "data") {
           const ctrl = st.ctrl;
           st.size += chunk.length;
-          if (ctrl.pending?.mode === "stor" && ctrl.pending.writer) await ctrl.pending.writer.write(chunk);
+          if (ctrl.pending?.mode === "stor" && ctrl.pending.writer) {
+            ctrl.pending.hasher?.update(chunk);
+            await ctrl.pending.writer.write(chunk);
+          }
           return;
         }
         st.buf += chunk.toString("utf8");
@@ -271,7 +280,7 @@ export function startFtp(app: App) {
         const writer = Bun.file(tmp).writer();
         const hasher = newHasher();
         const finished = new Promise<void>((res) => {
-          st.pending = { mode: "stor", writer, onDone: () => res() };
+          st.pending = { mode: "stor", writer, hasher, onDone: () => res() };
         });
         reply(sock, "150 Ok to send data");
         await st.dataP;
