@@ -2,7 +2,8 @@
 // connection carries a small state object and the handler dispatches on it.
 import type { App } from "../types.ts";
 import type { FileRow, FolderRow } from "../http/common.ts";
-import { createFolder, folderByPath, getFile } from "../http/common.ts";
+import { createFolder, folderByPath } from "../http/common.ts";
+import { HttpError } from "../http/auth.ts";
 import { ingestFile } from "../storage/ingest.ts";
 import { mimeFor, newHasher, normalisePath, now, safeName } from "../util.ts";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
@@ -65,7 +66,7 @@ export function startFtp(app: App) {
                 const ds = (sock.data as any) as DataState | undefined;
                 ds?.ctrl.pending?.onDone?.();
               },
-              error() {},
+              error(_sock, err) { console.warn("[kfiles] ftp data connection error", err); },
             },
           });
           usedPorts.add(port);
@@ -126,7 +127,7 @@ export function startFtp(app: App) {
         if (st?.kind === "data") st.ctrl.pending?.onDone?.();
         if (st?.kind === "control") closePasv(st);
       },
-      error() {},
+      error(_sock, err) { console.warn("[kfiles] ftp control connection error", err); },
     },
   });
 
@@ -301,7 +302,12 @@ export function startFtp(app: App) {
         try {
           const folder = createFolder(app, userId, target.slice(0, target.lastIndexOf("/")) || "/", target.slice(target.lastIndexOf("/") + 1));
           reply(sock, `257 "${folder.path}" created`);
-        } catch { reply(sock, "550 Could not create directory"); }
+        } catch (err) {
+          // "already there" and "that name is not usable" are different answers, and a
+          // client shows whichever one it gets.
+          if (err instanceof HttpError && err.code === "exists") reply(sock, "550 Directory already exists");
+          else reply(sock, `550 ${err instanceof Error ? err.message : "Could not create directory"}`);
+        }
         return;
       }
       case "RMD": {
