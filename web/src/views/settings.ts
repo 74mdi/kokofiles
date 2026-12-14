@@ -2,7 +2,7 @@
 import { api } from "../api.ts";
 import { refreshChrome, signOut } from "../main.ts";
 import { applyAppearance, saveSettings, store } from "../state.ts";
-import { confirmDialog, emptyState, failureNotice, formatBytes, h, icon, toast } from "../ui.ts";
+import { confirmDialog, countOf, emptyState, failureNotice, formatBytes, h, icon, toast } from "../ui.ts";
 
 export async function settingsView(outlet: HTMLElement): Promise<void> {
   // The design card's ring and the applied design come from the same read, so a page
@@ -87,7 +87,7 @@ export async function settingsView(outlet: HTMLElement): Promise<void> {
 
   const backupButton = h("button", { class: "kf-btn", onClick: async () => {
     const est = await api.backupEstimate();
-    if (!(await confirmDialog("Backup all files", `This downloads every stored file as one zip: ${formatBytes(est.bytes)} across ${est.files} file(s).`, "Download backup"))) return;
+    if (!(await confirmDialog("Backup all files", `This downloads every stored file as one zip: ${formatBytes(est.bytes)} across ${countOf(est.files, "file")}.`, "Download backup"))) return;
     const a = h("a", { href: api.backupUrl(), download: "" });
     document.body.append(a);
     a.click();
@@ -162,7 +162,7 @@ export async function settingsView(outlet: HTMLElement): Promise<void> {
       // On disk figure reconcilable with what the filesystem actually carries.
       (store.storage.trash_bytes ?? 0) > 0
         ? h("p", { class: "kf-subtitle mt-2" },
-            `On disk includes ${formatBytes(store.storage.trash_bytes ?? 0)} held by ${store.storage.trash_files ?? 0} item(s) in the trash, freed when the retention runs out or you empty it.`)
+            `On disk includes ${formatBytes(store.storage.trash_bytes ?? 0)} held by ${countOf(store.storage.trash_files ?? 0, "item")} in the trash, freed when the retention runs out or you empty it.`)
         : null,
       stats
         ? h("div", { class: "kf-card mt-3 p-4" },

@@ -1,6 +1,6 @@
 // Trash: restore, delete forever, and the retention the server enforces.
 import { api } from "../api.ts";
-import { absoluteTime, confirmDialog, emptyState, formatBytes, h, icon, relativeTime, toast } from "../ui.ts";
+import { absoluteTime, confirmDialog, countOf, emptyState, formatBytes, h, icon, relativeTime, toast } from "../ui.ts";
 
 export async function trashView(outlet: HTMLElement): Promise<void> {
   const data = await api.trash();
@@ -69,7 +69,10 @@ export async function trashView(outlet: HTMLElement): Promise<void> {
       h("p", { class: "kf-mono text-[11px] mt-4", style: "color: var(--kf-muted)" },
         state.files.length + state.folders.length === 0
           ? `Nothing to clear. Deleted items are kept ${state.retention_days} days, then removed for good.`
-          : `${state.files.length} file${state.files.length === 1 ? "" : "s"} and ${state.folders.length} folder${state.folders.length === 1 ? "" : "s"} in the trash · cleared ${state.retention_days} days after deletion`),
+          : `${[
+              state.files.length ? countOf(state.files.length, "file") : "",
+              state.folders.length ? countOf(state.folders.length, "folder") : "",
+            ].filter(Boolean).join(" and ")} in the trash · cleared ${state.retention_days} days after deletion`),
     );
   };
 

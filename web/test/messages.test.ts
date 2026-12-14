@@ -1,7 +1,7 @@
 // One rule for what a person reads when something fails, tested at the choke point.
 import { afterEach, describe, expect, test } from "bun:test";
 import { ApiError } from "../src/api.ts";
-import { personMessage } from "../src/ui.ts";
+import { countOf, personMessage } from "../src/ui.ts";
 
 const realConsole = console.error;
 let logged: unknown[] = [];
@@ -68,4 +68,11 @@ test("the Test ping toast cannot carry a TypeError's text", () => {
   const said = personMessage(new TypeError("x is not a function at ping (webhooks.ts:81)"), "Could not send the ping.");
   expect(said).toBe("Could not send the ping.");
   expect(said).not.toContain("webhooks.ts");
+});
+
+test("a count reads as a sentence, not as a form field", () => {
+  expect(countOf(1, "file")).toBe("1 file");
+  expect(countOf(2, "file")).toBe("2 files");
+  expect(countOf(0, "item")).toBe("0 items");
+  expect(countOf(3, "file")).not.toContain("(s)");
 });

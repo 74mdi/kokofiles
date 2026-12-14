@@ -103,6 +103,12 @@ export function relativeTimeCompact(unix: number): string {
 }
 
 /** "in 5 minutes". relativeTime answers the past; an expiry needs the future. */
+/** A count that reads as a sentence: "1 file", "2 files", "0 files" left out by the caller.
+ *  The screens used to say "1 file(s)" and "0 folders", which is a form field talking. */
+export function countOf(n: number, one: string, many?: string): string {
+  return `${n} ${n === 1 ? one : many ?? `${one}s`}`;
+}
+
 export function timeUntil(unix: number): string {
   const diff = Math.round(unix - Date.now() / 1000);
   if (diff <= 0) return "expired";
