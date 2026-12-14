@@ -265,6 +265,15 @@ cannot happen. Its second line is a note about chunk size and hashing, which is 
 server's business, not the person's. It is also the largest decorative element on the
 screen. `files-390.png`, `files-320.png`.
 
+**Fixed** in `web: the drop zone is only drawn where a file can be dropped`. Below 768 px
+it is not rendered at all: the drop target is the whole content area, so a phone loses no
+function, and the largest decorative element on the screen is gone. Its second line was
+`4 MiB chunks, sha256 per chunk, resumes after a reload`, which describes the server's
+work; it now says what the person gets, "A large upload carries on where it stopped if the
+connection drops." Measured: at 390 the box is not drawn (was 102 px tall, full width); at
+768 and 1440 it is 484 px and 1096 px wide with the new line, no overflow at any width.
+`files-390.png`, `files-1440.png`.
+
 ### Medium
 
 **M1. Two kinds of row in one list offer different affordances.** Folder rows carry

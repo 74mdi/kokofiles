@@ -293,9 +293,12 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
     ...listing.files.map(gridCard),
   );
 
+  // The drop area is an instruction, not a control: the whole content area accepts a drop.
+  // Its second line used to describe chunk size and hashing, which is the server's
+  // business; what a person needs to know is that a broken upload picks up again.
   const drop = h("div", { class: "kf-drop mt-3" },
     h("p", { class: "text-[13px]" }, "Drop files to upload to ", h("span", { class: "kf-mono" }, path)),
-    h("p", { class: "kf-mono text-[11px] mt-1" }, "4 MiB chunks, sha256 per chunk, resumes after a reload"),
+    h("p", { class: "text-[12px] mt-1" }, "A large upload carries on where it stopped if the connection drops."),
   );
 
   const pinned = listing.folders.length > 0

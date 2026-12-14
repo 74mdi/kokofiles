@@ -605,6 +605,14 @@ body {
   text-align: center;
   color: var(--kf-muted);
 }
+/* A phone cannot drag a file onto a page, and this box was the largest thing on the
+   screen. Upload is the button in the header; the drop target itself is the whole content
+   area, so nothing is lost by not drawing it where nothing can be dropped. */
+@media (max-width: 767px) {
+  .kf-drop {
+    display: none;
+  }
+}
 .kf-drop[data-active="true"] {
   border-color: var(--kf-fg);
   color: var(--kf-fg);

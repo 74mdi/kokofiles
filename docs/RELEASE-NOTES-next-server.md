@@ -57,7 +57,16 @@ The phone notes live in the release body; these belong beside them.
 - Muted text sat just under 4.5:1 on every screen at both widths: 30 of the measured
   pieces of text failed, the worst at 3.49:1. The muted grey is one step darker in every
   light theme and the six phone labels are 11px instead of 10px, and nothing measured on
-  Files, Shares, Webhooks, Trash or Settings is under 4.5:1 any more.
+  Files, Shares, Webhooks, Trash or Settings is under 4.5:1 any more. Below 360px the phone
+  tabs keep their icon and drop the word, with the name still there for a screen reader and
+  on hover, instead of showing six cut-off words.
+- On a phone the page drew a large dashed "drop files to upload" box that a phone cannot
+  use, because nothing can be dragged onto a page, and its second line described chunk
+  sizes and hashing. The box is gone below 768px, and where it stays it says what a person
+  needs to know: a large upload carries on where it stopped if the connection drops.
+- Settings spread a label and the control it sets to opposite edges of a wide screen, 850px
+  apart with nothing between them. The page is capped at a readable width, so they read as
+  one row.
 - At 200 % zoom the page ran off the right edge by 79px on Files and 18px on Shares, with
   the header actions, file names and nav labels clipped. Headers and toolbars now wrap,
   and below 360px the phone tabs show their icons with the name kept for a screen reader
