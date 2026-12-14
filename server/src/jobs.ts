@@ -1,7 +1,7 @@
 // One background interval for everything scheduled: webhook retries, trash auto-clean, blob GC, scheduled backups.
 import type { App } from "./types.ts";
 import { deliverDue } from "./webhooks/dispatch.ts";
-import { now, uid } from "./util.ts";
+import { countOf, now, uid } from "./util.ts";
 import { zipToFile, type ZipEntry } from "./zip.ts";
 import { existsSync, mkdirSync, readdirSync, statSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -12,20 +12,30 @@ export function startJobs(app: App) {
   let stopped = false;
   let lastBackupCheck = 0;
 
+  // A tick that takes longer than the interval must not start a second copy of itself: the
+  // housekeeping below writes zips and deletes blobs, and two overlapping passes would do
+  // both twice. One flag, because there is one timer.
+  let running = false;
   const timer = setInterval(() => { void tick(); }, 5000);
   void tick();
 
   async function tick() {
-    if (stopped) return;
-    try { await deliverDue(app, 10); } catch (err) { console.error("[kfiles] webhook retry failed", err); }
-    try { await everyFewMinutes(); } catch (err) { console.error("[kfiles] job failed", err); }
+    if (stopped || running) return;
+    running = true;
+    try {
+      try { await deliverDue(app, 10); } catch (err) { console.error("[kfiles] webhook retry failed", err); }
+      try { await everyFewMinutes(); } catch (err) { console.error("[kfiles] job failed", err); }
+    } finally {
+      running = false;
+    }
   }
 
   async function everyFewMinutes() {
     const t = now();
     const last = db.query<{ last_run: number }, [string]>("SELECT last_run FROM jobs WHERE key = 'housekeeping'").get("housekeeping")?.last_run ?? 0;
     if (t - last < 300) return;
-    db.query("INSERT INTO jobs(key, last_run) VALUES('housekeeping', ?) ON CONFLICT(key) DO UPDATE SET last_run = excluded.last_run").run(t);
+    // The marker is written after the work, not before it. Written first, a throw anywhere
+    // below claimed the pass had happened and bought five minutes of not retrying.
 
     // trash auto-clean
     const days = app.cfg.storage.trash_retention_days;
@@ -33,7 +43,7 @@ export function startJobs(app: App) {
       const cutoff = t - days * 86400;
       const old = db.query<FileRow, [number]>("SELECT * FROM files WHERE deleted_at IS NOT NULL AND deleted_at < ?").all(cutoff);
       for (const f of old) db.query("DELETE FROM files WHERE id = ?").run(f.id);
-      if (old.length) console.log(`[kfiles] trash auto-clean removed ${old.length} file(s)`);
+      if (old.length) console.log(`[kfiles] trash auto-clean removed ${countOf(old.length, "file")}`);
     }
 
     // blob GC: any stored blob with no live or trashed file row pointing at it
@@ -43,9 +53,10 @@ export function startJobs(app: App) {
       const sha = path.slice(path.lastIndexOf("/") + 1);
       if (sha.length === 64 && !referenced.has(sha)) { rmSync(path, { force: true }); removed++; }
     }
-    if (removed) console.log(`[kfiles] blob GC removed ${removed} unreferenced blob(s)`);
+    if (removed) console.log(`[kfiles] blob GC removed ${countOf(removed, "unreferenced blob")}`);
 
     await scheduledBackup(t);
+    db.query("INSERT INTO jobs(key, last_run) VALUES('housekeeping', ?) ON CONFLICT(key) DO UPDATE SET last_run = excluded.last_run").run(t);
   }
 
   async function scheduledBackup(t: number) {
