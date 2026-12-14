@@ -41,6 +41,13 @@ data class KFilesTokens(
     // the edge between two rows. `line` measures 1.2:1 in both appearances, which is
     // fine for decoration and invisible for a control.
     val lineStrong: Color,
+    // What the design decides, named. These used to be `tokens.sheet.isEmpty()`
+    // branches inside the screens, so switching design changed what a screen said
+    // rather than only how it looked.
+    val eyebrow: Boolean = false,
+    val pinned: Boolean = false,
+    val statusMono: Boolean = true,
+    val rowRules: Boolean = true,
     val surface: Color,
     val surface2: Color,
     val accent: Color,
@@ -97,7 +104,7 @@ private val TroveLight = KFilesTokens(
     id = "trove",
     sheet = "trove",
     name = "Trove",
-    blurb = "Ink and paper, Alata and Instrument Sans, tonal surfaces, softer radii.", bg = Color(0xFFFAFAFA), fg = Color(0xFF111113), muted = Color(0xFF52525B), line = Color(0xFFE4E4E7), lineStrong = Color(0xFF8A817C),
+    blurb = "Ink and paper, Alata and Instrument Sans, tonal surfaces, softer radii.", eyebrow = true, pinned = true, statusMono = false, rowRules = false, bg = Color(0xFFFAFAFA), fg = Color(0xFF111113), muted = Color(0xFF52525B), line = Color(0xFFE4E4E7), lineStrong = Color(0xFF8A817C),
     surface = Color(0xFFFFFFFF), surface2 = Color(0xFFF4F4F5), accent = Color(0xFF18181B), accentFg = Color(0xFFFFFFFF),
     danger = Color(0xFFBA1A1A), success = Color(0xFF146C2E), radius = 6, radiusLg = 10, rowHeight = 48, rowPad = 12,
     display = Fonts.Alata, ui = Fonts.InstrumentSans, mono = Fonts.PlexMono,

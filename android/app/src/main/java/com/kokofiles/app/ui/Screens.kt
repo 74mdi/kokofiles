@@ -147,7 +147,6 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) {
 fun ConnectScreen(prefs: Prefs, onPaired: () -> Unit) {
     val tokens = LocalTokens.current
     val scope = rememberCoroutineScope()
-    val plain = tokens.sheet.isEmpty()
     var server by remember { mutableStateOf(prefs.serverUrl) }
     var code by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
@@ -210,7 +209,7 @@ fun ConnectScreen(prefs: Prefs, onPaired: () -> Unit) {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
             .padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 96.dp),
     ) {
-        if (!plain) KfLabel("Devices", modifier = Modifier.padding(bottom = 4.dp))
+        if (tokens.eyebrow) KfLabel("Devices", modifier = Modifier.padding(bottom = 4.dp))
         // The site's /connect shows a QR for a phone to scan. This is that phone,
         // so its own screen takes the code instead and lists the devices this
         // server has paired.
@@ -329,7 +328,6 @@ fun FilesScreen(
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
-    val plain = tokens.sheet.isEmpty()
 
     // rememberSaveable, not remember: rotating the phone used to drop the person back
     // at the Files root with their search and selection gone.
@@ -412,7 +410,7 @@ fun FilesScreen(
         contentPadding = PaddingValues(bottom = 96.dp),
     ) {
         item(key = "head") {
-        if (!plain) KfLabel("Workspace", modifier = Modifier.padding(bottom = 4.dp))
+        if (tokens.eyebrow) KfLabel("Workspace", modifier = Modifier.padding(bottom = 4.dp))
         // The title takes the full width and the two actions sit on their own line under
         // it, right-aligned on the sort box's gutter. Beside the title they left it about
         // 190px, which turned "emptyfolder" into "empty..." on a screen with room for it.
@@ -643,7 +641,7 @@ fun FilesScreen(
 
         item(key = "pinned") {
         // pinned: the site shows the first four folders as cards, Trove only
-        if (!plain && folders.isNotEmpty()) {
+        if (tokens.pinned && folders.isNotEmpty()) {
             Spacer(Modifier.height(16.dp))
             for (chunk in folders.take(4).chunked(2)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -1289,7 +1287,6 @@ private fun InkLine(name: String, value: String) {
 fun TransfersScreen(prefs: Prefs, onMessage: (String) -> Unit) {
     val tokens = LocalTokens.current
     val context = LocalContext.current
-    val plain = tokens.sheet.isEmpty()
     // Every control writes a pref and then bumps this, so the screen shows the value
     // that is now stored rather than the one it captured on the way in.
     var tick by remember { mutableStateOf(0) }
@@ -1419,13 +1416,13 @@ fun TransfersScreen(prefs: Prefs, onMessage: (String) -> Unit) {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
             .padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 96.dp),
     ) {
-        if (!plain) KfLabel("Backups", modifier = Modifier.padding(bottom = 4.dp))
+        if (tokens.eyebrow) KfLabel("Backups", modifier = Modifier.padding(bottom = 4.dp))
         Text("Backups", style = kfDisplay(24))
         Text(subtitle, style = kfMono11(), modifier = Modifier.padding(top = 2.dp))
 
         Spacer(Modifier.height(16.dp))
 
-        if (plain) {
+        if (tokens.rowRules) {
             Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("SETTING", style = kfMono11(), color = tokens.muted, modifier = Modifier.weight(1f))
                 Text("STATE", style = kfMono11(), color = tokens.muted)
@@ -1455,7 +1452,7 @@ fun TransfersScreen(prefs: Prefs, onMessage: (String) -> Unit) {
         }
 
         Spacer(Modifier.height(16.dp))
-        Text(statusLine, style = if (plain) kfMono11() else kfText(), color = tokens.muted)
+        Text(statusLine, style = if (tokens.statusMono) kfMono11() else kfText(), color = tokens.muted)
         lastError?.let {
             Spacer(Modifier.height(6.dp))
             Text("Stopped short: $it", style = kfText(), color = tokens.danger)
@@ -1475,7 +1472,7 @@ fun TransfersScreen(prefs: Prefs, onMessage: (String) -> Unit) {
         Text(
             "Photos are compared by content, so a photo is skipped only when the server already holds those exact bytes. " +
                 "Two photos with the same name are both backed up.",
-            style = if (plain) kfMono11() else kfText(), color = tokens.muted,
+            style = if (tokens.statusMono) kfMono11() else kfText(), color = tokens.muted,
         )
     }
 
@@ -1508,25 +1505,23 @@ fun TransfersScreen(prefs: Prefs, onMessage: (String) -> Unit) {
 @Composable
 private fun BackupSwitchRow(name: String, hint: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     val tokens = LocalTokens.current
-    val plain = tokens.sheet.isEmpty()
     Row(
         Modifier.fillMaxWidth().padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Column(Modifier.weight(1f)) {
-            Text(name, style = if (plain) kfText() else kfText())
+            Text(name, style = kfText())
             Text(hint, style = kfMono11(), color = tokens.muted, modifier = Modifier.padding(top = 2.dp))
         }
         Switch(checked = checked, onCheckedChange = onChange)
     }
-    if (plain) Divider(color = tokens.line)
+    if (tokens.rowRules) Divider(color = tokens.line)
 }
 
 @Composable
 private fun BackupFolderRow(folder: String, onEdit: () -> Unit) {
     val tokens = LocalTokens.current
-    val plain = tokens.sheet.isEmpty()
     Row(
         Modifier.fillMaxWidth().padding(vertical = 10.dp).clickable { onEdit() },
         verticalAlignment = Alignment.CenterVertically,
@@ -1539,7 +1534,7 @@ private fun BackupFolderRow(folder: String, onEdit: () -> Unit) {
         Spacer(Modifier.width(6.dp))
         Icon(painterResource(R.drawable.kf_chevron), contentDescription = "Change the backup folder", tint = tokens.muted, modifier = Modifier.size(12.dp))
     }
-    if (plain) Divider(color = tokens.line)
+    if (tokens.rowRules) Divider(color = tokens.line)
 }
 
 @Composable
@@ -1548,7 +1543,6 @@ fun SharesScreen(api: Api) {
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val plain = tokens.sheet.isEmpty()
     var shares by remember { mutableStateOf<List<ShareDto>>(emptyList()) }
     var loaded by remember { mutableStateOf(false) }
     var pickable by remember { mutableStateOf<List<FileDto>>(emptyList()) }
@@ -1587,7 +1581,7 @@ fun SharesScreen(api: Api) {
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
-                if (!plain) KfLabel("Sharing", modifier = Modifier.padding(bottom = 4.dp))
+                if (tokens.eyebrow) KfLabel("Sharing", modifier = Modifier.padding(bottom = 4.dp))
                 Text("Shares", style = kfDisplay(24))
                 // "Links anyone can open": the expiry and password clauses were a second
                 // and third line of tracked capitals at 200%, and the rows already say
@@ -1783,7 +1777,6 @@ fun SharesScreen(api: Api) {
 fun TrashScreen(api: Api) {
     val tokens = LocalTokens.current
     val scope = rememberCoroutineScope()
-    val plain = tokens.sheet.isEmpty()
     var files by remember { mutableStateOf<List<FileDto>>(emptyList()) }
     var folders by remember { mutableStateOf<List<FolderDto>>(emptyList()) }
     var retentionDays by remember { mutableStateOf(0) }
@@ -1813,7 +1806,7 @@ fun TrashScreen(api: Api) {
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
-                if (!plain) KfLabel("Recovery", modifier = Modifier.padding(bottom = 4.dp))
+                if (tokens.eyebrow) KfLabel("Recovery", modifier = Modifier.padding(bottom = 4.dp))
                 Text("Trash", style = kfDisplay(24))
                 Text(
                     if (retentionDays > 0) "Deleted files stay $retentionDays days, then the server clears them".uppercase()
@@ -1944,7 +1937,6 @@ fun WebhooksScreen(api: Api) {
     val tokens = LocalTokens.current
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
-    val plain = tokens.sheet.isEmpty()
     var tokenList by remember { mutableStateOf<List<WebhookTokenDto>>(emptyList()) }
     var endpoints by remember { mutableStateOf<List<EndpointDto>>(emptyList()) }
     var loaded by remember { mutableStateOf(false) }
@@ -1972,7 +1964,7 @@ fun WebhooksScreen(api: Api) {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
             .padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 96.dp),
     ) {
-        if (!plain) KfLabel("Automation", modifier = Modifier.padding(bottom = 4.dp))
+        if (tokens.eyebrow) KfLabel("Automation", modifier = Modifier.padding(bottom = 4.dp))
         Text("Webhooks", style = kfDisplay(24))
         Text(
             "Bots upload with a token. Every event can notify a bot.".uppercase(),
@@ -2314,7 +2306,6 @@ fun SettingsScreen(
     val tokens = LocalTokens.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val plain = tokens.sheet.isEmpty()
     var stats by remember { mutableStateOf<StatsDto?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
     var accentOpen by remember { mutableStateOf(false) }
@@ -2330,7 +2321,7 @@ fun SettingsScreen(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
             .padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 96.dp),
     ) {
-        if (!plain) KfLabel("System", modifier = Modifier.padding(bottom = 4.dp))
+        if (tokens.eyebrow) KfLabel("System", modifier = Modifier.padding(bottom = 4.dp))
         Text("Settings", style = kfDisplay(24))
         Text(
             "Appearance, storage, backups, and the danger zone".uppercase(),
@@ -2475,7 +2466,7 @@ fun SettingsScreen(
             Text(
                 "On disk includes " + humanSize(trashBytes) + " held by " + (stats?.storage?.trashFiles ?: 0) +
                     " item(s) in the trash, freed when the retention runs out or you empty it.",
-                style = if (plain) kfMono11() else kfText(), color = tokens.muted,
+                style = if (tokens.statusMono) kfMono11() else kfText(), color = tokens.muted,
             )
         }
 
