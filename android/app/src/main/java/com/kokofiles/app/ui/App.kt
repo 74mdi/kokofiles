@@ -270,17 +270,35 @@ fun KFilesRoot(prefs: Prefs) {
 
     // A paused upload continues when a network comes back, without the person having to
     // watch the screen for it. The callback is registered only while something is paused.
+    //
+    // "Back" means validated, not merely connected: a captive portal or a wifi that
+    // associates with no route would otherwise fire a resume that fails, land back on
+    // Paused, and flicker between two states forever. Each network return gets one
+    // attempt, and a failed attempt leaves the row paused for the button or the next
+    // change rather than retrying in a loop.
     val connectivity = context.getSystemService(android.content.Context.CONNECTIVITY_SERVICE)
         as? android.net.ConnectivityManager
     val paused = Uploads.tasks.collectAsState().value.any { it.phase == UploadPhase.Paused }
     DisposableEffect(connectivity, paused) {
         if (connectivity == null || !paused) return@DisposableEffect onDispose {}
+        val tried = mutableSetOf<android.net.Network>()
         val callback = object : android.net.ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: android.net.Network) {
-                Uploads.tasks.value.filter { it.phase == UploadPhase.Paused }.forEach { Uploads.resume(it.id) }
+                if (!tried.add(network)) return
+                Uploads.tasks.value
+                    .filter { it.phase == UploadPhase.Paused }
+                    .forEach { Uploads.resume(it.id) }
+            }
+            // The same network coming back later is a new return, and earns a new try.
+            override fun onLost(network: android.net.Network) {
+                tried.remove(network)
             }
         }
-        runCatching { connectivity.registerDefaultNetworkCallback(callback) }
+        val request = android.net.NetworkRequest.Builder()
+            .addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            .build()
+        runCatching { connectivity.registerNetworkCallback(request, callback) }
         onDispose { runCatching { connectivity.unregisterNetworkCallback(callback) } }
     }
 
