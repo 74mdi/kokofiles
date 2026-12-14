@@ -730,6 +730,7 @@ fun FilesScreen(
         }
 
         }
+        }
 
         item(key = "notice") {
         // The server reports what the folder holds and the app shows what it is
