@@ -92,10 +92,13 @@ def main():
                 findings.append(("TRUNCATED", text, box))
             # A node showing the start of a known label. "Share" is a whole label of its
             # own and also the start of "Shares", so an exact match is not a shortening.
-            for want in expect:
-                if text != want and want.startswith(text) and len(text) >= 3:
-                    findings.append(("PREFIX", f"{text!r} (label is {want!r})", box))
-                    break
+            # "Share" is a label of its own and also the first five letters of "Shares";
+            # a word that is exactly one of the screen's labels is not a shortened one.
+            if text not in expect:
+                for want in expect:
+                    if want.startswith(text) and len(text) >= 3:
+                        findings.append(("PREFIX", f"{text!r} (label is {want!r})", box))
+                        break
             texts.append((text, box))
         for child in node:
             walk(child, scrollable)
