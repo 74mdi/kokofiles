@@ -26,6 +26,7 @@ pub struct Options {
     /// a feature: it exists so "there is a tab order" can be looked at instead of
     /// believed.
     pub tab_probe: Option<PathBuf>,
+    pub dialog_probe: Option<PathBuf>,
     /// `--menu-probe DIR`: open the sort menu, photograph it, close it with Escape,
     /// photograph that. Behind a flag no normal launch reaches, like the other probes.
     pub menu_probe: Option<PathBuf>,
@@ -592,6 +593,9 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     }
     if let Some(dir) = opts.tab_probe.clone() {
         tab_probe(&ui, dir);
+    }
+    if let Some(dir) = opts.dialog_probe.clone() {
+        dialog_probe(&ui, dir);
     }
     if let Some(dir) = opts.menu_probe.clone() {
         menu_probe(&ui, dir);
@@ -1243,6 +1247,52 @@ fn tab_probe(ui: &AppWindow, dir: PathBuf) {
             }
             ui.window()
                 .dispatch_event(slint::platform::WindowEvent::KeyPressed { text: "\t".into() });
+        },
+    );
+}
+
+/// Opens one sheet, then asks for a second while the first is open, and records what
+/// the app did about it. "One dialog at a time" is a rule about state, and the only
+/// honest way to check it is to break it on purpose: two sheets requested in a row.
+fn dialog_probe(ui: &AppWindow, dir: PathBuf) {
+    let _ = std::fs::create_dir_all(&dir);
+    let weak = ui.as_weak();
+    let index = std::cell::Cell::new(0usize);
+    let timer = std::rc::Rc::new(slint::Timer::default());
+    let stopper = timer.clone();
+    timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(900),
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let n = index.get();
+            let kind = format!("{:?}", ui.global::<State>().get_sheet());
+            if let Ok(buffer) = ui.window().take_snapshot() {
+                if let Some(image) = image::RgbaImage::from_raw(
+                    buffer.width(),
+                    buffer.height(),
+                    buffer.as_bytes().to_vec(),
+                ) {
+                    let _ = image.save(dir.join(format!("{:02}-{}.png", n, kind.to_lowercase())));
+                }
+            }
+            eprintln!("dialog {}: sheet = {}", n, kind);
+            index.set(n + 1);
+            match n {
+                0 => {
+                    // The first sheet, through the same callback the button calls.
+                    ui.global::<Logic>().invoke_new_share();
+                }
+                1 => {
+                    // A second request while the first is open. If sheets could stack,
+                    // this is where it would show.
+                    ui.global::<Logic>().invoke_new_folder();
+                }
+                _ => {
+                    stopper.stop();
+                    slint::quit_event_loop().ok();
+                }
+            }
         },
     );
 }

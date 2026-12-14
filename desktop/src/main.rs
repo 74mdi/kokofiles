@@ -23,6 +23,7 @@ fn main() {
     let mut upload: Option<PathBuf> = None;
     let mut size: Option<(f32, f32)> = None;
     let mut tab_probe: Option<PathBuf> = None;
+    let mut dialog_probe: Option<PathBuf> = None;
     let mut menu_probe: Option<PathBuf> = None;
     let mut search_probe: Option<PathBuf> = None;
     let mut select_probe: Option<PathBuf> = None;
@@ -45,6 +46,7 @@ fn main() {
             "--downloads-probe" => downloads_probe = args.next().map(PathBuf::from),
             // Review tool: walk the focus chain and capture every stop.
             "--tab-probe" => tab_probe = args.next().map(PathBuf::from),
+            "--dialog-probe" => dialog_probe = args.next().map(PathBuf::from),
             "--menu-probe" => menu_probe = args.next().map(PathBuf::from),
             "--search-probe" => search_probe = args.next().map(PathBuf::from),
             "--select-probe" => select_probe = args.next().map(PathBuf::from),
@@ -126,6 +128,7 @@ fn main() {
         scroll,
         size,
         tab_probe,
+        dialog_probe,
         menu_probe,
         search_probe,
         select_probe,
