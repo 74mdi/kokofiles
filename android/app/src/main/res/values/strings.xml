@@ -195,6 +195,10 @@
     <string name="settings_design_sample_meta">4 KB \u00b7 1m</string>
     <string name="settings_design_sample_action">Upload</string>
     <string name="settings_design_sample_badge">shared</string>
+    <!-- The specimen's eyebrow and its pinned folder: the two structural differences
+         between the designs, shown with the words the app already uses. -->
+    <string name="settings_design_sample_eyebrow">Workspace</string>
+    <string name="settings_design_sample_folder">Archive</string>
     <string name="settings_in_use">in use</string>
     <string name="settings_theme">Theme</string>
     <string name="settings_theme_hint">Follows the system unless you pick one.</string>

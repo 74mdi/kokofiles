@@ -1694,6 +1694,53 @@ private fun DesignSpecimen(tokens: KFilesTokens, modifier: Modifier = Modifier) 
             .padding(horizontal = tokens.space3.dp, vertical = tokens.space2.dp),
         verticalArrangement = Arrangement.spacedBy(tokens.space2.dp),
     ) {
+        // The two designs differ in structure, not only in type: Trove draws the
+        // eyebrow above the title and a grid of pinned folders above the list, and Ink
+        // draws neither. The specimen shows the tokens' own flags rather than a
+        // difference written here for the occasion.
+        if (tokens.eyebrow) {
+            Text(
+                context.getString(R.string.settings_design_sample_eyebrow).uppercase(),
+                style = TextStyle(
+                    fontFamily = tokens.mono,
+                    fontSize = 9.sp,
+                    letterSpacing = 0.9.sp,
+                ),
+                color = tokens.muted,
+                maxLines = 1,
+            )
+        }
+        if (tokens.pinned) {
+            // Above the row, because that is where the app puts it: a pinned grid sits
+            // over the list on Files, so a card beside the row would show a layout the
+            // app does not have.
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(tokens.radiusLg.dp))
+                    .background(tokens.surface)
+                    .border(1.dp, tokens.line, RoundedCornerShape(tokens.radiusLg.dp))
+                    .padding(tokens.space2.dp),
+            ) {
+                Text(
+                    context.getString(R.string.files_pinned).uppercase(),
+                    style = TextStyle(
+                        fontFamily = tokens.mono,
+                        fontSize = 9.sp,
+                        letterSpacing = 0.9.sp,
+                    ),
+                    color = tokens.muted,
+                    maxLines = 1,
+                )
+                Text(
+                    context.getString(R.string.settings_design_sample_folder),
+                    style = TextStyle(fontFamily = tokens.ui, fontSize = 12.sp),
+                    color = tokens.fg,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
         Row(
             Modifier.fillMaxWidth().height(tokens.rowHeight.dp),
             verticalAlignment = Alignment.CenterVertically,
