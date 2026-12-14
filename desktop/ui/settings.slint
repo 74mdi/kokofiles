@@ -5,7 +5,7 @@
 import { Theme } from "theme.slint";
 import { Probe } from "state.slint";
 import { State, Logic, Probe } from "state.slint";
-import { Btn, Card, Label, MonoText, BodyText, Icon, Segmented, SegmentedStack, LoadError } from "components.slint";
+import { Btn, Card, Label, MonoText, BodyText, Icon, Segmented, SegmentedStack, LoadError, ListSkeleton } from "components.slint";
 
 component SettingRow inherits Rectangle {
     in property <string> title;
@@ -94,13 +94,16 @@ export component SettingsPage inherits Rectangle {
             detail: State.load-error-detail;
             retry => { Logic.refresh(); }
         }
+        // Before the figures arrive the screen used to show its boxes empty, which reads
+        // as "nothing stored" rather than "not read yet". The skeleton says which.
+        if (State.list_loading && State.load-error == "") : ListSkeleton { rows: 3; }
         Rectangle { height: 8px; background: transparent; }
-        Label { text: "DESIGN"; }
-        if (!root.narrow) : HorizontalLayout {
+        if (!State.list_loading) : Label { text: "DESIGN"; }
+        if (!root.narrow && !State.list_loading) : HorizontalLayout {
             spacing: 8px;
             for design in State.designs : DesignCard { width: root.design-card-w; name: design.name; blurb: design.blurb; id: design.id; }
         }
-        if (root.narrow) : VerticalLayout {
+        if (root.narrow && !State.list_loading) : VerticalLayout {
             spacing: 8px;
             for design in State.designs : DesignCard { width: 100%; name: design.name; blurb: design.blurb; id: design.id; }
         }
@@ -161,10 +164,10 @@ export component SettingsPage inherits Rectangle {
             if (State.win-w > 480px) : Segmented { options: ["auto", "reduce"]; labels: ["Follow system", "Reduce"]; value: State.motion; picked(v) => { Logic.set-motion(v); } }
         }
         Rectangle { height: 8px; background: transparent; }
-        if (State.load-error == "") : Label { text: "STORAGE"; }
+        if (State.load-error == "" && !State.list_loading) : Label { text: "STORAGE"; }
         // With no figures the card used to draw as an empty white box, which says
         // nothing about whether the storage is empty or the fetch failed.
-        if (State.load-error == "") : Card {
+        if (State.load-error == "" && !State.list_loading) : Card {
             height: 72px;
             if (State.storage-stats.length == 0) : HorizontalLayout {
                 padding: 16px;
@@ -191,7 +194,7 @@ export component SettingsPage inherits Rectangle {
             }
         }
         Rectangle { height: 8px; background: transparent; }
-        if (State.load-error == "") : Label { text: "BY TYPE"; }
+        if (State.load-error == "" && !State.list_loading) : Label { text: "BY TYPE"; }
         if (State.load-error == "") : Card {
             for stat in State.type-stats : Rectangle {
                 height: 26px;
