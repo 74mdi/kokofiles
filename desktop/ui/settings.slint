@@ -5,7 +5,7 @@
 import { Theme } from "theme.slint";
 import { Probe } from "state.slint";
 import { State, Logic, Probe } from "state.slint";
-import { Btn, Card, Label, MonoText, BodyText, Icon, Segmented, LoadError } from "components.slint";
+import { Btn, Card, Label, MonoText, BodyText, Icon, Segmented, SegmentedStack, LoadError } from "components.slint";
 
 component SettingRow inherits Rectangle {
     in property <string> title;
@@ -105,10 +105,12 @@ export component SettingsPage inherits Rectangle {
             for design in State.designs : DesignCard { width: 100%; name: design.name; blurb: design.blurb; id: design.id; }
         }
         SettingRow { title: "Theme"; hint: "Follows the system unless you pick one.";
-            Segmented { options: ["light", "dark", "system"]; labels: ["Light", "Dark", "System"]; value: State.theme; picked(v) => { Logic.set-theme(v); } }
+            if (State.win-w <= 480px) : SegmentedStack { options: ["light", "dark", "system"]; labels: ["Light", "Dark", "System"]; value: State.theme; picked(v) => { Logic.set-theme(v); } }
+            if (State.win-w > 480px) : Segmented { options: ["light", "dark", "system"]; labels: ["Light", "Dark", "System"]; value: State.theme; picked(v) => { Logic.set-theme(v); } }
         }
         SettingRow { title: "Neutral scale"; hint: "One scale for the whole palette.";
-            Segmented { options: ["zinc", "stone", "neutral", "slate"]; labels: ["Zinc", "Stone", "Neutral", "Slate"]; value: State.scale; picked(v) => { Logic.set-scale(v); } }
+            if (State.win-w <= 480px) : SegmentedStack { options: ["zinc", "stone", "neutral", "slate"]; labels: ["Zinc", "Stone", "Neutral", "Slate"]; value: State.scale; picked(v) => { Logic.set-scale(v); } }
+            if (State.win-w > 480px) : Segmented { options: ["zinc", "stone", "neutral", "slate"]; labels: ["Zinc", "Stone", "Neutral", "Slate"]; value: State.scale; picked(v) => { Logic.set-scale(v); } }
         }
         SettingRow { title: "Accent"; hint: "Used only for selection, focus and active indicators.";
             HorizontalLayout {
@@ -150,11 +152,13 @@ export component SettingsPage inherits Rectangle {
             }
         }
         SettingRow { title: "Density"; hint: "Comfortable on web, compact for long lists.";
-            Segmented { options: ["comfortable", "compact"]; labels: ["Comfortable", "Compact"]; value: State.density; picked(v) => { Logic.set-density(v); } }
+            if (State.win-w <= 480px) : SegmentedStack { options: ["comfortable", "compact"]; labels: ["Comfortable", "Compact"]; value: State.density; picked(v) => { Logic.set-density(v); } }
+            if (State.win-w > 480px) : Segmented { options: ["comfortable", "compact"]; labels: ["Comfortable", "Compact"]; value: State.density; picked(v) => { Logic.set-density(v); } }
         }
         SettingRow { title: "Motion"; hint: "Reduce turns off the stagger and the route transitions.";
             // "auto" is the stored value; "Follow system" is what the web client shows.
-            Segmented { options: ["auto", "reduce"]; labels: ["Follow system", "Reduce"]; value: State.motion; picked(v) => { Logic.set-motion(v); } }
+            if (State.win-w <= 480px) : SegmentedStack { options: ["auto", "reduce"]; labels: ["Follow system", "Reduce"]; value: State.motion; picked(v) => { Logic.set-motion(v); } }
+            if (State.win-w > 480px) : Segmented { options: ["auto", "reduce"]; labels: ["Follow system", "Reduce"]; value: State.motion; picked(v) => { Logic.set-motion(v); } }
         }
         Rectangle { height: 8px; background: transparent; }
         if (State.load-error == "") : Label { text: "STORAGE"; }

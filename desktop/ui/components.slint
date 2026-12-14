@@ -373,10 +373,10 @@ export component Segmented inherits Rectangle {
     // row has left at 320 and 400 - Slate was laid out at x 384 in a 400 px window and
     // the whole control ran past the edge - and a control that cannot fit its row has
     // to change its own shape rather than push the page wider. Above it nothing changes.
-    property <bool> narrow: State.win-w <= 480px;
-    height: root.narrow ? root.options.length * (Theme.btn-height + 4px) - 4px : Theme.btn-height;
+    height: Theme.btn-height;
+    width: seg.preferred-width;
     background: transparent;
-    if (!root.narrow) : HorizontalLayout {
+    seg := HorizontalLayout {
         spacing: 4px;
         alignment: start;
         for option[index] in root.options : Btn {
@@ -385,14 +385,24 @@ export component Segmented inherits Rectangle {
             clicked => { root.picked(option); }
         }
     }
-    if (root.narrow) : VerticalLayout {
-        spacing: 4px;
-        alignment: start;
-        for option[index] in root.options : Btn {
-            text: index < root.labels.length ? root.labels[index] : option;
-            pressed: option == root.value;
-            clicked => { root.picked(option); }
-        }
+}
+
+// The same control with its options stacked, for a window where four options on one
+// line are wider than the row has left. Two components rather than one with a branch
+// inside it: a layout inside a conditional reported a width of 0 and gave every option
+// a 0 px box, so the probe called Settings clean at 320 while the picture showed the
+// options cut off by the window. The host picks which one to place, by width.
+export component SegmentedStack inherits VerticalLayout {
+    in property <[string]> options;
+    in property <[string]> labels: root.options;
+    in property <string> value;
+    callback picked(string);
+    spacing: 4px;
+    alignment: start;
+    for option[index] in root.options : Btn {
+        text: index < root.labels.length ? root.labels[index] : option;
+        pressed: option == root.value;
+        clicked => { root.picked(option); }
     }
 }
 
