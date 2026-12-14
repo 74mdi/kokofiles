@@ -419,7 +419,11 @@ fun FilesScreen(
     fun save(name: String, bytes: ByteArray) {
         scope.launch {
             val where = runCatching { saveToDownloads(context, name, bytes) }.getOrNull()
-            notice = if (where != null) "Saved $name to Downloads" else "Could not save $name"
+            notice = if (where != null) {
+                context.getString(R.string.files_saved, name)
+            } else {
+                context.getString(R.string.files_could_not_save, name)
+            }
         }
     }
 
@@ -432,7 +436,7 @@ fun FilesScreen(
         contentPadding = PaddingValues(bottom = 96.dp),
     ) {
         item(key = "head") {
-        if (tokens.eyebrow) KfLabel("Workspace", modifier = Modifier.padding(bottom = 4.dp))
+        if (tokens.eyebrow) KfLabel(context.getString(R.string.files_workspace), modifier = Modifier.padding(bottom = 4.dp))
         // The title takes the full width and the two actions sit on their own line under
         // it, right-aligned on the sort box's gutter. Beside the title they left it about
         // 190px, which turned "emptyfolder" into "empty..." on a screen with room for it.
@@ -446,12 +450,13 @@ fun FilesScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (path != "/") {
                         KfIconBtn(
-                            R.drawable.kf_chevron, "Back to the folder above", size = 14,
+                            R.drawable.kf_chevron, context.getString(R.string.files_back_to_parent), size = 14,
                         ) { path = path.trimEnd('/').substringBeforeLast('/').ifEmpty { "/" } }
                         Spacer(Modifier.width(4.dp))
                     }
                     Text(
-                        if (path == "/") "Files" else path.trimEnd('/').substringAfterLast('/'),
+                        if (path == "/") context.getString(R.string.files_title)
+                        else path.trimEnd('/').substringAfterLast('/'),
                         style = kfDisplay(24), maxLines = 1, overflow = TextOverflow.Ellipsis,
                         // Weighted so the text can never draw past its box: unweighted in
                         // a Row it was measured at its full width and ran under the
@@ -496,7 +501,7 @@ fun FilesScreen(
             Modifier.fillMaxWidth().padding(top = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
         ) {
-            KfBtn("Folder", iconRes = R.drawable.kf_plus) { newFolderOpen = true }
+            KfBtn(context.getString(R.string.files_new_folder_short), iconRes = R.drawable.kf_plus) { newFolderOpen = true }
             KfBtn(uploadLabel, primary = true, iconRes = R.drawable.kf_upload, onClick = onPickUpload)
         }
         }
@@ -531,13 +536,13 @@ fun FilesScreen(
         ) {
             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                 KfInput(
-                    query, { query = it }, "Search this folder",
+                    query, { query = it }, context.getString(R.string.files_search_this_folder),
                     modifier = Modifier.weight(1f), imeAction = ImeAction.Search,
                     onIme = { scope.launch { refresh() } },
                 )
                 KfIconBtn(
                     if (gridView) R.drawable.kf_list else R.drawable.kf_grid,
-                    if (gridView) "Switch to list" else "Switch to grid",
+                    if (gridView) context.getString(R.string.files_switch_to_list) else context.getString(R.string.files_switch_to_grid),
                     size = 16,
                     bordered = true,
                     // 34dp, not the default 48: this sits beside a 34dp field and a
@@ -554,10 +559,11 @@ fun FilesScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            KfBtn("Zip", iconRes = R.drawable.kf_download) {
+            KfBtn(context.getString(R.string.files_zip), iconRes = R.drawable.kf_download) {
                 scope.launch {
                     val zipId = folders.firstOrNull { path == "/" }?.id
-                    if (zipId != null) save("folder.zip", api.folderZipBytes(zipId)) else notice = "Nothing to zip here"
+                    if (zipId != null) save("folder.zip", api.folderZipBytes(zipId))
+                    else notice = context.getString(R.string.files_nothing_to_zip)
                 }
             }
             Box {
@@ -571,7 +577,12 @@ fun FilesScreen(
                     onDismissRequest = { sortOpen = false },
                     modifier = Modifier.width(132.dp),
                 ) {
-                    for ((key, label) in listOf("name" to "Name", "size" to "Size", "date" to "Modified", "type" to "Type")) {
+                    for ((key, label) in listOf(
+                        "name" to context.getString(R.string.files_sort_name),
+                        "size" to context.getString(R.string.files_sort_size),
+                        "date" to context.getString(R.string.files_sort_modified),
+                        "type" to context.getString(R.string.files_sort_type),
+                    )) {
                         val current = key == sort
                         Row(
                             Modifier
@@ -591,7 +602,8 @@ fun FilesScreen(
                             )
                             if (current) {
                                 Icon(
-                                    painterResource(R.drawable.kf_check), contentDescription = "Sorted by $label",
+                                    painterResource(R.drawable.kf_check),
+                                    contentDescription = context.getString(R.string.files_sorted_by, label),
                                     tint = tokens.fg, modifier = Modifier.size(12.dp),
                                 )
                             }
@@ -632,13 +644,15 @@ fun FilesScreen(
                 ) {
                     KfLabel(pluralStringResource(R.plurals.selected_count, selected.size, selected.size))
                     Spacer(Modifier.weight(1f))
-                    KfBtn("Share", iconRes = R.drawable.kf_share) {
+                    KfBtn(context.getString(R.string.files_share), iconRes = R.drawable.kf_share) {
                         shareFor = files.firstOrNull { it.id in selected }
                     }
-                    KfBtn("Move to\u2026") { moveOpen = true }
-                    KfBtn("Trash", danger = true, iconRes = R.drawable.kf_trash) {
+                    KfBtn(context.getString(R.string.files_move_to)) { moveOpen = true }
+                    KfBtn(context.getString(R.string.files_trash), danger = true, iconRes = R.drawable.kf_trash) {
                         val ids = selected.filter { !it.startsWith("folder:") }
-                        scope.attempt({ notice = "Could not move the selection to the trash: $it" }) {
+                        scope.attempt({
+                            notice = context.getString(R.string.files_could_not_trash_selection, it)
+                        }) {
                             api.batch(ids, "delete")
                             selected = emptySet()
                             refresh()
@@ -665,7 +679,7 @@ fun FilesScreen(
         val allItems = totalFiles + totalFolders
         if (allItems > shownItems) {
             Text(
-                "Showing the first $shownItems of $allItems items. Move some into folders to see the rest.",
+                context.getString(R.string.files_showing_first, shownItems, allItems),
                 style = kfMono11(), modifier = Modifier.padding(top = 8.dp),
             )
         }
@@ -689,7 +703,7 @@ fun FilesScreen(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(painterResource(R.drawable.kf_folder), contentDescription = null, tint = tokens.muted, modifier = Modifier.size(14.dp))
                                 Spacer(Modifier.width(8.dp))
-                                KfLabel("Pinned")
+                                KfLabel(context.getString(R.string.files_pinned))
                             }
                             Spacer(Modifier.height(8.dp))
                             Text(folder.name, style = kfText(), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -719,8 +733,10 @@ fun FilesScreen(
             // primary buttons 200px apart is the duplicate removed from Shares and
             // Webhooks. The line under the title already says what to do.
             KfEmpty(
-                if (query.isNotBlank()) "No matches here" else "This folder is empty",
-                if (query.isNotBlank()) "Nothing in this folder matches \u201c$query\u201d." else "Upload files or create a webhook for your bots.",
+                if (query.isNotBlank()) context.getString(R.string.files_no_matches)
+                else context.getString(R.string.files_folder_empty),
+                if (query.isNotBlank()) context.getString(R.string.files_nothing_matches, query)
+                else context.getString(R.string.files_upload_or_webhook),
             )
             }
         } else if (files.isNotEmpty() || folders.isNotEmpty()) {
@@ -734,7 +750,7 @@ fun FilesScreen(
                 item(key = key) {
                 StaggerIn(index, motion) {
                 KfCardRow(first = index == 0, last = index == total - 1) {
-                        KfCheck(key in selected, "Select ${folder.name}") { on ->
+                        KfCheck(key in selected, context.getString(R.string.files_select_named, folder.name)) { on ->
                             selected = if (on) selected + key else selected - key
                         }
                         Box(Modifier.width(24.dp), contentAlignment = Alignment.Center) {
@@ -749,7 +765,7 @@ fun FilesScreen(
                         // name out of the row at 200%. With one button the name gets 48dp
                         // back at every scale, and the folder's zip and trash live in the
                         // sheet this opens.
-                        KfIconBtn(R.drawable.kf_more, "More about ${folder.name}") { folderMenu = folder }
+                        KfIconBtn(R.drawable.kf_more, context.getString(R.string.files_more_about, folder.name)) { folderMenu = folder }
                 }
                 }
                 }
@@ -759,7 +775,7 @@ fun FilesScreen(
                 item(key = "file:${file.id}") {
                 StaggerIn(position, motion) {
                 KfCardRow(first = position == 0, last = position == total - 1) {
-                        KfCheck(file.id in selected, "Select ${file.name}") { on ->
+                        KfCheck(file.id in selected, context.getString(R.string.files_select_named, file.name)) { on ->
                             selected = if (on) selected + file.id else selected - file.id
                         }
                         Box(Modifier.width(24.dp), contentAlignment = Alignment.Center) {
@@ -793,7 +809,7 @@ fun FilesScreen(
                         // No play button: it opened exactly what the row itself opens.
                         // Download is in this sheet, so the name keeps the width the
                         // second 48dp target would have taken.
-                        KfIconBtn(R.drawable.kf_more, "More about ${file.name}") { details = file }
+                        KfIconBtn(R.drawable.kf_more, context.getString(R.string.files_more_about, file.name)) { details = file }
                 }
                 }
                 }
@@ -816,7 +832,7 @@ fun FilesScreen(
                                     Box(Modifier.weight(1f)) {
                                         when (val cell = cells[index]) {
                                             is FolderDto -> KfGridCard(
-                                                name = cell.name, sub = "folder",
+                                                name = cell.name, sub = context.getString(R.string.files_folder_type),
                                                 iconRes = R.drawable.kf_folder, thumbUrl = null, token = prefs.token,
                                             ) { path = cell.path }
                                             is FileDto -> KfGridCard(
@@ -852,14 +868,14 @@ fun FilesScreen(
         // names the thing that really is a drop on Android: sharing a file to
         // KFiles from another app lands in the root folder.
         KfDropZone(
-            "Tap to upload to ",
+            context.getString(R.string.files_tap_to_upload),
             // One line, because at 360 wide the site's longer sentence wraps to two and
             // the share note would then push the zone's last line below the fold. The
             // zone is three lines tall here, the same as the site's, and the test is
             // the screenshot: every line has to be readable without scrolling.
-            "4 MiB chunks \u00b7 resumes after a reload",
+            context.getString(R.string.files_chunks_note),
             path,
-            note = "Or share files to KFiles from any app",
+            note = context.getString(R.string.files_share_note),
             onClick = onPickUpload,
         )
         }
@@ -868,26 +884,29 @@ fun FilesScreen(
 
     if (newFolderOpen) {
         KfDialog(
-            "New folder",
+            context.getString(R.string.files_new_folder),
             onDismiss = { newFolderOpen = false },
             actions = {
-                KfBtn("Cancel") { newFolderOpen = false }
-                KfBtn("Create", primary = true) {
+                KfBtn(context.getString(R.string.cancel)) { newFolderOpen = false }
+                KfBtn(context.getString(R.string.files_create), primary = true) {
                     val name = newFolderName.trim()
                     newFolderOpen = false
                     newFolderName = ""
                     if (name.isNotEmpty()) {
-                        scope.attempt({ notice = "Could not create $name: $it" }) {
+                        scope.attempt({ notice = context.getString(R.string.files_could_not_create, name, it) }) {
                             api.newFolder(path, name)
-                            notice = "Created $name"
+                            notice = context.getString(R.string.files_created, name)
                             refresh()
                         }
                     }
                 }
             },
         ) {
-            KfLabel("Folder name")
-            KfInput(newFolderName, { newFolderName = it }, "Folder name", modifier = Modifier.fillMaxWidth())
+            KfLabel(context.getString(R.string.files_folder_name))
+            KfInput(
+                newFolderName, { newFolderName = it }, context.getString(R.string.files_folder_name),
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 
@@ -896,25 +915,38 @@ fun FilesScreen(
         val id = if (isFolder) key.removePrefix("folder:") else key
         val label = if (isFolder) folders.firstOrNull { it.id == id }?.name else files.firstOrNull { it.id == id }?.name
         KfDialog(
-            if (isFolder) "Move folder to trash" else "Move to trash",
+            if (isFolder) context.getString(R.string.files_move_folder_to_trash) else context.getString(R.string.files_move_to_trash),
             onDismiss = { confirmDelete = null },
             actions = {
-                KfBtn("Cancel") { confirmDelete = null }
+                KfBtn(context.getString(R.string.cancel)) { confirmDelete = null }
                 // The committing button of a dialog is the filled one, here in the danger
                 // colour. It was the only confirm in the app still drawn as an outlined
                 // white button, because this dialog uses KfDialog's action slot rather
                 // than the confirmButton slot the others use.
-                KfBtn("Move to trash", danger = true, primary = true) {
+                KfBtn(context.getString(R.string.files_move_to_trash), danger = true, primary = true) {
                     confirmDelete = null
-                    scope.attempt({ notice = "Could not move it to the trash: $it" }) {
+                    scope.attempt({ notice = context.getString(R.string.files_could_not_move_to_trash, it) }) {
                         api.deleteFile(id)
-                        notice = "Moved to the trash"
+                        notice = context.getString(R.string.files_moved_to_trash)
                         refresh()
                     }
                 }
             },
         ) {
-            Text(if (isFolder) "Move \u201c${label ?: "this folder"}\u201d and everything in it to the trash?" else "Move \u201c${label ?: "this file"}\u201d to the trash?", style = kfText())
+            Text(
+                if (isFolder) {
+                    context.getString(
+                        R.string.files_move_folder_body,
+                        label ?: context.getString(R.string.files_this_folder),
+                    )
+                } else {
+                    context.getString(
+                        R.string.files_move_file_body,
+                        label ?: context.getString(R.string.files_this_file),
+                    )
+                },
+                style = kfText(),
+            )
         }
     }
 
@@ -924,24 +956,24 @@ fun FilesScreen(
     renaming?.let { file ->
         var name by remember(file.id) { mutableStateOf(file.name) }
         KfDialog(
-            "Rename",
+            context.getString(R.string.files_rename),
             onDismiss = { renaming = null },
             actions = {
-                KfBtn("Cancel") { renaming = null }
-                KfBtn("Save name", primary = true) {
+                KfBtn(context.getString(R.string.cancel)) { renaming = null }
+                KfBtn(context.getString(R.string.files_save_name), primary = true) {
                     val renamed = name.trim()
                     renaming = null
                     if (renamed.isNotEmpty() && renamed != file.name) {
-                        scope.attempt({ notice = "Could not rename it: $it" }) {
+                        scope.attempt({ notice = context.getString(R.string.files_could_not_rename, it) }) {
                             api.rename(file.id, renamed)
-                            notice = "Renamed to $renamed"
+                            notice = context.getString(R.string.files_renamed_to, renamed)
                             refresh()
                         }
                     }
                 }
             },
         ) {
-            KfInput(name, { name = it }, "File name", modifier = Modifier.fillMaxWidth())
+            KfInput(name, { name = it }, context.getString(R.string.files_file_name), modifier = Modifier.fillMaxWidth())
         }
     }
 
@@ -951,13 +983,19 @@ fun FilesScreen(
         KfDialog(
             folder.name,
             onDismiss = { folderMenu = null },
-            actions = { KfBtn("Close") { folderMenu = null } },
+            actions = { KfBtn(context.getString(R.string.files_close)) { folderMenu = null } },
         ) {
-            KfBtn("Download as zip", modifier = Modifier.fillMaxWidth(), iconRes = R.drawable.kf_download, center = true) {
+            KfBtn(
+                context.getString(R.string.files_download_as_zip),
+                modifier = Modifier.fillMaxWidth(), iconRes = R.drawable.kf_download, center = true,
+            ) {
                 folderMenu = null
                 scope.launch { save("${folder.name}.zip", api.folderZipBytes(folder.id)) }
             }
-            KfBtn("Move to trash", modifier = Modifier.fillMaxWidth(), danger = true, iconRes = R.drawable.kf_trash, center = true) {
+            KfBtn(
+                context.getString(R.string.files_move_to_trash),
+                modifier = Modifier.fillMaxWidth(), danger = true, iconRes = R.drawable.kf_trash, center = true,
+            ) {
                 folderMenu = null
                 confirmDelete = "folder:" + folder.id
             }
@@ -973,11 +1011,11 @@ fun FilesScreen(
         var expiryOpen by remember(file.id) { mutableStateOf(false) }
         var made by remember(file.id) { mutableStateOf<String?>(null) }
         KfDialog(
-            "Share link",
+            context.getString(R.string.files_share_link),
             onDismiss = { shareFor = null },
             actions = {
-                KfBtn("Close") { shareFor = null }
-                KfBtn("Create link", primary = true) {
+                KfBtn(context.getString(R.string.files_close)) { shareFor = null }
+                KfBtn(context.getString(R.string.files_create_link), primary = true) {
                     scope.launch {
                         runCatching {
                             api.createShare(file.id, hours.toIntOrNull()?.takeIf { it > 0 }, password.ifBlank { null })
@@ -985,27 +1023,34 @@ fun FilesScreen(
                             made = api.baseUrl.trimEnd('/') + "/s/" + it.slug
                             refresh()
                         }.onFailure {
-                            notice = it.message ?: "Could not create the link"
+                            notice = context.getString(R.string.files_could_not_create_link, reason(it))
                         }
                     }
                 }
             },
         ) {
-            KfLabel("Expires")
+            KfLabel(context.getString(R.string.files_expires))
             Box {
                 // Full width like the other two fields: as a 180dp box between two
                 // full-width ones it was the narrow one of three widths on the sheet.
                 KfSelect(expiryLabel(hours), fill = true) { expiryOpen = true }
                 DropdownMenu(expanded = expiryOpen, onDismissRequest = { expiryOpen = false }) {
                     for ((value, label) in listOf(
-                        "0" to "No expiry", "1" to "1 hour", "24" to "1 day", "168" to "7 days", "720" to "30 days",
+                        "0" to context.getString(R.string.shares_no_expiry),
+                        "1" to context.getString(R.string.files_one_hour),
+                        "24" to context.getString(R.string.shares_one_day),
+                        "168" to context.getString(R.string.shares_seven_days),
+                        "720" to context.getString(R.string.shares_thirty_days),
                     )) {
                         DropdownMenuItem(text = { Text(label) }, onClick = { expiryOpen = false; hours = value })
                     }
                 }
             }
-            KfLabel("Password")
-            KfInput(password, { password = it }, "Optional password", modifier = Modifier.fillMaxWidth())
+            KfLabel(context.getString(R.string.shares_password))
+            KfInput(
+                password, { password = it }, context.getString(R.string.shares_optional_password),
+                modifier = Modifier.fillMaxWidth(),
+            )
             made?.let { url -> Text(url, style = kfMono11()) }
         }
     }
@@ -1013,27 +1058,29 @@ fun FilesScreen(
     if (moveOpen) {
         var target by remember { mutableStateOf("/") }
         KfDialog(
-            "Move files",
+            context.getString(R.string.files_move_files),
             onDismiss = { moveOpen = false },
             actions = {
-                KfBtn("Cancel") { moveOpen = false }
-                KfBtn("Move", primary = true) {
+                KfBtn(context.getString(R.string.cancel)) { moveOpen = false }
+                KfBtn(context.getString(R.string.files_move), primary = true) {
                     val ids = selected.filter { !it.startsWith("folder:") }
                     val destination = target.trim().ifBlank { "/" }
                     moveOpen = false
                     scope.launch {
                         runCatching { api.batch(ids, "move", destination) }
                             .onSuccess {
-                                notice = "Moved ${ids.size} file(s)"
+                                notice = context.resources.getQuantityString(
+                                    R.plurals.files_moved_count, ids.size, ids.size,
+                                )
                                 selected = emptySet()
                                 refresh()
                             }
-                            .onFailure { notice = it.message ?: "Could not move" }
+                            .onFailure { notice = context.getString(R.string.files_could_not_move, reason(it)) }
                     }
                 }
             },
         ) {
-            KfLabel("Destination folder")
+            KfLabel(context.getString(R.string.files_destination_folder))
             KfInput(target, { target = it }, "/photos/2026", modifier = Modifier.fillMaxWidth())
         }
     }
@@ -1045,45 +1092,59 @@ fun FilesScreen(
         KfDialog(
             file.name,
             onDismiss = { details = null },
-            actions = { KfBtn("Close") { details = null } },
+            actions = { KfBtn(context.getString(R.string.files_close)) { details = null } },
         ) {
             // The site's sheet lists these six, with both times absolute. The app
             // had four rows, one of them relative, so the same file read
             // differently on the two clients.
-            Text("Size " + humanSize(file.size), style = kfText())
-            Text("Type " + file.mime, style = kfText())
-            Text("Path " + file.path, style = kfText())
-            Text("Created " + absoluteTime(file.createdAt), style = kfText())
-            Text("Modified " + absoluteTime(file.updatedAt), style = kfText())
-            if (file.sha256.isNotBlank()) Text("sha256 " + file.sha256, style = kfMono11())
+            Text(context.getString(R.string.files_size, humanSize(file.size)), style = kfText())
+            Text(context.getString(R.string.files_type, file.mime), style = kfText())
+            Text(context.getString(R.string.files_path, file.path), style = kfText())
+            Text(context.getString(R.string.files_created_at, absoluteTime(file.createdAt)), style = kfText())
+            Text(context.getString(R.string.files_modified_at, absoluteTime(file.updatedAt)), style = kfText())
+            if (file.sha256.isNotBlank()) {
+                Text(context.getString(R.string.files_sha256, file.sha256), style = kfMono11())
+            }
 
             Spacer(Modifier.height(4.dp))
-            KfBtn("Download", modifier = Modifier.fillMaxWidth(), iconRes = R.drawable.kf_download, center = true) {
+            KfBtn(
+                context.getString(R.string.files_download),
+                modifier = Modifier.fillMaxWidth(), iconRes = R.drawable.kf_download, center = true,
+            ) {
                 details = null
                 scope.launch { save(file.name, api.fileBytes(file.id)) }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                KfBtn("Copy link", modifier = Modifier.weight(1f), iconRes = R.drawable.kf_copy, center = true) {
+                KfBtn(
+                    context.getString(R.string.shares_copy_link),
+                    modifier = Modifier.weight(1f), iconRes = R.drawable.kf_copy, center = true,
+                ) {
                     clipboard.setText(AnnotatedString(api.baseUrl.trimEnd('/') + "/api/files/" + file.id))
-                    notice = "Link copied"
+                    notice = context.getString(R.string.shares_link_copied)
                 }
-                KfBtn("Share link", modifier = Modifier.weight(1f), iconRes = R.drawable.kf_share, center = true) {
+                KfBtn(
+                    context.getString(R.string.files_share_link),
+                    modifier = Modifier.weight(1f), iconRes = R.drawable.kf_share, center = true,
+                ) {
                     details = null
                     shareFor = file
                 }
             }
-            KfBtn("Rename", modifier = Modifier.fillMaxWidth(), center = true) {
+            KfBtn(context.getString(R.string.files_rename), modifier = Modifier.fillMaxWidth(), center = true) {
                 details = null
                 renaming = file
             }
             // One tap and an Undo, not a dialog and no way back: the file goes to the
             // server's trash either way, and the trash is what makes this reversible.
-            KfBtn("Move to trash", modifier = Modifier.fillMaxWidth(), danger = true, iconRes = R.drawable.kf_trash, center = true) {
+            KfBtn(
+                context.getString(R.string.files_move_to_trash),
+                modifier = Modifier.fillMaxWidth(), danger = true, iconRes = R.drawable.kf_trash, center = true,
+            ) {
                 details = null
-                scope.attempt({ notice = "Could not move it to the trash: $it" }) {
+                scope.attempt({ notice = context.getString(R.string.files_could_not_move_to_trash, it) }) {
                     api.deleteFile(file.id)
                     refresh()
-                    onUndoable("Moved ${file.name} to the trash") {
+                    onUndoable(context.getString(R.string.files_moved_to_trash_named, file.name)) {
                         scope.launch {
                             runCatching { api.restore(file.id) }
                             refresh()
@@ -1096,9 +1157,9 @@ fun FilesScreen(
 
     shareLink?.let { link ->
         KfDialog(
-            "Shared link",
+            context.getString(R.string.files_shared_link),
             onDismiss = { shareLink = null },
-            actions = { KfBtn("Done", primary = true) { shareLink = null } },
+            actions = { KfBtn(context.getString(R.string.wh_done), primary = true) { shareLink = null } },
         ) { Text(link, style = kfMono11()) }
     }
 }
