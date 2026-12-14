@@ -145,3 +145,7 @@ The phone notes live in the release body; these belong beside them.
 - Web: a file that finishes uploading now appears in the list straight away instead of waiting for the next page load.
 - Web: coming back to the Files tab re-reads the folder, so a file a bot added while the page was in the background is there when you look.
 - Web: the Test button on a webhook endpoint says what happened and the status instead of pasting the endpoint's raw error into the toast; that text stays in the delivery log.
+- Web: a webhook token's row keeps its folder, size cap and expiry on a phone instead of truncating to an ellipsis.
+- Web: a webhook token's expiry reads "expires in 29 d" rather than "just now", and a token past its expiry shows "expired" instead of "on".
+- Web: Connect says "Making a code…" and, if the pairing request fails, says so in the code box instead of leaving it blank.
+- Web: a file in the trash shows when it was deleted on a phone, where the Deleted column is hidden.

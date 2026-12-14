@@ -190,3 +190,37 @@ endpoint did not accept it." and a ping that throws goes through `personMessage`
 other failure, so a TypeError's text cannot reach the toast. What the endpoint itself said is
 still the bot owner's diagnostic, and it is where it belongs, in the delivery log behind its
 Details disclosure. Pinned in `web/test/messages.test.ts`.
+
+## The other four screens, at both widths
+
+Webhooks, Shares, Trash and Connect at 360 and 1440, with the same two questions as above:
+does any panel disagree with the rest of the screen, and does raw text reach a person.
+
+Already clean at both widths: Shares (a row keeps the file, the URL, the password pill, the
+expiry and the download count at 360; the name takes an ellipsis, which is the one thing a
+narrow column has to do) and the Trash table and its empty state.
+
+Four defects, all fixed and photographed.
+
+- **Webhooks at 360.** The token row truncated to "Tele…" and "whk_…", so the folder the
+  token writes into, its size cap and its expiry were not on the screen at all. The row
+  wraps now and the scope line breaks instead of being cut.
+  `docs/design-audit-shots-web/webhooks-360-scope.png`
+- **Webhooks, the expiry wording.** The row read "expires just now" for a token good for 30
+  days: `relativeTime()` describes the past, so a future timestamp is a negative age and
+  comes back as "just now". The future case now uses `timeUntil()`, the helper the share rows
+  already used, and reads "expires in 29 d". Measured against the seeded token, `expires_at`
+  1799852031 with the clock at 1797260036.
+- **Webhooks, the expired state.** A token past its expiry kept the badge "on" while the
+  server answers it with 403 "This webhook token has expired." The badge reads "expired" and
+  the line reads "expired <when>" once the moment has passed.
+- **Connect, the code and the device list.** When the pairing request failed, the page kept a
+  blank card and an empty "Paired devices" heading with no message at all; the 1440
+  photograph of the sweep is that state. The box says "Making a code…" before the answer
+  arrives, and a failure now says "The server could not be reached. Check the connection and
+  try again." inside the box, with the same treatment for the device list. Shot with the
+  pairing request rejected in the page: `docs/design-audit-shots-web/connect-fail-360.png`;
+  `connect-1440.png` is the same page once the code loads.
+- **Trash at 360.** The Deleted column is hidden below `md`, so a row lost the one fact the
+  header promises ("stay 30 days"). The meta line carries it now: "900 B · deleted just
+  now". `docs/design-audit-shots-web/trash-360-deleted.png`
