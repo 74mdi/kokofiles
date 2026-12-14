@@ -85,6 +85,10 @@ component RowAction inherits Rectangle {
     in property <length> cell-height: Theme.row-height;
     callback clicked;
     height: root.cell-height;
+    // Stated rather than inferred: inside RowActions the button is a layout child one
+    // level deeper than it used to be, and without this the two buttons were given no
+    // width and drew on top of each other.
+    preferred-width: label.preferred-width + 24px;
     background: transparent;
     btn := Rectangle {
         y: (parent.height - Theme.btn-height) / 2;
@@ -127,6 +131,39 @@ component RowAction inherits Rectangle {
         }
     }
     touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); focus.focus(); } }
+}
+
+// A row's buttons, and the one place that decides whether they sit beside the row's
+// text or under it. Every list row used to make that decision itself, so the token row
+// wrapped at one width, the endpoint row at another, and a row added later could get it
+// wrong without anything failing. `stacked` is the decision; it defaults to the same 767
+// the web client drops its table headers at, and a row that needs it to follow something
+// else can set it.
+//
+// A row reads `stacked` and `stacked-height` back from here, so the row is as tall as
+// its buttons need instead of repeating a height that has to be kept in step.
+export struct RowActionSpec {
+    text: string,
+    danger: bool,
+}
+
+export component RowActions inherits HorizontalLayout {
+    in property <[RowActionSpec]> actions;
+    // The wrap decision. A row places these buttons beside its text or under it by
+    // reading this, so the width at which actions wrap is written once.
+    in property <bool> stacked: Theme.compact-table;
+    // The height a stacked row needs for them: the buttons plus the 8 px they sit in
+    // above and below, which is what the narrow rows were written with.
+    out property <length> stacked-height: Theme.btn-height + 16px;
+    callback chosen(int);
+    spacing: root.stacked ? 8px : 0px;
+    alignment: start;
+    for action[index] in root.actions : RowAction {
+        text: action.text;
+        danger: action.danger;
+        cell-height: root.stacked ? Theme.btn-height : Theme.row-height;
+        clicked => { root.chosen(index); }
+    }
 }
 
 export component SharesPage inherits Rectangle {
@@ -266,9 +303,16 @@ export component WebhooksPage inherits Rectangle {
                         }
                     }
                     if (!Theme.compact-table) : MonoText { text: token.path; width: 120px; horizontal-alignment: right; }
-                    if (!Theme.compact-table) : RowAction { text: "Log"; clicked => { Logic.token-log(index); } }
-                    if (!Theme.compact-table) : RowAction { text: token.enabled ? "Pause" : "Resume"; clicked => { Logic.toggle-token(index); } }
-                    if (!Theme.compact-table) : RowAction { text: "Delete"; danger: true; clicked => { Logic.delete-token(index); } }
+                    // A narrow token row has never shown its actions; the row keeps its
+                    // line and the actions come back when the window is wide enough.
+                    if (!Theme.compact-table) : RowActions {
+                        actions: [{ text: "Log", danger: false }, { text: token.enabled ? "Pause" : "Resume", danger: false }, { text: "Delete", danger: true }];
+                        chosen(action) => {
+                            if (action == 0) { Logic.token-log(index); }
+                            if (action == 1) { Logic.toggle-token(index); }
+                            if (action == 2) { Logic.delete-token(index); }
+                        }
+                    }
                 }
                 Rectangle { y: parent.height - 1px; height: 1px; width: 100%; background: Theme.line; }
             }
@@ -294,13 +338,18 @@ export component WebhooksPage inherits Rectangle {
                         Text { text: endpoint.name; font-family: Theme.font-ui; font-size: 13px; color: Theme.fg; }
                         MonoText { text: endpoint.url; font-size: 11px; overflow: elide; }
                     }
-                    RowAction { text: "Log"; clicked => { Logic.endpoint-log(index); } }
-                    RowAction { text: "Test"; clicked => { Logic.test-endpoint(index); } }
-                    RowAction { text: "Delete"; danger: true; clicked => { Logic.delete-endpoint(index); } }
+                    RowActions {
+                        actions: [{ text: "Log", danger: false }, { text: "Test", danger: false }, { text: "Delete", danger: true }];
+                        chosen(action) => {
+                            if (action == 0) { Logic.endpoint-log(index); }
+                            if (action == 1) { Logic.test-endpoint(index); }
+                            if (action == 2) { Logic.delete-endpoint(index); }
+                        }
+                    }
                 }
                 // Narrow window: the name and its address keep the first line and the
-                // three buttons sit under them. On one line the buttons ran past the
-                // window edge and printed over each other.
+                // three buttons sit under them, where RowActions stacks them. On one line
+                // the buttons ran past the window edge and printed over each other.
                 if (Theme.compact-table) : VerticalLayout {
                     height: 76px;
                     padding-left: 12px; padding-right: 12px; padding-top: 8px; padding-bottom: 8px;
@@ -312,12 +361,13 @@ export component WebhooksPage inherits Rectangle {
                         Text { text: endpoint.name; font-family: Theme.font-ui; font-size: 13px; color: Theme.fg; }
                         MonoText { text: endpoint.url; font-size: 11px; overflow: elide; }
                     }
-                    HorizontalLayout {
-                        spacing: 8px;
-                        alignment: start;
-                        RowAction { text: "Log"; clicked => { Logic.endpoint-log(index); } }
-                        RowAction { text: "Test"; clicked => { Logic.test-endpoint(index); } }
-                        RowAction { text: "Delete"; danger: true; clicked => { Logic.delete-endpoint(index); } }
+                    RowActions {
+                        actions: [{ text: "Log", danger: false }, { text: "Test", danger: false }, { text: "Delete", danger: true }];
+                        chosen(action) => {
+                            if (action == 0) { Logic.endpoint-log(index); }
+                            if (action == 1) { Logic.test-endpoint(index); }
+                            if (action == 2) { Logic.delete-endpoint(index); }
+                        }
                     }
                 }
                 Rectangle { y: parent.height - 1px; height: 1px; width: 100%; background: Theme.line; }
@@ -513,8 +563,13 @@ export component TrashPage inherits Rectangle {
                         MonoText { text: item.detail; font-size: 11px; }
                     }
                     if (!Theme.compact-table) : MonoText { text: item.deleted; width: 110px; horizontal-alignment: right; }
-                    if (!Theme.compact-table) : RowAction { text: "Restore"; clicked => { Logic.restore-item(index); } }
-                    if (!Theme.compact-table) : RowAction { text: "Delete"; danger: true; clicked => { Logic.purge-item(index); } }
+                    RowActions {
+                        actions: [{ text: "Restore", danger: false }, { text: "Delete", danger: true }];
+                        chosen(action) => {
+                            if (action == 0) { Logic.restore-item(index); }
+                            if (action == 1) { Logic.purge-item(index); }
+                        }
+                    }
                 }
                 // Narrow window: the name and size keep the first line and the two
                 // buttons sit under them, where they are inside the card.
@@ -529,11 +584,12 @@ export component TrashPage inherits Rectangle {
                         Text { text: item.name; font-family: Theme.font-ui; font-size: 13px; color: Theme.fg; overflow: elide; }
                         MonoText { text: item.detail; font-size: 11px; }
                     }
-                    HorizontalLayout {
-                        spacing: 8px;
-                        alignment: start;
-                        RowAction { text: "Restore"; clicked => { Logic.restore-item(index); } }
-                        RowAction { text: "Delete"; danger: true; clicked => { Logic.purge-item(index); } }
+                    RowActions {
+                        actions: [{ text: "Restore", danger: false }, { text: "Delete", danger: true }];
+                        chosen(action) => {
+                            if (action == 0) { Logic.restore-item(index); }
+                            if (action == 1) { Logic.purge-item(index); }
+                        }
                     }
                 }
                 Rectangle { y: parent.height - 1px; height: 1px; width: 100%; background: Theme.line; }
