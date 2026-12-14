@@ -22,19 +22,35 @@ Frames are in `docs/tab-order/`, one per stop, and `contact-sheet.png` shows all
 | 9 | Folder (page action) | `09-tab.png` |
 | 10 | Upload | `10-tab.png` |
 | 11 | the search field | `11-tab.png` |
-| 12 | Name (sort) | `12-tab.png` |
-| 13 | Asc / Desc | `13-tab.png` |
-| 14 | the view toggle | `14-tab.png` |
-| 15 | the table's select-all checkbox | `15-tab.png` |
-| 16 | the first row's checkbox | `16-tab.png` |
-| 17 | the first row's download button | `17-tab.png` |
-| 18 | the first row's more button | `18-tab.png` |
-| 19 | the second row's checkbox | `19-tab.png` |
-| 20 | the second row's download button | `20-sheet-open.png` |
+| 12 | the sort menu (the current key) | `12-tab.png` |
+| 13 | the view toggle | `13-tab.png` |
+| 14 | the table's select-all checkbox | `14-tab.png` |
+| 15 | the first row's checkbox | `15-tab.png` |
+| 16 | the first row's download button | `16-tab.png` |
+| 17 | the first row's more button | `17-tab.png` |
+| 18 | the second row's checkbox | `18-tab.png` |
+| 19 | the second row's download button | `19-tab.png` |
+| 20 | the second row's more button | `20-tab.png` |
+
+The last two frames are not stops: `21-sheet-open.png` is the share sheet opened by the
+app itself, and `22-after-escape.png` is the same window after Escape was dispatched at
+it. Until the sort control became one button the sheet frames were numbered one early,
+so a row's more button was filed as `20-sheet-open.png`; the names are checked against
+the frames now, not counted.
+
+Each stop above was confirmed by diffing each frame against the one before it: the
+changed region is the ring leaving one control and arriving at the next, and its
+coordinates are the control's. That is how the table says "the sort menu" and not "a
+button somewhere in the toolbar".
 
 The order is the visual one: rail top to bottom, rail footer, then the page's toolbar
 left to right, then the table header, then each row in turn. Nothing is reachable only
 by mouse.
+
+The sort control is one stop where it used to be two: it names the current key and opens
+a menu of the four, so the second button that read Asc or Desc is gone. The menu's own
+rows are not in this table because the menu does not exist while it is closed; walking
+Tab inside it is the next thing to measure, not something this capture shows.
 
 Two things the same capture shows, which is why this file exists rather than a sentence
 in the audit:
@@ -56,5 +72,6 @@ in the audit:
 
 What this does not prove: that the ring is visible at every stop to a person looking at
 the screen (it is drawn and the frames show it), that the order matches what a user
-expects beyond the Files screen (only Files was walked), and anything about a screen
-reader, which this box cannot exercise.
+expects beyond the Files screen (only Files was walked), the tab order inside the sort
+menu or any sheet (neither is walked), and anything about a screen reader, which this
+box cannot exercise.

@@ -892,8 +892,10 @@ fn tab_probe(ui: &AppWindow, dir: PathBuf) {
 fn stop_name(n: usize) -> &'static str {
     match n {
         0 => "no-focus",
-        20 => "sheet-open",
-        21 => "sheet-escaped",
+        // The last two frames are the sheet, not tab stops: the probe opens it on the
+        // frame after the last stop and presses Escape on the frame after that. They
+        // used to be numbered one early, which named a row's button "sheet-open".
+        21 => "sheet-open",
         22 => "after-escape",
         _ => "tab",
     }
