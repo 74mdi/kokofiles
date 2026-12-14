@@ -287,6 +287,10 @@ rect_check() {
   adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
   adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-$name.xml" || true
+  # A picture of the same screen, because the check above reads rectangles and the words
+  # that were drawn are only visible in pixels: the dump reports the string the app was
+  # given, so "budget-2…csv" and "budget-2026.csv" are the same node.
+  adb exec-out screencap -p > "$OUT/$name.png" || true
   if [ ! -s "$OUT/ui-$name.xml" ]; then
     echo "RECT SKIPPED [$name] the dump came back empty"
     return 0
