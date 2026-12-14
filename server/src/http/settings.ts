@@ -90,11 +90,18 @@ export function registerSettingsRoutes(app: App): void {
       counts: { files: files.length, folders: folders.length, shares: shares.length, webhook_tokens: tokens.length, webhook_endpoints: endpoints.length, devices: devices.length },
       files, folders, shares, webhook_tokens: tokens, webhook_endpoints: endpoints, devices,
     };
-    const csv = (name: string, data: Record<string, unknown>[]) => ({ name, size: new TextEncoder().encode(toCsv(data)).length, text: toCsv(data) });
+    const csv = (name: string, data: Record<string, unknown>[], columns: string[]) => {
+      const text = toCsv(data, columns);
+      return { name, size: new TextEncoder().encode(text).length, text };
+    };
     const parts: { name: string; text: string }[] = [
       { name: "index.json", text: JSON.stringify(index, null, 2) },
-      csv("files.csv", files), csv("folders.csv", folders), csv("shares.csv", shares),
-      csv("webhook_tokens.csv", tokens), csv("webhook_endpoints.csv", endpoints), csv("devices.csv", devices),
+      csv("files.csv", files, files.length ? Object.keys(files[0]) : ["id", "name", "size", "sha256"]),
+      csv("folders.csv", folders, folders.length ? Object.keys(folders[0]) : ["id", "name", "path"]),
+      csv("shares.csv", shares, ["id", "file_id", "slug", "expires_at", "downloads", "created_at", "revoked_at"]),
+      csv("webhook_tokens.csv", tokens, ["id", "name", "prefix", "folder_id", "max_bytes", "expires_at", "enabled", "created_at", "last_used_at"]),
+      csv("webhook_endpoints.csv", endpoints, ["id", "name", "url", "events", "enabled", "created_at"]),
+      csv("devices.csv", devices, ["id", "name", "platform", "created_at", "last_seen_at", "revoked_at"]),
     ];
     const entries: ZipEntry[] = parts.map((p) => ({
       name: p.name, size: new TextEncoder().encode(p.text).length, compress: true, mtime: now(),

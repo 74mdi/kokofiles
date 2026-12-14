@@ -81,9 +81,14 @@ export function parseJsonColumn<T>(raw: string | null | undefined, fallback: T, 
   }
 }
 
-export function toCsv(rows: Record<string, unknown>[]): string {
-  if (rows.length === 0) return "";
-  const cols = Object.keys(rows[0]);
+/**
+ * Rows to CSV. [columns] lets an empty table still say what it would have held: an
+ * export with no shares used to write a zero-byte file, which a reader cannot tell
+ * apart from a broken one.
+ */
+export function toCsv(rows: Record<string, unknown>[], columns?: string[]): string {
+  const cols = columns ?? (rows.length === 0 ? [] : Object.keys(rows[0]));
+  if (cols.length === 0) return "";
   const lines = [cols.join(",")];
   for (const r of rows) lines.push(cols.map((c) => csvEscape(r[c])).join(","));
   return lines.join("\n") + "\n";
