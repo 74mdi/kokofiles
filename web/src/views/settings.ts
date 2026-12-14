@@ -2,16 +2,31 @@
 import { api } from "../api.ts";
 import { refreshChrome, signOut } from "../main.ts";
 import { applyAppearance, saveSettings, store } from "../state.ts";
-import { confirmDialog, countOf, emptyState, failureNotice, formatBytes, h, icon, toast } from "../ui.ts";
+import { confirmDialog, countOf, emptyState, failureNotice, formatBytes, h, icon, personMessage, toast } from "../ui.ts";
 
 export async function settingsView(outlet: HTMLElement): Promise<void> {
   // The design card's ring and the applied design come from the same read, so a page
   // loaded after a change made elsewhere cannot show the new design with the ring on
   // the old card, which reads as "my setting did not change".
+  // Both reads are allowed to fail so the page still renders the controls, but a failure
+  // that only dropped the "By type" card made a section disappear with no word: the page
+  // then looked like a server with no file types in it.
+  let statsFailure: unknown = null;
+  let settingsFailure: unknown = null;
   const [stats, fresh] = await Promise.all([
-    api.stats().catch(() => null),
-    api.settings().catch(() => null),
+    api.stats().catch((err) => { statsFailure = err; return null; }),
+    api.settings().catch((err) => { settingsFailure = err; return null; }),
   ]);
+  const readFailure = settingsFailure ?? statsFailure;
+  const readFailureLine = readFailure
+    ? h("div", { class: "mt-3 text-[12px] leading-5", style: "color: var(--kf-danger)", role: "alert" },
+        h("p", {}, settingsFailure
+          ? "The server's settings could not be read, so this page shows what this browser last had."
+          : "The storage figures could not be read, so they are missing or out of date."),
+        h("p", { class: "mt-0.5", style: "color: var(--kf-muted)" }, personMessage(readFailure, "No reason was given.")),
+        h("button", { class: "kf-btn text-[12px] mt-2", onClick: () => void settingsView(outlet) }, "Try again"),
+      )
+    : null;
   if (fresh) {
     store.settings = fresh.settings;
     store.storage = fresh.storage;
@@ -124,6 +139,7 @@ export async function settingsView(outlet: HTMLElement): Promise<void> {
       h("p", { class: "kf-eyebrow mb-1 trove-only" }, "System"),
         h("h1", { class: "kf-display text-[24px]" }, "Settings"),
       h("p", { class: "kf-subtitle" }, "Appearance, storage, backups, and the danger zone"),
+      readFailureLine,
     ),
 
     h("section", { class: "mb-8" },
@@ -163,6 +179,9 @@ export async function settingsView(outlet: HTMLElement): Promise<void> {
       (store.storage.trash_bytes ?? 0) > 0
         ? h("p", { class: "kf-subtitle mt-2" },
             `On disk includes ${formatBytes(store.storage.trash_bytes ?? 0)} held by ${countOf(store.storage.trash_files ?? 0, "item")} in the trash, freed when the retention runs out or you empty it.`)
+        : null,
+      statsFailure
+        ? h("p", { class: "kf-subtitle mt-2" }, "The breakdown by file type is missing because that read failed.")
         : null,
       stats
         ? h("div", { class: "kf-card mt-3 p-4" },
