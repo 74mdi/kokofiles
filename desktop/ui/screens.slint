@@ -372,7 +372,11 @@ export component WebhooksPage inherits Rectangle {
                     // three buttons sit under them, where RowActions stacks them. On one line
                     // the buttons ran past the window edge and printed over each other.
                     if (Theme.compact-table) : VerticalLayout {
-                        height: 76px;
+                        // 76 px held the name, the address and the buttons only if the
+                        // two text lines were 15 px each; they are 17 and 15, so the
+                        // three buttons hung 10 px below the card and were clipped by
+                        // its bottom edge at 450. The row is as tall as its lines.
+                        height: 88px;
                         padding-left: 12px; padding-right: 12px; padding-top: 8px; padding-bottom: 8px;
                         spacing: 4px;
                         alignment: start;
@@ -635,7 +639,10 @@ export component TrashPage inherits Rectangle {
                     // Narrow window: the name and size keep the first line and the two
                     // buttons sit under them, where they are inside the card.
                     if (Theme.compact-table) : VerticalLayout {
-                        height: 76px;
+                        // 76 px cut the bottom off both buttons: the name, the meta line
+                        // and a 34 px button row need 86, so the row separator was drawn
+                        // through their bottom border.
+                        height: 88px;
                         padding-left: 12px; padding-right: 12px; padding-top: 8px; padding-bottom: 8px;
                         spacing: 4px;
                         alignment: start;
@@ -643,6 +650,9 @@ export component TrashPage inherits Rectangle {
                             alignment: start;
                             spacing: 0px;
                             Text { text: item.name; font-family: Theme.font-ui; font-size: 13px; color: Theme.fg; overflow: elide; }
+                            // The web's second line is "6 B · deleted 2 h ago"; the
+                            // DELETED column only exists at the wide layout, so without
+                            // this a phone-sized window never said when it was deleted.
                             MonoText { text: item.detail + " \u{00b7} deleted " + item.deleted; font-size: 11px; }
                         }
                         RowActions {
