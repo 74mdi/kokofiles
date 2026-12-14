@@ -217,8 +217,8 @@ export component WebhooksPage inherits Rectangle {
         }
         Card {
             for endpoint[index] in State.endpoints : Rectangle {
-                height: Theme.row-height;
-                HorizontalLayout {
+                height: Theme.compact-table ? 76px : Theme.row-height;
+                if (!Theme.compact-table) : HorizontalLayout {
                     // Fills the row so its buttons land on the row's centre line.
                     height: Theme.row-height;
                     padding-left: 12px; padding-right: 12px;
@@ -235,9 +235,76 @@ export component WebhooksPage inherits Rectangle {
                     RowAction { text: "Test"; clicked => { Logic.test-endpoint(index); } }
                     RowAction { text: "Delete"; danger: true; clicked => { Logic.delete-endpoint(index); } }
                 }
+                // Narrow window: the name and its address keep the first line and the
+                // three buttons sit under them. On one line the buttons ran past the
+                // window edge and printed over each other.
+                if (Theme.compact-table) : VerticalLayout {
+                    height: 76px;
+                    padding-left: 12px; padding-right: 12px; padding-top: 8px; padding-bottom: 8px;
+                    spacing: 4px;
+                    alignment: start;
+                    VerticalLayout {
+                        alignment: start;
+                        spacing: 0px;
+                        Text { text: endpoint.name; font-family: Theme.font-ui; font-size: 13px; color: Theme.fg; }
+                        MonoText { text: endpoint.url; font-size: 11px; overflow: elide; }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+                        RowAction { text: "Log"; clicked => { Logic.endpoint-log(index); } }
+                        RowAction { text: "Test"; clicked => { Logic.test-endpoint(index); } }
+                        RowAction { text: "Delete"; danger: true; clicked => { Logic.delete-endpoint(index); } }
+                    }
+                }
                 Rectangle { y: parent.height - 1px; height: 1px; width: 100%; background: Theme.line; }
             }
         }
+    }
+}
+
+component PairCard inherits Card {
+    vertical-stretch: 0;
+    VerticalLayout {
+        padding: 16px;
+        spacing: 8px;
+        Label { text: "PAIRING CODE"; }
+        HorizontalLayout {
+            spacing: 8px;
+            Text {
+                text: State.pair-code;
+                font-family: Theme.font-mono;
+                font-size: 24px;
+                letter-spacing: 4px;
+                color: Theme.fg;
+                horizontal-stretch: 1;
+            }
+            IconButton { label: "Copy code"; icon: @image-url("../assets/icons/copy.svg"); clicked => { Logic.copy-text(State.pair-code); } }
+        }
+        MonoText { text: State.pair-expiry; font-size: 11px; }
+        MonoText { text: State.pair-url; font-size: 10px; overflow: elide; }
+    }
+}
+
+component PairHelp inherits VerticalLayout {
+    vertical-stretch: 0;
+    alignment: start;
+    spacing: 8px;
+    BodyText { text: "In the KFiles app: Connect → Scan QR. The code works once and expires in five minutes."; wrap: word-wrap; }
+    // The fingerprint is what a person reads out to check they are talking to their own
+    // server, so it wraps rather than ending in an ellipsis.
+    MonoText { text: "server fingerprint \{State.fingerprint}"; font-size: 11px; wrap: word-wrap; }
+    if (!Theme.compact-table) : HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        Btn { text: "New code"; icon: @image-url("../assets/icons/qr.svg"); has-icon: true; primary: true; clicked => { Logic.new-pair-code(); } }
+        Btn { text: "Refresh devices"; icon: @image-url("../assets/icons/refresh.svg"); has-icon: true; clicked => { Logic.refresh-devices(); } }
+    }
+    if (Theme.compact-table) : VerticalLayout {
+        spacing: 8px;
+        alignment: start;
+        Btn { text: "New code"; icon: @image-url("../assets/icons/qr.svg"); has-icon: true; primary: true; clicked => { Logic.new-pair-code(); } }
+        Btn { text: "Refresh devices"; icon: @image-url("../assets/icons/refresh.svg"); has-icon: true; clicked => { Logic.refresh-devices(); } }
     }
 }
 
@@ -256,45 +323,22 @@ export component ConnectPage inherits Rectangle {
         HorizontalLayout {
             spacing: 24px;
             alignment: start;
-            Card {
-                width: 280px;
-                vertical-stretch: 0;
-                VerticalLayout {
-                    padding: 16px;
-                    spacing: 8px;
-                    Label { text: "PAIRING CODE"; }
-                    HorizontalLayout {
-                        spacing: 8px;
-                        Text {
-                            text: State.pair-code;
-                            font-family: Theme.font-mono;
-                            font-size: 24px;
-                            letter-spacing: 4px;
-                            color: Theme.fg;
-                            horizontal-stretch: 1;
-                        }
-                        IconButton { label: "Copy code"; icon: @image-url("../assets/icons/copy.svg"); clicked => { Logic.copy-text(State.pair-code); } }
-                    }
-                    MonoText { text: State.pair-expiry; font-size: 11px; }
-                    MonoText { text: State.pair-url; font-size: 10px; overflow: elide; }
-                }
-            }
-            VerticalLayout {
-                horizontal-stretch: 1;
-                vertical-stretch: 0;
-                alignment: start;
-                spacing: 8px;
-                BodyText { text: "In the KFiles app: Connect → Scan QR. The code works once and expires in five minutes."; wrap: word-wrap; }
-                // The fingerprint is what a person reads out to check they are talking to
-                // their own server, so it wraps rather than ending in an ellipsis.
-                MonoText { text: "server fingerprint \{State.fingerprint}"; font-size: 11px; wrap: word-wrap; }
-                HorizontalLayout {
-                    spacing: 8px;
-                    alignment: start;
-                    Btn { text: "New code"; icon: @image-url("../assets/icons/qr.svg"); has-icon: true; primary: true; clicked => { Logic.new-pair-code(); } }
-                    Btn { text: "Refresh devices"; icon: @image-url("../assets/icons/refresh.svg"); has-icon: true; clicked => { Logic.refresh-devices(); } }
-                }
-            }
+        // Two columns on a wide window, stacked when the window is narrow: the web
+        // stacks the same pair at 767 (web/src/app.css). A 280 px card plus a column of
+        // text needs about 600 px, and below that the text column was cut by the window
+        // edge with its buttons off it.
+        if (State.win-w > 767px) : HorizontalLayout {
+            spacing: 24px;
+            alignment: start;
+            PairCard { width: 280px; }
+            PairHelp { horizontal-stretch: 1; }
+        }
+        if (State.win-w <= 767px) : VerticalLayout {
+            spacing: 12px;
+            alignment: start;
+            PairCard { width: 100%; }
+            PairHelp { }
+        }
         }
         Label { text: "PAIRED DEVICES"; }
         Card {

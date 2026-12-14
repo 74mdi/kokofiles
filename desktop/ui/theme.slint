@@ -67,6 +67,13 @@ export global Theme {
     in-out property <bool> reduce-motion: false;
 
     in-out property <length> rail-width: 220px;
+    // True when the window is narrow enough that a 220 px rail is most of what there
+    // is. The rail keeps every destination and drops the words, which is the web's
+    // 900 px breakpoint (web/src/app.css hides its rail and shows a bottom bar; a
+    // desktop window has no thumb, so it keeps an icon rail instead).
+    in-out property <bool> compact-rail: false;
+    // The web drops the SIZE and MODIFIED columns at 767 (web/src/app.css).
+    in-out property <bool> compact-table: false;
     in-out property <length> btn-height: 34px;
 
     // A hairline is one device-independent pixel, which is what the web's 1px border

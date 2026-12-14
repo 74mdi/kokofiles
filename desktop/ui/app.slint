@@ -29,12 +29,12 @@ component RailLink inherits Rectangle {
     background: root.current || touch.has-hover ? Theme.surface2 : transparent;
     animate background { duration: Theme.fast(); }
     HorizontalLayout {
-        padding-left: 10px;
-        padding-right: 10px;
-        spacing: 10px;
-        alignment: start;
+        padding-left: Theme.compact-rail ? 0px : 10px;
+        padding-right: Theme.compact-rail ? 0px : 10px;
+        spacing: Theme.compact-rail ? 0px : 10px;
+        alignment: Theme.compact-rail ? center : start;
         RowIcon { source: root.icon; size: 16px; column: 16px; tint: root.current ? Theme.fg : Theme.muted; }
-        Text {
+        if (!Theme.compact-rail) : Text {
             text: root.text;
             font-family: Theme.font-ui;
             font-size: 13px;
@@ -68,22 +68,22 @@ component RailLink inherits Rectangle {
 }
 
 component Rail inherits Rectangle {
-    width: Theme.rail-width;
+    width: Theme.compact-rail ? 56px : Theme.rail-width;
     background: Theme.bg;
     Rectangle {
         x: parent.width - 1px; y: 0px; width: 1px; height: 100%;
         background: Theme.line;
     }
     VerticalLayout {
-        padding-left: 16px;
-        padding-right: 16px;
+        padding-left: Theme.compact-rail ? 8px : 16px;
+        padding-right: Theme.compact-rail ? 8px : 16px;
         padding-top: 20px;
         padding-bottom: 20px;
         spacing: 0px;
 
         // Wordmark. Ink says KFiles, Trove says Trove over the server host, the way
         // the web rail does.
-        if (!Theme.trove) : HorizontalLayout {
+        if (!Theme.trove && !Theme.compact-rail) : HorizontalLayout {
             spacing: 8px;
             alignment: start;
             height: 28px;
@@ -93,7 +93,7 @@ component Rail inherits Rectangle {
             // of being announced as a stray word next to the product name.
             Label { text: "koko"; vertical-alignment: bottom; accessible-role: none; }
         }
-        if (Theme.trove) : VerticalLayout {
+        if (Theme.trove && !Theme.compact-rail) : VerticalLayout {
             spacing: 2px;
             height: 40px;
             Text { text: "Trove"; font-family: Theme.font-display; font-size: 20px; color: Theme.fg; vertical-alignment: bottom; }
@@ -128,12 +128,12 @@ component Rail inherits Rectangle {
                     padding: 6px;
                     // A heading with nothing under it is a third way of saying "the fetch
                     // failed" without saying it. The rail says it once, quietly.
-                    Label { text: "STORAGE"; }
-                    if (State.storage-summary != "") : MonoText { text: State.storage-summary; font-size: 12px; color: Theme.fg; }
-                    if (State.storage-summary == "") : MonoText { text: "Storage unavailable"; font-size: 11px; }
-                    if (State.dedup-saved != "") : MonoText { text: State.dedup-saved; font-size: 11px; }
+                    if (!Theme.compact-rail) : Label { text: "STORAGE"; }
+                    if (!Theme.compact-rail && State.storage-summary != "") : MonoText { text: State.storage-summary; font-size: 12px; color: Theme.fg; }
+                    if (!Theme.compact-rail && State.storage-summary == "") : MonoText { text: "Storage unavailable"; font-size: 11px; }
+                    if (!Theme.compact-rail && State.dedup-saved != "") : MonoText { text: State.dedup-saved; font-size: 11px; }
                     if (Theme.trove) : Progress { pct: State.stored-pct; }
-                    if (Theme.trove) : MonoText { text: State.storage-detail; font-size: 10px; }
+                    if (Theme.trove && !Theme.compact-rail) : MonoText { text: State.storage-detail; font-size: 10px; }
                 }
                 storage-touch := TouchArea {
                     mouse-cursor: pointer;
@@ -224,7 +224,7 @@ component FilesPage inherits Rectangle {
     background: Theme.bg;
     // The web's grid is `grid-cols-2 sm:grid-cols-3 lg:grid-cols-4`: the breakpoints are
     // on the window and this page starts at the rail's edge.
-    property <length> page-width: State.win-w - Theme.rail-width;
+    property <length> page-width: State.win-w - (Theme.compact-rail ? 56px : Theme.rail-width);
     property <int> grid-cols: root.page-width >= 804px ? 4 : root.page-width >= 356px ? 3 : 2;
     // A GridLayout sizes each column to its content, so the cards came out 285, 336 and
     // 342 wide and two of them touched. The width is worked out once instead.
@@ -477,8 +477,8 @@ component FilesPage inherits Rectangle {
                     }
                     Rectangle { width: 24px; background: transparent; }
                     Label { text: "NAME"; height: 32px; horizontal-stretch: 1; }
-                    Label { text: "SIZE"; height: 32px; width: 96px; horizontal-alignment: right; }
-                    Label { text: "MODIFIED"; height: 32px; width: 112px; horizontal-alignment: right; }
+                    if (!Theme.compact-table) : Label { text: "SIZE"; height: 32px; width: 96px; horizontal-alignment: right; }
+                    if (!Theme.compact-table) : Label { text: "MODIFIED"; height: 32px; width: 112px; horizontal-alignment: right; }
                     // The width of the two row buttons, so the icon column sits under the
                     // space the header keeps for it.
                     Rectangle { width: 92px; background: transparent; }
@@ -514,8 +514,8 @@ component FilesPage inherits Rectangle {
                             vertical-alignment: center;
                             horizontal-stretch: 1;
                         }
-                        MonoText { text: row.size; width: 96px; horizontal-alignment: right; }
-                        MonoText { text: row.modified; width: 112px; horizontal-alignment: right; }
+                        if (!Theme.compact-table) : MonoText { text: row.size; width: 96px; horizontal-alignment: right; }
+                        if (!Theme.compact-table) : MonoText { text: row.modified; width: 112px; horizontal-alignment: right; }
                         IconButton { label: "Download"; icon: @image-url("../assets/icons/download.svg"); clicked => { Logic.download-row(index); } }
                         IconButton { label: "More actions"; icon: @image-url("../assets/icons/more.svg"); clicked => { Logic.open-row(index); } }
                     }
@@ -592,8 +592,19 @@ export component AppWindow inherits Window {
     in property <length> win-h: 860px;
     width: root.win-w;
     height: root.win-h;
-    init => { State.win-w = root.width; State.win-h = root.height; }
-    changed width => { State.win-w = root.width; }
+    init => {
+        State.win-w = root.width;
+        State.win-h = root.height;
+        // The web hides its rail at 900 (web/src/app.css). Same width, same reason:
+        // below it the rail is most of the window.
+        Theme.compact-rail = root.width <= 900px;
+        Theme.compact-table = root.width <= 767px;
+    }
+    changed width => {
+        State.win-w = root.width;
+        Theme.compact-rail = root.width <= 900px;
+        Theme.compact-table = root.width <= 767px;
+    }
     changed height => { State.win-h = root.height; }
     icon: @image-url("../assets/icons/app.svg");
     background: Theme.bg;
