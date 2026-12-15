@@ -3975,6 +3975,22 @@ pub fn downloads_probe(server: &str, dir: &std::path::Path) -> Result<String, St
 /// Proof that a folder's zip is a real archive of a real folder and that the download
 /// reports progress while it runs, printed as counts rather than a pass mark. Behind
 /// --zip-probe; no normal launch reaches it.
+/// This process's peak resident memory so far, from the kernel's own high-water mark.
+/// A download that streams has to leave it flat; reading /proc is the only way to see
+/// that from inside, and a platform without /proc reports 0 and gets no check.
+fn peak_rss_kb() -> u64 {
+    std::fs::read_to_string("/proc/self/status")
+        .ok()
+        .and_then(|status| {
+            status
+                .lines()
+                .find(|line| line.starts_with("VmHWM:"))
+                .and_then(|line| line.split_whitespace().nth(1))
+                .and_then(|value| value.parse::<u64>().ok())
+        })
+        .unwrap_or(0)
+}
+
 pub fn zip_probe(server: &str, out_dir: &std::path::Path, folder: &str) -> Result<String, String> {
     let (saved_server, cookie, _) =
         load_session().ok_or("no saved session; sign in once with the window first")?;
@@ -4013,14 +4029,32 @@ pub fn zip_probe(server: &str, out_dir: &std::path::Path, folder: &str) -> Resul
     };
     std::fs::create_dir_all(out_dir).map_err(|err| err.to_string())?;
     let path = out_dir.join(format!("{name}.zip"));
+    let before = peak_rss_kb();
     let bytes = api
         .download_path_to_file(&format!("/api/folders/{id}/zip"), &path, &mut progress)
         .map_err(|err| err.message)?;
-    let header = std::fs::read(&path)
-        .map(|head| head.starts_with(b"PK\x03\x04"))
-        .unwrap_or(false);
+    // Four bytes, not the whole file: reading the archive back to check its header put
+    // the entire zip in memory and made a 400 MB folder show a 341 MB peak.
+    let header = {
+        use std::io::Read;
+        let mut head = [0u8; 4];
+        std::fs::File::open(&path)
+            .and_then(|mut file| file.read_exact(&mut head))
+            .map(|_| head == *b"PK\x03\x04")
+            .unwrap_or(false)
+    };
+    // The check the peak deserved: a download whose memory grows with the transfer is
+    // the defect, and it is invisible unless something reads the high-water mark.
+    let after = peak_rss_kb();
+    let growth = after.saturating_sub(before);
+    if growth > 48 * 1024 {
+        return Err(format!(
+            "peak memory grew by {} kB during a {} byte download ({} kB before, {} kB after); a download has to run in flat memory",
+            growth, bytes, before, after
+        ));
+    }
     Ok(format!(
-        "folder {} id {}: {} files listed totalling {} bytes; wrote {} bytes to {}; zip header {}; {} progress reports",
+        "folder {} id {}: {} files listed totalling {} bytes; wrote {} bytes to {}; zip header {}; {} progress reports; peak RSS {} kB -> {} kB",
         name,
         id,
         listed,
@@ -4028,7 +4062,9 @@ pub fn zip_probe(server: &str, out_dir: &std::path::Path, folder: &str) -> Resul
         bytes,
         path.display(),
         header,
-        reports
+        reports,
+        before,
+        after
     ))
 }
 
