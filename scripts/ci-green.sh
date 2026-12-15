@@ -46,7 +46,13 @@ verify_ci() {
     *) echo "ci-green: the GitHub API did not answer with check runs: $(printf %s "$body" | head -c 200)" >&2; return 2 ;;
   esac
   # Any android workflow run that concluded success counts; a failing or pending one is a no.
-  if printf '%s' "$body" | jq -e '[.check_runs[] | select((.name | ascii_downcase | contains("android"))) | .conclusion] | any(. == "success")' >/dev/null 2>&1; then
+  # The match is on the job's own name too: a check run is named after the job, and this
+  # workflow's job is "emulator run and smoke tests", which contains neither "android" nor
+  # the workflow's name. Matching only "android" made a green run invisible, and the way
+  # out of that was --assume-green, which writes a record that says by hand what a check
+  # could have said. Found on 2026-12-15 when a green dispatch on 43fdefd was reported as
+  # "no successful android check run".
+  if printf '%s' "$body" | jq -e '[.check_runs[] | select((.name | ascii_downcase) | (contains("android") or contains("emulator"))) | .conclusion] | any(. == "success")' >/dev/null 2>&1; then
     return 0
   fi
   echo "ci-green: no successful android check run on $sha" >&2
@@ -74,8 +80,8 @@ case "${1:-list}" in
       echo "ci-green: the API did not answer with check runs: $(printf %s "$body" | head -c 300)" >&2
       exit 2
     fi
-    printf '%s' "$body" | jq -r '.check_runs[] | select(.name | ascii_downcase | contains("android")) | "  \(.name): \(.status)/\(.conclusion // "none")"'
-    if printf '%s' "$body" | jq -e '[.check_runs[] | select(.name | ascii_downcase | contains("android")) | .conclusion] | any(. == "success")' >/dev/null 2>&1; then
+    printf '%s' "$body" | jq -r '.check_runs[] | select((.name | ascii_downcase) | (contains("android") or contains("emulator"))) | "  \(.name): \(.status)/\(.conclusion // "none")"'
+    if printf '%s' "$body" | jq -e '[.check_runs[] | select((.name | ascii_downcase) | (contains("android") or contains("emulator"))) | .conclusion] | any(. == "success")' >/dev/null 2>&1; then
       echo "ci-green: $full has a successful android check run"
       exit 0
     fi
