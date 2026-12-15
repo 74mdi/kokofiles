@@ -1105,7 +1105,7 @@ fn login_probe(ui: &AppWindow, dir: PathBuf) {
             if n == 0 {
                 ui.global::<Logic>()
                     .invoke_navigate(crate::slint_generatedAppWindow::View::Login);
-            } else if n >= 2 {
+            } else if n == 2 {
                 if let Ok(buffer) = ui.window().take_snapshot() {
                     if let Some(image) = image::RgbaImage::from_raw(
                         buffer.width(),
@@ -1113,6 +1113,20 @@ fn login_probe(ui: &AppWindow, dir: PathBuf) {
                         buffer.as_bytes().to_vec(),
                     ) {
                         let _ = image.save(dir.join("login.png"));
+                    }
+                }
+                // The card scrolls when the window is too short for it, so the second
+                // picture is taken at the bottom of it: that is where the sentence under
+                // the button is, and a picture of the top cannot show it is whole.
+                ui.global::<State>().set_login_bottom(true);
+            } else if n >= 4 {
+                if let Ok(buffer) = ui.window().take_snapshot() {
+                    if let Some(image) = image::RgbaImage::from_raw(
+                        buffer.width(),
+                        buffer.height(),
+                        buffer.as_bytes().to_vec(),
+                    ) {
+                        let _ = image.save(dir.join("login-scrolled.png"));
                     }
                 }
                 stopper.stop();
@@ -1466,6 +1480,10 @@ fn rect_problems(
     viewports: &[(f32, f32, f32, f32)],
 ) -> Vec<String> {
     let controls = ["Btn", "ScrollBtn", "RowAction", "IconButton", "Check"];
+    // Text that leaves the bottom of a window cannot be read, and a builtin Text cannot
+    // report where it landed, so the app's own text components publish. Until they did,
+    // the sign-in page's hint was cut mid-sentence at 320x400 and the run said 0.
+    let texts = ["TEXT-"];
     let mut out = Vec::new();
     // A hidden control is laid out and publishes, but nothing draws it, so it can
     // never overlap anything a person sees.
@@ -1528,6 +1546,27 @@ fn rect_problems(
             Some(r)
         })
         .collect();
+    // Text is asked one question and no other: does it leave the bottom of a window that
+    // cannot scroll? It is not part of the overlap test, because a text inside a sheet
+    // body reports its whole rect and would collide with the buttons pinned below the
+    // viewport - the same false positive the scroll areas' own controls had.
+    if !scrolls {
+        for r in rects
+            .iter()
+            .filter(|r| r.1 && texts.iter().any(|t| r.3.starts_with(t)) && r.6 > 0.0 && r.7 > 0.0)
+        {
+            if r.5 < win_h - 1.0 && r.5 + r.7 > win_h + 0.5 {
+                out.push(format!(
+                    "text {} at y {:.0} h {:.0} leaves the bottom of the window ({} tall)",
+                    r.3.trim_start_matches("TEXT-"),
+                    r.5,
+                    r.7,
+                    win_h
+                ));
+            }
+        }
+    }
+
     for (i, a) in live.iter().enumerate() {
         if a.4 + a.6 > win_w + 0.5 {
             out.push(format!(

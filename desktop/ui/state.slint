@@ -186,6 +186,9 @@ export global State {
     in-out property <string> password: "";
     in-out property <string> error: "";
     in-out property <string> loading-text: "";
+    // Set by the sign-in probe so its second picture is taken at the bottom of the
+    // card, where the sentence under the button is. A person uses the wheel.
+    in-out property <bool> login-bottom: false;
 
     // Storage, shown in the rail the way the web client's rail shows it.
     in-out property <string> storage-summary: "";

@@ -23,6 +23,12 @@ export component Icon inherits Image {
 // NAME, PAIRED DEVICES - not for a sentence a person reads: on Trash the subtitle was
 // the loudest thing on the screen after the title, and it is a sentence.
 export component Subtitle inherits Text {
+    // Where this landed. Text that runs off the bottom of a window is as unreadable as a
+    // button that does, and until the text reported itself the check could only see
+    // controls: the sign-in page's hint was cut mid-sentence at 320x400 and the run said
+    // 0 problems.
+    out property <string> at: "\{Probe.tick}:\{self.visible ? 1 : 0}:\{State.view-tag}:\{self.absolute-position.x / 1px},\{self.absolute-position.y / 1px},\{self.width / 1px},\{self.height / 1px}";
+    changed at => { Probe.node("TEXT-Subtitle|" + self.at); }
     font-family: Theme.font-ui;
     font-size: 13px;
     color: Theme.muted;
@@ -32,6 +38,12 @@ export component Subtitle inherits Text {
 }
 
 export component Label inherits Text {
+    // Where this landed. Text that runs off the bottom of a window is as unreadable as a
+    // button that does, and until the text reported itself the check could only see
+    // controls: the sign-in page's hint was cut mid-sentence at 320x400 and the run said
+    // 0 problems.
+    out property <string> at: "\{Probe.tick}:\{self.visible ? 1 : 0}:\{State.view-tag}:\{self.absolute-position.x / 1px},\{self.absolute-position.y / 1px},\{self.width / 1px},\{self.height / 1px}";
+    changed at => { Probe.node("TEXT-Label|" + self.at); }
     font-family: Theme.font-mono;
     font-size: Theme.fs-label;
     letter-spacing: 0.9px;
@@ -47,6 +59,12 @@ export component Label inherits Text {
 }
 
 export component DisplayText inherits Text {
+    // Where this landed. Text that runs off the bottom of a window is as unreadable as a
+    // button that does, and until the text reported itself the check could only see
+    // controls: the sign-in page's hint was cut mid-sentence at 320x400 and the run said
+    // 0 problems.
+    out property <string> at: "\{Probe.tick}:\{self.visible ? 1 : 0}:\{State.view-tag}:\{self.absolute-position.x / 1px},\{self.absolute-position.y / 1px},\{self.width / 1px},\{self.height / 1px}";
+    changed at => { Probe.node("TEXT-DisplayText|" + self.at); }
     font-family: Theme.font-display;
     font-size: Theme.fs-title;
     font-weight: 400;
@@ -56,6 +74,12 @@ export component DisplayText inherits Text {
 }
 
 export component BodyText inherits Text {
+    // Where this landed. Text that runs off the bottom of a window is as unreadable as a
+    // button that does, and until the text reported itself the check could only see
+    // controls: the sign-in page's hint was cut mid-sentence at 320x400 and the run said
+    // 0 problems.
+    out property <string> at: "\{Probe.tick}:\{self.visible ? 1 : 0}:\{State.view-tag}:\{self.absolute-position.x / 1px},\{self.absolute-position.y / 1px},\{self.width / 1px},\{self.height / 1px}";
+    changed at => { Probe.node("TEXT-BodyText|" + self.at); }
     font-family: Theme.font-ui;
     font-size: Theme.fs-body;
     color: Theme.fg;
@@ -63,6 +87,12 @@ export component BodyText inherits Text {
 }
 
 export component MonoText inherits Text {
+    // Where this landed. Text that runs off the bottom of a window is as unreadable as a
+    // button that does, and until the text reported itself the check could only see
+    // controls: the sign-in page's hint was cut mid-sentence at 320x400 and the run said
+    // 0 problems.
+    out property <string> at: "\{Probe.tick}:\{self.visible ? 1 : 0}:\{State.view-tag}:\{self.absolute-position.x / 1px},\{self.absolute-position.y / 1px},\{self.width / 1px},\{self.height / 1px}";
+    changed at => { Probe.node("TEXT-MonoText|" + self.at); }
     font-family: Theme.font-mono;
     font-size: Theme.fs-small;
     color: Theme.muted;

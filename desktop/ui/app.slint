@@ -156,19 +156,37 @@ component Rail inherits Rectangle {
 
 component LoginPage inherits Rectangle {
     background: Theme.bg;
-    Rectangle {
-        // The web's card is `w-full max-w-[360px]` inside a `px-5` page (login.ts:36-37),
-        // so it is 360 px when there is room and the page less 20 px a side when there is
-        // not. A fixed 360 ran 20 px past each edge of a 320 px window.
-        width: Math.min(360px, root.width - 40px);
-        // Height from the content, not a fixed 420: a 420 px card centred in a 400 px
-        // window had 10 px cut off the top, which took the word KFiles with it. Centred
-        // when it fits, and pinned 16 px from the top when it does not, so what gets cut
-        // is the hint at the bottom rather than the title.
-        height: content.preferred-height;
-        x: (root.width - self.width) / 2;
-        y: Math.max(16px, (root.height - self.height) / 2);
-        content := VerticalLayout {
+    // The page scrolls when the card does not fit: at 320x400 the sentence under the
+    // Sign in button was cut mid-word by the bottom edge with no way to reach the rest
+    // of it. The web's sign-in page is a `min-h-dvh` page in a scrolling document, so a
+    // short window scrolls there too; this is the same behaviour, not a new one.
+    page := Flickable {
+        width: 100%;
+        height: 100%;
+        content-width: self.width;
+        content-height: max(self.height, card.height + 32px);
+        interactive: self.content-height > self.height;
+        // The probe cannot turn a wheel. Measured, not guessed: an offset of +29px in a
+        // 400 px window moved the card down by 29, so the content moves with the offset
+        // and the bottom of a taller-than-window page is at minus the overflow.
+        content-y: State.login-bottom ? 0px - Math.max(0px, self.content-height - self.height) : 0px;
+        // Reports itself so the check knows this screen can bring the rest of the card
+        // into view: the text below the fold is reachable here, so it is not a defect.
+        out property <string> flick-at: "\{Probe.tick}:\{self.height / 1px},\{self.content-height / 1px},\{card.height / 1px},\{self.absolute-position.x / 1px},\{self.absolute-position.y / 1px},\{self.width / 1px},\{self.height / 1px}";
+        changed flick-at => { Probe.flick("login|" + self.flick-at); }
+        card := Rectangle {
+            // The web's card is `w-full max-w-[360px]` inside a `px-5` page
+            // (login.ts:36-37), so it is 360 px when there is room and the page less 20 px
+            // a side when there is not. A fixed 360 ran 20 px past each edge of a 320 px
+            // window.
+            width: Math.min(360px, root.width - 40px);
+            // Height from the content, not a fixed 420: a 420 px card centred in a 400 px
+            // window had 10 px cut off the top, which took the word KFiles with it.
+            // Centred when it fits, and pinned 16 px from the top when it does not.
+            height: content.preferred-height;
+            x: (root.width - self.width) / 2;
+            y: Math.max(16px, (root.height - self.height) / 2);
+            content := VerticalLayout {
             alignment: start;
             spacing: 0px;
             Text { text: "KFiles"; font-family: Theme.font-display; font-size: 28px; color: Theme.fg; }
@@ -218,12 +236,14 @@ component LoginPage inherits Rectangle {
                 clicked => { Logic.sign-in(); }
             }
             Rectangle { height: 20px; background: transparent; }
-            Text {
+            // BodyText rather than a plain Text: a builtin Text cannot report where it
+            // landed, so the check could not see this sentence being cut by the window.
+            BodyText {
                 text: "The first password is written to data/INITIAL_PASSWORD on the machine running the server.";
-                font-family: Theme.font-ui;
                 font-size: 12px;
                 color: Theme.muted;
                 wrap: word-wrap;
+            }
             }
         }
     }
