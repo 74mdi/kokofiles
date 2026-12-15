@@ -2819,12 +2819,7 @@ fn zip_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: String, name: String) {
                             100,
                             "done",
                         ));
-                        toast(
-                            &ui,
-                            &ctx,
-                            &format!("Zip written to {}", target.display()),
-                            false,
-                        );
+                        toast(&ui, &ctx, &format!("{} saved to Downloads", file), false);
                     }
                     Err(err) => {
                         state.set_uploads(done(err.message.clone(), -1, "error"));

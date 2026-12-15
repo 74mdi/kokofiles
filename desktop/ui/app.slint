@@ -262,7 +262,9 @@ component FilesPage inherits Rectangle {
         padding-left: 32px;
         padding-right: 32px;
         padding-top: 24px;
-        padding-bottom: 24px;
+        // The toast is drawn over the bottom of the window, so the page has to end
+        // above it: rows behind a toast are rows nobody can read.
+        padding-bottom: State.toast-visible ? 72px : 24px;
         spacing: 0px;
         // The page's layout has to fill the page: a Rectangle centres a child smaller
         // than itself, and this layout's preferred height is its content's, so on a tall
@@ -779,7 +781,11 @@ component ToastView inherits Rectangle {
     panel := Rectangle {
         x: (parent.width - panel.width) / 2;
         y: parent.height - 56px;
-        width: text.preferred-width + 28px;
+        // Clamped to the window: a path from a deep folder made the panel wider than
+        // the window, so it was clipped at both edges and sat over the file list. The
+        // sentence it carries is now a file name, and a name longer than the window
+        // elides rather than overflowing.
+        width: Math.min(parent.width - 24px, text.preferred-width + 28px);
         height: 36px;
         border-width: 1px;
         border-color: Theme.line;
@@ -794,6 +800,7 @@ component ToastView inherits Rectangle {
             horizontal-alignment: center;
             width: 100%;
             height: 100%;
+            overflow: elide;
         }
     }
 }
