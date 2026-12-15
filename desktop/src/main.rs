@@ -29,6 +29,7 @@ fn main() {
     let mut select_probe: Option<PathBuf> = None;
     let mut preview_probe: Option<PathBuf> = None;
     let mut login_probe: Option<PathBuf> = None;
+    let mut zip_shot: Option<(PathBuf, String)> = None;
     let mut refuse_probe: Option<PathBuf> = None;
     let mut move_probe: Option<PathBuf> = None;
     let mut upload_probe: Option<(PathBuf, PathBuf)> = None;
@@ -63,6 +64,14 @@ fn main() {
             "--select-probe" => select_probe = args.next().map(PathBuf::from),
             "--preview-probe" => preview_probe = args.next().map(PathBuf::from),
             "--login-probe" => login_probe = args.next().map(PathBuf::from),
+            // Review tool: photograph the window while a folder zip downloads.
+            "--zip-shot" => {
+                let dir = args.next().map(PathBuf::from);
+                let folder = args.next();
+                if let (Some(dir), Some(folder)) = (dir, folder) {
+                    zip_shot = Some((dir, folder));
+                }
+            }
             "--refuse-probe" => refuse_probe = args.next().map(PathBuf::from),
             "--move-probe" => move_probe = args.next().map(PathBuf::from),
             // Review tool: upload a file and capture the window while it runs.
@@ -160,6 +169,7 @@ fn main() {
         select_probe,
         preview_probe,
         login_probe,
+        zip_shot,
         refuse_probe,
         move_probe,
         upload_probe,

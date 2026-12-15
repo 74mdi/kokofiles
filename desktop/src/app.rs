@@ -42,6 +42,9 @@ pub struct Options {
     /// login page was only ever checked when a sandbox happened to have no saved
     /// session, which is how a 360 px card ran off a 320 px window unnoticed.
     pub login_probe: Option<PathBuf>,
+    /// `--zip-shot DIR FOLDER`: photograph the window while a folder zip downloads, so
+    /// the progress card is seen rather than described.
+    pub zip_shot: Option<(PathBuf, String)>,
     /// `--refuse-probe DIR`: open New folder, submit it with nothing typed, and
     /// photograph what the sheet says. The button is disabled, but Enter in the field
     /// reaches submit, so the refusal has to be visible rather than silent.
@@ -641,6 +644,9 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     if let Some(dir) = opts.login_probe.clone() {
         login_probe(&ui, dir);
     }
+    if let Some((dir, folder)) = opts.zip_shot.clone() {
+        zip_shot(&ui, &ctx, dir, folder);
+    }
     if let Some(dir) = opts.move_probe.clone() {
         move_probe(&ui, dir);
     }
@@ -1131,6 +1137,64 @@ fn login_probe(ui: &AppWindow, dir: PathBuf) {
                 }
                 stopper.stop();
                 slint::quit_event_loop().ok();
+            }
+            step.set(n + 1);
+        },
+    );
+}
+
+/// Photographs the download card while a folder zip is running. Behind --zip-shot; no
+/// normal launch reaches it. A 400 MB folder crosses localhost in about a second, so the
+/// window is photographed every 150 ms and every frame is kept: the one that matters is
+/// the frame where the card is on screen with bytes counted and the transfer still going.
+fn zip_shot(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf, folder: String) {
+    let _ = std::fs::create_dir_all(&dir);
+    let weak = ui.as_weak();
+    let ctx = ctx.clone();
+    let step = std::cell::Cell::new(0usize);
+    let timer = std::rc::Rc::new(slint::Timer::default());
+    let stopper = timer.clone();
+    timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(150),
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let n = step.get();
+            if n == 0 {
+                ui.global::<Logic>()
+                    .invoke_navigate(crate::slint_generatedAppWindow::View::Files);
+            } else if n == 2 {
+                // The id is not known until the folder is listed, and that call is a
+                // round trip, so it happens off the UI thread.
+                let api = ctx.api.clone();
+                let folder = folder.clone();
+                let ui2 = ui.as_weak();
+                let ctx2 = ctx.clone();
+                std::thread::spawn(move || {
+                    if let Ok(listing) = api.list(&folder, "", "name", "asc") {
+                        if let Some(found) = listing.folder {
+                            let _ = slint::invoke_from_event_loop(move || {
+                                if let Some(ui) = ui2.upgrade() {
+                                    zip_download(&ui, &ctx2, found.id.clone(), found.name.clone());
+                                }
+                            });
+                        }
+                    }
+                });
+            } else if n >= 3 {
+                if let Ok(buffer) = ui.window().take_snapshot() {
+                    if let Some(image) = image::RgbaImage::from_raw(
+                        buffer.width(),
+                        buffer.height(),
+                        buffer.as_bytes().to_vec(),
+                    ) {
+                        let _ = image.save(dir.join(format!("shot-{:02}.png", n)));
+                    }
+                }
+                if n >= 24 {
+                    stopper.stop();
+                    slint::quit_event_loop().ok();
+                }
             }
             step.set(n + 1);
         },
