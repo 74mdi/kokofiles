@@ -420,7 +420,10 @@ deep_sweep() {
   fi
   tap_label "Files" >/dev/null 2>&1 || true
   sleep 2
-  if tap_label "budget-2026.csv"; then
+  # By the row's own description, not by its name. At 200% text the row draws the name
+  # elided ("budget-2….csv"), and the sweep looked for the whole name and found nothing,
+  # which is how this step printed "could not open a file's details" on 2026-12-14.
+  if tap_desc "More about budget-2026.csv"; then
     sleep 2
     rect_check "$prefix-file-details" "" "budget-2026.csv" || true
     adb shell input keyevent 4 >/dev/null 2>&1 || true
@@ -432,6 +435,10 @@ deep_sweep() {
   # the only empty screen the gate had was captured before the server was seeded.
   if tap_label "Folder"; then
     sleep 2
+    # The name has to go into the field, and text goes to whatever has focus: typing at
+    # the sheet without touching the field put the name nowhere, so Create made nothing.
+    tap_desc "Folder name" >/dev/null 2>&1 || true
+    sleep 1
     adb shell input text "empty-at-200" >/dev/null 2>&1 || true
     sleep 1
     if tap_label "Create"; then
