@@ -516,6 +516,54 @@ component FilesPage inherits Rectangle {
             }
         }
 
+        // The selection bar. Before this, ticking rows changed a count and drew the inset
+        // accent bar and nothing else: share-selection and move-selection were wired in
+        // Rust with no control reaching them, and there was no way to trash a selection
+        // at all. The web's bar reads "6 SELECTED" on the left and carries Share,
+        // "Move to…" and a danger Trash on the right (files.ts:183-206).
+        if (State.selected-count > 0) : Rectangle {
+            height: 44px;
+            border-width: 1px;
+            border-color: Theme.line;
+            border-radius: Theme.radius;
+            background: Theme.surface;
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 6px;
+                spacing: 8px;
+                MonoText {
+                    text: "\{State.selected-count} SELECTED";
+                    font-size: 11px;
+                    vertical-alignment: center;
+                }
+                Rectangle { horizontal-stretch: 1; background: transparent; }
+                // A share link points at a file, so a folders-only selection cannot use
+                // either of these. The web disables them rather than hiding them.
+                Btn {
+                    horizontal-stretch: 0;
+                    text: "Share";
+                    icon: @image-url("../assets/icons/share.svg");
+                    has-icon: true;
+                    enabled: State.selected-files > 0;
+                    clicked => { Logic.share-selection(); }
+                }
+                Btn {
+                    horizontal-stretch: 0;
+                    text: "Move to…";
+                    enabled: State.selected-files > 0;
+                    clicked => { Logic.move-selection(); }
+                }
+                Btn {
+                    horizontal-stretch: 0;
+                    text: "Trash";
+                    danger: true;
+                    icon: @image-url("../assets/icons/trash.svg");
+                    has-icon: true;
+                    clicked => { Logic.trash-selection(); }
+                }
+            }
+        }
+
         // The table: head, then rows. With nothing to list the card is gone, so the
         // empty state below is the only thing on the page and the only thing to do.
         // The table sits in a box that takes the height left over, so the card can take

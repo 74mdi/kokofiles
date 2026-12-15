@@ -217,6 +217,9 @@ export global State {
     // could not make one, and the card draws the type's glyph instead.
     in-out property <[image]> previews: [];
     in-out property <int> selected-count: 0;
+    // How many of the ticked rows are files. A share link points at a file, so Share and
+    // Move are disabled when the selection is folders only, as the web client does.
+    in-out property <int> selected-files: 0;
     in-out property <string> cap-notice: "";
     in-out property <[UploadRow]> uploads: [];
     in-out property <bool> drop-active: false;
@@ -307,6 +310,7 @@ export global Logic {
     callback download-row(int);
     callback share-selection();
     callback move-selection();
+    callback trash-selection();
     callback clear-uploads();
     callback upload-paths();
 

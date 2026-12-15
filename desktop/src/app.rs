@@ -255,6 +255,17 @@ fn apply_me(ui: &AppWindow, ctx: &Arc<Ctx>, me: &Me) {
     state.set_designs(ModelRc::new(VecModel::from(designs)));
 }
 
+/// The two counts the Files page's selection bar needs: how many rows are ticked, and how
+/// many of those are files. A share link points at a file, so Share and Move are disabled
+/// when the selection is folders only, which is what the web client does.
+fn sync_selection(state: &crate::slint_generatedAppWindow::State, ctx: &Ctx) {
+    let sel = ctx.sel.lock().expect("state");
+    let rows = ctx.rows.lock().expect("state");
+    let files = rows.iter().filter(|r| r.selected && !r.is_folder).count();
+    state.set_selected_count(sel.len() as i32);
+    state.set_selected_files(files as i32);
+}
+
 fn build_rows(ctx: &Ctx, listing: &Listing) -> Vec<FileItem> {
     let sel = ctx.sel.lock().expect("state");
     let mut rows = Vec::with_capacity(listing.folders.len() + listing.files.len());
@@ -332,7 +343,7 @@ fn apply_listing(ui: &AppWindow, ctx: &Arc<Ctx>, listing: &Listing) {
     let rows = build_rows(ctx, listing);
     *ctx.rows.lock().expect("state") = rows.clone();
     set_rows_with_previews(ui, ctx, rows);
-    state.set_selected_count(ctx.sel.lock().expect("state").len() as i32);
+    sync_selection(&state, ctx);
     state.set_drop_path(listing.path.clone().into());
 }
 
@@ -758,7 +769,7 @@ fn wire(ui: &AppWindow, ctx: &Arc<Ctx>) {
                 row.selected = !row.selected;
             }
             state.set_rows(ModelRc::new(VecModel::from(rows)));
-            state.set_selected_count(ctx.sel.lock().expect("state").len() as i32);
+            sync_selection(&state, &ctx);
         });
     }
 
@@ -785,7 +796,7 @@ fn wire(ui: &AppWindow, ctx: &Arc<Ctx>) {
                 })
                 .collect();
             state.set_rows(ModelRc::new(VecModel::from(rows)));
-            state.set_selected_count(ctx.sel.lock().expect("state").len() as i32);
+            sync_selection(&state, &ctx);
         });
     }
 
@@ -2608,6 +2619,9 @@ fn hours_for(label: &str) -> Option<i64> {
 
 fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
     let state = ui.global::<State>();
+    // The trash-selection arm needs the rows; its own handle keeps the Arc out of the
+    // other arms' closures.
+    let rows_ctx = ctx.clone();
     let kind = state.get_sheet();
     let target = ctx.sheet_target.lock().expect("state").clone();
     let confirm = ctx.confirm.lock().expect("state").clone();
@@ -2704,6 +2718,23 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
         crate::SheetKind::Confirm => Box::new(move || {
             match confirm.as_str() {
                 "trash-file" => api.trash_file(&target)?,
+                "trash-selection" => {
+                    let rows = rows_ctx.rows.lock().expect("state").clone();
+                    let mut files: Vec<String> = Vec::new();
+                    for id in &sel {
+                        let Some(row) = rows.iter().find(|r| r.id.as_str() == id.as_str()) else {
+                            continue;
+                        };
+                        if row.is_folder {
+                            api.trash_folder(id)?;
+                        } else {
+                            files.push(id.clone());
+                        }
+                    }
+                    if !files.is_empty() {
+                        api.batch(&files, "delete", None)?;
+                    }
+                }
                 "trash-folder" => api.trash_folder(&target)?,
                 "revoke-share" => api.revoke_share(&target)?,
                 "delete-token" => api.delete_token(&target)?,
@@ -2800,6 +2831,41 @@ fn wire_more(ui: &AppWindow, ctx: &Arc<Ctx>) {
             );
         });
     }
+    {
+        let ui = ui.clone_strong();
+        let ctx = ctx.clone();
+        logic.on_trash_selection(move || {
+            let rows = ctx.rows.lock().expect("state").clone();
+            let files = rows.iter().filter(|r| r.selected && !r.is_folder).count();
+            let folders = rows.iter().filter(|r| r.selected && r.is_folder).count();
+            if files + folders == 0 {
+                toast(&ui, &ctx, "Select a file first", true);
+                return;
+            }
+            // The web's words: "Move 6 files and 2 folders and everything in them to the
+            // trash?" (files.ts:196-201), with what the trash can still undo.
+            let mut what = Vec::new();
+            if files > 0 {
+                what.push(plural(files, "file"));
+            }
+            if folders > 0 {
+                what.push(format!("{} and everything in them", plural(folders, "folder")));
+            }
+            let message = format!(
+                "Move {} to the trash? It can be restored from the trash until the retention runs out.",
+                what.join(" and ")
+            );
+            confirm_sheet(
+                &ui,
+                &ctx,
+                "trash-selection",
+                "Move to trash",
+                &message,
+                "Move to trash",
+            );
+        });
+    }
+
     {
         let ui = ui.clone_strong();
         let ctx = ctx.clone();
