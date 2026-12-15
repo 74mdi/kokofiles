@@ -1741,11 +1741,12 @@ fn rect_problems(
     // cannot scroll? It is not part of the overlap test, because a text inside a sheet
     // body reports its whole rect and would collide with the buttons pinned below the
     // viewport - the same false positive the scroll areas' own controls had.
+    let text_rects: Vec<&Rect> = rects
+        .iter()
+        .filter(|r| r.1 && texts.iter().any(|t| r.3.starts_with(t)) && r.6 > 0.0 && r.7 > 0.0)
+        .collect();
     if !scrolls {
-        for r in rects
-            .iter()
-            .filter(|r| r.1 && texts.iter().any(|t| r.3.starts_with(t)) && r.6 > 0.0 && r.7 > 0.0)
-        {
+        for r in text_rects.iter() {
             if r.5 < win_h - 1.0 && r.5 + r.7 > win_h + 0.5 {
                 out.push(format!(
                     "text {} at y {:.0} h {:.0} leaves the bottom of the window ({} tall)",
@@ -1754,6 +1755,55 @@ fn rect_problems(
                     r.7,
                     win_h
                 ));
+            }
+        }
+    }
+    // The sides are the same defect as the bottom and were only ever checked for
+    // controls: a sentence that runs off the right edge is as unreadable as one that runs
+    // off the bottom, and no scroll brings it back.
+    for r in text_rects.iter() {
+        if r.4 + r.6 > win_w + 0.5 {
+            out.push(format!(
+                "text {} at x {:.0} w {:.0} runs past the right of the window ({} wide)",
+                r.3.trim_start_matches("TEXT-"),
+                r.4,
+                r.6,
+                win_w
+            ));
+        }
+        if r.4 < -0.5 {
+            out.push(format!(
+                "text {} at x {:.0} starts left of the window",
+                r.3.trim_start_matches("TEXT-"),
+                r.4
+            ));
+        }
+    }
+    // A row that puts a label and a number on one line has to keep the number. A label
+    // that grows until the number is outside the card is the defect the eye found in the
+    // download card and nothing here could see: the number stays inside the window, so
+    // both edge checks are happy while it is off the row.
+    let cards: Vec<Rect> = rects
+        .iter()
+        .filter(|r| r.1 && r.3.starts_with("Card") && r.6 > 0.0 && r.7 > 0.0)
+        .cloned()
+        .collect();
+    for r in text_rects.iter() {
+        for card in cards.iter() {
+            // It has to start inside the card as well as sit in its rows: two cards side
+            // by side share a band, and a text in the second one is not overflowing the
+            // first. Measured on the Connect page at 900, which reported exactly that.
+            let starts_inside = r.4 >= card.4 - 0.5 && r.4 < card.4 + card.6;
+            let inside_rows = r.5 >= card.5 - 0.5 && r.5 + r.7 <= card.5 + card.7 + 0.5;
+            if starts_inside && inside_rows && r.4 + r.6 > card.4 + card.6 + 0.5 {
+                out.push(format!(
+                    "text {} runs past the card it is in ({} at x {:.0} w {:.0})",
+                    r.3.trim_start_matches("TEXT-"),
+                    card.3,
+                    card.4,
+                    card.6
+                ));
+                break;
             }
         }
     }
@@ -4325,6 +4375,58 @@ mod layout_tests {
             &[],
         );
         assert!(problems.is_empty(), "{problems:?}");
+    }
+
+    #[test]
+    fn text_past_the_right_edge_is_reported() {
+        let problems = rect_problems(
+            &[r("TEXT-Label", 300.0, 40.0, 80.0, 16.0)],
+            320.0,
+            400.0,
+            false,
+            &[],
+        );
+        assert!(
+            problems.iter().any(|p| p.contains("past the right")),
+            "{problems:?}"
+        );
+    }
+
+    #[test]
+    fn a_number_crowded_out_of_its_card_is_reported() {
+        let problems = rect_problems(
+            &[
+                r("Card", 0.0, 0.0, 280.0, 60.0),
+                r("TEXT-MonoText", 240.0, 20.0, 80.0, 14.0),
+            ],
+            320.0,
+            400.0,
+            false,
+            &[],
+        );
+        assert!(
+            problems.iter().any(|p| p.contains("past the card")),
+            "{problems:?}"
+        );
+    }
+
+    #[test]
+    fn a_text_in_the_next_card_is_not_overflowing_the_first() {
+        let problems = rect_problems(
+            &[
+                r("Card", 0.0, 0.0, 280.0, 60.0),
+                r("Card", 300.0, 0.0, 280.0, 60.0),
+                r("TEXT-BodyText", 310.0, 20.0, 100.0, 14.0),
+            ],
+            700.0,
+            400.0,
+            false,
+            &[],
+        );
+        assert!(
+            !problems.iter().any(|p| p.contains("past the card")),
+            "{problems:?}"
+        );
     }
 
     #[test]
