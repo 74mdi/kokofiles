@@ -2668,6 +2668,108 @@ fn start_uploads(ui: &AppWindow, ctx: &Arc<Ctx>, files: Vec<PathBuf>) {
     });
 }
 
+/// A folder's zip, with the same one-line progress card an upload gets. The web offers
+/// this twice - the toolbar's Zip (files.ts:110) and the folder row's download
+/// (files.ts:273) - and both land here. A download that shows nothing until it finishes
+/// is the version of this that looks broken on a slow link.
+fn zip_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: String, name: String) {
+    let file = if name.is_empty() {
+        "files.zip".to_string()
+    } else {
+        format!("{name}.zip")
+    };
+    let row = |detail: String, pct: i32, state: &str| {
+        ModelRc::new(VecModel::from(vec![crate::UploadRow {
+            name: file.clone().into(),
+            detail: detail.into(),
+            pct,
+            state: state.into(),
+        }]))
+    };
+    ui.global::<State>()
+        .set_uploads(row("starting".into(), 0, "sending"));
+    let api = ctx.api.clone();
+    let ctx = ctx.clone();
+    let weak = ui.as_weak();
+    std::thread::spawn(move || {
+        let weak_progress = weak.clone();
+        let file_for_progress = file.clone();
+        // A zip arrives in chunks with no length, so the line counts bytes up instead of
+        // pretending to know a percentage. Either way it changes while the download runs,
+        // which is the point: a bar that only ever says "starting" is a lie.
+        let mut shown = 0u64;
+        let mut progress = move |bytes: u64, total: Option<u64>| {
+            let step = match total {
+                Some(total) => (total / 100).max(1),
+                None => 256 * 1024,
+            };
+            if bytes < shown + step {
+                return;
+            }
+            shown = bytes;
+            let (detail, pct) = match total {
+                Some(total) if total > 0 => (
+                    format!("{:.0}%", bytes as f64 / total as f64 * 100.0),
+                    (bytes as f64 / total as f64 * 100.0).round() as i32,
+                ),
+                _ => (crate::format::format_bytes(bytes as f64), 0),
+            };
+            let _ = slint::invoke_from_event_loop({
+                let weak = weak_progress.clone();
+                let name = file_for_progress.clone();
+                move || {
+                    if let Some(ui) = weak.upgrade() {
+                        ui.global::<State>()
+                            .set_uploads(ModelRc::new(VecModel::from(vec![crate::UploadRow {
+                                name: name.clone().into(),
+                                detail: detail.clone().into(),
+                                pct,
+                                state: "sending".into(),
+                            }])));
+                    }
+                }
+            });
+        };
+        let result = api.download_path_progress(&format!("/api/folders/{id}/zip"), &mut progress);
+        let _ = slint::invoke_from_event_loop({
+            let weak = weak.clone();
+            move || {
+                let Some(ui) = weak.upgrade() else { return };
+                let state = ui.global::<State>();
+                let done = |detail: String, pct: i32, state_name: &str| {
+                    ModelRc::new(VecModel::from(vec![crate::UploadRow {
+                        name: file.clone().into(),
+                        detail: detail.into(),
+                        pct,
+                        state: state_name.into(),
+                    }]))
+                };
+                match result {
+                    Ok(bytes) => match write_download(&file, &bytes) {
+                        Ok(path) => {
+                            state.set_uploads(done("done".into(), 100, "done"));
+                            toast(
+                                &ui,
+                                &ctx,
+                                &format!("Zip written to {}", path.display()),
+                                false,
+                            );
+                        }
+                        Err(err) => {
+                            state.set_uploads(done(err.clone(), 0, "error"));
+                            toast(&ui, &ctx, &err, true);
+                        }
+                    },
+                    Err(err) => {
+                        state.set_uploads(done(err.message.clone(), 0, "error"));
+                        toast(&ui, &ctx, &err.message, true);
+                    }
+                }
+            }
+        });
+    });
+}
+
 fn save_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: &str, name: &str) {
     let api = ctx.api.clone();
     let ctx = ctx.clone();
@@ -3053,12 +3155,10 @@ fn wire_more(ui: &AppWindow, ctx: &Arc<Ctx>) {
                 return;
             };
             if row.is_folder {
-                toast(
-                    &ui,
-                    &ctx,
-                    "Folders download as a zip from the web client",
-                    true,
-                );
+                // The web's folder row downloads the folder as a zip (files.ts:273) and
+                // the desktop said "from the web client" instead, which is a sentence
+                // that admits a gap rather than a feature.
+                zip_download(&ui, &ctx, row.id.to_string(), row.name.to_string());
                 return;
             }
             save_download(&ui, &ctx, &row.id, &row.name);
@@ -3774,7 +3874,6 @@ fn wire_rest(ui: &AppWindow, ctx: &Arc<Ctx>) {
         let ui = ui.clone_strong();
         let ctx = ctx.clone();
         logic.on_zip_folder(move || {
-            let api = ctx.api.clone();
             let ctx2 = ctx.clone();
             let id = ctx.folder_id.lock().expect("state").clone();
             let name = ctx.folder_name.lock().expect("state").clone();
@@ -3783,28 +3882,8 @@ fn wire_rest(ui: &AppWindow, ctx: &Arc<Ctx>) {
                 return;
             }
             // The web's toolbar Zip is a plain link to this endpoint; here the bytes come
-            // back through the same download path Export all and Backup all use.
-            let file = if name.is_empty() {
-                "files.zip".to_string()
-            } else {
-                format!("{name}.zip")
-            };
-            spawn(
-                &ui,
-                move || api.download_path(&format!("/api/folders/{id}/zip")),
-                move |ui, result| match result {
-                    Ok(bytes) => match write_download(&file, &bytes) {
-                        Ok(path) => toast(
-                            ui,
-                            &ctx2,
-                            &format!("Zip written to {}", path.display()),
-                            false,
-                        ),
-                        Err(err) => toast(ui, &ctx2, &err, true),
-                    },
-                    Err(err) => toast(ui, &ctx2, &err.message, true),
-                },
-            );
+            // back through the same progress path the folder row uses.
+            zip_download(&ui, &ctx2, id, name);
         });
     }
 
@@ -3882,6 +3961,64 @@ pub fn downloads_probe(server: &str, dir: &std::path::Path) -> Result<String, St
     };
     let api = Api::new(&server, cookie);
     crate::api::downloads_probe(&api, dir).map_err(|err| err.message)
+}
+
+/// Proof that a folder's zip is a real archive of a real folder and that the download
+/// reports progress while it runs, printed as counts rather than a pass mark. Behind
+/// --zip-probe; no normal launch reaches it.
+pub fn zip_probe(server: &str, out_dir: &std::path::Path, folder: &str) -> Result<String, String> {
+    let (saved_server, cookie, _) =
+        load_session().ok_or("no saved session; sign in once with the window first")?;
+    let server = if server.is_empty() {
+        saved_server
+    } else {
+        server.to_string()
+    };
+    let api = Api::new(&server, cookie);
+    let listing = api
+        .list(folder, "", "name", "asc")
+        .map_err(|err| err.message)?;
+    let (id, name) = match listing.folder.as_ref() {
+        Some(folder) if !folder.id.is_empty() => (folder.id.clone(), folder.name.clone()),
+        _ => return Err(format!("no folder at {}", folder)),
+    };
+    let listed = listing.files.len();
+    let listed_bytes: f64 = listing.files.iter().map(|f| f.size).sum();
+    let mut last = 0u64;
+    let mut reports = 0usize;
+    let mut progress = |bytes: u64, total: Option<u64>| {
+        let step = total.map(|t| (t / 10).max(1)).unwrap_or(1024 * 1024);
+        if bytes >= last + step || total.map(|t| bytes >= t).unwrap_or(false) {
+            last = bytes;
+            reports += 1;
+            match total {
+                Some(total) => eprintln!(
+                    "{} bytes of {} ({}%)",
+                    bytes,
+                    total,
+                    bytes * 100 / total.max(1)
+                ),
+                None => eprintln!("{} bytes, no length", bytes),
+            }
+        }
+    };
+    let bytes = api
+        .download_path_progress(&format!("/api/folders/{id}/zip"), &mut progress)
+        .map_err(|err| err.message)?;
+    std::fs::create_dir_all(out_dir).map_err(|err| err.to_string())?;
+    let path = out_dir.join(format!("{name}.zip"));
+    std::fs::write(&path, &bytes).map_err(|err| err.to_string())?;
+    Ok(format!(
+        "folder {} id {}: {} files listed totalling {} bytes; wrote {} bytes to {}; zip header {}; {} progress reports",
+        name,
+        id,
+        listed,
+        listed_bytes,
+        bytes.len(),
+        path.display(),
+        bytes.starts_with(b"PK\x03\x04"),
+        reports
+    ))
 }
 
 pub fn resume_probe(server: &str, dir: &std::path::Path) -> Result<String, String> {

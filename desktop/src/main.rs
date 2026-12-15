@@ -33,6 +33,7 @@ fn main() {
     let mut move_probe: Option<PathBuf> = None;
     let mut upload_probe: Option<(PathBuf, PathBuf)> = None;
     let mut resume_probe: Option<PathBuf> = None;
+    let mut zip_probe: Option<(PathBuf, String)> = None;
     let mut downloads_probe: Option<PathBuf> = None;
     let mut scroll: Option<f32> = None;
     let mut remote = String::from("/");
@@ -44,6 +45,14 @@ fn main() {
             "--upload" => upload = args.next().map(PathBuf::from),
             // Review tool: prove a continued upload skips the chunks the server holds.
             "--resume-probe" => resume_probe = args.next().map(PathBuf::from),
+            // Review tool: download a folder as a zip and print what came back.
+            "--zip-probe" => {
+                let dir = args.next().map(PathBuf::from);
+                let folder = args.next();
+                if let (Some(dir), Some(folder)) = (dir, folder) {
+                    zip_probe = Some((dir, folder));
+                }
+            }
             // Review tool: what Export all and Backup all really return.
             "--downloads-probe" => downloads_probe = args.next().map(PathBuf::from),
             // Review tool: walk the focus chain and capture every stop.
@@ -104,6 +113,19 @@ fn main() {
         match app::downloads_probe(&server, &dir) {
             Ok(log) => {
                 print!("{}", log);
+                return;
+            }
+            Err(err) => {
+                eprintln!("kfiles-desktop: {}", err);
+                std::process::exit(1);
+            }
+        }
+    }
+
+    if let Some((dir, folder)) = zip_probe {
+        match app::zip_probe(&server, &dir, &folder) {
+            Ok(log) => {
+                println!("{}", log);
                 return;
             }
             Err(err) => {

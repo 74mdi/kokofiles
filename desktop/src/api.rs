@@ -801,6 +801,51 @@ impl Api {
         self.get_whole_file(path)
     }
 
+    /// The same download, reporting how much of it has arrived. A folder's zip can be
+    /// tens of megabytes and a window that says nothing until it lands looks hung. The
+    /// server streams a zip with `Transfer-Encoding: chunked` and sends no length, so
+    /// the callback is given the bytes so far and the total only when there is one: a
+    /// percentage worked out from a length that does not exist would be invented.
+    pub fn download_path_progress(
+        &self,
+        path: &str,
+        progress: &mut dyn FnMut(u64, Option<u64>),
+    ) -> Result<Vec<u8>> {
+        let mut req = self.agent.get(&format!("{}{}", self.base, path));
+        if let Some(cookie) = self.cookie() {
+            req = req.header("cookie", &cookie);
+        }
+        let mut res = req.call().map_err(ApiError::from)?;
+        let status = res.status().as_u16();
+        if !(200..300).contains(&status) {
+            let body = res.body_mut().read_to_vec().unwrap_or_default();
+            return Err(Self::error(status, &body));
+        }
+        let total = res
+            .headers()
+            .get("content-length")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.parse::<u64>().ok())
+            .unwrap_or(0);
+        let mut out: Vec<u8> = Vec::with_capacity(total as usize);
+        let mut buf = [0u8; 64 * 1024];
+        let mut reader = res.body_mut().with_config().limit(u64::MAX).reader();
+        loop {
+            let read = std::io::Read::read(&mut reader, &mut buf).map_err(|err| ApiError {
+                status: 0,
+                code: "read".into(),
+                message: err.to_string(),
+            })?;
+            if read == 0 {
+                break;
+            }
+            out.extend_from_slice(&buf[..read]);
+            progress(out.len() as u64, if total > 0 { Some(total) } else { None });
+        }
+        progress(out.len() as u64, if total > 0 { Some(total) } else { None });
+        Ok(out)
+    }
+
     /// A file can be any size and `read_to_vec` stops at 10 MiB, so saving a 20 MiB
     /// file failed with "the response body is larger than request limit" and nothing
     /// on screen said why. This reads the body to its end instead.
