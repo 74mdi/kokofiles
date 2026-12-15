@@ -277,11 +277,16 @@ component FilesPage inherits Rectangle {
                     }
                 }
             }
+            // The leftover width belongs to this spacer: a stretch on the title column
+            // above is not seen by this row, so without it the row shared its leftover
+            // among all three children and Folder and Upload each drew 330 px wide at 1280.
+            Rectangle { horizontal-stretch: 1; background: transparent; }
             // At 320 the title column plus these two labelled buttons asked for 248 px in
             // a 200 px column, and the whole page - header, toolbar, list and every sheet
             // drawn over it - was measured against that width. Below 400 they keep their
             // icons and accessible labels and drop the words, so both actions stay.
             Btn {
+                horizontal-stretch: 0;
                 text: State.win-w <= 400px ? "" : "Folder";
                 accessible-name: "New folder";
                 square: State.win-w <= 400px;
@@ -290,6 +295,7 @@ component FilesPage inherits Rectangle {
                 clicked => { Logic.new-folder(); }
             }
             Btn {
+                horizontal-stretch: 0;
                 text: State.win-w <= 400px ? "" : "Upload";
                 accessible-name: "Upload";
                 square: State.win-w <= 400px;

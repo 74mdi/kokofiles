@@ -9,6 +9,16 @@ import { Probe } from "state.slint";
 import { State, Logic, View } from "state.slint";
 import { Btn, Card, Label, Subtitle, MonoText, BodyText, Badge, Dot, Icon, RowIcon, IconButton, EmptyState, LoadError, ListSkeleton } from "components.slint";
 
+// The title and its one line of description, the part of a page header that takes the
+// width the action button does not.
+component HeaderText inherits VerticalLayout {
+    in property <string> title;
+    in property <string> label;
+    spacing: 2px;
+    Text { text: root.title; font-family: Theme.font-display; font-size: 24px; color: Theme.fg; }
+    Subtitle { text: root.label; }
+}
+
 component PageHeader inherits Rectangle {
     in property <string> title;
     in property <string> label;
@@ -28,15 +38,29 @@ component PageHeader inherits Rectangle {
         ? 24px + 2px + description.preferred-height + 6px + (root.has-action ? Theme.btn-height : 0px)
         : 56px;
     background: transparent;
-    if (!Theme.compact-table) : HorizontalLayout {
+    // Two branches rather than one layout with the button behind an `if`: an `if` is a
+    // layout child in its own right and it shares the row's leftover width with the title
+    // column, so on Shares and Webhooks at 1280 "New link" and "New token" drew 528 px
+    // wide with the label centred. The web keeps them at their own width at the right
+    // edge, and with no `if` in the row the title column takes the whole leftover.
+    if (!Theme.compact-table && root.has-action) : HorizontalLayout {
         spacing: 8px;
-        VerticalLayout {
-            horizontal-stretch: 1;
-            spacing: 2px;
-            Text { text: root.title; font-family: Theme.font-display; font-size: 24px; color: Theme.fg; }
-            Subtitle { text: root.label; }
-        }
-        if (root.has-action) : Btn { text: root.action; icon: root.action-icon; has-icon: true; primary: true; clicked => { root.acted(); } }
+        HeaderText { title: root.title; label: root.label; }
+        // The leftover width goes to a plain rectangle, not to the title column. A
+        // `horizontal-stretch` on a nested layout is not seen by the row that holds it,
+        // so the row shared its leftover among every child instead: the action button
+        // came out 528 px wide at 1280 with its label centred, and the Files header's
+        // Folder and Upload did the same. A spacer is the thing the layout does read.
+        // Two fixes that do not work, tried and measured: `alignment: start` on the row
+        // makes the buttons hug but stops the title column absorbing anything, so the
+        // whole row packs to the left; `horizontal-stretch: 0` on a button behind an
+        // `if` changes nothing, because the stretch belongs to the `if` wrapper.
+        Rectangle { horizontal-stretch: 1; background: transparent; }
+        Btn { horizontal-stretch: 0; text: root.action; icon: root.action-icon; has-icon: true; primary: true; clicked => { root.acted(); } }
+    }
+    if (!Theme.compact-table && !root.has-action) : HorizontalLayout {
+        spacing: 8px;
+        HeaderText { title: root.title; label: root.label; horizontal-stretch: 1; }
     }
     // Narrow window: the title keeps its line and the action sits under the description,
     // so the button is inside the window instead of half past its edge.
