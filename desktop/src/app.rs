@@ -2819,7 +2819,10 @@ fn zip_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: String, name: String) {
                             100,
                             "done",
                         ));
-                        toast(&ui, &ctx, &format!("{} saved to Downloads", file), false);
+                        // The verb first: at 320 the name is what elides, and a
+                        // sentence that loses "saved to Downloads" to the ellipsis has
+                        // lost the half that says anything happened.
+                        toast(&ui, &ctx, &format!("Saved to Downloads: {}", file), false);
                     }
                     Err(err) => {
                         state.set_uploads(done(err.message.clone(), -1, "error"));
