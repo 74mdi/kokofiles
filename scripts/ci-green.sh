@@ -55,7 +55,22 @@ verify_ci() {
   if printf '%s' "$body" | jq -e '[.check_runs[] | select((.name | ascii_downcase) | (contains("android") or contains("emulator"))) | .conclusion] | any(. == "success")' >/dev/null 2>&1; then
     return 0
   fi
-  echo "ci-green: no successful android check run on $sha" >&2
+  # A workflow_dispatch run does not always attach its checks to the commit the way the
+  # endpoint above reads them, and the way out of that used to be --assume-green, which
+  # writes a record saying by hand what a check could have said. So ask the workflow runs
+  # API as well, and keep the run id: the record then names what it accepted and why.
+  # Found on 2026-12-15 with a green dispatch on c7d1f04 reported as "no successful
+  # android check run".
+  url="https://api.github.com/repos/$repo/actions/workflows/android.yml/runs?head_sha=$sha&per_page=50"
+  if body=$(curl -sS --max-time 20 -H "authorization: Bearer $token" \
+      -H "accept: application/vnd.github+json" "$url" 2>/dev/null); then
+    RUN_ID=$(printf '%s' "$body" | jq -r '[.workflow_runs[] | select(.conclusion == "success")] | first | .id // empty' 2>/dev/null)
+    if [ -n "$RUN_ID" ]; then
+      echo "ci-green: accepted android.yml run $RUN_ID, which concluded success on $sha" >&2
+      return 0
+    fi
+  fi
+  echo "ci-green: no successful android check run and no successful android.yml run on $sha" >&2
   return 1
 }
 
@@ -92,9 +107,14 @@ case "${1:-list}" in
     sha=${2:-}
     assume=${3:-}
     [ -n "$sha" ] || usage
+    # the API filters on a full object id, and a short sha matches nothing
+    sha=$(git rev-parse "$sha" 2>/dev/null) || { echo "no such commit: ${2:-}" >&2; exit 1; }
     tree=$(git rev-parse "$sha:android" 2>/dev/null) || { echo "no such commit or no android/ in it: $sha" >&2; exit 1; }
     if verify_ci "$sha"; then
-      :
+      # name what was accepted, so a recorded tree can be traced back to a run
+      if [ -n "${RUN_ID:-}" ] && ! grep -q "run $RUN_ID" "$FILE" 2>/dev/null; then
+        printf '# %s verified by android.yml run %s on %s\n' "$tree" "$RUN_ID" "$sha" >> "$FILE"
+      fi
     elif [ "$assume" = "--assume-green" ]; then
       printf '# asserted by hand, not verified: %s for %s on %s\n' "$tree" "$sha" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$FILE"
       echo "ci-green: recording $tree from $sha as a hand check, marked as such in $FILE" >&2
