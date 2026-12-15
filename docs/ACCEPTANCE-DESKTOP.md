@@ -1,0 +1,123 @@
+# Desktop parity: every web route and state, and what proves the desktop's
+
+`docs/ACCEPTANCE.md` does this for the server and the two mobile/web clients. This is the
+same table for the desktop client: one row per thing the web client can do, what the
+desktop does instead, and what actually proves it. **A row with `nothing` in the evidence
+column is the work.** Rows are taken from the web's own routes (`web/src/main.ts:168-179`)
+and from each view's controls, not from memory of the screens.
+
+Evidence kinds, in descending order of worth:
+
+- `probe:NAME` - a flag on the binary that drives the flow and prints or photographs it.
+- `pic:FILE` - a frame that was looked at, in `/downloads/` when it was sent.
+- `test:NAME` - a unit test in `desktop/src`.
+- `audit` - the six-size layout run (`--screenshot`, 320x400, 400x400, 450x300, 640x430,
+  900x600, 1280x860, all 0 unexplained and 0 known).
+- `nothing` - unproven. This is the list.
+
+## Shell
+
+| Web behaviour | Desktop | Evidence |
+| --- | --- | --- |
+| Rail with six destinations | Rail above 700, header menu below it | probe:--nav-probe, pic:rail-701.png, pic:rail-699.png, pic:nav-menu-699-card.png |
+| Rail highlight follows the page | Same | probe:--nav-probe |
+| Toast for every action | Same, clamped to the window, page reserves its height | pic:toast-long-320.png, pic:toast-short-320.png |
+| Sign-in page, centred card, error line | Same, scrolls when the window is short | probe:--login-probe, pic:login-320-scrolled.png |
+| Session remembered between launches | Same (`~/.config/kfiles/session.json`) | nothing |
+| Sign out | Same | nothing |
+| Escape closes the open sheet | Same | probe:--dialog-probe (sheet focus scope) |
+| Tab reaches every control in order | Focus chain walked | probe:--tab-probe |
+| Keyboard shortcuts (web has none beyond Escape) | None | n/a |
+
+## Files (`/files`, `/files/*`)
+
+| Web behaviour | Desktop | Evidence |
+| --- | --- | --- |
+| List and grid, remembered per session | Same | audit (files, files-grid) |
+| Sort menu: four keys and a direction | Same | probe:--menu-probe |
+| Search this folder | Same | probe:--search-probe |
+| Breadcrumbs, clickable | Same | pic:files-320.png |
+| Upload one or many, 4 MiB chunks, resume | Same | probe:--upload-probe, probe:--resume-probe |
+| **Drag and drop files onto the page** | **Missing: no drop target at all** | nothing |
+| Open a folder | Same | audit |
+| Folder menu: Open, Download as zip, Move to trash | Same, plus rename and move | probe:--zip-probe, probe:--move-probe |
+| Toolbar Zip for the folder on screen | Same, with the byte count while it downloads | probe:--zip-shot, pic:zip-card-320-mid.png |
+| File menu: preview, download, rename, move, trash | Same | probe:--preview-probe, audit (sheets) |
+| Preview: images | Same | pic:preview-sheet-jpg.png |
+| **Preview: text files** | **Missing: falls into the "no preview" sentence** | nothing |
+| Preview: PDF and video | **Decided: no native renderer, open in the default app instead** | nothing (action not built) |
+| Download one file | Same | nothing |
+| Selection bar: count, share, move, trash | Same | probe:--select-probe, pic:select-1280.png |
+| Details sheet | Same | audit (sheet-details) |
+| Empty folder state | Same | nothing |
+| Load error state with a retry | Same component | nothing |
+| Pagination past one page of files | Same | nothing |
+| A file whose bytes are gone (410) | Same sentence | nothing |
+
+## Shares (`/shares`)
+
+| Web behaviour | Desktop | Evidence |
+| --- | --- | --- |
+| List of share links with state | Same | audit (shares) |
+| New link: expiry and password | Same, one select-shaped row | probe:--options-probe, pic:share-select-360.png, pic:options-open-360.png |
+| Copy a link | Same | nothing |
+| Revoke a link | Same | nothing |
+| A link past its expiry reads as expired | Same | nothing |
+
+## Webhooks (`/webhooks`)
+
+| Web behaviour | Desktop | Evidence |
+| --- | --- | --- |
+| List of tokens with scope and expiry | Same | audit (webhooks) |
+| New token, shown once | Same | nothing |
+| Copy a token | Same | nothing |
+| Revoke | Same | nothing |
+| Delivery log / last status | Same | nothing |
+
+## Connect (`/connect`)
+
+| Web behaviour | Desktop | Evidence |
+| --- | --- | --- |
+| Devices with last seen | Same | audit (connect) |
+| Pair by code and QR | Same, drawn by the client | pic (connect screen), nothing for the flow |
+| Endpoints for FTP/WebDAV | Same | audit |
+| Remove a device | Same | nothing |
+
+## Trash (`/trash`)
+
+| Web behaviour | Desktop | Evidence |
+| --- | --- | --- |
+| Trashed files and folders with age | Same | audit (trash) |
+| Restore | Same | nothing |
+| Delete for good, with a confirm | Same | nothing |
+| Retention notice | Same | nothing |
+
+## Settings (`/settings`)
+
+| Web behaviour | Desktop | Evidence |
+| --- | --- | --- |
+| Two designs, switched live | Same | audit (settings) |
+| Motion, accent colour | Same | nothing |
+| Storage figures and dedupe saved | Same | pic (settings) |
+| Export all, Backup all | Same, streamed to disk | probe:--downloads-probe |
+| Danger zone | Same | nothing |
+
+## Routes that are not the desktop's
+
+| Web route | Why not |
+| --- | --- |
+| `/s/:slug` | A page for someone who has only a link and no app. The desktop can open one in the browser from the share sheet. |
+| `/login` as a page | The desktop has the same form as its first screen. |
+
+## Cross-cutting
+
+| Thing | State | Evidence |
+| --- | --- | --- |
+| Six-size layout audit, 0 unexplained | Green | audit |
+| Text off the bottom, the sides, or out of its card | Reported | test:text_past_the_right_edge_is_reported, test:a_number_crowded_out_of_its_card_is_reported, test:a_text_in_the_next_card_is_not_overflowing_the_first |
+| Controls past the window edges, overlapping, hidden | Reported | test (existing layout tests), audit |
+| Scroll areas that cannot scroll | Reported | audit |
+| Coverage floors per screen | Reported, measured at the widths they apply to | audit |
+| Windows: builds and tests in CI | Green on windows-latest | CI |
+| **Windows: the window has ever been run** | **Never** | nothing |
+| **Packaging: AppImage/.deb, .msi/exe** | **None: it is a cargo binary** | nothing |
