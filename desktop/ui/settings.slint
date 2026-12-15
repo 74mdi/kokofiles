@@ -5,7 +5,7 @@
 import { Theme } from "theme.slint";
 import { Probe } from "state.slint";
 import { State, Logic, Probe } from "state.slint";
-import { Btn, Card, Label, Subtitle, MonoText, BodyText, Icon, Segmented, SegmentedStack, LoadError, ListSkeleton } from "components.slint";
+import { Btn, Card, Label, Subtitle, MonoText, BodyText, Icon, IconButton, Segmented, SegmentedStack, LoadError, ListSkeleton } from "components.slint";
 
 component SettingRow inherits Rectangle {
     in property <string> title;
@@ -82,6 +82,12 @@ export component SettingsPage inherits Rectangle {
         body := VerticalLayout {
         padding-left: 32px; padding-right: 32px; padding-top: 24px; padding-bottom: State.toast-visible ? 72px : 24px;
         spacing: 8px;
+        if (Theme.hidden-rail) : IconButton {
+            icon: @image-url("../assets/icons/more.svg");
+            label: "Menu";
+            cell-height: Theme.btn-height;
+            clicked => { State.nav-menu-open = !State.nav-menu-open; }
+        }
         VerticalLayout {
             spacing: 2px;
             Text { text: "Settings"; font-family: Theme.font-display; font-size: 24px; color: Theme.fg; }

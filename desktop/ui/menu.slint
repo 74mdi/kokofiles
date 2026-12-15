@@ -4,8 +4,8 @@
 // reachable only by clicking through the other two.
 
 import { Theme } from "theme.slint";
-import { State, Logic } from "state.slint";
-import { Icon, Hairline } from "components.slint";
+import { State, Logic, View } from "state.slint";
+import { Icon, Hairline, Btn } from "components.slint";
 
 component SortRow inherits Rectangle {
     in property <string> text;
@@ -94,6 +94,36 @@ export component SortMenu inherits Rectangle {
                 return accept;
             }
             return reject;
+        }
+    }
+}
+
+// The destinations the rail carries, for the widths where the rail is hidden. The same
+// six in the same order as the rail, so a person who knows one knows the other.
+export component NavMenu inherits Rectangle {
+    width: 100%;
+    height: 100%;
+    background: transparent;
+
+    TouchArea { clicked => { State.nav-menu-open = false; } }
+
+    card := Rectangle {
+        x: 12px;
+        y: 52px;
+        width: 180px;
+        border-width: 1px;
+        border-color: Theme.line;
+        border-radius: Theme.radius;
+        background: Theme.surface;
+        VerticalLayout {
+            padding: 6px;
+            spacing: 2px;
+            Btn { text: "Files"; clicked => { Logic.navigate(View.files); State.nav-menu-open = false; } }
+            Btn { text: "Shares"; clicked => { Logic.navigate(View.shares); State.nav-menu-open = false; } }
+            Btn { text: "Webhooks"; clicked => { Logic.navigate(View.webhooks); State.nav-menu-open = false; } }
+            Btn { text: "Connect"; clicked => { Logic.navigate(View.connect); State.nav-menu-open = false; } }
+            Btn { text: "Trash"; clicked => { Logic.navigate(View.trash); State.nav-menu-open = false; } }
+            Btn { text: "Settings"; clicked => { Logic.navigate(View.settings); State.nav-menu-open = false; } }
         }
     }
 }

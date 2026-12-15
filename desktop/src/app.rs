@@ -1510,7 +1510,10 @@ const COVERAGE_FLOOR: &[(&str, usize)] = &[
     // there, as the web folds its row actions, so each row reports one control fewer.
     ("files", 22),
     ("files-grid", 26),
-    ("shares", 11),
+    // 9, not 11: the rail is hidden at these widths now, and the two controls it used
+    // to add to this screen went with it. Measured at 699x600, 400x400 and 320x400, all
+    // reporting 9.
+    ("shares", 9),
     ("webhooks", 10),
     ("connect", 12),
     ("trash", 8),

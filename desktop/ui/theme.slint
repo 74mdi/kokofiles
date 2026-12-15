@@ -73,6 +73,11 @@ export global Theme {
     // 900 px breakpoint (web/src/app.css hides its rail and shows a bottom bar; a
     // desktop window has no thumb, so it keeps an icon rail instead).
     in-out property <bool> compact-rail: false;
+    // Below 700 the rail goes away entirely and the page takes the window: at 450 the
+    // compact 56 px rail is a tenth of the width for six icons, and the web has no rail
+    // at all below its own breakpoint. The destinations move into a menu button in the
+    // page header.
+    in-out property <bool> hidden-rail: false;
     // The web drops the SIZE and MODIFIED columns at 767 (web/src/app.css).
     in-out property <bool> compact-table: false;
     in-out property <length> btn-height: 34px;

@@ -10,7 +10,7 @@ import { ListView } from "std-widgets.slint";
 import { SharesPage, WebhooksPage, ConnectPage, TrashPage } from "screens.slint";
 import { SettingsPage } from "settings.slint";
 import { SheetOverlay } from "sheet.slint";
-import { SortMenu } from "menu.slint";
+import { SortMenu, NavMenu } from "menu.slint";
 
 // The host reads these, so they have to be public from the entry file: a global or
 // a struct that is only imported is not part of the generated API.
@@ -253,7 +253,7 @@ component FilesPage inherits Rectangle {
     background: Theme.bg;
     // The web's grid is `grid-cols-2 sm:grid-cols-3 lg:grid-cols-4`: the breakpoints are
     // on the window and this page starts at the rail's edge.
-    property <length> page-width: State.win-w - (Theme.compact-rail ? 56px : Theme.rail-width);
+    property <length> page-width: State.win-w - (Theme.hidden-rail ? 0px : Theme.compact-rail ? 56px : Theme.rail-width);
     property <int> grid-cols: root.page-width >= 804px ? 4 : root.page-width >= 356px ? 3 : 2;
     // A GridLayout sizes each column to its content, so the cards came out 285, 336 and
     // 342 wide and two of them touched. The width is worked out once instead.
@@ -278,6 +278,15 @@ component FilesPage inherits Rectangle {
         // Header: title, breadcrumb, and the two actions.
         HorizontalLayout {
             spacing: 8px;
+            // The rail is gone at this width, so the destinations live here. The glyph
+            // is the one the row menus already use; the web's icon set has no hamburger,
+            // and icons come from that set rather than being drawn here.
+            if (Theme.hidden-rail) : IconButton {
+                icon: @image-url("../assets/icons/more.svg");
+                label: "Menu";
+                cell-height: Theme.btn-height;
+                clicked => { State.nav-menu-open = !State.nav-menu-open; }
+            }
             VerticalLayout {
                 spacing: 2px;
                 horizontal-stretch: 1;
@@ -821,11 +830,17 @@ export component AppWindow inherits Window {
         // The web hides its rail at 900 (web/src/app.css). Same width, same reason:
         // below it the rail is most of the window.
         Theme.compact-rail = root.width <= 900px;
+        // 700, not the web's 900: an icon rail is still worth 56 px on a desktop window
+        // between 700 and 900, and below 700 it is not.
+        Theme.hidden-rail = root.width <= 700px;
         Theme.compact-table = root.width <= 767px;
     }
     changed width => {
         State.win-w = root.width;
         Theme.compact-rail = root.width <= 900px;
+        // 700, not the web's 900: an icon rail is still worth 56 px on a desktop window
+        // between 700 and 900, and below 700 it is not.
+        Theme.hidden-rail = root.width <= 700px;
         Theme.compact-table = root.width <= 767px;
     }
     changed height => { State.win-h = root.height; }
@@ -837,7 +852,7 @@ export component AppWindow inherits Window {
 
     if (State.view == View.login) : LoginPage {}
     if (State.view != View.login && State.view != View.blank) : HorizontalLayout {
-        Rail {}
+        if (!Theme.hidden-rail) : Rail {}
         if (State.view == View.files) : FilesPage {}
         if (State.view == View.shares) : SharesPage {}
         if (State.view == View.webhooks) : WebhooksPage {}
@@ -853,5 +868,6 @@ export component AppWindow inherits Window {
     // and Done buttons kept publishing from every screen and read as overlaps on the
     // page underneath.
     if (State.sheet != SheetKind.none) : SheetOverlay {}
+    if (State.nav-menu-open) : NavMenu {}
     if (State.toast-visible) : ToastView {}
 }
