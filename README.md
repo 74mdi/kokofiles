@@ -1,6 +1,6 @@
-![KFiles in the browser and on a phone: one file list, ten files, 474 KB, 74 KB saved by dedup](docs/screens/readme-hero.png)
+![KFiles: the mark and the wordmark beside the file list in the web client](docs/screens/readme-hero.png)
 
-*Real captures of the running client. The dedup figure is measured, not rounded up. All screens: [docs/screens](docs/screens/).*
+*Real captures of the running client. All screens: [docs/screens](docs/screens/).*
 
 # KFiles (KokoFiles)
 
