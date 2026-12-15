@@ -566,7 +566,10 @@ component FilesPage inherits Rectangle {
                         }
                         MonoText { text: up.detail; font-size: 11px; }
                     }
-                    Progress { pct: up.pct; }
+                    // A download the server streams with no length has no percentage to
+                    // draw, so the card shows the bytes and no bar rather than a bar
+                    // stuck at zero for the whole transfer.
+                    if up.pct >= 0 : Progress { pct: up.pct; }
                 }
             }
         }

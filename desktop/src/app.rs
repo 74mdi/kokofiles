@@ -2712,7 +2712,9 @@ fn zip_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: String, name: String) {
                     format!("{:.0}%", bytes as f64 / total as f64 * 100.0),
                     (bytes as f64 / total as f64 * 100.0).round() as i32,
                 ),
-                _ => (crate::format::format_bytes(bytes as f64), 0),
+                // No length to divide by: -1 tells the card to leave the bar out
+                // rather than draw one sitting at zero for the whole download.
+                _ => (crate::format::format_bytes(bytes as f64), -1),
             };
             let _ = slint::invoke_from_event_loop({
                 let weak = weak_progress.clone();
@@ -2730,7 +2732,9 @@ fn zip_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: String, name: String) {
                 }
             });
         };
-        let result = api.download_path_progress(&format!("/api/folders/{id}/zip"), &mut progress);
+        let target = download_target(&file);
+        let result =
+            api.download_path_to_file(&format!("/api/folders/{id}/zip"), &target, &mut progress);
         let _ = slint::invoke_from_event_loop({
             let weak = weak.clone();
             move || {
@@ -2745,23 +2749,21 @@ fn zip_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: String, name: String) {
                     }]))
                 };
                 match result {
-                    Ok(bytes) => match write_download(&file, &bytes) {
-                        Ok(path) => {
-                            state.set_uploads(done("done".into(), 100, "done"));
-                            toast(
-                                &ui,
-                                &ctx,
-                                &format!("Zip written to {}", path.display()),
-                                false,
-                            );
-                        }
-                        Err(err) => {
-                            state.set_uploads(done(err.clone(), 0, "error"));
-                            toast(&ui, &ctx, &err, true);
-                        }
-                    },
+                    Ok(bytes) => {
+                        state.set_uploads(done(
+                            crate::format::format_bytes(bytes as f64),
+                            100,
+                            "done",
+                        ));
+                        toast(
+                            &ui,
+                            &ctx,
+                            &format!("Zip written to {}", target.display()),
+                            false,
+                        );
+                    }
                     Err(err) => {
-                        state.set_uploads(done(err.message.clone(), 0, "error"));
+                        state.set_uploads(done(err.message.clone(), -1, "error"));
                         toast(&ui, &ctx, &err.message, true);
                     }
                 }
@@ -3936,11 +3938,18 @@ fn wire_rest(ui: &AppWindow, ctx: &Arc<Ctx>) {
 
 /// Write a downloaded archive into the user's Downloads folder, the same place a
 /// browser would put it.
-fn write_download(name: &str, bytes: &[u8]) -> Result<PathBuf, String> {
+/// Where a download lands: the same Downloads folder the app has always used, so a zip
+/// is beside the files it was saved from rather than somewhere new.
+fn download_target(name: &str) -> PathBuf {
     let home = std::env::var("HOME").unwrap_or_else(|_| ".".into());
-    let dir = PathBuf::from(home).join("Downloads");
-    std::fs::create_dir_all(&dir).map_err(|err| err.to_string())?;
-    let path = dir.join(name);
+    PathBuf::from(home).join("Downloads").join(name)
+}
+
+fn write_download(name: &str, bytes: &[u8]) -> Result<PathBuf, String> {
+    let path = download_target(name);
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|err| err.to_string())?;
+    }
     std::fs::write(&path, bytes).map_err(|err| err.to_string())?;
     Ok(path)
 }
@@ -4002,21 +4011,23 @@ pub fn zip_probe(server: &str, out_dir: &std::path::Path, folder: &str) -> Resul
             }
         }
     };
-    let bytes = api
-        .download_path_progress(&format!("/api/folders/{id}/zip"), &mut progress)
-        .map_err(|err| err.message)?;
     std::fs::create_dir_all(out_dir).map_err(|err| err.to_string())?;
     let path = out_dir.join(format!("{name}.zip"));
-    std::fs::write(&path, &bytes).map_err(|err| err.to_string())?;
+    let bytes = api
+        .download_path_to_file(&format!("/api/folders/{id}/zip"), &path, &mut progress)
+        .map_err(|err| err.message)?;
+    let header = std::fs::read(&path)
+        .map(|head| head.starts_with(b"PK\x03\x04"))
+        .unwrap_or(false);
     Ok(format!(
         "folder {} id {}: {} files listed totalling {} bytes; wrote {} bytes to {}; zip header {}; {} progress reports",
         name,
         id,
         listed,
         listed_bytes,
-        bytes.len(),
+        bytes,
         path.display(),
-        bytes.starts_with(b"PK\x03\x04"),
+        header,
         reports
     ))
 }
