@@ -1842,7 +1842,7 @@ fn capture(
                                 "options",
                                 &["No expiry", "1 hour", "1 day", "7 days", "30 days"],
                             ),
-                            form_field("password", "PASSWORD", "", "Optional", "password", &[]),
+                            form_field("password", "PASSWORD", "", "Optional password", "password", &[]),
                         ],
                     );
                 }
@@ -2912,7 +2912,14 @@ fn wire_more(ui: &AppWindow, ctx: &Arc<Ctx>) {
                         "options",
                         &["No expiry", "1 hour", "1 day", "7 days", "30 days"],
                     ),
-                    form_field("password", "PASSWORD", "", "Optional", "password", &[]),
+                    form_field(
+                        "password",
+                        "PASSWORD",
+                        "",
+                        "Optional password",
+                        "password",
+                        &[],
+                    ),
                 ],
             );
         });
@@ -3105,7 +3112,14 @@ fn wire_actions(ui: &AppWindow, ctx: &Arc<Ctx>) {
                         "options",
                         &["No expiry", "1 day", "7 days", "30 days"],
                     ),
-                    form_field("password", "PASSWORD", "", "Optional", "password", &[]),
+                    form_field(
+                        "password",
+                        "PASSWORD",
+                        "",
+                        "Optional password",
+                        "password",
+                        &[],
+                    ),
                 ],
             );
         });
