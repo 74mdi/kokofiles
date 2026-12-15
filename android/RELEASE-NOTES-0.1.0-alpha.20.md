@@ -56,16 +56,23 @@ Each is its own commit, because a check nobody can trust is worse than no check:
 
 The last two are fixed in this build, and the run after them is green.
 
-**A ninth fault, still open, written here rather than left for someone to find.** Two of
-the three screens the last batch added did not open in the run that carried them: the sweep
-printed `could not open a file's details` and `could not create the empty folder`, and the
-run still passed, because a sweep step that cannot open its screen prints a line and does
-not fail the build. So the honest claim for this release is that the storage row is checked
-at 200% text and came back clean, and that a file's details and an empty folder at 200% are
-not checked by any run yet. The gate has to fail on that before those two can be claimed,
-and both are the next pass's work: at 200% the file row is found by its accessibility
-description and not by its name, and the new folder sheet's Create button was not on screen
-when the sweep looked for it.
+**A ninth fault, and a defect it was hiding.** Two of the three screens the last batch
+added did not open in the run that carried them: the sweep printed `could not open a
+file's details` and `could not create the empty folder`, and the run still passed, because
+a sweep step that cannot open its screen prints a line and does not fail the build.
+
+The first is the harness. At 200% text a file row draws its name elided, so the node says
+`budget-2….csv` and the sweep's search for the whole name found nothing. The whole name is
+still on the row, in its accessibility descriptions, which is where the next pass looks.
+
+The second is the app, and it is the more useful of the two. At 200% text the new folder
+sheet's name field takes the whole dialog, so its Create and Cancel buttons are below the
+bottom of the screen: at that text scale the sheet cannot be used at all. The picture from
+that run shows the title, the field label, the field, and nothing to press. The rectangle
+check passed it because no text left the screen; the buttons were never drawn. It is not
+fixed in this build, and this note does not claim the empty folder is checked at 200%.
+Fixing the sheet is the next pass's work, and so is the rule that makes a sweep step that
+cannot reach its screen fail the run instead of printing a line.
 
 ## Found by the wider gate, fixed here
 
@@ -104,6 +111,8 @@ Not measured, and not claimed here:
 - **A real camera scan.** The payload path is tested with a QR encoded to a frame; a phone
   in hand is the only thing that can prove the camera, and that acceptance row stays open
   until he runs it.
-- **A file's details and an empty folder at 200% text.** See the open fault above.
+- **A file's details and an empty folder at 200% text.** See the fault above: the first
+  is a search that looked for a name the app draws elided, the second is a sheet with no
+  reachable buttons at that scale.
 - **The haptics and the tab transition.** Neither can be photographed.
 - **A frame rate on a phone.** See the scroll numbers above.
