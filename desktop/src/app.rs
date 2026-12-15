@@ -48,6 +48,9 @@ pub struct Options {
     /// `--nav-probe DIR`: open the destinations menu and photograph it, so the six
     /// destinations are seen rather than claimed.
     pub nav_probe: Option<PathBuf>,
+    /// `--options-probe DIR`: open the share sheet and its expiry list, and photograph
+    /// the list, so the control is seen open and not only closed.
+    pub options_probe: Option<PathBuf>,
     /// `--refuse-probe DIR`: open New folder, submit it with nothing typed, and
     /// photograph what the sheet says. The button is disabled, but Enter in the field
     /// reaches submit, so the refusal has to be visible rather than silent.
@@ -653,6 +656,9 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     if let Some(dir) = opts.nav_probe.clone() {
         nav_probe(&ui, dir);
     }
+    if let Some(dir) = opts.options_probe.clone() {
+        options_probe(&ui, dir);
+    }
     if let Some(dir) = opts.move_probe.clone() {
         move_probe(&ui, dir);
     }
@@ -1139,6 +1145,79 @@ fn login_probe(ui: &AppWindow, dir: PathBuf) {
                         buffer.as_bytes().to_vec(),
                     ) {
                         let _ = image.save(dir.join("login-scrolled.png"));
+                    }
+                }
+                stopper.stop();
+                slint::quit_event_loop().ok();
+            }
+            step.set(n + 1);
+        },
+    );
+}
+
+/// Opens the share sheet and the expiry list inside it, and photographs the list.
+fn options_probe(ui: &AppWindow, dir: PathBuf) {
+    let _ = std::fs::create_dir_all(&dir);
+    let weak = ui.as_weak();
+    let step = std::cell::Cell::new(0usize);
+    let timer = std::rc::Rc::new(slint::Timer::default());
+    let stopper = timer.clone();
+    timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(700),
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let n = step.get();
+            if n == 0 {
+                ui.global::<Logic>()
+                    .invoke_navigate(crate::slint_generatedAppWindow::View::Files);
+            } else if n == 1 {
+                open_form(
+                    &ui,
+                    crate::SheetKind::Share,
+                    "Share 1 file",
+                    "Anyone with the link can open it.",
+                    "Create link",
+                    false,
+                    vec![
+                        form_field(
+                            "expires",
+                            "EXPIRES",
+                            "No expiry",
+                            "",
+                            "options",
+                            &["No expiry", "1 hour", "1 day", "7 days", "30 days"],
+                        ),
+                        form_field(
+                            "password",
+                            "PASSWORD",
+                            "",
+                            "Optional password",
+                            "password",
+                            &[],
+                        ),
+                    ],
+                );
+            } else if n == 2 {
+                let state = ui.global::<State>();
+                state.set_select_key("expires".into());
+                state.set_select_value("No expiry".into());
+                state.set_select_options(ModelRc::new(VecModel::from(vec![
+                    "No expiry".into(),
+                    "1 hour".into(),
+                    "1 day".into(),
+                    "7 days".into(),
+                    "30 days".into(),
+                ])));
+                state.set_select_open(true);
+            } else if n >= 4 {
+                if let Ok(buffer) = ui.window().take_snapshot() {
+                    if let Some(image) = image::RgbaImage::from_raw(
+                        buffer.width(),
+                        buffer.height(),
+                        buffer.as_bytes().to_vec(),
+                    ) {
+                        let _ = image.save(dir.join("options.png"));
                     }
                 }
                 stopper.stop();

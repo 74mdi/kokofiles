@@ -142,11 +142,14 @@ export component SelectMenu inherits Rectangle {
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
         width: min(280px, parent.width - 32px);
+        // A Rectangle fills its parent unless told otherwise, so the card was the whole
+        // window and started off the top edge. Its height is its rows.
+        height: rows.preferred-height;
         border-width: 1px;
         border-color: Theme.line;
         border-radius: Theme.radius;
         background: Theme.surface;
-        VerticalLayout {
+        rows := VerticalLayout {
             padding: 6px;
             spacing: 2px;
             for option in State.select-options : SortRow {
