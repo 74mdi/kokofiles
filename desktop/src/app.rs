@@ -45,6 +45,9 @@ pub struct Options {
     /// `--zip-shot DIR FOLDER`: photograph the window while a folder zip downloads, so
     /// the progress card is seen rather than described.
     pub zip_shot: Option<(PathBuf, String)>,
+    /// `--nav-probe DIR`: open the destinations menu and photograph it, so the six
+    /// destinations are seen rather than claimed.
+    pub nav_probe: Option<PathBuf>,
     /// `--refuse-probe DIR`: open New folder, submit it with nothing typed, and
     /// photograph what the sheet says. The button is disabled, but Enter in the field
     /// reaches submit, so the refusal has to be visible rather than silent.
@@ -647,6 +650,9 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     if let Some((dir, folder)) = opts.zip_shot.clone() {
         zip_shot(&ui, &ctx, dir, folder);
     }
+    if let Some(dir) = opts.nav_probe.clone() {
+        nav_probe(&ui, dir);
+    }
     if let Some(dir) = opts.move_probe.clone() {
         move_probe(&ui, dir);
     }
@@ -1133,6 +1139,43 @@ fn login_probe(ui: &AppWindow, dir: PathBuf) {
                         buffer.as_bytes().to_vec(),
                     ) {
                         let _ = image.save(dir.join("login-scrolled.png"));
+                    }
+                }
+                stopper.stop();
+                slint::quit_event_loop().ok();
+            }
+            step.set(n + 1);
+        },
+    );
+}
+
+/// Opens the destinations menu and photographs it. Behind --nav-probe; the menu only
+/// exists below 700, so the caller runs this at a narrow size.
+fn nav_probe(ui: &AppWindow, dir: PathBuf) {
+    let _ = std::fs::create_dir_all(&dir);
+    let weak = ui.as_weak();
+    let step = std::cell::Cell::new(0usize);
+    let timer = std::rc::Rc::new(slint::Timer::default());
+    let stopper = timer.clone();
+    timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(600),
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let n = step.get();
+            if n == 0 {
+                ui.global::<Logic>()
+                    .invoke_navigate(crate::slint_generatedAppWindow::View::Files);
+            } else if n == 1 {
+                ui.global::<State>().set_nav_menu_open(true);
+            } else if n >= 3 {
+                if let Ok(buffer) = ui.window().take_snapshot() {
+                    if let Some(image) = image::RgbaImage::from_raw(
+                        buffer.width(),
+                        buffer.height(),
+                        buffer.as_bytes().to_vec(),
+                    ) {
+                        let _ = image.save(dir.join("nav-menu.png"));
                     }
                 }
                 stopper.stop();

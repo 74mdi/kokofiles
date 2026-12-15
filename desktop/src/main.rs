@@ -30,6 +30,7 @@ fn main() {
     let mut preview_probe: Option<PathBuf> = None;
     let mut login_probe: Option<PathBuf> = None;
     let mut zip_shot: Option<(PathBuf, String)> = None;
+    let mut nav_probe: Option<PathBuf> = None;
     let mut refuse_probe: Option<PathBuf> = None;
     let mut move_probe: Option<PathBuf> = None;
     let mut upload_probe: Option<(PathBuf, PathBuf)> = None;
@@ -65,6 +66,8 @@ fn main() {
             "--preview-probe" => preview_probe = args.next().map(PathBuf::from),
             "--login-probe" => login_probe = args.next().map(PathBuf::from),
             // Review tool: photograph the window while a folder zip downloads.
+            // Review tool: open the destinations menu and photograph it.
+            "--nav-probe" => nav_probe = args.next().map(PathBuf::from),
             "--zip-shot" => {
                 let dir = args.next().map(PathBuf::from);
                 let folder = args.next();
@@ -170,6 +173,7 @@ fn main() {
         preview_probe,
         login_probe,
         zip_shot,
+        nav_probe,
         refuse_probe,
         move_probe,
         upload_probe,

@@ -83,7 +83,7 @@ export component SettingsPage inherits Rectangle {
         padding-left: 32px; padding-right: 32px; padding-top: 24px; padding-bottom: State.toast-visible ? 72px : 24px;
         spacing: 8px;
         if (Theme.hidden-rail) : IconButton {
-            icon: @image-url("../assets/icons/more.svg");
+            icon: @image-url("../assets/icons/menu.svg");
             label: "Menu";
             cell-height: Theme.btn-height;
             clicked => { State.nav-menu-open = !State.nav-menu-open; }

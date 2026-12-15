@@ -50,6 +50,9 @@ const ICONS: Record<string, string> = {
   play: '<path d="M7 4.5v15l13-7.5z"/>',
   refresh: '<path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v4h-4"/>',
   more: '<circle cx="12" cy="5" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="12" cy="19" r="1.2"/>',
+  // The destinations menu: a rail that has folded away. Distinct from `more`, which
+  // means "more actions for this row" in every row below it.
+  menu: '<path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h16"/>',
   code: '<path d="m9 8-4 4 4 4"/><path d="m15 8 4 4-4 4"/>',
   power: '<path d="M12 4v8"/><path d="M7.5 6.8a7 7 0 1 0 9 0"/>',
 };

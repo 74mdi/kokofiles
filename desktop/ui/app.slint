@@ -282,7 +282,7 @@ component FilesPage inherits Rectangle {
             // is the one the row menus already use; the web's icon set has no hamburger,
             // and icons come from that set rather than being drawn here.
             if (Theme.hidden-rail) : IconButton {
-                icon: @image-url("../assets/icons/more.svg");
+                icon: @image-url("../assets/icons/menu.svg");
                 label: "Menu";
                 cell-height: Theme.btn-height;
                 clicked => { State.nav-menu-open = !State.nav-menu-open; }
