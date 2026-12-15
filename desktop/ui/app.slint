@@ -157,9 +157,18 @@ component Rail inherits Rectangle {
 component LoginPage inherits Rectangle {
     background: Theme.bg;
     Rectangle {
-        width: 360px;
-        height: 420px;
-        VerticalLayout {
+        // The web's card is `w-full max-w-[360px]` inside a `px-5` page (login.ts:36-37),
+        // so it is 360 px when there is room and the page less 20 px a side when there is
+        // not. A fixed 360 ran 20 px past each edge of a 320 px window.
+        width: Math.min(360px, root.width - 40px);
+        // Height from the content, not a fixed 420: a 420 px card centred in a 400 px
+        // window had 10 px cut off the top, which took the word KFiles with it. Centred
+        // when it fits, and pinned 16 px from the top when it does not, so what gets cut
+        // is the hint at the bottom rather than the title.
+        height: content.preferred-height;
+        x: (root.width - self.width) / 2;
+        y: Math.max(16px, (root.height - self.height) / 2);
+        content := VerticalLayout {
             alignment: start;
             spacing: 0px;
             Text { text: "KFiles"; font-family: Theme.font-display; font-size: 28px; color: Theme.fg; }

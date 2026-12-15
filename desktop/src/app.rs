@@ -38,6 +38,10 @@ pub struct Options {
     pub select_probe: Option<PathBuf>,
     /// `--preview-probe DIR`: open the preview sheet on the first file and photograph it.
     pub preview_probe: Option<PathBuf>,
+    /// `--login-probe DIR`: show the sign-in screen and photograph it. Without this the
+    /// login page was only ever checked when a sandbox happened to have no saved
+    /// session, which is how a 360 px card ran off a 320 px window unnoticed.
+    pub login_probe: Option<PathBuf>,
     /// `--refuse-probe DIR`: open New folder, submit it with nothing typed, and
     /// photograph what the sheet says. The button is disabled, but Enter in the field
     /// reaches submit, so the refusal has to be visible rather than silent.
@@ -634,6 +638,9 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     if let Some(dir) = opts.preview_probe.clone() {
         preview_probe(&ui, dir);
     }
+    if let Some(dir) = opts.login_probe.clone() {
+        login_probe(&ui, dir);
+    }
     if let Some(dir) = opts.move_probe.clone() {
         move_probe(&ui, dir);
     }
@@ -1080,6 +1087,42 @@ fn shot(ui: &AppWindow, dir: &std::path::Path, name: &str) {
 
 /// Select one row and photograph the header, which used to draw the same unchecked box
 /// for "nothing selected" and for "some of it selected".
+/// Show the sign-in screen and photograph it. It does not sign anything out: the view is
+/// set directly, so a probe run leaves the saved session alone and the other screens keep
+/// their session.
+fn login_probe(ui: &AppWindow, dir: PathBuf) {
+    let _ = std::fs::create_dir_all(&dir);
+    let weak = ui.as_weak();
+    let step = std::cell::Cell::new(0usize);
+    let timer = std::rc::Rc::new(slint::Timer::default());
+    let stopper = timer.clone();
+    timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(900),
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let n = step.get();
+            if n == 0 {
+                ui.global::<Logic>()
+                    .invoke_navigate(crate::slint_generatedAppWindow::View::Login);
+            } else if n >= 2 {
+                if let Ok(buffer) = ui.window().take_snapshot() {
+                    if let Some(image) = image::RgbaImage::from_raw(
+                        buffer.width(),
+                        buffer.height(),
+                        buffer.as_bytes().to_vec(),
+                    ) {
+                        let _ = image.save(dir.join("login.png"));
+                    }
+                }
+                stopper.stop();
+                slint::quit_event_loop().ok();
+            }
+            step.set(n + 1);
+        },
+    );
+}
+
 /// Open the preview sheet on the first file and photograph it. Behind a flag no normal
 /// launch reaches, like the other probes: the sheet has to be looked at, not described.
 fn preview_probe(ui: &AppWindow, dir: PathBuf) {
