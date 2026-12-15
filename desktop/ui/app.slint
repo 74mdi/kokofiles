@@ -10,7 +10,7 @@ import { ListView } from "std-widgets.slint";
 import { SharesPage, WebhooksPage, ConnectPage, TrashPage } from "screens.slint";
 import { SettingsPage } from "settings.slint";
 import { SheetOverlay } from "sheet.slint";
-import { SortMenu, NavMenu } from "menu.slint";
+import { SortMenu, NavMenu, SelectMenu } from "menu.slint";
 
 // The host reads these, so they have to be public from the entry file: a global or
 // a struct that is only imported is not part of the generated API.
@@ -869,5 +869,6 @@ export component AppWindow inherits Window {
     // page underneath.
     if (State.sheet != SheetKind.none) : SheetOverlay {}
     if (State.nav-menu-open) : NavMenu {}
+    if (State.select-open) : SelectMenu {}
     if (State.toast-visible) : ToastView {}
 }

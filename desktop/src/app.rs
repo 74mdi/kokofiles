@@ -1566,7 +1566,9 @@ const COVERAGE_FLOOR: &[(&str, usize)] = &[
     ("sheet-newfolder", 4),
     ("sheet-rename", 4),
     ("sheet-move", 4),
-    ("sheet-share", 9),
+    // 7, not 9: the five expiry buttons became one select-shaped row, which reports
+    // once. Measured at 360x600.
+    ("sheet-share", 7),
     ("sheet-details", 4),
     ("sheet-picker", 7),
 ];

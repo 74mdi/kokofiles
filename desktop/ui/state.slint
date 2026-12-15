@@ -208,6 +208,12 @@ export global State {
     in-out property <bool> sort-menu-open: false;
     // The destinations menu, which only exists when the rail is hidden.
     in-out property <bool> nav-menu-open: false;
+    // An options field that is open: which field, what it offers, and what it says now.
+    // One control at every width, the shape the web's <select> has.
+    in-out property <bool> select-open: false;
+    in-out property <string> select-key: "";
+    in-out property <string> select-value: "";
+    in-out property <[string]> select-options: [];
     // The search the list on screen was fetched with, which is not the same as what is
     // typed in the field: an empty folder would otherwise claim "no matches" for a
     // search nobody has run yet.

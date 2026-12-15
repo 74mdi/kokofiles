@@ -130,3 +130,33 @@ export component NavMenu inherits Rectangle {
         }
     }
 }
+
+export component SelectMenu inherits Rectangle {
+    width: 100%;
+    height: 100%;
+    background: transparent;
+
+    TouchArea { clicked => { State.select-open = false; } }
+
+    card := Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: min(280px, parent.width - 32px);
+        border-width: 1px;
+        border-color: Theme.line;
+        border-radius: Theme.radius;
+        background: Theme.surface;
+        VerticalLayout {
+            padding: 6px;
+            spacing: 2px;
+            for option in State.select-options : SortRow {
+                text: option;
+                checked: option == State.select-value;
+                picked => {
+                    Logic.field-typed(State.select-key, option);
+                    State.select-open = false;
+                }
+            }
+        }
+    }
+}
