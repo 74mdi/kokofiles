@@ -279,6 +279,9 @@ export global State {
     in-out property <string> preview-kind: "none";
     in-out property <image> preview-image;
     in-out property <string> preview-text: "";
+    // The preview sheet's Copy link target, the way the web builds it:
+    // `${location.origin}${api.downloadUrl(id)}` (files.ts:475).
+    in-out property <string> preview-link: "";
     in-out property <bool> preview-password: false;
 
     // Toast
@@ -312,6 +315,7 @@ export global Logic {
     callback move-selection();
     callback trash-selection();
     callback zip-folder();
+    callback open-preview(int);
     callback clear-uploads();
     callback upload-paths();
 

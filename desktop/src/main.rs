@@ -27,6 +27,7 @@ fn main() {
     let mut menu_probe: Option<PathBuf> = None;
     let mut search_probe: Option<PathBuf> = None;
     let mut select_probe: Option<PathBuf> = None;
+    let mut preview_probe: Option<PathBuf> = None;
     let mut refuse_probe: Option<PathBuf> = None;
     let mut move_probe: Option<PathBuf> = None;
     let mut upload_probe: Option<(PathBuf, PathBuf)> = None;
@@ -50,6 +51,7 @@ fn main() {
             "--menu-probe" => menu_probe = args.next().map(PathBuf::from),
             "--search-probe" => search_probe = args.next().map(PathBuf::from),
             "--select-probe" => select_probe = args.next().map(PathBuf::from),
+            "--preview-probe" => preview_probe = args.next().map(PathBuf::from),
             "--refuse-probe" => refuse_probe = args.next().map(PathBuf::from),
             "--move-probe" => move_probe = args.next().map(PathBuf::from),
             // Review tool: upload a file and capture the window while it runs.
@@ -132,6 +134,7 @@ fn main() {
         menu_probe,
         search_probe,
         select_probe,
+        preview_probe,
         refuse_probe,
         move_probe,
         upload_probe,

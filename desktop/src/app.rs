@@ -36,6 +36,8 @@ pub struct Options {
     /// `--select-probe DIR`: select one row and photograph the header checkbox, which
     /// has to read "some" rather than "none".
     pub select_probe: Option<PathBuf>,
+    /// `--preview-probe DIR`: open the preview sheet on the first file and photograph it.
+    pub preview_probe: Option<PathBuf>,
     /// `--refuse-probe DIR`: open New folder, submit it with nothing typed, and
     /// photograph what the sheet says. The button is disabled, but Enter in the field
     /// reaches submit, so the refusal has to be visible rather than silent.
@@ -61,6 +63,7 @@ struct Ctx {
     sel: Mutex<HashSet<String>>,
     /// The folder the Files page is showing, so the toolbar's Zip can ask the server for
     /// it: the web's link is `/api/folders/{listing.folder.id}/zip`.
+    preview_name: Mutex<String>,
     folder_id: Mutex<String>,
     folder_name: Mutex<String>,
     sheet_target: Mutex<String>,
@@ -472,6 +475,7 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
         files: Mutex::new(Vec::new()),
         folders: Mutex::new(Vec::new()),
         sel: Mutex::new(HashSet::new()),
+        preview_name: Mutex::new(String::new()),
         folder_id: Mutex::new(String::new()),
         folder_name: Mutex::new(String::new()),
         sheet_target: Mutex::new(String::new()),
@@ -626,6 +630,9 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     }
     if let Some(dir) = opts.select_probe.clone() {
         select_probe(&ui, dir);
+    }
+    if let Some(dir) = opts.preview_probe.clone() {
+        preview_probe(&ui, dir);
     }
     if let Some(dir) = opts.move_probe.clone() {
         move_probe(&ui, dir);
@@ -1073,6 +1080,41 @@ fn shot(ui: &AppWindow, dir: &std::path::Path, name: &str) {
 
 /// Select one row and photograph the header, which used to draw the same unchecked box
 /// for "nothing selected" and for "some of it selected".
+/// Open the preview sheet on the first file and photograph it. Behind a flag no normal
+/// launch reaches, like the other probes: the sheet has to be looked at, not described.
+fn preview_probe(ui: &AppWindow, dir: PathBuf) {
+    let _ = std::fs::create_dir_all(&dir);
+    let weak = ui.as_weak();
+    let step = std::cell::Cell::new(0usize);
+    let timer = std::rc::Rc::new(slint::Timer::default());
+    let stopper = timer.clone();
+    timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(1200),
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let n = step.get();
+            if n == 0 {
+                // Row 0 is the folder, so the first file is row 1.
+                ui.global::<Logic>().invoke_open_preview(1);
+            } else if n >= 2 {
+                if let Ok(buffer) = ui.window().take_snapshot() {
+                    if let Some(image) = image::RgbaImage::from_raw(
+                        buffer.width(),
+                        buffer.height(),
+                        buffer.as_bytes().to_vec(),
+                    ) {
+                        let _ = image.save(dir.join("preview.png"));
+                    }
+                }
+                stopper.stop();
+                slint::quit_event_loop().ok();
+            }
+            step.set(n + 1);
+        },
+    );
+}
+
 fn select_probe(ui: &AppWindow, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
@@ -2632,6 +2674,7 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
     // The trash-selection arm needs the rows; its own handle keeps the Arc out of the
     // other arms' closures.
     let rows_ctx = ctx.clone();
+    let preview_name = ctx.preview_name.lock().expect("state").clone();
     let kind = state.get_sheet();
     let target = ctx.sheet_target.lock().expect("state").clone();
     let confirm = ctx.confirm.lock().expect("state").clone();
@@ -2696,6 +2739,16 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
         }),
         // Moves come through `finish_move`, after the path has been checked.
         crate::SheetKind::Move => Box::new(|| Ok(String::new())),
+        // The preview sheet's Download, which is the web's `location.href =
+        // api.downloadUrl(id)` (files.ts:476) through the desktop's download path.
+        crate::SheetKind::Preview => Box::new(move || {
+            let name = preview_name.clone();
+            let bytes = api.download(&target)?;
+            match write_download(&name, &bytes) {
+                Ok(path) => Ok(format!("Saved to {}", path.display())),
+                Err(why) => Ok(why),
+            }
+        }),
         crate::SheetKind::Share => Box::new(move || {
             let hours = hours_for(&expires);
             for id in &sel {
@@ -3579,6 +3632,51 @@ fn wire_rest(ui: &AppWindow, ctx: &Arc<Ctx>) {
         let ctx = ctx.clone();
         logic.on_clear_accent(move || save_setting(&ui, &ctx, "accent", String::new()));
     }
+    {
+        let ui = ui.clone_strong();
+        let ctx = ctx.clone();
+        logic.on_open_preview(move |index| {
+            let Some(row) = row_at(&ui, index) else {
+                return;
+            };
+            if row.is_folder {
+                return;
+            }
+            *ctx.sheet_target.lock().expect("state") = row.id.to_string();
+            *ctx.preview_name.lock().expect("state") = row.name.to_string();
+            {
+                let state = ui.global::<State>();
+                state.set_preview_kind("none".into());
+                state.set_preview_image(slint::Image::default());
+                state.set_preview_link(format!("/api/files/{}", row.id).into());
+            }
+            open_form(
+                &ui,
+                crate::SheetKind::Preview,
+                &row.name,
+                "",
+                "Download",
+                false,
+                Vec::new(),
+            );
+            // The picture is the same 320 px thumbnail the grid already asks for, so a
+            // type the server cannot make a preview of simply keeps the sentence.
+            let api = ctx.api.clone();
+            let id = row.id.to_string();
+            spawn(
+                &ui,
+                move || api.thumb(&id).ok().and_then(|bytes| decode_preview(&bytes)),
+                move |ui, result| {
+                    if let Some(pixels) = result {
+                        let state = ui.global::<State>();
+                        state.set_preview_kind("image".into());
+                        state.set_preview_image(preview_image(&pixels));
+                    }
+                },
+            );
+        });
+    }
+
     {
         let ui = ui.clone_strong();
         let ctx = ctx.clone();

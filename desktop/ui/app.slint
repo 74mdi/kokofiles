@@ -694,6 +694,10 @@ component FilesPage inherits Rectangle {
                         // Folded into the menu at the narrow layout, as the web does: two
                         // 34 px buttons plus their gaps left the name column 12 px in a
                         // 200 px page, so every row read "...".
+                        // The web's row carries a preview button before download
+                        // (files.ts:474-477 opens the sheet; the row button is "Preview
+                        // <name>"). Folders have nothing to preview.
+                        if (!Theme.compact-table && !row.is-folder) : IconButton { label: "Preview " + row.name; icon: @image-url("../assets/icons/play.svg"); clicked => { Logic.open-preview(index); } }
                         if (!Theme.compact-table) : IconButton { label: "Download"; icon: @image-url("../assets/icons/download.svg"); clicked => { Logic.download-row(index); } }
                         IconButton { label: "More actions"; icon: @image-url("../assets/icons/more.svg"); clicked => { Logic.open-row(index); } }
                     }

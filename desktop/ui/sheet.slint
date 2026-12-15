@@ -164,6 +164,27 @@ export component SheetOverlay inherits Rectangle {
                     }
                 }
 
+                // Preview: the web's sheet shows the picture and says so when it cannot
+                // show the type (files.ts:451-469). A picture comes from the same 320 px
+                // thumbnail the grid uses, so no new decoder is needed; text, PDF and
+                // video are not previewed here and fall into the sentence.
+                if (State.sheet == SheetKind.preview) : VerticalLayout {
+                    spacing: 10px;
+                    if (State.preview-kind == "image") : Image {
+                        source: State.preview-image;
+                        width: 100%;
+                        height: 260px;
+                        image-fit: contain;
+                    }
+                    if (State.preview-kind != "image") : Text {
+                        text: "No preview for this type. Download it instead.";
+                        font-family: Theme.font-ui;
+                        font-size: 13px;
+                        color: Theme.muted;
+                        wrap: word-wrap;
+                    }
+                }
+
                 // Details: the same label/value rows the web client shows.
                 if (State.details.length > 0) : VerticalLayout {
                     spacing: 6px;
@@ -219,6 +240,11 @@ export component SheetOverlay inherits Rectangle {
                 Btn {
                     text: "Cancel";
                     clicked => { Logic.sheet-close(); }
+                }
+                if (State.sheet == SheetKind.preview) : Btn {
+                    horizontal-stretch: 0;
+                    text: "Copy link";
+                    clicked => { Logic.copy-text(State.preview-link); }
                 }
                 Btn {
                     // A move sheet walks the typed path before it moves anything, which
