@@ -214,6 +214,10 @@ export global State {
     in-out property <string> select-key: "";
     in-out property <string> select-value: "";
     in-out property <[string]> select-options: [];
+    // Where the field that opened the list sits, in window coordinates, so the list
+    // drops under it instead of landing in the middle of the sheet over the field.
+    in-out property <length> select-anchor-x: 0px;
+    in-out property <length> select-anchor-y: 0px;
     // The search the list on screen was fetched with, which is not the same as what is
     // typed in the field: an empty folder would otherwise claim "no matches" for a
     // search nobody has run yet.

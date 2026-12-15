@@ -141,6 +141,7 @@ export component SheetOverlay inherits Rectangle {
                         // below it were two looks for one control.
                         if (field.kind == "options") : SelectField {
                             value: field.value;
+                            key: field.key;
                             opened => {
                                 State.select-key = field.key;
                                 State.select-value = field.value;

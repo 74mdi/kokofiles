@@ -485,6 +485,9 @@ export component SelectField inherits Rectangle {
     changed at => { Probe.node("SelectField|" + self.at); }
     in property <string> value;
     in property <string> placeholder: "";
+    // Which field this is, so the one whose list is open is the one that says where to
+    // put the list.
+    in property <string> key: "";
     callback opened;
     height: 38px;
     border-width: 1px;
@@ -514,6 +517,18 @@ export component SelectField inherits Rectangle {
     touch := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.opened(); }
+    }
+
+    // The list needs to know where to drop and the field is the only thing that knows
+    // where it is, so the field that owns the open list publishes its own position. Doing
+    // it when the list opens rather than on click also keeps the list under the field
+    // when the sheet scrolls or the window resizes while it is open.
+    in-out property <bool> open-alias <=> State.select-open;
+    changed open-alias => {
+        if (State.select-open && State.select-key == root.key) {
+            State.select-anchor-x = self.absolute-position.x;
+            State.select-anchor-y = self.absolute-position.y + self.height;
+        }
     }
 }
 

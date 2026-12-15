@@ -139,8 +139,10 @@ export component SelectMenu inherits Rectangle {
     TouchArea { clicked => { State.select-open = false; } }
 
     card := Rectangle {
-        x: (parent.width - self.width) / 2;
-        y: (parent.height - self.height) / 2;
+        // Under the field that opened it, as a select does, and kept inside the window
+        // near an edge. Centred, it covered the field and the sentence above it.
+        x: Math.max(12px, Math.min(State.select-anchor-x, parent.width - self.width - 12px));
+        y: Math.max(12px, Math.min(State.select-anchor-y + 4px, parent.height - self.height - 12px));
         width: min(280px, parent.width - 32px);
         // A Rectangle fills its parent unless told otherwise, so the card was the whole
         // window and started off the top edge. Its height is its rows.
