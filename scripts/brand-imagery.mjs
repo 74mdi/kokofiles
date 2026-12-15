@@ -122,14 +122,14 @@ const page = (w, h, inner) =>
 .stage { width: ${w}px; height: ${h}px; }</style><div class="stage">${inner}</div>`;
 
 // --- 1. the README hero ------------------------------------------------------
-// The capture is cropped at source row 465 of docs/screens/files-ink.png: the row
-// separator after the seventh row, which is above the drop zone (it starts at
+// The capture is cropped at source row 454 of docs/screens/files-ink.png: the row
+// separator after the seventh row, which is above the drop zone (it starts around
 // 518). The drop zone carries the client's own copy about uploads carrying on, and
 // this image is not the place to publish a claim about them. Nothing inside the
 // crop is retouched. If the screens are regenerated, the rows move and this number
 // has to be measured again - check that the cut still lands on a separator and no
 // text is sliced.
-const HERO_CROP = 465;
+const HERO_CROP = 454;
 const hero = () => {
   const w = 880;
   const h = 286;
