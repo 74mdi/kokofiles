@@ -165,7 +165,19 @@ pub struct Crumb {
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct FolderRef {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
 pub struct Listing {
+    /// The folder this listing is of. The web client's Zip link is
+    /// `/api/folders/{listing.folder.id}/zip`, so the desktop needs the id too.
+    #[serde(default)]
+    pub folder: Option<FolderRef>,
     #[serde(default)]
     pub path: String,
     #[serde(default)]

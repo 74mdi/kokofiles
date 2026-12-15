@@ -59,6 +59,10 @@ struct Ctx {
     files: Mutex<Vec<crate::api::FileRow>>,
     folders: Mutex<Vec<FolderRow>>,
     sel: Mutex<HashSet<String>>,
+    /// The folder the Files page is showing, so the toolbar's Zip can ask the server for
+    /// it: the web's link is `/api/folders/{listing.folder.id}/zip`.
+    folder_id: Mutex<String>,
+    folder_name: Mutex<String>,
     sheet_target: Mutex<String>,
     confirm: Mutex<String>,
     picker_dir: Mutex<PathBuf>,
@@ -307,6 +311,10 @@ fn apply_listing(ui: &AppWindow, ctx: &Arc<Ctx>, listing: &Listing) {
     *ctx.files.lock().expect("state") = listing.files.clone();
     *ctx.folders.lock().expect("state") = listing.folders.clone();
     *ctx.path.lock().expect("state") = listing.path.clone();
+    if let Some(folder) = &listing.folder {
+        *ctx.folder_id.lock().expect("state") = folder.id.clone();
+        *ctx.folder_name.lock().expect("state") = folder.name.clone();
+    }
 
     state.set_path(listing.path.clone().into());
     state.set_title(
@@ -464,6 +472,8 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
         files: Mutex::new(Vec::new()),
         folders: Mutex::new(Vec::new()),
         sel: Mutex::new(HashSet::new()),
+        folder_id: Mutex::new(String::new()),
+        folder_name: Mutex::new(String::new()),
         sheet_target: Mutex::new(String::new()),
         confirm: Mutex::new(String::new()),
         picker_dir: Mutex::new(PathBuf::from(
@@ -3569,6 +3579,44 @@ fn wire_rest(ui: &AppWindow, ctx: &Arc<Ctx>) {
         let ctx = ctx.clone();
         logic.on_clear_accent(move || save_setting(&ui, &ctx, "accent", String::new()));
     }
+    {
+        let ui = ui.clone_strong();
+        let ctx = ctx.clone();
+        logic.on_zip_folder(move || {
+            let api = ctx.api.clone();
+            let ctx2 = ctx.clone();
+            let id = ctx.folder_id.lock().expect("state").clone();
+            let name = ctx.folder_name.lock().expect("state").clone();
+            if id.is_empty() {
+                toast(&ui, &ctx, "Nothing to zip yet", true);
+                return;
+            }
+            // The web's toolbar Zip is a plain link to this endpoint; here the bytes come
+            // back through the same download path Export all and Backup all use.
+            let file = if name.is_empty() {
+                "files.zip".to_string()
+            } else {
+                format!("{name}.zip")
+            };
+            spawn(
+                &ui,
+                move || api.download_path(&format!("/api/folders/{id}/zip")),
+                move |ui, result| match result {
+                    Ok(bytes) => match write_download(&file, &bytes) {
+                        Ok(path) => toast(
+                            ui,
+                            &ctx2,
+                            &format!("Zip written to {}", path.display()),
+                            false,
+                        ),
+                        Err(err) => toast(ui, &ctx2, &err, true),
+                    },
+                    Err(err) => toast(ui, &ctx2, &err.message, true),
+                },
+            );
+        });
+    }
+
     {
         let ui = ui.clone_strong();
         let ctx = ctx.clone();

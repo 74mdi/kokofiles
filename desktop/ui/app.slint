@@ -338,6 +338,20 @@ component FilesPage inherits Rectangle {
             // The menu is drawn over the page, so it needs the button's place on it.
             sort-anchor := Rectangle { width: 0px; height: 0px; }
             Btn { square: true; icon: State.grid ? @image-url("../assets/icons/list.svg") : @image-url("../assets/icons/grid.svg"); has-icon: true; clicked => { Logic.set-grid(!State.grid); } }
+            // The web's toolbar ends with a Zip link for the folder on screen
+            // (files.ts:110). Same place, same words.
+            Btn {
+                horizontal-stretch: 0;
+                // Below 400 the words go, like Folder and Upload: sort's 132 plus the two
+                // square buttons is 216 in a 232 px column, and a labelled Zip pushed both
+                // it and the view toggle past the window edge.
+                text: State.win-w <= 400px ? "" : "Zip";
+                accessible-name: "Download this folder as a zip";
+                square: State.win-w <= 400px;
+                icon: @image-url("../assets/icons/download.svg");
+                has-icon: true;
+                clicked => { Logic.zip-folder(); }
+            }
         }
         if (State.win-w <= 400px) : VerticalLayout {
             spacing: 8px;
@@ -368,6 +382,18 @@ component FilesPage inherits Rectangle {
                     clicked => { State.sort-menu-open = !State.sort-menu-open; }
                 }
                 Btn { square: true; icon: State.grid ? @image-url("../assets/icons/list.svg") : @image-url("../assets/icons/grid.svg"); has-icon: true; clicked => { Logic.set-grid(!State.grid); } }
+                Btn {
+                    horizontal-stretch: 0;
+                    // Below 400 the words go, like Folder and Upload: sort's 132 plus the
+                    // two square buttons is 216 in a 232 px column, and a labelled Zip
+                    // pushed both it and the view toggle 40 px past the window edge.
+                    text: State.win-w <= 400px ? "" : "Zip";
+                    accessible-name: "Download this folder as a zip";
+                    square: State.win-w <= 400px;
+                    icon: @image-url("../assets/icons/download.svg");
+                    has-icon: true;
+                    clicked => { Logic.zip-folder(); }
+                }
             }
         }
         Rectangle { height: 12px; background: transparent; }
