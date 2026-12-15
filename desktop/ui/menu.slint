@@ -115,15 +115,18 @@ export component NavMenu inherits Rectangle {
         border-color: Theme.line;
         border-radius: Theme.radius;
         background: Theme.surface;
+        // The sort menu's shape, not six bordered buttons: one card, quiet rows, the
+        // current destination marked. Two menus in one app that look like two different
+        // things is worse than either.
         VerticalLayout {
             padding: 6px;
             spacing: 2px;
-            Btn { text: "Files"; clicked => { Logic.navigate(View.files); State.nav-menu-open = false; } }
-            Btn { text: "Shares"; clicked => { Logic.navigate(View.shares); State.nav-menu-open = false; } }
-            Btn { text: "Webhooks"; clicked => { Logic.navigate(View.webhooks); State.nav-menu-open = false; } }
-            Btn { text: "Connect"; clicked => { Logic.navigate(View.connect); State.nav-menu-open = false; } }
-            Btn { text: "Trash"; clicked => { Logic.navigate(View.trash); State.nav-menu-open = false; } }
-            Btn { text: "Settings"; clicked => { Logic.navigate(View.settings); State.nav-menu-open = false; } }
+            SortRow { text: "Files"; checked: State.view == View.files; picked => { Logic.navigate(View.files); State.nav-menu-open = false; } }
+            SortRow { text: "Shares"; checked: State.view == View.shares; picked => { Logic.navigate(View.shares); State.nav-menu-open = false; } }
+            SortRow { text: "Webhooks"; checked: State.view == View.webhooks; picked => { Logic.navigate(View.webhooks); State.nav-menu-open = false; } }
+            SortRow { text: "Connect"; checked: State.view == View.connect; picked => { Logic.navigate(View.connect); State.nav-menu-open = false; } }
+            SortRow { text: "Trash"; checked: State.view == View.trash; picked => { Logic.navigate(View.trash); State.nav-menu-open = false; } }
+            SortRow { text: "Settings"; checked: State.view == View.settings; picked => { Logic.navigate(View.settings); State.nav-menu-open = false; } }
         }
     }
 }
