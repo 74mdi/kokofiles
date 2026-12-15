@@ -1095,9 +1095,20 @@ fn preview_probe(ui: &AppWindow, dir: PathBuf) {
             let Some(ui) = weak.upgrade() else { return };
             let n = step.get();
             if n == 0 {
-                // Row 0 is the folder, so the first file is row 1.
-                ui.global::<Logic>().invoke_open_preview(1);
-            } else if n >= 2 {
+                // The window may be on another page: the screenshot run cycles views, and
+                // a probe that fired during it photographed the sheet over Connect phone.
+                ui.global::<Logic>()
+                    .invoke_navigate(crate::slint_generatedAppWindow::View::Files);
+            } else if n == 1 {
+                // The first row whose name ends in .jpg or .png, so the picture case is
+                // the one photographed: the sentence case is already proven.
+                let rows = ui.global::<State>().get_rows();
+                let index = rows
+                    .iter()
+                    .position(|r| r.name.ends_with(".jpg") || r.name.ends_with(".png"))
+                    .unwrap_or(1) as i32;
+                ui.global::<Logic>().invoke_open_preview(index);
+            } else if n >= 3 {
                 if let Ok(buffer) = ui.window().take_snapshot() {
                     if let Some(image) = image::RgbaImage::from_raw(
                         buffer.width(),
