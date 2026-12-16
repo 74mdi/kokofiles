@@ -17,6 +17,10 @@ export component SheetOverlay inherits Rectangle {
     // parent, which is how the sheet's Cancel and Done became phantoms.
     out property <string> page-at: "\{Probe.tick}:\{self.visible ? 1 : 0}:\{self.absolute-position.x / 1px},\{self.absolute-position.y / 1px},\{self.width / 1px},\{self.height / 1px}";
     changed page-at => { Probe.node("Page|" + self.page-at); }
+    // The panel itself, so a check can tell whether the list a field opened stayed inside
+    // the dialog it belongs to.
+    out property <string> panel-at: "\{Probe.tick}:\{self.visible ? 1 : 0}:\{State.view-tag}:\{panel.absolute-position.x / 1px},\{panel.absolute-position.y / 1px},\{panel.width / 1px},\{panel.height / 1px}";
+    changed panel-at => { Probe.node("SheetPanel|" + self.panel-at); }
 
     // The first field is what the sheet is about: a folder's name, a new name, a path.
     // With it empty the host would fall back to a default of its own, which put files
@@ -52,6 +56,21 @@ export component SheetOverlay inherits Rectangle {
     }
 
     panel := Rectangle {
+        // A list opened by a field has to stay inside this panel, so the panel says where
+        // it is whenever it is laid out. Publishing on open would be too late and too
+        // narrow: it would miss a window resize and any list not opened by a click.
+        changed width => {
+            State.select-sheet-left = self.absolute-position.x;
+            State.select-sheet-top = self.absolute-position.y;
+            State.select-sheet-right = self.absolute-position.x + self.width;
+            State.select-sheet-bottom = self.absolute-position.y + self.height;
+        }
+        changed height => {
+            State.select-sheet-left = self.absolute-position.x;
+            State.select-sheet-top = self.absolute-position.y;
+            State.select-sheet-right = self.absolute-position.x + self.width;
+            State.select-sheet-bottom = self.absolute-position.y + self.height;
+        }
         width: Math.min(460px, root.width - 32px);
         // The body already carries its own 20 px padding: adding 40 px on top left the
         // sheet 40 px taller than its content and spread the body's children apart.

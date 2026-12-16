@@ -218,6 +218,13 @@ export global State {
     // drops under it instead of landing in the middle of the sheet over the field.
     in-out property <length> select-anchor-x: 0px;
     in-out property <length> select-anchor-y: 0px;
+    // The sheet panel that owns the open list, and the field's own top edge: the list has
+    // to stay inside its dialog, and flip above the field when there is no room below it.
+    in-out property <length> select-sheet-left: 0px;
+    in-out property <length> select-sheet-top: 0px;
+    in-out property <length> select-sheet-right: 0px;
+    in-out property <length> select-sheet-bottom: 0px;
+    in-out property <length> select-field-top: 0px;
     // The search the list on screen was fetched with, which is not the same as what is
     // typed in the field: an empty folder would otherwise claim "no matches" for a
     // search nobody has run yet.

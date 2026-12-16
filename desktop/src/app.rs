@@ -657,7 +657,7 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
         nav_probe(&ui, dir);
     }
     if let Some(dir) = opts.options_probe.clone() {
-        options_probe(&ui, dir);
+        options_probe(&ui, dir, rects.clone());
     }
     if let Some(dir) = opts.move_probe.clone() {
         move_probe(&ui, dir);
@@ -1156,7 +1156,40 @@ fn login_probe(ui: &AppWindow, dir: PathBuf) {
 }
 
 /// Opens the share sheet and the expiry list inside it, and photographs the list.
-fn options_probe(ui: &AppWindow, dir: PathBuf) {
+/// The list a select opens belongs to a field inside a dialog. It has to sit inside that
+/// dialog and clear its own field: below the field when there is room, above it when
+/// there is not. Clamping to the window let it spill onto the page behind the sheet at
+/// 400 tall and cover the rest of the form, which reads as a broken sheet.
+fn list_placement_problem(rects: &[Rect]) -> Option<String> {
+    let tick = rects.iter().map(|r| r.0).max()?;
+    let find = |name: &str| rects.iter().find(|r| r.0 == tick && r.3 == name);
+    let panel = find("SheetPanel")?;
+    let menu = find("SelectMenu")?;
+    let field = find("SelectField")?;
+    let (mx, my, mw, mh) = (menu.4, menu.5, menu.6, menu.7);
+    let (px, py, pw, ph) = (panel.4, panel.5, panel.6, panel.7);
+    let (fx, fy, _fw, fh) = (field.4, field.5, field.6, field.7);
+    if mx < px - 1.0 || my < py - 1.0 || mx + mw > px + pw + 1.0 || my + mh > py + ph + 1.0 {
+        return Some(format!(
+            "the list ({mx:.0},{my:.0} {mw:.0}x{mh:.0}) left its sheet ({px:.0},{py:.0} {pw:.0}x{ph:.0})"
+        ));
+    }
+    let below = my >= fy + fh - 1.0;
+    let above = my + mh <= fy + 1.0;
+    // Overlapping the field is allowed only when neither side of it has room for the
+    // list: then there is nowhere else inside the sheet to put it.
+    let room_below = py + ph - (fy + fh) - 8.0;
+    let room_above = fy - py - 8.0;
+    let nowhere = room_below < mh - 1.0 && room_above < mh - 1.0;
+    if !below && !above && !nowhere {
+        return Some(format!(
+            "the list ({mx:.0},{my:.0} {mw:.0}x{mh:.0}) sits on top of its field ({fx:.0},{fy:.0} {fh:.0} tall) though {room_above:.0} above and {room_below:.0} below were free"
+        ));
+    }
+    None
+}
+
+fn options_probe(ui: &AppWindow, dir: PathBuf, rects: Rects) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
     let step = std::cell::Cell::new(0usize);
@@ -1210,7 +1243,11 @@ fn options_probe(ui: &AppWindow, dir: PathBuf) {
                     "30 days".into(),
                 ])));
                 state.set_select_open(true);
-            } else if n >= 4 {
+            } else if n == 4 {
+                // Ask every control where it is, then take the picture, then check the
+                // placement on the next tick so the report is the laid-out truth.
+                let probe = ui.global::<crate::slint_generatedAppWindow::Probe>();
+                probe.set_tick(probe.get_tick() + 1);
                 if let Ok(buffer) = ui.window().take_snapshot() {
                     if let Some(image) = image::RgbaImage::from_raw(
                         buffer.width(),
@@ -1219,6 +1256,17 @@ fn options_probe(ui: &AppWindow, dir: PathBuf) {
                     ) {
                         let _ = image.save(dir.join("options.png"));
                     }
+                }
+            } else if n >= 5 {
+                let rects = rects.borrow();
+                match list_placement_problem(&rects) {
+                    Some(problem) => {
+                        eprintln!("options probe: {problem}");
+                        std::process::exit(1);
+                    }
+                    None => eprintln!(
+                        "options probe: the list is inside its sheet and clears its field"
+                    ),
                 }
                 stopper.stop();
                 slint::quit_event_loop().ok();
