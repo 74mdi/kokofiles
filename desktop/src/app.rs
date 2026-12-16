@@ -1203,13 +1203,21 @@ fn list_placement_problem(rects: &[Rect], want: &str) -> Option<String> {
         }
     }
     // The title and the sentence above the fields say what the dialog is for, and a list
-    // over them leaves the person reading a menu with no idea what it belongs to.
-    if let Some(body) = find("SheetBody") {
-        if my < body.5 - 1.0 {
-            return Some(format!(
-                "the list ({mx:.0},{my:.0}) starts above the sheet's body at {:.0}, over the title and its sentence",
-                body.5
-            ));
+    // over them leaves the person reading a menu with no idea what it belongs to. The
+    // assertion names those words' own rects, not the container they sit in: reading the
+    // body's top passed a frame whose list covered the sentence, because the body starts
+    // with the sentence.
+    for (name, what) in [
+        ("SheetDescription", "the sentence"),
+        ("SheetTitle", "the title"),
+    ] {
+        if let Some(words) = find(name) {
+            if my < words.5 + words.7 - 1.0 && my + mh > words.5 + 1.0 {
+                return Some(format!(
+                    "the list ({mx:.0},{my:.0} {mw:.0}x{mh:.0}) covers {what} ({:.0},{:.0} {:.0}x{:.0})",
+                    words.4, words.5, words.6, words.7
+                ));
+            }
         }
     }
     let below = my >= fy + fh - 1.0;
@@ -1354,11 +1362,13 @@ fn options_probe(ui: &AppWindow, dir: PathBuf, rects: Rects, flip: bool) {
                             .unwrap_or_else(|| "never reported".into())
                     };
                     let numbers = format!(
-                        "case: {where_}\nsheet panel: {}\nsheet body top: {}\nfield: {}\nlist: {}\n",
+                        "case: {where_}\nsheet panel: {}\ntitle: {}\nsentence: {}\nfield: {}\nlist: {}\nbuttons: {}\n",
                         latest("SheetPanel"),
-                        latest("SheetBody"),
+                        latest("SheetTitle"),
+                        latest("SheetDescription"),
                         latest("SelectField"),
                         latest("SelectMenu"),
+                        latest("SheetFooter"),
                     );
                     let _ = std::fs::write(
                         dir.join(if flip { "options-flip.txt" } else { "options.txt" }),

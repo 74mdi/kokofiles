@@ -10,8 +10,12 @@ import { Icon, Hairline, Btn } from "components.slint";
 component SortRow inherits Rectangle {
     in property <string> text;
     in property <bool> checked: false;
+    // A row is 32 px when there is room. When there is not, the rows get denser rather
+    // than the last option hiding behind a scroll: five options in 150 px is five rows at
+    // 26 px, which reads better than four rows and a hidden fifth.
+    in property <length> h: 32px;
     callback picked;
-    height: 32px;
+    height: root.h;
     background: touch.has-hover ? Theme.surface2 : transparent;
     border-radius: Theme.radius;
     accessible-role: button;
@@ -162,10 +166,12 @@ export component SelectMenu inherits Rectangle {
         // tell a person what they are looking at, so no list is ever drawn over them, and
         // the buttons that end the dialog are never covered either: when there is not room
         // for every option, the list is shorter and scrolls.
-        property <length> ceiling: State.select-sheet-body-top > 0px ? State.select-sheet-body-top : self.dialog-top;
+        property <length> ceiling: State.select-sheet-ceiling > 0px ? State.select-sheet-ceiling : self.dialog-top;
         property <length> room-below: self.dialog-bottom - State.select-anchor-y - 8px;
         property <length> room-above: State.select-field-top - self.ceiling - 8px;
-        property <length> full: rows.preferred-height;
+        property <int> count: State.select-options.length;
+        property <length> natural-row: 32px;
+        property <length> full: 12px + self.count * self.natural-row + max(0, self.count - 1) * 2px;
         property <bool> fits-below: self.room-below >= self.full;
         property <bool> fits-above: !self.fits-below && self.room-above >= self.full;
         property <length> wanted-y: self.fits-below ? State.select-anchor-y + 4px
@@ -179,7 +185,12 @@ export component SelectMenu inherits Rectangle {
         // A Rectangle fills its parent unless told otherwise, so the card was the whole
         // window and started off the top edge. Its height is its rows, or what is left
         // between the field and the buttons.
-        height: Math.max(60px, Math.min(self.full, self.dialog-bottom - self.wanted-y - 8px));
+        property <length> room: self.dialog-bottom - self.wanted-y - 8px;
+        // Denser rows when the list has to be shorter, never below 20 px, and a scroll
+        // only when even that does not fit.
+        property <length> row-h: self.full <= self.room ? self.natural-row
+            : Math.max(20px, (self.room - 12px - max(0, self.count - 1) * 2px) / max(1, self.count));
+        height: Math.max(60px, Math.min(self.full, 12px + self.count * self.row-h + max(0, self.count - 1) * 2px));
         border-width: 1px;
         border-color: Theme.line;
         border-radius: Theme.radius;
@@ -196,6 +207,7 @@ export component SelectMenu inherits Rectangle {
                 spacing: 2px;
                 for option in State.select-options : SortRow {
                     text: option;
+                    h: card.row-h;
                     checked: option == State.select-value;
                     picked => {
                         Logic.field-typed(State.select-key, option);

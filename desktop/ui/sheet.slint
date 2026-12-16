@@ -67,14 +67,14 @@ export component SheetOverlay inherits Rectangle {
             State.select-sheet-top = self.absolute-position.y;
             State.select-sheet-right = self.absolute-position.x + self.width;
             State.select-sheet-bottom = self.absolute-position.y + self.height;
-            State.select-sheet-body-top = body.absolute-position.y;
+            
         }
         changed height => {
             State.select-sheet-left = self.absolute-position.x;
             State.select-sheet-top = self.absolute-position.y;
             State.select-sheet-right = self.absolute-position.x + self.width;
             State.select-sheet-bottom = self.absolute-position.y + self.height;
-            State.select-sheet-body-top = body.absolute-position.y;
+            
         }
         width: Math.min(460px, root.width - 32px);
         // The body already carries its own 20 px padding: adding 40 px on top left the
@@ -106,6 +106,15 @@ export component SheetOverlay inherits Rectangle {
             alignment: start;
 
             head := HorizontalLayout {
+                // The title is words that say what the dialog is for, so it reports its
+                // rect and the list may not cross it.
+                out property <string> title-at: "\{Probe.tick}:\{self.visible ? 1 : 0}:\{State.view-tag}:\{self.absolute-position.x / 1px},\{self.absolute-position.y / 1px},\{self.width / 1px},\{self.height / 1px}";
+                changed title-at => {
+                    Probe.node("SheetTitle|" + self.title-at);
+                    if (State.sheet-message == "") {
+                        State.select-sheet-ceiling = self.absolute-position.y + self.height + 8px;
+                    }
+                }
                 spacing: 8px;
                 Text {
                     text: State.sheet-title;
@@ -153,6 +162,13 @@ export component SheetOverlay inherits Rectangle {
                     font-size: 12px;
                     color: Theme.muted;
                     wrap: word-wrap;
+                    // The sentence explaining the dialog is the ceiling too: a menu over it
+                    // leaves a person reading a list with no idea what it belongs to.
+                    out property <string> text-at: "\{Probe.tick}:\{self.visible ? 1 : 0}:\{State.view-tag}:\{self.absolute-position.x / 1px},\{self.absolute-position.y / 1px},\{self.width / 1px},\{self.height / 1px}";
+                    changed text-at => {
+                        Probe.node("SheetDescription|" + self.text-at);
+                        State.select-sheet-ceiling = self.absolute-position.y + self.height + 8px;
+                    }
                 }
 
                 // Fields, for every form sheet.
