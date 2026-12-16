@@ -376,7 +376,14 @@ component FilesPage inherits Rectangle {
                 clicked => { State.sort-menu-open = !State.sort-menu-open; }
             }
             // The menu is drawn over the page, so it needs the button's place on it.
-            sort-anchor := Rectangle { width: 0px; height: 0px; }
+            sort-anchor := Rectangle {
+                // The button the menu hangs from, reported so the menu's placement can be
+                // checked against it rather than against a guess.
+                out property <string> at: "\{Probe.tick}:\{self.visible ? 1 : 0}:\{State.view-tag}:\{self.absolute-position.x / 1px},\{self.absolute-position.y / 1px},\{self.width / 1px},\{self.height / 1px}";
+                changed at => { Probe.node("SortAnchor|" + self.at); }
+                width: 0px;
+                height: 0px;
+            }
             Btn { square: true; icon: State.grid ? @image-url("../assets/icons/list.svg") : @image-url("../assets/icons/grid.svg"); has-icon: true; clicked => { Logic.set-grid(!State.grid); } }
             // The web's toolbar ends with a Zip link for the folder on screen
             // (files.ts:110). Same place, same words.

@@ -54,6 +54,8 @@ pub struct Options {
     /// The same list, opened from the last field of a taller sheet, where there is no room
     /// below it and it has to go upward.
     pub options_flip_probe: Option<PathBuf>,
+    /// The sort menu, photographed open, and checked against the button it hangs from.
+    pub sort_probe: Option<PathBuf>,
     /// `--refuse-probe DIR`: open New folder, submit it with nothing typed, and
     /// photograph what the sheet says. The button is disabled, but Enter in the field
     /// reaches submit, so the refusal has to be visible rather than silent.
@@ -664,6 +666,9 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     }
     if let Some(dir) = opts.options_flip_probe.clone() {
         options_probe(&ui, dir, rects.clone(), true);
+    }
+    if let Some(dir) = opts.sort_probe.clone() {
+        sort_menu_probe(&ui, dir, rects.clone());
     }
     if let Some(dir) = opts.move_probe.clone() {
         move_probe(&ui, dir);
@@ -1427,6 +1432,96 @@ fn shoot_list(ui: &AppWindow, dir: &std::path::Path, name: &str) {
             let _ = image.save(dir.join(name));
         }
     }
+}
+
+/// The sort menu belongs to the sort button and lives on the page, so the same two rules
+/// apply as in a dialog: it stays on the page, and it sits under its button or, when the
+/// page has no room below, above it.
+fn sort_menu_probe(ui: &AppWindow, dir: PathBuf, rects: Rects) {
+    let _ = std::fs::create_dir_all(&dir);
+    let weak = ui.as_weak();
+    let step = std::cell::Cell::new(0usize);
+    let timer = std::rc::Rc::new(slint::Timer::default());
+    let stopper = timer.clone();
+    timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(700),
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let n = step.get();
+            match n {
+                0 => {
+                    ui.global::<Logic>()
+                        .invoke_navigate(crate::slint_generatedAppWindow::View::Files);
+                }
+                1 => ui.global::<State>().set_sort_menu_open(true),
+                2 => {
+                    let probe = ui.global::<crate::slint_generatedAppWindow::Probe>();
+                    probe.set_tick(probe.get_tick() + 1);
+                }
+                3 => {
+                    shoot_list(&ui, &dir, "sort-menu.png");
+                    let rects_now = rects.borrow().clone();
+                    let latest = |name: &str| {
+                        rects_now
+                            .iter()
+                            .filter(|r| r.3 == name)
+                            .max_by_key(|r| r.0)
+                            .cloned()
+                    };
+                    let mut numbers = String::from("sort menu\n");
+                    for name in ["Page", "SortAnchor", "SortMenu"] {
+                        match latest(name) {
+                            Some(r) => numbers.push_str(&format!(
+                                "{name}: {},{},{},{}\n",
+                                r.4, r.5, r.6, r.7
+                            )),
+                            None => numbers.push_str(&format!("{name}: never reported\n")),
+                        }
+                    }
+                    let _ = std::fs::write(dir.join("sort-menu.txt"), &numbers);
+                    let (Some(anchor), Some(menu)) = (latest("SortAnchor"), latest("SortMenu"))
+                    else {
+                        eprintln!("sort probe: the button or the menu did not report");
+                        std::process::exit(1);
+                    };
+                    // The window is the page here: the page node only exists while a sheet
+                    // is open, so on the Files view the window itself is the bound.
+                    let size = ui.window().size();
+                    let page = (0.0, 0.0, size.width as f32, size.height as f32);
+                    let (mx, my, mw, mh) = (menu.4, menu.5, menu.6, menu.7);
+                    let (ax, ay) = (anchor.4, anchor.5);
+                    if mx < page.0 - 1.0
+                        || my < page.1 - 1.0
+                        || mx + mw > page.0 + page.2 + 1.0
+                        || my + mh > page.1 + page.3 + 1.0
+                    {
+                        eprintln!(
+                            "sort probe: the menu ({mx:.0},{my:.0} {mw:.0}x{mh:.0}) left the window ({:.0}x{:.0})",
+                            page.2, page.3
+                        );
+                        std::process::exit(1);
+                    }
+                    let below = my >= ay - 1.0;
+                    let above = my + mh <= ay + 1.0;
+                    if !below && !above {
+                        eprintln!(
+                            "sort probe: the menu ({mx:.0},{my:.0} {mw:.0}x{mh:.0}) covers the button it hangs from ({ax:.0},{ay:.0})"
+                        );
+                        std::process::exit(1);
+                    }
+                    eprintln!(
+                        "sort probe: ok, menu {} its button, inside the page",
+                        if below { "below" } else { "above" }
+                    );
+                    stopper.stop();
+                    slint::quit_event_loop().ok();
+                }
+                _ => {}
+            }
+            step.set(n + 1);
+        },
+    );
 }
 
 /// Opens the destinations menu and photographs it. Behind --nav-probe; the menu only

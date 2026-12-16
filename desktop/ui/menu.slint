@@ -60,10 +60,18 @@ export component SortMenu inherits Rectangle {
     TouchArea { clicked => { State.sort-menu-open = false; } }
 
     card := Rectangle {
+        // Where it landed, so a check can see it stayed on the page and did not sit over
+        // the toolbar that opened it.
+        out property <string> at: "\{Probe.tick}:\{self.visible ? 1 : 0}:\{State.view-tag}:\{self.absolute-position.x / 1px},\{self.absolute-position.y / 1px},\{self.width / 1px},\{self.height / 1px}";
+        changed at => { Probe.node("SortMenu|" + self.at); }
+        property <length> under: root.anchor-y + Theme.btn-height + 6px;
+        property <length> over: root.anchor-y - 6px - self.height;
         // Right edge on the button that opened it: the anchor sits just past the
         // button, so its own x is that edge.
-        x: root.anchor-x - self.width;
-        y: root.anchor-y + Theme.btn-height + 6px;
+        x: Math.max(8px, Math.min(root.anchor-x - self.width, root.width - self.width - 8px));
+        // Under the button, and above it when the page has no room below: a menu that
+        // hangs off the bottom edge is a menu whose last rows cannot be pressed.
+        y: self.under + self.height > root.height - 8px && self.over >= 8px ? self.over : self.under;
         width: 184px;
         border-width: 1px;
         border-color: Theme.line;
@@ -73,7 +81,10 @@ export component SortMenu inherits Rectangle {
         drop-shadow-blur: 14px;
         drop-shadow-offset-y: 4px;
 
-        VerticalLayout {
+        // Its rows, not the page: a Rectangle fills its parent unless told otherwise, so
+        // the card was 600 px tall and its placement could not be judged at all.
+        height: rows.preferred-height;
+        rows := VerticalLayout {
             padding: 6px;
             spacing: 0px;
             SortRow { text: "Name"; checked: State.sort == "name"; picked => { State.sort-menu-open = false; Logic.set-sort("name"); } }
