@@ -121,3 +121,20 @@ Evidence kinds, in descending order of worth:
 | Windows: builds and tests in CI | Green on windows-latest | CI |
 | **Windows: the window has ever been run** | **Never** | nothing |
 | **Packaging: AppImage/.deb, .msi/exe** | **None: it is a cargo binary** | nothing |
+
+## Known issues, with numbers
+
+- **The sheet carries 85 px of empty space above its buttons.** Measured on the build at
+  5e9ca2a: share sheet at 900x600 has the field's bottom at 309 and the buttons at 394 when
+  closed, and the list's bottom at 401 against the buttons at 486 when open. The gap is the
+  same both ways, so the growth for the open list does not cause it: the panel stands about
+  70 px taller than its content. The body layout reports 158 px of preferred height for
+  content that needs about 80, and it keeps doing that with the Flickable removed and with
+  its height bound to the children, so any formula reading it inherits the figure. Two
+  attempts to fix it by arithmetic are recorded in the commits before this one; the next
+  approach is to size the body from the sheet's parts rather than from the layout.
+- **Nothing checks a control clipped by its own container.** With the panel's height
+  constant reduced, the share sheet's password field was clipped by the panel's bottom edge
+  and the audit still printed `0 unexplained problem(s)` on all nine screens, because it
+  looks for controls outside the window and controls drawn over each other. That check is
+  the next piece of work.
