@@ -2022,9 +2022,38 @@ fn sort_menu_probe(ui: &AppWindow, dir: PathBuf, rects: Rects) {
     );
 }
 
-/// Makes an empty folder through the API the client itself uses, opens it, and photographs
-/// the empty state. The folder is left behind under a name that says what it is; a folder
-/// with nothing in it is not a mess, and making it again on a second run is harmless.
+/// The folder the empty-state probe makes, by one fixed name: a run that dies before its
+/// cleanup leaves it behind, and the next run removes it rather than adding a second one.
+const EMPTY_PROBE_FOLDER: &str = "empty-folder-probe";
+
+/// Takes the probe's folder off the server, wherever it is: in the root, or already in the
+/// trash from a run that got that far. A probe that leaves a folder in someone's file list
+/// moves their storage number and their file count, which is litter in the product.
+fn remove_probe_folder(api: &crate::api::Api) {
+    if let Ok(listing) = api.list("/", "", "name", "asc") {
+        for folder in listing
+            .folders
+            .iter()
+            .filter(|f| f.name == EMPTY_PROBE_FOLDER)
+        {
+            let _ = api.trash_folder(&folder.id);
+        }
+    }
+    if let Ok(trash) = api.trash() {
+        for entry in trash
+            .folders
+            .iter()
+            .filter(|f| f.name == EMPTY_PROBE_FOLDER)
+        {
+            let _ = api.purge(&entry.id);
+        }
+    }
+}
+
+/// Makes an empty folder through the API the client itself uses, opens it, photographs the
+/// empty state, and takes the folder away again. The removal happens after the capture and
+/// before the process exits, so a run that reaches its frame leaves nothing behind; a run
+/// killed in between is cleaned up by the next one, because the name is fixed.
 fn empty_folder_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
@@ -2045,12 +2074,12 @@ fn empty_folder_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                 let api = ctx.api.clone();
                 let ui2 = ui.as_weak();
                 std::thread::spawn(move || {
-                    let name = "empty-folder-probe";
-                    let _ = api.new_folder("/", name);
+                    remove_probe_folder(&api);
+                    let _ = api.new_folder("/", EMPTY_PROBE_FOLDER);
                     let _ = slint::invoke_from_event_loop(move || {
                         if let Some(ui) = ui2.upgrade() {
                             ui.global::<Logic>()
-                                .invoke_open_folder(format!("/{name}").into());
+                                .invoke_open_folder(format!("/{EMPTY_PROBE_FOLDER}").into());
                         }
                     });
                 });
@@ -2065,7 +2094,16 @@ fn empty_folder_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                     }
                 }
                 stopper.stop();
-                slint::quit_event_loop().ok();
+                // Off the UI thread: the removal is two round trips, and the window has
+                // nothing left to draw. The process exits when the cleanup is done, not
+                // before it, so the folder is gone by the time the run ends.
+                let api = ctx.api.clone();
+                std::thread::spawn(move || {
+                    remove_probe_folder(&api);
+                    let _ = slint::invoke_from_event_loop(|| {
+                        slint::quit_event_loop().ok();
+                    });
+                });
             }
             step.set(n + 1);
         },
