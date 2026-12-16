@@ -2691,9 +2691,35 @@ fn rect_problems(
     // cannot scroll? It is not part of the overlap test, because a text inside a sheet
     // body reports its whole rect and would collide with the buttons pinned below the
     // viewport - the same false positive the scroll areas' own controls had.
-    let text_rects: Vec<&Rect> = rects
+    // A text inside a box that clips is drawn only where it meets the box. A row scrolled
+    // past the bottom of a list reports its whole rect, so without the intersection it was
+    // paired with the count line under the list and reported as drawn over it, at a window
+    // size where it is clipped away and invisible. The visible rect is what the overlap
+    // rule pairs, and what a failure prints.
+    let text_rects: Vec<Rect> = rects
         .iter()
         .filter(|r| r.1 && texts.iter().any(|t| r.3.starts_with(t)) && r.6 > 0.0 && r.7 > 0.0)
+        .filter_map(|r| {
+            let mut r = r.clone();
+            let centre = (r.4 + r.6 / 2.0, r.5 + r.7 / 2.0);
+            let found = viewports.iter().find(|(x, y, w, h)| {
+                centre.0 > *x && centre.0 < x + w && centre.1 > *y && centre.1 < y + h
+            });
+            if let Some((x, y, w, h)) = found {
+                let x0 = r.4.max(*x);
+                let y0 = r.5.max(*y);
+                let x1 = (r.4 + r.6).min(x + w);
+                let y1 = (r.5 + r.7).min(y + h);
+                if x1 - x0 <= 0.5 || y1 - y0 <= 0.5 {
+                    return None;
+                }
+                r.4 = x0;
+                r.5 = y0;
+                r.6 = x1 - x0;
+                r.7 = y1 - y0;
+            }
+            Some(r)
+        })
         .collect();
     if !scrolls {
         for r in text_rects.iter() {
@@ -2746,7 +2772,7 @@ fn rect_problems(
             let ox = (a.4 + a.6).min(b.4 + b.6) - a.4.max(b.4);
             let oy = (a.5 + a.7).min(b.5 + b.7) - a.5.max(b.5);
             if ox > 1.0 && oy > 1.0 {
-                pairs.push(((*a).clone(), (*b).clone()));
+                pairs.push((a.clone(), b.clone()));
             }
         }
     }
@@ -3039,6 +3065,18 @@ fn capture(
                                     None
                                 }
                             })
+                            .collect();
+                        // The boxes that clip, not only the scrolling pages: the picker's
+                        // row list is a clipped box inside the sheet body, and a row past its
+                        // edge is not drawn at all.
+                        let viewports: Vec<(f32, f32, f32, f32)> = viewports
+                            .into_iter()
+                            .chain(
+                                collected
+                                    .iter()
+                                    .filter(|r| r.1 && r.3 == "PickerList")
+                                    .map(|r| (r.4, r.5, r.6, r.7)),
+                            )
                             .collect();
                         let mut problems = rect_problems(
                             &collected,
@@ -5895,5 +5933,53 @@ mod stale_load_tests {
         // The sign-in screen's first load failed with 401 after the list had loaded, which
         // is the banner that sat over ten listed files in the packaged build.
         assert!(is_stale(6, 7));
+    }
+}
+
+#[cfg(test)]
+mod clipped_text_tests {
+    use super::{rect_problems, Rect};
+
+    fn text(name: &str, x: f32, y: f32, w: f32, h: f32) -> Rect {
+        (
+            0,
+            true,
+            "sheet-picker".to_string(),
+            format!("TEXT-{name}"),
+            x,
+            y,
+            w,
+            h,
+        )
+    }
+
+    // A row scrolled past the bottom of the list reports its whole rect, and the count line
+    // sits under the list. Only the visible part of the row is drawn, and it stops at the
+    // list's edge, so the two cannot cover each other.
+    #[test]
+    fn a_row_clipped_by_its_list_is_not_paired_with_the_line_below_it() {
+        let rects = vec![
+            text("size", 835.0, 594.0, 7.0, 30.0),
+            text("count", 430.0, 620.0, 420.0, 15.0),
+        ];
+        // The list box ends at 615, so the row's visible part is 594 to 615.
+        let list = (430.0, 235.0, 420.0, 380.0);
+        let problems = rect_problems(&rects, 1280.0, 860.0, false, &[list]);
+        assert!(
+            problems.iter().all(|p| !p.contains("drawn over")),
+            "{problems:?}"
+        );
+    }
+
+    // The same two texts with no clip between them are still a defect.
+    #[test]
+    fn the_same_two_texts_without_a_clip_are_reported() {
+        let rects = vec![
+            text("size", 835.0, 594.0, 7.0, 30.0),
+            text("count", 430.0, 620.0, 420.0, 15.0),
+        ];
+        let problems = rect_problems(&rects, 1280.0, 860.0, false, &[]);
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert!(problems[0].contains("drawn over"), "{problems:?}");
     }
 }
