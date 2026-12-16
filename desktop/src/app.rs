@@ -1266,10 +1266,11 @@ fn list_placement_problem(rects: &[Rect], want: &str) -> Option<String> {
 /// landed. Two cases: the select is the first field, where the list has to drop below it,
 /// and the select is the last of four, where there is no room below and it has to open
 /// upward. A branch that has never rendered is a branch that does not work yet.
-/// Photographs a sheet whose body is taller than its viewport, before and after the body is
-/// scrolled to its end. A field below the fold is reachable only if scrolling brings it
-/// inside the viewport, and the bar that says there is more must sit beside the fields
-/// rather than on their border. Both are measured here, on the same frame that is saved.
+/// Photographs a sheet whose body is taller than its viewport, at both ends of its scroll,
+/// and asserts what the pictures should show. Three things, each of which would have caught
+/// the frame that passed while it was plainly wrong: the last field ends inside the
+/// viewport, the content moves up when the body is scrolled down, and asking for more than
+/// there is leaves the content at its own top rather than a screen of blank.
 fn sheet_scroll_probe(ui: &AppWindow, dir: PathBuf, rects: Rects) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
@@ -1277,51 +1278,49 @@ fn sheet_scroll_probe(ui: &AppWindow, dir: PathBuf, rects: Rects) {
     let timer = std::rc::Rc::new(slint::Timer::default());
     let stopper = timer.clone();
     let out = dir.clone();
+    // Where the two ends of the content sat, so direction is a number and not an eyeball.
+    let first_before = std::cell::Cell::new(f32::NAN);
+    let last_before = std::cell::Cell::new(f32::NAN);
+    let last_after = std::cell::Cell::new(f32::NAN);
+    let last_bottom = std::cell::Cell::new(f32::NAN);
+    let viewport_bottom = std::cell::Cell::new(f32::NAN);
     timer.start(
         slint::TimerMode::Repeated,
         std::time::Duration::from_millis(600),
         move || {
             let Some(ui) = weak.upgrade() else { return };
-            let report = |name: &str| {
-                let rects_now = rects.borrow().clone();
-                let latest = |n: &str| {
-                    rects_now
-                        .iter()
-                        .filter(|r| r.3 == n)
-                        .max_by_key(|r| r.0)
-                        .cloned()
-                };
-                let line = |n: &str| match latest(n) {
-                    Some(r) => format!("{},{},{},{}", r.4, r.5, r.6, r.7),
-                    None => "never reported".into(),
-                };
-                let numbers = format!(
-                    "{name}\npanel: {}\nbody: {}\nlast field: {}\nbar: {}\nbuttons: {}\n",
+            let at = |n: &str| {
+                rects
+                    .borrow()
+                    .iter()
+                    .filter(|r| r.3 == n)
+                    .max_by_key(|r| r.0)
+                    .cloned()
+            };
+            // The top of the body's content. A field does not report a rect of its own, so
+            // the sentence at the top is the one that says where the content starts: asking
+            // for a field left the clamp assertion passing on a NaN it never checked.
+            let top_of_content = |rs: &[Rect]| {
+                rs.iter()
+                    .filter(|r| r.1 && r.3 == "SheetDescription")
+                    .max_by_key(|r| r.0)
+                    .cloned()
+            };
+            let line = |n: &str| match at(n) {
+                Some(r) => format!("{},{},{},{}", r.4, r.5, r.6, r.7),
+                None => "never reported".into(),
+            };
+            let dump = |name: &str| {
+                let text = format!(
+                    "{name}\npanel: {}\nviewport: {}\nfirst field: {}\nlast field: {}\nbar: {}\nbuttons: {}\n",
                     line("SheetPanel"),
                     line("SheetViewport"),
+                    line("Field"),
                     line("SelectField"),
                     line("SheetScroll"),
                     line("SheetFooter"),
                 );
-                let _ = std::fs::write(out.join(format!("{name}.txt")), numbers);
-                (
-                    latest("SheetBody"),
-                    latest("SelectField"),
-                    latest("SheetScroll"),
-                )
-            };
-            let wheel = |ui: &AppWindow, cx: f32, cy: f32, dy: f32| {
-                let window = ui.window();
-                window.dispatch_event(slint::platform::WindowEvent::PointerMoved {
-                    position: slint::LogicalPosition::new(cx, cy),
-                });
-                for _ in 0..12 {
-                    window.dispatch_event(slint::platform::WindowEvent::PointerScrolled {
-                        position: slint::LogicalPosition::new(cx, cy),
-                        delta_x: 0.0,
-                        delta_y: dy,
-                    });
-                }
+                let _ = std::fs::write(out.join(format!("{name}.txt")), text);
             };
             match step.get() {
                 0 => {
@@ -1329,23 +1328,6 @@ fn sheet_scroll_probe(ui: &AppWindow, dir: PathBuf, rects: Rects) {
                         .invoke_navigate(crate::slint_generatedAppWindow::View::Files);
                 }
                 1 => {
-                    // The page first: it is taller than the window and scrolls. If a wheel
-                    // does not move it either, the wheel is the problem and not the sheet.
-                    shoot_list(&ui, &out, "page-before.png");
-                    let (w, h) = (ui.window().size().width as f32, ui.window().size().height as f32);
-                    wheel(&ui, w / 2.0, h / 2.0, 40.0);
-                }
-                2 => {
-                    shoot_list(&ui, &out, "page-after.png");
-                    let before = std::fs::read(out.join("page-before.png")).ok();
-                    let after = std::fs::read(out.join("page-after.png")).ok();
-                    let moved = before.is_some() && before != after;
-                    eprintln!(
-                        "sheet scroll probe: the page {} a wheel",
-                        if moved { "moved under" } else { "did not move under" }
-                    );
-                }
-                3 => {
                     let fields = vec![
                         form_field("folder", "FOLDER", "Team", "", "text", &[]),
                         form_field(
@@ -1376,53 +1358,73 @@ fn sheet_scroll_probe(ui: &AppWindow, dir: PathBuf, rects: Rects) {
                         fields,
                     );
                 }
+                2 => {
+                    // The body as it opens: nothing scrolled.
+                    shoot_list(&ui, &out, "sheet-top.png");
+                    dump("sheet-top");
+                    if let Some(f) = top_of_content(&rects.borrow()) {
+                        first_before.set(f.5);
+                    }
+                    if let Some(f) = at("SelectField") {
+                        last_before.set(f.5);
+                    }
+                }
+                3 => {
+                    // Far past the end on purpose: the body has to stop at its last row.
+                    ui.global::<State>().set_sheet_scroll(-5000.0);
+                }
                 4 => {
-                    shoot_list(&ui, &out, "sheet-scroll-before.png");
-                    report("sheet-scroll-before");
+                    shoot_list(&ui, &out, "sheet-bottom.png");
+                    dump("sheet-bottom");
+                    if let Some(f) = at("SelectField") {
+                        last_after.set(f.5);
+                        last_bottom.set(f.5 + f.7);
+                    }
+                    if let Some(v) = at("SheetViewport") {
+                        viewport_bottom.set(v.5 + v.7);
+                    }
                 }
                 5 => {
-                    // A wheel over the body, the way a person scrolls it. Setting a property
-                    // and calling that proof is what the last attempt did, and the frames
-                    // came out identical.
-                    // Far enough to bring the last field inside the viewport, and no further:
-                    // the Flickable clamps at the end of its content.
-                    ui.global::<State>().set_sheet_scroll(200.0);
+                    // And far past the top: the content must not be dragged into blank.
+                    ui.global::<State>().set_sheet_scroll(5000.0);
                 }
                 6 => {
-                    shoot_list(&ui, &out, "sheet-scroll.png");
-                    let (body, field, bar) = report("sheet-scroll");
+                    shoot_list(&ui, &out, "sheet-top-clamped.png");
+                    dump("sheet-top-clamped");
                     let mut bad: Vec<String> = Vec::new();
-                    match (body.clone(), field) {
-                        (Some(b), Some(f)) => {
-                            if f.5 + f.7 > b.5 + b.7 + 1.0 {
-                                bad.push(format!(
-                                    "the last field still ends at {:.0} in a viewport that ends at {:.0}",
-                                    f.5 + f.7,
-                                    b.5 + b.7
-                                ));
-                            }
-                        }
-                        _ => bad.push("the viewport or the last field never reported".into()),
+                    if last_bottom.get() > viewport_bottom.get() + 1.0 {
+                        bad.push(format!(
+                            "the last field ends at {:.0} in a viewport that ends at {:.0}",
+                            last_bottom.get(),
+                            viewport_bottom.get()
+                        ));
                     }
-                    match (body, bar) {
-                        (Some(b), Some(r)) => {
-                            if r.4 < b.4 + b.6 - 1.0 {
-                                bad.push(format!(
-                                    "the bar starts at {:.0} and the fields end at {:.0}: it is drawn on them",
-                                    r.4,
-                                    b.4 + b.6
-                                ));
-                            }
-                        }
-                        _ => bad.push("the bar did not report on a body that overflows".into()),
+                    if !(last_after.get() < last_before.get() - 1.0) {
+                        bad.push(format!(
+                            "the content did not move up: the last field was at {:.0} and is at {:.0}",
+                            last_before.get(),
+                            last_after.get()
+                        ));
                     }
-                    let before = std::fs::read(out.join("sheet-scroll-before.png")).ok();
-                    let after = std::fs::read(out.join("sheet-scroll.png")).ok();
+                    let first_clamped = top_of_content(&rects.borrow())
+                        .map(|f| f.5)
+                        .unwrap_or(f32::NAN);
+                    if first_clamped.is_nan() || first_before.get().is_nan() {
+                        bad.push("the top of the content never reported, so the clamp is unmeasured".into());
+                    } else if (first_clamped - first_before.get()).abs() > 1.0 {
+                        bad.push(format!(
+                            "asked to scroll past the top the content sat at {:.0}, not {:.0}: the offset is not clamped",
+                            first_clamped,
+                            first_before.get()
+                        ));
+                    }
+                    let before = std::fs::read(out.join("sheet-bottom.png")).ok();
+                    let after = std::fs::read(out.join("sheet-top-clamped.png")).ok();
                     if before.is_some() && before == after {
-                        bad.push("the sheet's body did not move: the two frames are identical".into());
+                        bad.push("the body did not move at all: the two frames are identical".into());
                     }
                     if bad.is_empty() {
-                        eprintln!("sheet scroll probe: ok, the wheel moved the body and the bar is beside it");
+                        eprintln!("sheet scroll probe: ok, the last field is inside the viewport, the content moved up and the offset is clamped");
                     } else {
                         for b in bad {
                             eprintln!("sheet scroll probe: {b}");

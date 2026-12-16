@@ -208,7 +208,12 @@ export component SheetOverlay inherits Rectangle {
                     // The same mechanism the pages use for a review shot. A headless capture
                     // cannot turn a wheel: a wheel over the page does not move it either, so
                     // the offset is set here rather than pretended to come from a person.
-                    content-y: State.sheet-scroll;
+                    // Clamped to the body's own range: the offset is ours to set, and a
+                    // number past either end dragged the content off its own top into a
+                    // screen of blank, which is what the first frame showed. Positive is
+                    // above the top, so the range is minus the overflow up to zero.
+                    content-y: Math.min(0px, Math.max(State.sheet-scroll,
+                        -(panel.body-content - panel.body-height)));
                     // At least the layout's own preference: the arithmetic above is a
                     // good estimate of a form's height and the layout knows the real one,
                     // which can be a few pixels more. Taking the larger means the body is
