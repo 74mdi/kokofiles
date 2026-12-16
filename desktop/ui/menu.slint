@@ -123,6 +123,19 @@ export component NavMenu inherits Rectangle {
 
     TouchArea { clicked => { State.nav-menu-open = false; } }
 
+    // Escape closes it, as it closes the sort menu and every dialog. The scope has to hold
+    // focus, or the key goes to the page behind the menu and nothing happens.
+    init => { nav-focus.focus(); }
+    nav-focus := FocusScope {
+        key-pressed(event) => {
+            if (event.text == "\u{001b}") {
+                State.nav-menu-open = false;
+                return accept;
+            }
+            return reject;
+        }
+    }
+
     card := Rectangle {
         x: 12px;
         y: 52px;
@@ -153,6 +166,19 @@ export component SelectMenu inherits Rectangle {
     background: transparent;
 
     TouchArea { clicked => { State.select-open = false; } }
+
+    // Escape closes the list without choosing, which is what a select does everywhere. The
+    // list opens from a field that keeps focus, so the scope takes it while the list is up.
+    init => { select-focus.focus(); }
+    select-focus := FocusScope {
+        key-pressed(event) => {
+            if (event.text == "\u{001b}") {
+                State.select-open = false;
+                return accept;
+            }
+            return reject;
+        }
+    }
 
     card := Rectangle {
         // Where the card landed, so a check can see that it stayed inside its dialog and
