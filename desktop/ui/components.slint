@@ -598,21 +598,27 @@ export component LoadError inherits Rectangle {
     // web does not hide it.
     in property <bool> detail-behind-toggle: true;
     in-out property <bool> show-detail: false;
+    // The web draws this state as a plain centred block: a 16 px title, a 13 px line under
+    // it, one button, and no card around it. The card shape stays for the views that show a
+    // failure inside a list of rows, where a border is what separates it from them.
+    in property <bool> plain: false;
     callback retry;
-    border-width: 1px;
+    border-width: root.plain ? 0px : 1px;
     border-color: Theme.line;
     border-radius: Theme.radius-lg;
-    background: Theme.surface;
+    background: root.plain ? transparent : Theme.surface;
     // Hug the message: a card that stretched to the panel would read as an empty table.
-    height: content.preferred-height;
+    // The web's block carries `py-16`, which is what puts it in the middle of the page
+    // rather than under the toolbar.
+    height: content.preferred-height + (root.plain ? 128px : 0px);
     content := VerticalLayout {
         padding: 20px;
         spacing: 12px;
         alignment: center;
         Text {
             text: root.message;
-            font-family: Theme.font-ui;
-            font-size: 13px;
+            font-family: root.plain ? Theme.font-display : Theme.font-ui;
+            font-size: root.plain ? 16px : 13px;
             color: Theme.fg;
             horizontal-alignment: center;
             wrap: word-wrap;
@@ -629,7 +635,7 @@ export component LoadError inherits Rectangle {
             alignment: center;
             spacing: 8px;
             Btn { text: "Try again"; clicked => { root.retry(); } }
-            if (root.detail != "" && root.detail-behind-toggle) : Btn {
+            if (root.detail != "" && root.detail-behind-toggle && !root.plain) : Btn {
                 text: root.show-detail ? "Hide details" : "Details";
                 quiet: true;
                 clicked => { root.show-detail = !root.show-detail; }

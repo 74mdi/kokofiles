@@ -560,6 +560,9 @@ component FilesPage inherits Rectangle {
             // the detail was behind a toggle, so the files view said one line where the web
             // says two, and the line it hid is the one that says what to do about it.
             detail-behind-toggle: false;
+            // The web's shape for this state, not the card: no border, a 16 px title and the
+            // sentence under it, centred on the page.
+            plain: true;
             retry => { Logic.refresh(); }
         }
 
