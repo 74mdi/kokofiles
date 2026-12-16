@@ -7,6 +7,10 @@
 // The window is the only thing this process draws; there is no webview and no
 // native widget anywhere in it.
 
+// Windows: this is a window, not a console program. Without this the linker marks the
+// image console-subsystem and Windows opens a black console window behind the client.
+#![cfg_attr(windows, windows_subsystem = "windows")]
+
 mod api;
 mod app;
 mod format;
@@ -17,7 +21,26 @@ use std::path::PathBuf;
 slint::include_modules!();
 pub use slint_generatedAppWindow::*;
 
+/// Windows starts a GUI-subsystem image with no console attached, so anything this process
+/// prints would go nowhere when it is run from a terminal. Attaching to the parent's console
+/// gives stdout and stderr back. A double-click has no parent console, the attach fails, and
+/// that is not an error: the window is the point.
+#[cfg(windows)]
+fn attach_parent_console() {
+    const ATTACH_PARENT_PROCESS: u32 = u32::MAX;
+    extern "system" {
+        fn AttachConsole(process_id: u32) -> i32;
+    }
+    // Safety: the call takes an integer and touches no memory of ours.
+    unsafe {
+        AttachConsole(ATTACH_PARENT_PROCESS);
+    }
+}
+
 fn main() {
+    #[cfg(windows)]
+    attach_parent_console();
+
     let mut server = String::new();
     let mut screenshot: Option<PathBuf> = None;
     let mut upload: Option<PathBuf> = None;

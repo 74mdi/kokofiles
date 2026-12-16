@@ -239,6 +239,44 @@ jobs:
         working-directory: desktop
         run: cargo build --release --locked
 
+      # Two things the exe has to be, and neither is visible from the source: the image
+      # says it is a window (a console-subsystem image opens a black console behind the
+      # client on every launch), and it still prints from a terminal (a GUI image starts
+      # with no console, so the binary attaches to the parent's).
+      - name: the image is a window, not a console program
+        shell: pwsh
+        run: |
+          $exe = 'desktop/target/release/kfiles-desktop.exe'
+          $bytes = [System.IO.File]::ReadAllBytes($exe)
+          if ($bytes.Length -lt 0x100) { throw "$exe is $($bytes.Length) bytes, too short to hold a PE header" }
+          $pe = [System.BitConverter]::ToInt32($bytes, 0x3C)
+          if ($pe -le 0 -or $pe + 70 -ge $bytes.Length) { throw "$exe: the PE header offset 0x$($pe.ToString('X')) does not point inside the file" }
+          if (-not ($bytes[$pe] -eq 0x50 -and $bytes[$pe+1] -eq 0x45)) { throw "$exe: no PE signature at 0x$($pe.ToString('X'))" }
+          $opt = $pe + 24
+          $magic = [System.BitConverter]::ToUInt16($bytes, $opt)
+          if ($magic -ne 0x10B -and $magic -ne 0x20B) { throw "$exe: optional header magic 0x$($magic.ToString('X')) is neither PE32 nor PE32+" }
+          $subsystem = [System.BitConverter]::ToUInt16($bytes, $opt + 68)
+          Write-Output "PE optional header 0x$($magic.ToString('X')), subsystem $subsystem"
+          # 2 is IMAGE_SUBSYSTEM_WINDOWS_GUI, 3 is IMAGE_SUBSYSTEM_WINDOWS_CUI.
+          if ($subsystem -ne 2) {
+            throw "$exe is subsystem $subsystem, not 2 (Windows GUI): it would open a console window behind the client"
+          }
+
+      - name: --version still prints from a terminal
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path desktop/Cargo.toml -Pattern '^version = "(.*)"').Matches[0].Groups[1].Value
+          $out = Join-Path $env:RUNNER_TEMP 'version.txt'
+          $err = Join-Path $env:RUNNER_TEMP 'version.err'
+          $p = Start-Process -FilePath 'desktop/target/release/kfiles-desktop.exe' -ArgumentList '--version' `
+                 -NoNewWindow -PassThru -Wait -RedirectStandardOutput $out -RedirectStandardError $err
+          $printed = if (Test-Path $out) { (Get-Content $out -Raw) } else { '' }
+          Write-Output "exit $($p.ExitCode), stdout: $($printed.Trim())"
+          if ($p.ExitCode -ne 0) { throw "--version exited $($p.ExitCode): $((Get-Content $err -Raw))" }
+          if ($printed.Trim() -ne "kfiles-desktop $version") {
+            throw "--version printed '$($printed.Trim())', expected 'kfiles-desktop $version'"
+          }
+
       - name: a folder to unzip
         shell: pwsh
         run: |
