@@ -56,6 +56,8 @@ pub struct Options {
     pub options_flip_probe: Option<PathBuf>,
     /// The sort menu, photographed open, and checked against the button it hangs from.
     pub sort_probe: Option<PathBuf>,
+    /// Copies a share link the way the row's button does, then reads the clipboard back.
+    pub copy_probe: Option<PathBuf>,
     /// `--refuse-probe DIR`: open New folder, submit it with nothing typed, and
     /// photograph what the sheet says. The button is disabled, but Enter in the field
     /// reaches submit, so the refusal has to be visible rather than silent.
@@ -669,6 +671,9 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     }
     if let Some(dir) = opts.sort_probe.clone() {
         sort_menu_probe(&ui, dir, rects.clone());
+    }
+    if let Some(dir) = opts.copy_probe.clone() {
+        copy_probe(&ui, dir);
     }
     if let Some(dir) = opts.move_probe.clone() {
         move_probe(&ui, dir);
@@ -1432,6 +1437,75 @@ fn shoot_list(ui: &AppWindow, dir: &std::path::Path, name: &str) {
             let _ = image.save(dir.join(name));
         }
     }
+}
+
+/// Copies the first share's link the way its row button does, then reads the clipboard
+/// back. The API hands back a path, so what lands on the clipboard is the thing to check:
+/// "/s/abc" pastes into a message as nothing a person can open.
+fn copy_probe(ui: &AppWindow, dir: PathBuf) {
+    let _ = std::fs::create_dir_all(&dir);
+    let weak = ui.as_weak();
+    let step = std::cell::Cell::new(0usize);
+    let timer = std::rc::Rc::new(slint::Timer::default());
+    let stopper = timer.clone();
+    let wanted = std::cell::RefCell::new(String::new());
+    timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(700),
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let n = step.get();
+            match n {
+                0 => {
+                    ui.global::<Logic>()
+                        .invoke_navigate(crate::slint_generatedAppWindow::View::Shares);
+                    step.set(1);
+                }
+                1..=3 => {
+                    // The list arrives from the server, so give it a few ticks.
+                    let shares = ui.global::<State>().get_shares();
+                    if shares.row_count() > 0 {
+                        let path = shares
+                            .row_data(0)
+                            .map(|s| s.url.to_string())
+                            .unwrap_or_default();
+                        *wanted.borrow_mut() = path.clone();
+                        ui.global::<Logic>().invoke_copy_link(path.into());
+                        step.set(10);
+                    } else {
+                        step.set(n + 1);
+                    }
+                }
+                // The write goes through the platform, so read it back on a later tick.
+                10 => step.set(11),
+                11 => {
+                    let server = ui.global::<State>().get_server().to_string();
+                    let path = wanted.borrow().clone();
+                    let expected = crate::format::absolute_url(&server, &path);
+                    let got = arboard::Clipboard::new()
+                        .and_then(|mut clipboard| clipboard.get_text())
+                        .unwrap_or_else(|err| format!("could not read the clipboard: {err}"));
+                    let _ = std::fs::write(
+                        dir.join("copy.txt"),
+                        format!(
+                            "server: {server}\nshare path: {path}\nexpected: {expected}\nclipboard: {got}\n"
+                        ),
+                    );
+                    if got != expected {
+                        eprintln!("copy probe: the clipboard has {got:?}, expected {expected:?}");
+                        std::process::exit(1);
+                    }
+                    eprintln!("copy probe: ok, the clipboard has {got}");
+                    stopper.stop();
+                    slint::quit_event_loop().ok();
+                }
+                _ => {
+                    stopper.stop();
+                    slint::quit_event_loop().ok();
+                }
+            }
+        },
+    );
 }
 
 /// The sort menu belongs to the sort button and lives on the page, so the same two rules
@@ -3878,6 +3952,18 @@ fn wire_more(ui: &AppWindow, ctx: &Arc<Ctx>) {
             ctx.picker_picks.lock().expect("state").clear();
             ui.global::<State>().set_sheet(crate::SheetKind::None);
             start_uploads(&ui, &ctx, files);
+        });
+    }
+    {
+        let ui = ui.clone_strong();
+        let ctx = ctx.clone();
+        logic.on_copy_link(move |path| {
+            let base = ui.global::<State>().get_server().to_string();
+            let full = crate::format::absolute_url(&base, &path);
+            match arboard::Clipboard::new().and_then(|mut clipboard| clipboard.set_text(full)) {
+                Ok(()) => toast(&ui, &ctx, "Link copied", false),
+                Err(err) => toast(&ui, &ctx, &format!("Could not copy: {}", err), true),
+            }
         });
     }
     {

@@ -93,6 +93,24 @@ pub fn encode(value: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use super::absolute_url;
+
+    #[test]
+    fn a_share_path_becomes_a_link_on_the_server_it_came_from() {
+        assert_eq!(
+            absolute_url("http://127.0.0.1:8899", "/s/abc123"),
+            "http://127.0.0.1:8899/s/abc123"
+        );
+        assert_eq!(
+            absolute_url("https://files.example.com/", "s/abc123"),
+            "https://files.example.com/s/abc123"
+        );
+        assert_eq!(
+            absolute_url("https://files.example.com", "https://other.example/s/x"),
+            "https://other.example/s/x"
+        );
+    }
+
     use super::*;
 
     #[test]
@@ -159,4 +177,18 @@ mod grouped_fingerprint_tests {
         assert_eq!(grouped_fingerprint("ab:cd"), "ab:cd");
         assert_eq!(grouped_fingerprint(""), "");
     }
+}
+
+/// The API hands back a share as a path (`/s/<slug>`), and the web builds the link the
+/// person copies as `${location.origin}/s/${slug}`. Copying the path alone put "/s/abc"
+/// on the clipboard with no host, which pastes into a message as nothing useful.
+pub fn absolute_url(base: &str, path: &str) -> String {
+    if path.starts_with("http://") || path.starts_with("https://") {
+        return path.to_string();
+    }
+    format!(
+        "{}/{}",
+        base.trim_end_matches('/'),
+        path.trim_start_matches('/')
+    )
 }

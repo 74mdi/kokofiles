@@ -352,6 +352,8 @@ export global Logic {
     callback new-share();
     callback revoke-share(int);
     callback copy-text(string);
+    // A path the API returned, made into a link on this server before it is copied.
+    callback copy-link(string);
 
     // Webhooks
     callback new-token();

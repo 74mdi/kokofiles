@@ -269,7 +269,7 @@ export component SharesPage inherits Rectangle {
                         // lands its icon buttons on top of the name.
                         if (!Theme.compact-table) : MonoText { text: share.expires; width: 110px; horizontal-alignment: right; }
                         if (!Theme.compact-table) : MonoText { text: "\{share.downloads}"; width: 96px; horizontal-alignment: right; }
-                        IconButton { label: "Copy link"; cell-height: Theme.row-height + 12px; icon: @image-url("../assets/icons/copy.svg"); clicked => { Logic.copy-text(share.url); } }
+                        IconButton { label: "Copy link"; cell-height: Theme.row-height + 12px; icon: @image-url("../assets/icons/copy.svg"); clicked => { Logic.copy-link(share.url); } }
                         IconButton { label: "Revoke link"; cell-height: Theme.row-height + 12px; icon: @image-url("../assets/icons/trash.svg"); clicked => { Logic.revoke-share(index); } }
                     }
                     Rectangle { y: parent.height - 1px; height: 1px; width: 100%; background: Theme.line; }

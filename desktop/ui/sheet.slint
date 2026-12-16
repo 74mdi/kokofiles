@@ -313,7 +313,7 @@ export component SheetOverlay inherits Rectangle {
                 if (State.sheet == SheetKind.preview) : Btn {
                     horizontal-stretch: 0;
                     text: "Copy link";
-                    clicked => { Logic.copy-text(State.preview-link); }
+                    clicked => { Logic.copy-link(State.preview-link); }
                 }
                 Btn {
                     // A move sheet walks the typed path before it moves anything, which
