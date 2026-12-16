@@ -532,6 +532,7 @@ export component SelectField inherits Rectangle {
             State.select-anchor-x = self.absolute-position.x;
             State.select-anchor-y = self.absolute-position.y + self.height;
             State.select-field-top = self.absolute-position.y;
+            State.select-field-width = self.width;
         }
     }
     // Opening the list makes the sheet taller to hold it, and a taller sheet is a sheet
@@ -545,6 +546,7 @@ export component SelectField inherits Rectangle {
             State.select-anchor-x = root.absolute-position.x;
             State.select-anchor-y = root.absolute-position.y + root.height;
             State.select-field-top = root.absolute-position.y;
+            State.select-field-width = root.width;
         }
     }
 }

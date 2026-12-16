@@ -190,7 +190,11 @@ export component SelectMenu inherits Rectangle {
             : State.select-anchor-y + 4px;
         x: Math.max(self.dialog-left + 8px, Math.min(State.select-anchor-x, self.dialog-right - self.width - 8px));
         y: self.wanted-y;
-        width: min(280px, parent.width - 32px);
+        // As wide as the field it belongs to, the way a native select's popup is, but never
+        // wider than the dialog it sits in.
+        property <length> field-width: State.select-field-width > 0px ? State.select-field-width : 280px;
+        property <length> widest: Math.max(160px, self.dialog-right - self.dialog-left - 16px);
+        width: Math.min(self.field-width, self.widest);
         // A Rectangle fills its parent unless told otherwise, so the card was the whole
         // window and started off the top edge. Its height is its rows, or what is left
         // between the field and the buttons.
@@ -199,7 +203,11 @@ export component SelectMenu inherits Rectangle {
         // only when even that does not fit.
         property <length> row-h: self.full <= self.room ? self.natural-row
             : Math.max(20px, (self.room - 12px - max(0, self.count - 1) * 2px) / max(1, self.count));
-        height: Math.max(60px, Math.min(self.full, 12px + self.count * self.row-h + max(0, self.count - 1) * 2px));
+        // What the rows ask for, before the space between the field and the buttons is
+        // considered. A 60 px floor on its own put the list 3 px over Cancel and Create
+        // link at 400x360, and those two buttons are the one thing it may never cover.
+        property <length> wanted-height: Math.max(60px, Math.min(self.full, 12px + self.count * self.row-h + max(0, self.count - 1) * 2px));
+        height: Math.max(0px, Math.min(self.wanted-height, self.room));
         border-width: 1px;
         border-color: Theme.line;
         border-radius: Theme.radius;
