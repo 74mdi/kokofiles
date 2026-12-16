@@ -21,6 +21,11 @@ export component SheetOverlay inherits Rectangle {
     // the dialog it belongs to.
     out property <string> panel-at: "\{Probe.tick}:\{self.visible ? 1 : 0}:\{State.view-tag}:\{panel.absolute-position.x / 1px},\{panel.absolute-position.y / 1px},\{panel.width / 1px},\{panel.height / 1px}";
     changed panel-at => { Probe.node("SheetPanel|" + self.panel-at); }
+    // A local alias, because `changed` needs a property of this component and not a
+    // global's. Setting the Flickable's offset from here is one-way on purpose: the person
+    // scrolling must not write back into the probe's request.
+    property <length> scroll-request: State.sheet-scroll;
+    changed scroll-request => { flick.content-y = self.scroll-request; }
     // The top of the body, which is the ceiling a list opened by a field may not cross.
     out property <string> body-at: "\{Probe.tick}:\{self.visible ? 1 : 0}:\{State.view-tag}:\{body.absolute-position.x / 1px},\{body.absolute-position.y / 1px},\{body.width / 1px},\{body.height / 1px}";
     changed body-at => { Probe.node("SheetBody|" + self.body-at); }
@@ -145,7 +150,7 @@ export component SheetOverlay inherits Rectangle {
             height: max(28px, panel.body-height * panel.body-height / panel.body-content);
             y: flick.absolute-position.y - panel.absolute-position.y
                 + max(0px, min(panel.body-height - self.height,
-                    (-flick.viewport-y / max(1px, panel.body-content - panel.body-height))
+                    (-flick.content-y / max(1px, panel.body-content - panel.body-height))
                         * (panel.body-height - self.height)));
             border-radius: 2px;
             background: Theme.muted.with-alpha(0.4);

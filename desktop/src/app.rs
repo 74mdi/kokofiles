@@ -54,6 +54,10 @@ pub struct Options {
     /// The same list, opened from the last field of a taller sheet, where there is no room
     /// below it and it has to go upward.
     pub options_flip_probe: Option<PathBuf>,
+    /// `--sheet-scroll-probe DIR`: open a sheet taller than its body, scroll the body to
+    /// the bottom and photograph it, so a field below the fold is seen where a person can
+    /// reach it rather than argued about.
+    pub sheet_scroll_probe: Option<PathBuf>,
     /// The sort menu, photographed open, and checked against the button it hangs from.
     pub sort_probe: Option<PathBuf>,
     /// Copies a share link the way the row's button does, then reads the clipboard back.
@@ -671,6 +675,9 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     if let Some(dir) = opts.options_flip_probe.clone() {
         options_probe(&ui, dir, rects.clone(), true);
     }
+    if let Some(dir) = opts.sheet_scroll_probe.clone() {
+        sheet_scroll_probe(&ui, dir, rects.clone());
+    }
     if let Some(dir) = opts.sort_probe.clone() {
         sort_menu_probe(&ui, dir, rects.clone());
     }
@@ -1259,6 +1266,141 @@ fn list_placement_problem(rects: &[Rect], want: &str) -> Option<String> {
 /// landed. Two cases: the select is the first field, where the list has to drop below it,
 /// and the select is the last of four, where there is no room below and it has to open
 /// upward. A branch that has never rendered is a branch that does not work yet.
+/// Photographs a sheet whose body is taller than its viewport, before and after the body is
+/// scrolled to its end. A field below the fold is reachable only if scrolling brings it
+/// inside the viewport, and the bar that says there is more must sit beside the fields
+/// rather than on their border. Both are measured here, on the same frame that is saved.
+fn sheet_scroll_probe(ui: &AppWindow, dir: PathBuf, rects: Rects) {
+    let _ = std::fs::create_dir_all(&dir);
+    let weak = ui.as_weak();
+    let step = std::cell::Cell::new(0usize);
+    let timer = std::rc::Rc::new(slint::Timer::default());
+    let stopper = timer.clone();
+    let out = dir.clone();
+    timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(600),
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let report = |name: &str| {
+                let rects_now = rects.borrow().clone();
+                let latest = |n: &str| {
+                    rects_now
+                        .iter()
+                        .filter(|r| r.3 == n)
+                        .max_by_key(|r| r.0)
+                        .cloned()
+                };
+                let line = |n: &str| match latest(n) {
+                    Some(r) => format!("{},{},{},{}", r.4, r.5, r.6, r.7),
+                    None => "never reported".into(),
+                };
+                let numbers = format!(
+                    "{name}\npanel: {}\nbody: {}\nlast field: {}\nbar: {}\nbuttons: {}\n",
+                    line("SheetPanel"),
+                    line("SheetBody"),
+                    line("SelectField"),
+                    line("SheetScroll"),
+                    line("SheetFooter"),
+                );
+                let _ = std::fs::write(out.join(format!("{name}.txt")), numbers);
+                (
+                    latest("SheetBody"),
+                    latest("SelectField"),
+                    latest("SheetScroll"),
+                )
+            };
+            match step.get() {
+                0 => {
+                    ui.global::<Logic>()
+                        .invoke_navigate(crate::slint_generatedAppWindow::View::Files);
+                }
+                1 => {
+                    let fields = vec![
+                        form_field("folder", "FOLDER", "Team", "", "text", &[]),
+                        form_field(
+                            "password",
+                            "PASSWORD",
+                            "",
+                            "Optional password",
+                            "password",
+                            &[],
+                        ),
+                        form_field("note", "NOTE", "", "Optional note", "text", &[]),
+                        form_field(
+                            "expires",
+                            "EXPIRES",
+                            "No expiry",
+                            "",
+                            "options",
+                            &["No expiry", "1 hour", "1 day", "7 days", "30 days"],
+                        ),
+                    ];
+                    open_form(
+                        &ui,
+                        crate::SheetKind::Share,
+                        "Share 1 file",
+                        "Anyone with the link can open it.",
+                        "Create link",
+                        false,
+                        fields,
+                    );
+                }
+                2 => {
+                    shoot_list(&ui, &out, "sheet-scroll-before.png");
+                    report("sheet-scroll-before");
+                }
+                3 => {
+                    // Past the end on purpose: the Flickable clamps to the last offset, which
+                    // is the state a person reaches by dragging to the bottom.
+                    ui.global::<State>().set_sheet_scroll(1000.0);
+                }
+                4 => {
+                    shoot_list(&ui, &out, "sheet-scroll.png");
+                    let (body, field, bar) = report("sheet-scroll");
+                    let mut bad: Vec<String> = Vec::new();
+                    match (body.clone(), field) {
+                        (Some(b), Some(f)) => {
+                            if f.5 + f.7 > b.5 + b.7 + 1.0 {
+                                bad.push(format!(
+                                    "the last field still ends at {:.0} in a body that ends at {:.0}",
+                                    f.5 + f.7,
+                                    b.5 + b.7
+                                ));
+                            }
+                        }
+                        _ => bad.push("the body or the last field never reported".into()),
+                    }
+                    match (body, bar) {
+                        (Some(b), Some(r)) => {
+                            if r.4 < b.4 + b.6 - 1.0 {
+                                bad.push(format!(
+                                    "the bar starts at {:.0} and the fields end at {:.0}: it is drawn on them",
+                                    r.4,
+                                    b.4 + b.6
+                                ));
+                            }
+                        }
+                        _ => bad.push("the bar did not report on a body that overflows".into()),
+                    }
+                    if bad.is_empty() {
+                        eprintln!("sheet scroll probe: ok, the last field is reachable and the bar is beside it");
+                    } else {
+                        for b in bad {
+                            eprintln!("sheet scroll probe: {b}");
+                        }
+                        std::process::exit(1);
+                    }
+                    stopper.stop();
+                    slint::quit_event_loop().ok();
+                }
+                _ => {}
+            }
+            step.set(step.get() + 1);
+        },
+    );
+}
+
 fn options_probe(ui: &AppWindow, dir: PathBuf, rects: Rects, flip: bool) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
@@ -2166,6 +2308,20 @@ fn clipped_problems(rects: &[Rect], container: (f32, f32, f32, f32)) -> Vec<Stri
 /// A body taller than its viewport has to say so. Without a visible affordance the
 /// overflow is cut off by the clip and nothing on screen suggests there is more, which is
 /// how a form's password field sat below the fold of a sheet that looked complete.
+/// The numbers in a flick line. The line is "tick:height,content-height,preferred,x,y,w,h":
+/// the tick is glued to the first number by a colon, and reading the list from the start
+/// without dropping it shifted every measurement by one, so the overflow check compared the
+/// content with the layout's own preference and never with the viewport it sits in.
+fn flick_numbers(rest: &str) -> Vec<f32> {
+    let body = match rest.split_once(':') {
+        Some((_, after)) => after,
+        None => rest,
+    };
+    body.split(',')
+        .filter_map(|v| v.trim().parse::<f32>().ok())
+        .collect()
+}
+
 fn overflow_problems(flicks: &[String], rects: &[Rect]) -> Vec<String> {
     let mut out = Vec::new();
     for line in flicks {
@@ -2175,10 +2331,7 @@ fn overflow_problems(flicks: &[String], rects: &[Rect]) -> Vec<String> {
         if name != "sheet" {
             continue;
         }
-        let n: Vec<f32> = rest
-            .split(',')
-            .filter_map(|v| v.trim().parse::<f32>().ok())
-            .collect();
+        let n = flick_numbers(rest);
         if n.len() < 2 {
             continue;
         }
@@ -2209,10 +2362,7 @@ fn sheet_size_problems(rects: &[Rect], flicks: &[String]) -> Vec<String> {
         if name != "sheet" {
             return None;
         }
-        let n: Vec<f32> = rest
-            .split(',')
-            .filter_map(|v| v.trim().parse::<f32>().ok())
-            .collect();
+        let n = flick_numbers(rest);
         if n.len() < 2 {
             return None;
         }
@@ -5251,9 +5401,10 @@ mod sheet_size_tests {
         )
     }
 
-    // flick-at is "tick,viewport,content,preferred,x,y,w,h".
+    // The real line is "sheet|tick:height,content-height,preferred,x,y,w,h" - the tick is
+    // separated by a colon, which is why the number after it is not read as a measurement.
     fn flick(viewport: f32, content: f32) -> String {
-        format!("sheet|9,{viewport},{content},{content},240,240,420,{viewport}")
+        format!("sheet|9:{viewport},{content},{content},240,240,420,{viewport}")
     }
 
     #[test]
@@ -5271,6 +5422,16 @@ mod sheet_size_tests {
         assert_eq!(problems.len(), 1, "{problems:?}");
         assert!(problems[0].contains("146"), "{problems:?}");
         assert!(problems[0].contains("148"), "{problems:?}");
+    }
+
+    // The old reading dropped the number glued to the tick, which shifted everything by
+    // one: the overflow check compared the content with the layout's preference, so a body
+    // taller than its viewport went unreported whenever the two agreed.
+    #[test]
+    fn the_viewport_is_read_from_the_number_after_the_tick() {
+        let n = super::flick_numbers("9:230,274,274,240,240,420,230");
+        assert_eq!(n[0], 230.0, "{n:?}");
+        assert_eq!(n[1], 274.0, "{n:?}");
     }
 
     #[test]
