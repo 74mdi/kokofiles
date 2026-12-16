@@ -1,0 +1,165 @@
+# Desktop client: end to end against the web
+
+Every action and every state the web client has, beside what the desktop client does with
+it. This is the document to read before saying the desktop is finished, so it is written to
+be honest about the rows nobody has walked.
+
+Three marks, and only three:
+
+- **seen**: a frame or a probe output exists in this repository for that row, produced by
+  running the client, not by reading the code.
+- **compile-only**: the desktop has code for it, it builds, and nobody has watched it work.
+- **not built**: the desktop has nothing for it.
+
+A row marked seen names the probe or the capture that shows it. A row marked compile-only
+is a promise, not evidence.
+
+## How the marks are produced
+
+    cd desktop
+    ./target/debug/kfiles-desktop --screenshot DIR --size 900x600    # nine screens + layout audit
+    ./target/debug/kfiles-desktop --screenshot DIR --size 360x400    # the same at a narrow window
+    ./target/debug/kfiles-desktop --destroy-probe DIR                # the three destructive actions
+    ./target/debug/kfiles-desktop --sheet-scroll-probe DIR --size 360x400
+    ./target/debug/kfiles-desktop --options-probe DIR                # the share sheet's expiry list
+    ./target/debug/kfiles-desktop --copy-probe DIR                   # a share link copied and read back
+    ./target/debug/kfiles-desktop --revoke-probe DIR
+    ./target/debug/kfiles-desktop --tab-probe DIR                    # tab order, one frame per stop
+    ./target/debug/kfiles-desktop --sort-probe DIR
+    ./target/debug/kfiles-desktop --nav-probe DIR
+    ./target/debug/kfiles-desktop --move-probe DIR
+    ./target/debug/kfiles-desktop --refuse-probe DIR
+    ./target/debug/kfiles-desktop --upload-probe DIR FILE
+    ./target/debug/kfiles-desktop --preview-probe DIR
+    ./target/debug/kfiles-desktop --search-probe DIR
+    ./target/debug/kfiles-desktop --select-probe DIR
+    ./target/debug/kfiles-desktop --menu-probe DIR
+    ./target/debug/kfiles-desktop --dialog-probe DIR
+    ./target/debug/kfiles-desktop --downloads-probe DIR
+    ./target/debug/kfiles-desktop --zip-probe DIR
+    ./target/debug/kfiles-desktop --resume-probe DIR
+    ./target/debug/kfiles-desktop --login-probe DIR
+
+The audit in `--screenshot` fails the run on a control outside the window, a control cut
+off by its own panel, a sheet body whose arithmetic disagrees with what was drawn, a body
+that overflows with no scroll bar, text past the window's bottom or side, text past the
+card it sits in, one text drawn over another, and a screen that reports fewer controls than
+its floor. It also fails when a check's own input never arrived.
+
+## Login
+
+| Action or state | Web | Desktop | Mark |
+| --- | --- | --- | --- |
+| Sign in with a password | `api.login` | same call, `Login` view | seen (`--login-probe`, `--screenshot` at 900x600) |
+| Wrong password | inline refusal | inline refusal, field marked | seen (`--screenshot`, `login` screen) |
+| Hint under the form | present | present | seen (`--screenshot`; it was cut at 320 before the text check existed) |
+| Sign out | `api.logout` | same call, Settings row | compile-only |
+
+## Files
+
+| Action or state | Web | Desktop | Mark |
+| --- | --- | --- | --- |
+| List a folder | `api.list` | same call | seen (`--screenshot`, `files` and `files-grid`) |
+| Grid view | web has it | yes, `--grid` toggle | seen (`files-grid` frame) |
+| Sort menu, five orders, ascending and descending | select | card menu on the page | seen (`--sort-probe`) |
+| Open a folder | route change | same | seen (`--nav-probe`) |
+| Search | query box | same | seen (`--search-probe`) |
+| New folder, and the refusal when the name is empty | `api.newFolder` | same, refuses visibly | seen (`--refuse-probe`) |
+| Rename | `api.rename` | same | seen (`--dialog-probe`) |
+| Move to a folder, and the refusal for one that does not exist | `api.batch` | same | seen (`--move-probe`) |
+| Move to the trash | `api.trashFile`, `api.trashFolder` | same, asks first | seen (`--dialog-probe`) |
+| Select rows, select all | checkbox | same | seen (`--select-probe`) |
+| Upload one or more files, chunked | `api.upload` | same, picker sheet | seen (`--upload-probe`) |
+| Resume an interrupted upload | chunk offsets | same call | compile-only: `--resume-probe` fails here with an OS error, so the resume path has not been watched |
+| Download a file | `api.downloadUrl` | saved to Downloads, name made safe, no overwrite | compile-only: `--downloads-probe` fails here with an OS error, and the naming has two unit tests but no frame |
+| Download a folder as a zip, with progress | `api.folderZipUrl` | same, card with a bar and a byte count | seen (`--zip-probe` on `/zipdemo`: 3 files, 5900424 bytes written, zip header true, 5 progress reports; `--zip-shot` for the card while it runs) |
+| Copy a share link as a link | `copyAndSay(location.origin + api.downloadUrl(id))` | same, absolute URL, read back from the clipboard | seen (`--copy-probe`; unit test for the URL) |
+| Row menu on a phone width | folded into the row menu | same | seen (`files` at 360x400) |
+| Empty folder | empty state | present | seen (`--screenshot`, empty folder) |
+| Error state when the server refuses | toast | toast, verb first | compile-only |
+| Image preview in the window | img | same | seen (`--preview-probe`) |
+| Text preview in the window | iframe | not built, opens in the default app | not built |
+| PDF and video preview | iframe | opens in the default app, no renderer | not built |
+
+## Shares
+
+| Action or state | Web | Desktop | Mark |
+| --- | --- | --- | --- |
+| List links | `api.shares` | same | seen (`shares` frame) |
+| Create a link, with an expiry and an optional password and note | `api.createShare` | same sheet | seen (`--screenshot` `sheet-share`, `--options-probe` for the list) |
+| Revoke a link, after confirming | `api.revokeShare` | same, asks first | seen (`--revoke-probe`) |
+| Copy a link | `api.downloadUrl` | same | seen (`--copy-probe`) |
+| Revoked link shown as revoked | badge | badge | seen (`shares` frame) |
+
+## Trash
+
+| Action or state | Web | Desktop | Mark |
+| --- | --- | --- | --- |
+| List what is in the trash | `api.trash` | same | seen (`--destroy-probe`, `trash-before.png`) |
+| Restore one item | `api.restore` | same call | compile-only |
+| Delete one item for good, after confirming | `api.purge` | same, confirmed, server read back | seen (`--destroy-probe`: 35 to 34 in the window, `/api/trash` 34) |
+| Empty the trash, after confirming | `api.emptyTrash` | same | compile-only |
+
+## Webhooks
+
+| Action or state | Web | Desktop | Mark |
+| --- | --- | --- | --- |
+| List endpoints | `api.endpoints` | same | seen (`webhooks` frame) |
+| Create an endpoint | `api.createEndpoint` | same | compile-only |
+| Delete an endpoint, after confirming | `api.deleteEndpoint` | same, server read back | seen (`--destroy-probe`: 1 to 0, `/api/webhooks/endpoints` empty) |
+| Send a test event | `api.testEndpoint` | same call | compile-only |
+| Endpoint log | `api.endpointLog` | same call | compile-only |
+| Tokens: list, create, enable or disable, delete | `api.webhookTokens` and the rest | same calls | compile-only |
+| Token log | `api.webhookTokenLog` | same call | compile-only |
+
+## Connect phone
+
+| Action or state | Web | Desktop | Mark |
+| --- | --- | --- | --- |
+| Show a pairing code and its QR | `api.pairQr` | same, code, expiry and server URL | seen (`connect` frame) |
+| New code | same call | same | compile-only |
+| Copy the code | button | same | compile-only |
+| Refresh the device list | `api.devices` | same | compile-only |
+| Revoke a device, after confirming, naming it | `api.revokeDevice` | same, server read back | seen (`--destroy-probe`: the row stays with `revoked_at` set and reads revoked, which is what the web does) |
+| No devices paired | empty state | present | seen (`connect` frame before pairing) |
+
+## Settings
+
+| Action or state | Web | Desktop | Mark |
+| --- | --- | --- | --- |
+| Design: Ink or Trove | `api.settings` | same, saved | seen (`settings` frame; the choice persists, compile-only for the save) |
+| Theme: light, dark, system | same | same | seen (`settings` frame) |
+| Neutral scale | same | same | seen (`settings` frame) |
+| Accent colour | same | same | seen (`settings` frame) |
+| Density and motion | same | same | seen (`settings` frame) |
+| Storage numbers | `api.stats` | same | seen (`settings` frame) |
+| Backup estimate and Backup All | `api.backupEstimate`, `api.backupUrl` | same calls, saved to Downloads | compile-only |
+| Export All | `api.exportUrl` | same call | compile-only |
+| Sign out | `api.logout` | same | compile-only |
+| Danger zone | empty the trash from Settings | same | compile-only |
+
+## Window and keyboard
+
+| Action or state | Web | Desktop | Mark |
+| --- | --- | --- | --- |
+| Tab order through a screen | n/a | documented in `docs/keyboard-tab-order.md` | seen (`--tab-probe`, one frame per stop) |
+| Escape closes a sheet | n/a | yes | seen (`--tab-probe`, `after-escape` frame) |
+| Enter submits a sheet | n/a | yes, and it is why the empty-name refusal had to be visible | seen (`--refuse-probe`) |
+| Rail below 700 px, menu button above 480 | n/a | hamburger and nav menu | seen (`--nav-probe` at 360x400) |
+| Six destinations from the menu | n/a | same | seen (`--nav-probe`) |
+
+## What is not covered here
+
+- **Windows**: the same code builds and its tests run on `windows-latest` in CI. Nobody has
+  opened the window on Windows. Every row above is a Linux row.
+- **A real wheel or trackpad**: a headless capture cannot turn a wheel. The page does not
+  move under a synthetic one either, so scroll offsets in this document were set by the
+  client's own review property, not by a person's fingers.
+- **Slow or failing networks**: nothing here was walked against a server that stalls. The
+  error toasts are compile-only.
+- **Long sessions**: no row was checked after hours of use, a resume from sleep, or a
+  server restart while the window is open.
+- **Two probes that do not run here**: `--downloads-probe` and `--resume-probe` both stop
+  with an OS error in this sandbox, so the download path and the upload resume path are
+  marked compile-only rather than seen. That is a gap in the evidence, not in the client.
+- **Accessibility**: no screen reader was run against this client.
