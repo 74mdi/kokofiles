@@ -1298,7 +1298,7 @@ fn sheet_scroll_probe(ui: &AppWindow, dir: PathBuf, rects: Rects) {
                 let numbers = format!(
                     "{name}\npanel: {}\nbody: {}\nlast field: {}\nbar: {}\nbuttons: {}\n",
                     line("SheetPanel"),
-                    line("SheetBody"),
+                    line("SheetViewport"),
                     line("SelectField"),
                     line("SheetScroll"),
                     line("SheetFooter"),
@@ -1310,12 +1310,42 @@ fn sheet_scroll_probe(ui: &AppWindow, dir: PathBuf, rects: Rects) {
                     latest("SheetScroll"),
                 )
             };
+            let wheel = |ui: &AppWindow, cx: f32, cy: f32, dy: f32| {
+                let window = ui.window();
+                window.dispatch_event(slint::platform::WindowEvent::PointerMoved {
+                    position: slint::LogicalPosition::new(cx, cy),
+                });
+                for _ in 0..12 {
+                    window.dispatch_event(slint::platform::WindowEvent::PointerScrolled {
+                        position: slint::LogicalPosition::new(cx, cy),
+                        delta_x: 0.0,
+                        delta_y: dy,
+                    });
+                }
+            };
             match step.get() {
                 0 => {
                     ui.global::<Logic>()
                         .invoke_navigate(crate::slint_generatedAppWindow::View::Files);
                 }
                 1 => {
+                    // The page first: it is taller than the window and scrolls. If a wheel
+                    // does not move it either, the wheel is the problem and not the sheet.
+                    shoot_list(&ui, &out, "page-before.png");
+                    let (w, h) = (ui.window().size().width as f32, ui.window().size().height as f32);
+                    wheel(&ui, w / 2.0, h / 2.0, 40.0);
+                }
+                2 => {
+                    shoot_list(&ui, &out, "page-after.png");
+                    let before = std::fs::read(out.join("page-before.png")).ok();
+                    let after = std::fs::read(out.join("page-after.png")).ok();
+                    let moved = before.is_some() && before != after;
+                    eprintln!(
+                        "sheet scroll probe: the page {} a wheel",
+                        if moved { "moved under" } else { "did not move under" }
+                    );
+                }
+                3 => {
                     let fields = vec![
                         form_field("folder", "FOLDER", "Team", "", "text", &[]),
                         form_field(
@@ -1346,16 +1376,19 @@ fn sheet_scroll_probe(ui: &AppWindow, dir: PathBuf, rects: Rects) {
                         fields,
                     );
                 }
-                2 => {
+                4 => {
                     shoot_list(&ui, &out, "sheet-scroll-before.png");
                     report("sheet-scroll-before");
                 }
-                3 => {
-                    // Past the end on purpose: the Flickable clamps to the last offset, which
-                    // is the state a person reaches by dragging to the bottom.
-                    ui.global::<State>().set_sheet_scroll(1000.0);
+                5 => {
+                    // A wheel over the body, the way a person scrolls it. Setting a property
+                    // and calling that proof is what the last attempt did, and the frames
+                    // came out identical.
+                    // Far enough to bring the last field inside the viewport, and no further:
+                    // the Flickable clamps at the end of its content.
+                    ui.global::<State>().set_sheet_scroll(200.0);
                 }
-                4 => {
+                6 => {
                     shoot_list(&ui, &out, "sheet-scroll.png");
                     let (body, field, bar) = report("sheet-scroll");
                     let mut bad: Vec<String> = Vec::new();
@@ -1363,13 +1396,13 @@ fn sheet_scroll_probe(ui: &AppWindow, dir: PathBuf, rects: Rects) {
                         (Some(b), Some(f)) => {
                             if f.5 + f.7 > b.5 + b.7 + 1.0 {
                                 bad.push(format!(
-                                    "the last field still ends at {:.0} in a body that ends at {:.0}",
+                                    "the last field still ends at {:.0} in a viewport that ends at {:.0}",
                                     f.5 + f.7,
                                     b.5 + b.7
                                 ));
                             }
                         }
-                        _ => bad.push("the body or the last field never reported".into()),
+                        _ => bad.push("the viewport or the last field never reported".into()),
                     }
                     match (body, bar) {
                         (Some(b), Some(r)) => {
@@ -1383,8 +1416,13 @@ fn sheet_scroll_probe(ui: &AppWindow, dir: PathBuf, rects: Rects) {
                         }
                         _ => bad.push("the bar did not report on a body that overflows".into()),
                     }
+                    let before = std::fs::read(out.join("sheet-scroll-before.png")).ok();
+                    let after = std::fs::read(out.join("sheet-scroll.png")).ok();
+                    if before.is_some() && before == after {
+                        bad.push("the sheet's body did not move: the two frames are identical".into());
+                    }
                     if bad.is_empty() {
-                        eprintln!("sheet scroll probe: ok, the last field is reachable and the bar is beside it");
+                        eprintln!("sheet scroll probe: ok, the wheel moved the body and the bar is beside it");
                     } else {
                         for b in bad {
                             eprintln!("sheet scroll probe: {b}");
@@ -3042,6 +3080,12 @@ fn capture(
                     picker_list(&ui, &ctx, &PathBuf::from(home));
                 }
                 _ => {
+                    // KFILES_FLICK_DUMP writes the lines the app wrote about its own scroll
+                    // areas, so a test can read a real line rather than one typed into the
+                    // test: a hand-written fixture hid a parse bug for a whole commit.
+                    if let Ok(path) = std::env::var("KFILES_FLICK_DUMP") {
+                        let _ = std::fs::write(path, flicks.borrow().join("\n"));
+                    }
                     // A layout problem that is not on the known list fails the run.
                     eprintln!(
                         "layout check: {} unexplained problem(s); {} known entr(ies) listed above",

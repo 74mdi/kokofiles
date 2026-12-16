@@ -21,11 +21,6 @@ export component SheetOverlay inherits Rectangle {
     // the dialog it belongs to.
     out property <string> panel-at: "\{Probe.tick}:\{self.visible ? 1 : 0}:\{State.view-tag}:\{panel.absolute-position.x / 1px},\{panel.absolute-position.y / 1px},\{panel.width / 1px},\{panel.height / 1px}";
     changed panel-at => { Probe.node("SheetPanel|" + self.panel-at); }
-    // A local alias, because `changed` needs a property of this component and not a
-    // global's. Setting the Flickable's offset from here is one-way on purpose: the person
-    // scrolling must not write back into the probe's request.
-    property <length> scroll-request: State.sheet-scroll;
-    changed scroll-request => { flick.content-y = self.scroll-request; }
     // The top of the body, which is the ceiling a list opened by a field may not cross.
     out property <string> body-at: "\{Probe.tick}:\{self.visible ? 1 : 0}:\{State.view-tag}:\{body.absolute-position.x / 1px},\{body.absolute-position.y / 1px},\{body.width / 1px},\{body.height / 1px}";
     changed body-at => { Probe.node("SheetBody|" + self.body-at); }
@@ -195,7 +190,11 @@ export component SheetOverlay inherits Rectangle {
             // title, the two buttons and the padding and spacing around them: left to
             // its own preferred height it came out 0 and the whole body was clipped away
             // while every control still reported a rect.
-            Rectangle {
+            viewport := Rectangle {
+                // Where the body's visible area is, which is what a wheel has to land on and
+                // what a field below the fold has to end up inside.
+                out property <string> at: "\{Probe.tick}:\{self.visible ? 1 : 0}:\{State.view-tag}:\{self.absolute-position.x / 1px},\{self.absolute-position.y / 1px},\{self.width / 1px},\{self.height / 1px}";
+                changed at => { Probe.node("SheetViewport|" + self.at); }
                 height: panel.body-height;
                 clip: true;
                 flick := Flickable {
@@ -206,6 +205,10 @@ export component SheetOverlay inherits Rectangle {
                     out property <string> flick-at: "\{Probe.tick}:\{self.height / 1px},\{self.content-height / 1px},\{body.preferred-height / 1px},\{self.absolute-position.x / 1px},\{self.absolute-position.y / 1px},\{self.width / 1px},\{self.height / 1px}";
                     changed flick-at => { Probe.flick("sheet|" + self.flick-at); }
                     content-width: self.width;
+                    // The same mechanism the pages use for a review shot. A headless capture
+                    // cannot turn a wheel: a wheel over the page does not move it either, so
+                    // the offset is set here rather than pretended to come from a person.
+                    content-y: State.sheet-scroll;
                     // At least the layout's own preference: the arithmetic above is a
                     // good estimate of a form's height and the layout knows the real one,
                     // which can be a few pixels more. Taking the larger means the body is
