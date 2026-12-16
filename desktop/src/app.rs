@@ -1399,7 +1399,7 @@ fn sheet_scroll_probe(ui: &AppWindow, dir: PathBuf, rects: Rects) {
                             viewport_bottom.get()
                         ));
                     }
-                    if !(last_after.get() < last_before.get() - 1.0) {
+                    if last_after.get() >= last_before.get() - 1.0 {
                         bad.push(format!(
                             "the content did not move up: the last field was at {:.0} and is at {:.0}",
                             last_before.get(),
