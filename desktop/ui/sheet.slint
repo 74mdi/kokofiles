@@ -157,6 +157,12 @@ export component SheetOverlay inherits Rectangle {
                     content-height: max(self.height, body.preferred-height);
                     body := VerticalLayout {
                         spacing: 10px;
+                        // Children keep their own heights and the layout reports their sum.
+                        // Left to stretch, the first child that could took whatever height
+                        // the body was given and reported it back as the body's preferred
+                        // height, which is how a form with 80 px of content came to say it
+                        // needed 158.
+                        alignment: start;
                 if (State.sheet-message != "") : Text {
                     text: State.sheet-message;
                     font-family: Theme.font-ui;
@@ -222,7 +228,6 @@ export component SheetOverlay inherits Rectangle {
                 // rather than into the sentence above the fields: the sentence is the only
                 // other stretchable child, and it took the whole 184 px and pushed the
                 // ceiling down over the fields.
-                Rectangle { vertical-stretch: 1; background: transparent; }
 
                 // Preview: the web's sheet shows the picture and says so when it cannot
                 // show the type (files.ts:451-469). A picture comes from the same 320 px

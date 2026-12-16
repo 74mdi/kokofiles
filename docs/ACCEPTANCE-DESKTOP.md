@@ -129,8 +129,10 @@ Evidence kinds, in descending order of worth:
   closed, and the list's bottom at 401 against the buttons at 486 when open. The gap is the
   same both ways, so the growth for the open list does not cause it: the panel stands about
   70 px taller than its content. The body layout reports 158 px of preferred height for
-  content that needs about 80, and it keeps doing that with the Flickable removed and with
-  its height bound to the children, so any formula reading it inherits the figure. Two
+  content that needs about 80, and it keeps doing that with the Flickable removed, with
+  its height bound to the children, and with the body's children pinned to the top instead
+  of stretching, which took 10 px off the strip and no more. Any formula reading the
+  layout's preferred height inherits the figure. Two
   attempts to fix it by arithmetic are recorded in the commits before this one; the next
   approach is to size the body from the sheet's parts rather than from the layout.
 - **Nothing checks a control clipped by its own container.** With the panel's height
