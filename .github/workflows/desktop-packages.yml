@@ -188,7 +188,12 @@ jobs:
       - name: crates as manifest sources
         run: |
           set -e
-          pip install --break-system-packages aiohttp tomlkit
+          # --break-system-packages is the flag on 23.04 and later. On 22.04 it is not a
+          # flag at all and the job died there, so the flatpak was silently missing from
+          # the release. A venv works on both and leaves the system python alone.
+          python3 -m venv /tmp/fpvenv
+          /tmp/fpvenv/bin/pip install --quiet aiohttp tomlkit
+          echo "/tmp/fpvenv/bin" >> "$GITHUB_PATH"
           curl -sSfL -o /tmp/flatpak-cargo-generator.py \
             https://raw.githubusercontent.com/flatpak/flatpak-builder-tools/master/cargo/flatpak-cargo-generator.py
           python3 /tmp/flatpak-cargo-generator.py desktop/Cargo.lock \
@@ -216,9 +221,42 @@ jobs:
           path: desktop/dist/*.flatpak
           if-no-files-found: error
 
+  windows:
+    name: "Windows: portable build"
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop
+
+      # The same source that builds on Linux. What this produces is a folder with the exe
+      # and the README, zipped: no installer, because an installer nobody has run on
+      # Windows is a worse claim than a folder a person can unzip.
+      - name: release build
+        working-directory: desktop
+        run: cargo build --release --locked
+
+      - name: a folder to unzip
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path desktop/dist | Out-Null
+          Copy-Item desktop/target/release/kfiles-desktop.exe desktop/dist/
+          Copy-Item desktop/README.md desktop/dist/README.md
+          Compress-Archive -Path desktop/dist/* -DestinationPath desktop/dist/KFiles-windows-x86_64.zip -Force
+          Get-ChildItem desktop/dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-windows
+          path: desktop/dist/*.zip
+          if-no-files-found: error
+
   release:
     name: "attach to the release"
-    needs: [deb-rpm, appimage, flatpak]
+    needs: [deb-rpm, appimage, flatpak, windows]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-22.04
     steps:
@@ -231,7 +269,7 @@ jobs:
         run: |
           cd dist
           ls -l
-          sha256sum *.deb *.rpm *.AppImage *.flatpak > SHA256SUMS
+          sha256sum *.deb *.rpm *.AppImage *.flatpak *.zip > SHA256SUMS
           cat SHA256SUMS
 
       # A release page says what was not tested before it says what was. The checksums go
