@@ -281,7 +281,10 @@ jobs:
           ## What was not tested
 
           - **Windows**: the same source builds and its tests run on `windows-latest`, and
-            nobody has opened the window on Windows. No Windows artifact is attached here.
+            `KFiles-windows-x86_64.zip` is that build. On the runner the exe is read back as
+            GUI-subsystem, not console, and `kfiles-desktop.exe --version` prints there.
+            Nobody has opened the window on Windows: there is no Windows machine here to
+            open it on.
           - **A real wheel or trackpad**: the scroll offsets in the screenshots were set by
             the client's own review property. A headless capture cannot turn a wheel.
           - **Slow or failing servers**: nothing here was walked against a server that
@@ -292,7 +295,9 @@ jobs:
             walked.
           - **The packages themselves**: the `.deb` is installed and run under Xvfb on the
             runner, and the AppImage is assembled and executed on a Linux machine before it
-            is attached. The `.rpm` and the `.flatpak` are built and inspected, not installed.
+            is attached. The `.rpm` and the `.flatpak` are built and attached here but
+            installed on no machine: this one has no flatpak runtime, so the bundle was
+            checked as a bundle and never started.
 
           Every action and state against the web client is listed, with the rows nobody has
           walked marked as such, in `docs/DESKTOP-AUDIT.md`.
