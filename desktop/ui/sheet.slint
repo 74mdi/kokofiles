@@ -131,6 +131,26 @@ export component SheetOverlay inherits Rectangle {
         border-radius: Theme.radius-lg;
         background: Theme.surface;
 
+        // A body taller than its viewport says so: without this the overflow was cut off
+        // by the clip and nothing on screen suggested there was more. It sits in the
+        // panel's 20 px right padding rather than inside the viewport, where it landed on
+        // the last 4 px of every field's border - a control drawn over another control's
+        // edge reads as a rendering fault, and on a monochrome design there is nothing
+        // else to blame it on.
+        if (panel.body-content > panel.body-height + 1px) : Rectangle {
+            out property <string> at: "\{Probe.tick}:\{self.visible ? 1 : 0}:\{State.view-tag}:\{self.absolute-position.x / 1px},\{self.absolute-position.y / 1px},\{self.width / 1px},\{self.height / 1px}";
+            changed at => { Probe.node("SheetScroll|" + self.at); }
+            x: panel.width - 15px;
+            width: 4px;
+            height: max(28px, panel.body-height * panel.body-height / panel.body-content);
+            y: flick.absolute-position.y - panel.absolute-position.y
+                + max(0px, min(panel.body-height - self.height,
+                    (-flick.viewport-y / max(1px, panel.body-content - panel.body-height))
+                        * (panel.body-height - self.height)));
+            border-radius: 2px;
+            background: Theme.muted.with-alpha(0.4);
+        }
+
         VerticalLayout {
             padding: 20px;
             spacing: 10px;
@@ -328,20 +348,6 @@ export component SheetOverlay inherits Rectangle {
                 }
 
                     }
-                }
-                // A body taller than its viewport says so: without this the overflow was
-                // cut off by the clip and nothing on screen suggested there was more.
-                if (panel.body-content > panel.body-height + 1px) : Rectangle {
-                    out property <string> at: "\{Probe.tick}:\{self.visible ? 1 : 0}:\{State.view-tag}:\{self.absolute-position.x / 1px},\{self.absolute-position.y / 1px},\{self.width / 1px},\{self.height / 1px}";
-                    changed at => { Probe.node("SheetScroll|" + self.at); }
-                    x: parent.width - 6px;
-                    width: 4px;
-                    height: max(28px, panel.body-height * panel.body-height / panel.body-content);
-                    y: max(0px, min(parent.height - self.height,
-                        (-flick.viewport-y / max(1px, panel.body-content - panel.body-height))
-                            * (panel.body-height - self.height)));
-                    border-radius: 2px;
-                    background: Theme.muted.with-alpha(0.4);
                 }
             }
 
