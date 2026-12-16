@@ -46,7 +46,7 @@ Evidence kinds, in descending order of worth:
 | Preview: images | Same | pic:preview-sheet-jpg.png |
 | **Preview: text files** | **Missing: falls into the "no preview" sentence** | nothing |
 | Preview: PDF and video | **Decided: no native renderer, open in the default app instead** | nothing (action not built) |
-| Download one file | Same | nothing |
+| Download one file | Same | test:a_name_from_the_server_cannot_climb_out_of_the_downloads_folder, test:a_second_file_with_the_same_name_does_not_replace_the_first. Both rules are new: the server's name is data, so only its last part is used and a name with nothing left becomes "download"; a second file of the same name is saved as "name (2).ext" instead of replacing the first. No probe yet drives the row's Download and checks the bytes on disk. |
 | Selection bar: count, share, move, trash | Same | probe:--select-probe, pic:select-1280.png |
 | Details sheet | Same | audit (sheet-details) |
 | Empty folder state | Same | nothing |

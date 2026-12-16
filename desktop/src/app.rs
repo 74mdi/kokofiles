@@ -3390,10 +3390,9 @@ fn save_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: &str, name: &str) {
         ui,
         move || {
             let bytes = api.download(&id)?;
-            let home = std::env::var("HOME").unwrap_or_else(|_| ".".into());
-            let dir = PathBuf::from(home).join("Downloads");
+            let dir = downloads_dir();
             let _ = std::fs::create_dir_all(&dir);
-            let target = dir.join(&name);
+            let target = free_path(&dir, &safe_file_name(&name));
             std::fs::write(&target, bytes).map_err(|err| crate::api::ApiError {
                 status: 0,
                 code: "write".into(),
@@ -4561,6 +4560,50 @@ fn wire_rest(ui: &AppWindow, ctx: &Arc<Ctx>) {
 /// browser would put it.
 /// Where a download lands: the same Downloads folder the app has always used, so a zip
 /// is beside the files it was saved from rather than somewhere new.
+/// Where downloads go: the folder the web's browser would put them in.
+pub fn downloads_dir() -> PathBuf {
+    let home = std::env::var("HOME").unwrap_or_else(|_| ".".into());
+    PathBuf::from(home).join("Downloads")
+}
+
+/// The name a download is saved under. The server's name is data, and a file called
+/// `../../.ssh/authorized_keys` would be written three folders above the one it was meant
+/// for. Only the last path part survives, and a name with nothing left in it becomes
+/// "download".
+pub fn safe_file_name(name: &str) -> String {
+    let last = name
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or("")
+        .trim()
+        .trim_start_matches('.');
+    if last.is_empty() {
+        "download".to_string()
+    } else {
+        last.to_string()
+    }
+}
+
+/// A path that is not taken yet. Saving a second file with the same name used to replace
+/// the first without a word; it becomes "name (2).ext" instead.
+pub fn free_path(dir: &std::path::Path, name: &str) -> PathBuf {
+    let first = dir.join(name);
+    if !first.exists() {
+        return first;
+    }
+    let (stem, ext) = match name.rsplit_once('.') {
+        Some((stem, ext)) if !stem.is_empty() => (stem.to_string(), format!(".{ext}")),
+        _ => (name.to_string(), String::new()),
+    };
+    for n in 2..1000 {
+        let candidate = dir.join(format!("{stem} ({n}){ext}"));
+        if !candidate.exists() {
+            return candidate;
+        }
+    }
+    dir.join(format!("{stem} (1000){ext}"))
+}
+
 fn download_target(name: &str) -> PathBuf {
     let home = std::env::var("HOME").unwrap_or_else(|_| ".".into());
     PathBuf::from(home).join("Downloads").join(name)
@@ -4872,5 +4915,41 @@ mod layout_tests {
             &[],
         );
         assert!(problems.is_empty(), "{problems:?}");
+    }
+}
+
+#[cfg(test)]
+mod download_tests {
+    use super::{free_path, safe_file_name};
+
+    #[test]
+    fn a_name_from_the_server_cannot_climb_out_of_the_downloads_folder() {
+        // Only the last part survives, so the write lands in the downloads folder rather
+        // than three folders above it.
+        assert_eq!(
+            safe_file_name("../../.ssh/authorized_keys"),
+            "authorized_keys"
+        );
+        assert_eq!(safe_file_name("notes/today.txt"), "today.txt");
+        assert_eq!(safe_file_name("plain.pdf"), "plain.pdf");
+        assert_eq!(safe_file_name(""), "download");
+        assert_eq!(safe_file_name(".."), "download");
+    }
+
+    #[test]
+    fn a_second_file_with_the_same_name_does_not_replace_the_first() {
+        let dir = std::env::temp_dir().join(format!("kfiles-free-path-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let first = free_path(&dir, "report.pdf");
+        assert_eq!(first.file_name().unwrap(), "report.pdf");
+        std::fs::write(&first, b"one").expect("write");
+        let second = free_path(&dir, "report.pdf");
+        assert_eq!(second.file_name().unwrap(), "report (2).pdf");
+        std::fs::write(&second, b"two").expect("write");
+        assert_eq!(std::fs::read(&first).expect("read"), b"one");
+        let third = free_path(&dir, "report.pdf");
+        assert_eq!(third.file_name().unwrap(), "report (3).pdf");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
