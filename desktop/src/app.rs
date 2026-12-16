@@ -4907,7 +4907,9 @@ fn wire_rest(ui: &AppWindow, ctx: &Arc<Ctx>) {
                 &ctx,
                 "revoke-device",
                 "Revoke device",
-                "It loses access immediately.",
+                // The web names the device here, and a person reading a confirmation wants
+                // to know which one loses access.
+                &format!("{} loses access immediately.", device.name),
                 "Revoke",
             );
         });
