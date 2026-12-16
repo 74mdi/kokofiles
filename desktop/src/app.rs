@@ -51,6 +51,9 @@ pub struct Options {
     /// `--options-probe DIR`: open the share sheet and its expiry list, and photograph
     /// the list, so the control is seen open and not only closed.
     pub options_probe: Option<PathBuf>,
+    /// The same list, opened from the last field of a taller sheet, where there is no room
+    /// below it and it has to go upward.
+    pub options_flip_probe: Option<PathBuf>,
     /// `--refuse-probe DIR`: open New folder, submit it with nothing typed, and
     /// photograph what the sheet says. The button is disabled, but Enter in the field
     /// reaches submit, so the refusal has to be visible rather than silent.
@@ -657,7 +660,10 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
         nav_probe(&ui, dir);
     }
     if let Some(dir) = opts.options_probe.clone() {
-        options_probe(&ui, dir, rects.clone());
+        options_probe(&ui, dir, rects.clone(), false);
+    }
+    if let Some(dir) = opts.options_flip_probe.clone() {
+        options_probe(&ui, dir, rects.clone(), true);
     }
     if let Some(dir) = opts.move_probe.clone() {
         move_probe(&ui, dir);
@@ -1160,12 +1166,21 @@ fn login_probe(ui: &AppWindow, dir: PathBuf) {
 /// dialog and clear its own field: below the field when there is room, above it when
 /// there is not. Clamping to the window let it spill onto the page behind the sheet at
 /// 400 tall and cover the rest of the form, which reads as a broken sheet.
-fn list_placement_problem(rects: &[Rect]) -> Option<String> {
-    let tick = rects.iter().map(|r| r.0).max()?;
-    let find = |name: &str| rects.iter().find(|r| r.0 == tick && r.3 == name);
-    let panel = find("SheetPanel")?;
-    let menu = find("SelectMenu")?;
-    let field = find("SelectField")?;
+fn list_placement_problem(rects: &[Rect], want: &str) -> Option<String> {
+    // The last thing each control said about itself, whatever tick it said it on. Reading
+    // only the newest tick made a control that had not moved read as absent, and an absent
+    // control made the whole check return "fine": it passed on a frame where the list was
+    // over the sheet's title.
+    let find = |name: &str| rects.iter().filter(|r| r.3 == name).max_by_key(|r| r.0);
+    let Some(panel) = find("SheetPanel") else {
+        return Some("the sheet never reported its panel".into());
+    };
+    let Some(menu) = find("SelectMenu") else {
+        return Some("the open list never reported where it landed".into());
+    };
+    let Some(field) = find("SelectField") else {
+        return Some("the field never reported where it landed".into());
+    };
     let (mx, my, mw, mh) = (menu.4, menu.5, menu.6, menu.7);
     let (px, py, pw, ph) = (panel.4, panel.5, panel.6, panel.7);
     let (fx, fy, _fw, fh) = (field.4, field.5, field.6, field.7);
@@ -1174,8 +1189,26 @@ fn list_placement_problem(rects: &[Rect]) -> Option<String> {
             "the list ({mx:.0},{my:.0} {mw:.0}x{mh:.0}) left its sheet ({px:.0},{py:.0} {pw:.0}x{ph:.0})"
         ));
     }
+    // Covering the field below is what a dropdown does. Covering the buttons that end the
+    // dialog is not: the list hides the one thing the person still has to press, and at
+    // 900x600 it left "ncel" showing under its own edge.
+    if let Some(footer) = find("SheetFooter") {
+        let (ffx, ffy, ffw, ffh) = (footer.4, footer.5, footer.6, footer.7);
+        let overlap_x = mx < ffx + ffw - 1.0 && mx + mw > ffx + 1.0;
+        let overlap_y = my < ffy + ffh - 1.0 && my + mh > ffy + 1.0;
+        if overlap_x && overlap_y {
+            return Some(format!(
+                "the list ({mx:.0},{my:.0} {mw:.0}x{mh:.0}) covers the sheet's buttons ({ffx:.0},{ffy:.0} {ffw:.0}x{ffh:.0})"
+            ));
+        }
+    }
     let below = my >= fy + fh - 1.0;
     let above = my + mh <= fy + 1.0;
+    if want == "above" && !above {
+        return Some(format!(
+            "the list ({mx:.0},{my:.0} {mw:.0}x{mh:.0}) was expected above its field ({fx:.0},{fy:.0} {fh:.0} tall) and is not; sheet ({px:.0},{py:.0} {pw:.0}x{ph:.0})"
+        ));
+    }
     // Overlapping the field is allowed only when neither side of it has room for the
     // list: then there is nowhere else inside the sheet to put it.
     let room_below = py + ph - (fy + fh) - 8.0;
@@ -1189,91 +1222,146 @@ fn list_placement_problem(rects: &[Rect]) -> Option<String> {
     None
 }
 
-fn options_probe(ui: &AppWindow, dir: PathBuf, rects: Rects) {
+/// Open a share sheet with its expiry list, photograph it, and check where the list
+/// landed. Two cases: the select is the first field, where the list has to drop below it,
+/// and the select is the last of four, where there is no room below and it has to open
+/// upward. A branch that has never rendered is a branch that does not work yet.
+fn options_probe(ui: &AppWindow, dir: PathBuf, rects: Rects, flip: bool) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
     let step = std::cell::Cell::new(0usize);
     let timer = std::rc::Rc::new(slint::Timer::default());
     let stopper = timer.clone();
+    let open_list = |ui: &AppWindow| {
+        let state = ui.global::<State>();
+        state.set_select_key("expires".into());
+        state.set_select_value("No expiry".into());
+        state.set_select_options(ModelRc::new(VecModel::from(vec![
+            "No expiry".into(),
+            "1 hour".into(),
+            "1 day".into(),
+            "7 days".into(),
+            "30 days".into(),
+        ])));
+        state.set_select_open(true);
+    };
     timer.start(
         slint::TimerMode::Repeated,
         std::time::Duration::from_millis(700),
         move || {
             let Some(ui) = weak.upgrade() else { return };
             let n = step.get();
-            if n == 0 {
-                ui.global::<Logic>()
-                    .invoke_navigate(crate::slint_generatedAppWindow::View::Files);
-            } else if n == 1 {
-                open_form(
-                    &ui,
-                    crate::SheetKind::Share,
-                    "Share 1 file",
-                    "Anyone with the link can open it.",
-                    "Create link",
-                    false,
-                    vec![
-                        form_field(
-                            "expires",
-                            "EXPIRES",
-                            "No expiry",
-                            "",
-                            "options",
-                            &["No expiry", "1 hour", "1 day", "7 days", "30 days"],
-                        ),
-                        form_field(
-                            "password",
-                            "PASSWORD",
-                            "",
-                            "Optional password",
-                            "password",
-                            &[],
-                        ),
-                    ],
-                );
-            } else if n == 2 {
-                let state = ui.global::<State>();
-                state.set_select_key("expires".into());
-                state.set_select_value("No expiry".into());
-                state.set_select_options(ModelRc::new(VecModel::from(vec![
-                    "No expiry".into(),
-                    "1 hour".into(),
-                    "1 day".into(),
-                    "7 days".into(),
-                    "30 days".into(),
-                ])));
-                state.set_select_open(true);
-            } else if n == 4 {
-                // Ask every control where it is, then take the picture, then check the
-                // placement on the next tick so the report is the laid-out truth.
-                let probe = ui.global::<crate::slint_generatedAppWindow::Probe>();
-                probe.set_tick(probe.get_tick() + 1);
-                if let Ok(buffer) = ui.window().take_snapshot() {
-                    if let Some(image) = image::RgbaImage::from_raw(
-                        buffer.width(),
-                        buffer.height(),
-                        buffer.as_bytes().to_vec(),
-                    ) {
-                        let _ = image.save(dir.join("options.png"));
-                    }
+            match n {
+                0 => {
+                    ui.global::<Logic>()
+                        .invoke_navigate(crate::slint_generatedAppWindow::View::Files);
                 }
-            } else if n >= 5 {
-                let rects = rects.borrow();
-                match list_placement_problem(&rects) {
-                    Some(problem) => {
-                        eprintln!("options probe: {problem}");
+                1 => {
+                    // Two shapes of the same sheet. The first puts the select at the top,
+                    // where the list has room to drop. The second puts it last of four, so
+                    // there is no room below and the list has to open upward: the branch
+                    // that had never rendered until this probe existed.
+                    let fields = if flip {
+                        vec![
+                            form_field("path", "FOLDER", "", "Team", "text", &[]),
+                            form_field(
+                                "password",
+                                "PASSWORD",
+                                "",
+                                "Optional password",
+                                "password",
+                                &[],
+                            ),
+                            form_field("note", "NOTE", "", "Optional note", "text", &[]),
+                            form_field(
+                                "expires",
+                                "EXPIRES",
+                                "No expiry",
+                                "",
+                                "options",
+                                &["No expiry", "1 hour", "1 day", "7 days", "30 days"],
+                            ),
+                        ]
+                    } else {
+                        vec![
+                            form_field(
+                                "expires",
+                                "EXPIRES",
+                                "No expiry",
+                                "",
+                                "options",
+                                &["No expiry", "1 hour", "1 day", "7 days", "30 days"],
+                            ),
+                            form_field(
+                                "password",
+                                "PASSWORD",
+                                "",
+                                "Optional password",
+                                "password",
+                                &[],
+                            ),
+                        ]
+                    };
+                    open_form(
+                        &ui,
+                        crate::SheetKind::Share,
+                        "Share 1 file",
+                        "Anyone with the link can open it.",
+                        "Create link",
+                        false,
+                        fields,
+                    );
+                }
+                2 => open_list(&ui),
+                3 => shoot_list(
+                    &ui,
+                    &dir,
+                    if flip {
+                        "options-flip.png"
+                    } else {
+                        "options.png"
+                    },
+                ),
+                4 => {
+                    // The sheet grows to take the list, so a tall window always has room
+                    // below the first field. In a short window there is not, and the rule
+                    // left is that the list stays inside and off the buttons.
+                    let tall = ui.window().size().height >= 560;
+                    let want = if flip {
+                        "above"
+                    } else if tall {
+                        "below"
+                    } else {
+                        "any"
+                    };
+                    let where_ = if flip { "last field" } else { "first field" };
+                    if let Some(problem) = list_placement_problem(&rects.borrow(), want) {
+                        eprintln!("options probe ({where_}): {problem}");
                         std::process::exit(1);
                     }
-                    None => eprintln!(
-                        "options probe: the list is inside its sheet and clears its field"
-                    ),
+                    eprintln!("options probe ({where_}): ok, list {want}");
+                    stopper.stop();
+                    slint::quit_event_loop().ok();
                 }
-                stopper.stop();
-                slint::quit_event_loop().ok();
+                _ => {}
             }
             step.set(n + 1);
         },
     );
+}
+
+/// Ask every control where it is, then take the picture; the check runs on a later tick so
+/// it reads the laid-out truth rather than the previous frame's.
+fn shoot_list(ui: &AppWindow, dir: &std::path::Path, name: &str) {
+    let probe = ui.global::<crate::slint_generatedAppWindow::Probe>();
+    probe.set_tick(probe.get_tick() + 1);
+    if let Ok(buffer) = ui.window().take_snapshot() {
+        if let Some(image) =
+            image::RgbaImage::from_raw(buffer.width(), buffer.height(), buffer.as_bytes().to_vec())
+        {
+            let _ = image.save(dir.join(name));
+        }
+    }
 }
 
 /// Opens the destinations menu and photographs it. Behind --nav-probe; the menu only

@@ -531,6 +531,19 @@ export component SelectField inherits Rectangle {
             State.select-field-top = self.absolute-position.y;
         }
     }
+    // Opening the list makes the sheet taller to hold it, and a taller sheet is a sheet
+    // whose top and whose fields have moved. Republishing while the list is open keeps the
+    // list under the field instead of under where the field used to be, which is what put
+    // it over the field at 360x400.
+    open-watch := Timer {
+        interval: 120ms;
+        running: State.select-open && State.select-key == root.key;
+        triggered => {
+            State.select-anchor-x = root.absolute-position.x;
+            State.select-anchor-y = root.absolute-position.y + root.height;
+            State.select-field-top = root.absolute-position.y;
+        }
+    }
 }
 
 // The empty state every list falls back to.

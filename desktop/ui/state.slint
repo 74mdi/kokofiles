@@ -225,6 +225,11 @@ export global State {
     in-out property <length> select-sheet-right: 0px;
     in-out property <length> select-sheet-bottom: 0px;
     in-out property <length> select-field-top: 0px;
+    // Where the sheet's buttons start, and how tall the open list is. The list may cover a
+    // field, because covering the row below is what a dropdown does, but never a button
+    // that ends the dialog: that is the one thing the person still has to press.
+    in-out property <length> select-sheet-footer-top: 0px;
+    in-out property <length> select-list-height: 0px;
     // The search the list on screen was fetched with, which is not the same as what is
     // typed in the field: an empty folder would otherwise claim "no matches" for a
     // search nobody has run yet.

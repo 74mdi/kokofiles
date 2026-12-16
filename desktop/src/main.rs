@@ -32,6 +32,7 @@ fn main() {
     let mut zip_shot: Option<(PathBuf, String)> = None;
     let mut nav_probe: Option<PathBuf> = None;
     let mut options_probe: Option<PathBuf> = None;
+    let mut options_flip_probe: Option<PathBuf> = None;
     let mut refuse_probe: Option<PathBuf> = None;
     let mut move_probe: Option<PathBuf> = None;
     let mut upload_probe: Option<(PathBuf, PathBuf)> = None;
@@ -71,6 +72,7 @@ fn main() {
             "--nav-probe" => nav_probe = args.next().map(PathBuf::from),
             // Review tool: open the expiry list and photograph it.
             "--options-probe" => options_probe = args.next().map(PathBuf::from),
+            "--options-flip-probe" => options_flip_probe = args.next().map(PathBuf::from),
             "--zip-shot" => {
                 let dir = args.next().map(PathBuf::from);
                 let folder = args.next();
@@ -178,6 +180,7 @@ fn main() {
         zip_shot,
         nav_probe,
         options_probe,
+        options_flip_probe,
         refuse_probe,
         move_probe,
         upload_probe,

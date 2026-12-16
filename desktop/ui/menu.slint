@@ -143,12 +143,19 @@ export component SelectMenu inherits Rectangle {
         // that it sits below the field or above it, never on top of it.
         out property <string> at: "\{Probe.tick}:\{self.visible ? 1 : 0}:\{State.view-tag}:\{self.absolute-position.x / 1px},\{self.absolute-position.y / 1px},\{self.width / 1px},\{self.height / 1px}";
         changed at => { Probe.node("SelectMenu|" + self.at); }
+        // The sheet makes room for the list, so it has to know how tall the list is.
+        changed height => { State.select-list-height = self.height; }
         // The dialog's own edges, with the window as the fallback for a list opened
         // somewhere that is not a sheet.
         property <length> dialog-left: State.select-sheet-left;
         property <length> dialog-top: State.select-sheet-top;
         property <length> dialog-right: State.select-sheet-right > 0px ? State.select-sheet-right : parent.width;
-        property <length> dialog-bottom: State.select-sheet-bottom > 0px ? State.select-sheet-bottom : parent.height;
+        // The buttons that end the dialog are a floor the list never crosses, even when
+        // there is nowhere else to put it.
+        property <length> dialog-bottom: Math.min(
+            State.select-sheet-bottom > 0px ? State.select-sheet-bottom : parent.height,
+            State.select-sheet-footer-top > 0px ? State.select-sheet-footer-top : parent.height
+        );
         property <length> room-below: self.dialog-bottom - State.select-anchor-y - 8px;
         property <length> room-above: State.select-field-top - self.dialog-top - 8px;
         // Below the field when it fits there, as a select does. Above the field when it
