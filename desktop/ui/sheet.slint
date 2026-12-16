@@ -63,23 +63,33 @@ export component SheetOverlay inherits Rectangle {
         // layout's preferred height follows the height it is given, so every formula built
         // on it inherited the panel's own size and the body could never be taller than its
         // viewport: content that did not fit was cut off with nothing to say it scrolled.
-        // Fields are the one part whose height is known: a label, its gap and a 38 px
-        // control, ten apart.
-        property <length> fields-height: State.fields.length * 56px
+        // Fields are the one part whose height is known: a 17 px label, its 4 px gap and
+        // a 34 px control come to 55, ten apart. 57 was a guess, and the 2 px it was over
+        // is what showed a scrollbar for an overflow that was not there; the check below
+        // holds this number against what was drawn and fails when they disagree.
+        property <length> fields-height: State.fields.length * 55px
             + max(0, State.fields.length - 1) * 10px;
         // While a list is open the body carries the room for it, worked out from the
         // option count and the row height: constants, never a measured rect.
         property <length> list-room: State.select-open
             ? State.select-options.length * 32px + max(0, State.select-options.length - 1) * 2px + 16px
             : 0px;
-        property <length> body-content: (State.sheet-message == "" ? 0px : 24px)
-            + (State.fields.length > 0 ? self.fields-height : body.preferred-height)
-            + self.list-room;
+        // A sheet with no fields is a list or a paragraph, and its own layout is the only
+        // thing that knows how tall that is: the message term was added on top and put the
+        // picker's arithmetic 24 px over what it drew.
+        property <length> body-content: State.fields.length == 0
+            ? body.preferred-height
+            : (State.sheet-message == "" ? 0px : 24px) + self.fields-height + self.list-room;
         property <length> body-cap: max(
             60px,
             root.height - 32px - head.preferred-height - actions.preferred-height - 60px
         );
         property <length> body-height: Math.min(self.body-content, self.body-cap);
+        // The height this sheet worked out for itself, reported next to what was drawn:
+        // a bar for 2 px of disagreement is a false alarm, and a sheet that is 2 px short
+        // of its content is a defect. The audit compares the two and fails on the gap.
+        out property <string> size-at: "\{Probe.tick}:\{self.visible ? 1 : 0}:\{State.view-tag}:\{self.body-content / 1px},\{self.body-height / 1px},0,0";
+        changed size-at => { Probe.node("SheetBodySize|" + self.size-at); }
         // A list opened by a field has to stay inside this panel, so the panel says where
         // it is whenever it is laid out. Publishing on open would be too late and too
         // narrow: it would miss a window resize and any list not opened by a click.

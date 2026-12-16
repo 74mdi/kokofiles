@@ -489,7 +489,10 @@ export component SelectField inherits Rectangle {
     // put the list.
     in property <string> key: "";
     callback opened;
-    height: 38px;
+    // 34, the same as Field: a form's two kinds of control are one height on the web
+    // too, and with two heights the sheet's own arithmetic had to count fields by kind
+    // to say how tall its body is. One height keeps that sum exact.
+    height: 34px;
     border-width: 1px;
     border-color: Theme.line;
     border-radius: Theme.radius;

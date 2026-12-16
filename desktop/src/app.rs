@@ -2196,6 +2196,47 @@ fn overflow_problems(flicks: &[String], rects: &[Rect]) -> Vec<String> {
     out
 }
 
+// The sheet works out its own body height from constants, and the form it holds is drawn
+// by a layout. The two can differ: the arithmetic was 2 px short of the share sheet, which
+// is exactly how the scrollbar learned to appear over an overflow that was not there. A
+// control that cries wolf is one people learn to ignore, so the sheet's own number is held
+// against what was drawn and a gap is a problem. The arithmetic gets fixed; it is never
+// padded at runtime.
+fn sheet_size_problems(rects: &[Rect], flicks: &[String]) -> Vec<String> {
+    let mut out = Vec::new();
+    let drawn = flicks.iter().find_map(|line| {
+        let (name, rest) = line.split_once('|')?;
+        if name != "sheet" {
+            return None;
+        }
+        let n: Vec<f32> = rest
+            .split(',')
+            .filter_map(|v| v.trim().parse::<f32>().ok())
+            .collect();
+        if n.len() < 2 {
+            return None;
+        }
+        Some((n[0], n[1]))
+    });
+    let Some((viewport, content)) = drawn else {
+        return out;
+    };
+    for r in rects.iter().filter(|r| r.1 && r.3 == "SheetBodySize") {
+        let (said_content, said_viewport) = (r.4, r.5);
+        if (said_content - content).abs() > 1.0 {
+            out.push(format!(
+                "the sheet worked out {said_content:.0} px of content and {content:.0} px was drawn"
+            ));
+        }
+        if (said_viewport - viewport).abs() > 1.0 {
+            out.push(format!(
+                "the sheet worked out a {said_viewport:.0} px viewport and drew {viewport:.0} px"
+            ));
+        }
+    }
+    out
+}
+
 fn rect_problems(
     rects: &[Rect],
     win_w: f32,
@@ -2606,6 +2647,7 @@ fn capture(
                             ));
                         }
                         problems.extend(overflow_problems(&flicks.borrow(), &collected));
+                        problems.extend(sheet_size_problems(&collected, &flicks.borrow()));
                         // A screen that reports fewer controls than its floor is not
                         // being checked, whatever its problem count says.
                         // The longest matching key wins, so files-grid is not held to
@@ -5176,5 +5218,79 @@ mod clip_tests {
             rect("SheetFooter", 240.0, 380.0, 420.0, 34.0),
         ];
         assert!(clipped_problems(&rects, (220.0, 172.0, 460.0, 256.0)).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod sheet_size_tests {
+    use super::{overflow_problems, sheet_size_problems, Rect};
+
+    fn size(said_content: f32, said_viewport: f32) -> Rect {
+        (
+            0,
+            true,
+            "sheet-share".to_string(),
+            "SheetBodySize".to_string(),
+            said_content,
+            said_viewport,
+            0.0,
+            0.0,
+        )
+    }
+
+    fn bar() -> Rect {
+        (
+            0,
+            true,
+            "sheet-share".to_string(),
+            "SheetScroll".to_string(),
+            674.0,
+            240.0,
+            4.0,
+            40.0,
+        )
+    }
+
+    // flick-at is "tick,viewport,content,preferred,x,y,w,h".
+    fn flick(viewport: f32, content: f32) -> String {
+        format!("sheet|9,{viewport},{content},{content},240,240,420,{viewport}")
+    }
+
+    #[test]
+    fn a_sheet_whose_arithmetic_matches_the_drawing_is_not_reported() {
+        let rects = vec![size(148.0, 148.0)];
+        assert!(sheet_size_problems(&rects, &[flick(148.0, 148.0)]).is_empty());
+    }
+
+    #[test]
+    fn a_sheet_two_pixels_short_of_its_content_is_reported() {
+        // The share sheet said 146 and 148 was drawn, which is what made the scrollbar
+        // appear over nothing. The gap is a defect in the arithmetic, not a caught case.
+        let rects = vec![size(146.0, 146.0)];
+        let problems = sheet_size_problems(&rects, &[flick(146.0, 148.0)]);
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert!(problems[0].contains("146"), "{problems:?}");
+        assert!(problems[0].contains("148"), "{problems:?}");
+    }
+
+    #[test]
+    fn a_sheet_that_works_out_the_wrong_viewport_is_reported() {
+        let rects = vec![size(148.0, 140.0)];
+        let problems = sheet_size_problems(&rects, &[flick(148.0, 148.0)]);
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert!(problems[0].contains("viewport"), "{problems:?}");
+    }
+
+    #[test]
+    fn content_taller_than_the_viewport_without_a_bar_is_reported() {
+        let problems = overflow_problems(&[flick(200.0, 320.0)], &[]);
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert!(problems[0].contains("320"), "{problems:?}");
+        assert!(problems[0].contains("200"), "{problems:?}");
+    }
+
+    #[test]
+    fn the_same_overflow_with_a_bar_is_not_reported() {
+        assert!(overflow_problems(&[flick(200.0, 320.0)], &[bar()]).is_empty());
     }
 }
