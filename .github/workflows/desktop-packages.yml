@@ -305,10 +305,22 @@ jobs:
 
       - name: checksums
         run: |
+          set -e
           cd dist
           ls -l
-          sha256sum *.deb *.rpm *.AppImage *.flatpak *.zip > SHA256SUMS
+          # Every file in dist, by listing it rather than by naming extensions: the bare
+          # `kfiles-desktop` binary went into 0.1.3 without a line because the globs did
+          # not name it, and a checksum list that skips an asset is worse than none.
+          sha256sum $(ls -A | grep -vx 'SHA256SUMS') > SHA256SUMS
           cat SHA256SUMS
+          # A missing line is the failure this step exists to prevent, so count them.
+          assets=$(ls -A | grep -vcx 'SHA256SUMS')
+          lines=$(wc -l < SHA256SUMS)
+          echo "$assets asset(s), $lines checksum line(s)"
+          if [ "$assets" -ne "$lines" ]; then
+            echo "SHA256SUMS has $lines lines for $assets assets" >&2
+            exit 1
+          fi
 
       # A release page says what was not tested before it says what was. The checksums go
       # up with the packages, never after them.
