@@ -35,6 +35,7 @@ fn main() {
     let mut options_flip_probe: Option<PathBuf> = None;
     let mut sheet_scroll_probe: Option<PathBuf> = None;
     let mut destroy_probe: Option<PathBuf> = None;
+    let mut install_probe: Option<PathBuf> = None;
     let mut sort_probe: Option<PathBuf> = None;
     let mut copy_probe: Option<PathBuf> = None;
     let mut revoke_probe: Option<PathBuf> = None;
@@ -85,6 +86,8 @@ fn main() {
             "--sheet-scroll-probe" => sheet_scroll_probe = args.next().map(PathBuf::from),
             // Review tool: the three destructive actions, each confirmed and photographed.
             "--destroy-probe" => destroy_probe = args.next().map(PathBuf::from),
+            // Review tool: sign in from the login form and list a file, for a packaged build.
+            "--install-probe" => install_probe = args.next().map(PathBuf::from),
             "--zip-shot" => {
                 let dir = args.next().map(PathBuf::from);
                 let folder = args.next();
@@ -195,6 +198,7 @@ fn main() {
         options_flip_probe,
         sheet_scroll_probe,
         destroy_probe,
+        install_probe,
         sort_probe,
         copy_probe,
         revoke_probe,

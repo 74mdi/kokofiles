@@ -54,6 +54,9 @@ pub struct Options {
     /// The same list, opened from the last field of a taller sheet, where there is no room
     /// below it and it has to go upward.
     pub options_flip_probe: Option<PathBuf>,
+    /// `--install-probe DIR`: sign in from the login form and list a file, so a packaged
+    /// build is proven by the same path a person takes rather than by a session file.
+    pub install_probe: Option<PathBuf>,
     /// `--destroy-probe DIR`: delete a file for good, delete a webhook endpoint and revoke a
     /// device, each through its confirmation sheet, photographing before and after.
     pub destroy_probe: Option<PathBuf>,
@@ -684,6 +687,9 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     if let Some(dir) = opts.destroy_probe.clone() {
         destroy_probe(&ui, dir);
     }
+    if let Some(dir) = opts.install_probe.clone() {
+        install_probe(&ui, dir);
+    }
     if let Some(dir) = opts.sort_probe.clone() {
         sort_menu_probe(&ui, dir, rects.clone());
     }
@@ -1272,6 +1278,57 @@ fn list_placement_problem(rects: &[Rect], want: &str) -> Option<String> {
 /// landed. Two cases: the select is the first field, where the list has to drop below it,
 /// and the select is the last of four, where there is no room below and it has to open
 /// upward. A branch that has never rendered is a branch that does not work yet.
+/// Signs in from the login form, the way a person does, then lists the root folder and
+/// photographs it. A packaged build that can only be started with a session file already
+/// in place has not been installed by anyone, so the probe types into the same two fields
+/// and presses the same button.
+fn install_probe(ui: &AppWindow, dir: PathBuf) {
+    let _ = std::fs::create_dir_all(&dir);
+    let weak = ui.as_weak();
+    let step = std::cell::Cell::new(0usize);
+    let timer = std::rc::Rc::new(slint::Timer::default());
+    let stopper = timer.clone();
+    let out = dir.clone();
+    timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(1200),
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let state = ui.global::<State>();
+            let logic = ui.global::<Logic>();
+            match step.get() {
+                0 => logic.invoke_navigate(crate::slint_generatedAppWindow::View::Login),
+                1 => {
+                    shoot_list(&ui, &out, "install-login.png");
+                    // The server address comes from --server, and the password from the
+                    // environment so it never appears in a process listing.
+                    let password = std::env::var("KFILES_PROBE_PASSWORD").unwrap_or_default();
+                    state.set_username("owner".into());
+                    state.set_password(password.into());
+                }
+                2 => {
+                    logic.invoke_sign_in();
+                }
+                3 | 4 => {}
+                5 => {
+                    shoot_list(&ui, &out, "install-files.png");
+                    let rows = state.get_rows().row_count();
+                    let view = state.get_view();
+                    eprintln!("install probe: signed in, view {view:?}, {rows} row(s) listed");
+                    if rows == 0 {
+                        eprintln!("install probe: no rows listed, so the listing was not proven");
+                        std::process::exit(1);
+                    }
+                    stopper.stop();
+                    slint::quit_event_loop().ok();
+                }
+                _ => {}
+            }
+            step.set(step.get() + 1);
+        },
+    );
+}
+
 /// The three destructive actions, each through the confirmation sheet a person would see.
 /// The picture after each one is the state that is left; the server's own answer is read
 /// back outside the app, because a window that says a thing is gone proves only that the

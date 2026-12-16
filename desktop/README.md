@@ -48,6 +48,45 @@ Icons are not hand-drawn. `scripts/gen-desktop-icons.py` reads the icon path dat
 `web/src/ui.ts` and writes one SVG per icon into `assets/icons/`, so the two clients cannot
 drift; run it with `--check` to fail on a stale icon.
 
+## Install
+
+Four packages, one binary. None of them needs Rust on the machine that runs it.
+
+```sh
+# Debian and Ubuntu
+sudo apt install ./KFiles-<version>-amd64.deb
+
+# Fedora, RHEL
+sudo dnf install ./KFiles-<version>-x86_64.rpm
+
+# AppImage, no install at all
+chmod +x KFiles-<version>-x86_64.AppImage
+./KFiles-<version>-x86_64.AppImage
+
+# Flatpak
+flatpak install --user ./KFiles-<version>-x86_64.flatpak
+flatpak run io.github.kfiles.KFiles
+```
+
+Each release carries `SHA256SUMS` beside the packages. Check one before installing it:
+
+```sh
+sha256sum -c SHA256SUMS --ignore-missing
+```
+
+### Pointing it at a server
+
+The first run asks for a server address and a password, and the session cookie is kept in
+`~/.config/kfiles/session.json`. To skip the question, or to keep two servers apart:
+
+```sh
+kfiles-desktop --server https://files.example.com
+```
+
+The address is the one the web client is served from, with no trailing slash. Nothing else
+is configured by hand: the design, the theme and the density are stored on the server with
+the rest of the settings, so the same account looks the same in every client.
+
 ## Build and run
 
 ```sh

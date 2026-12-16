@@ -231,6 +231,38 @@ jobs:
           sha256sum *.deb *.rpm *.AppImage *.flatpak > SHA256SUMS
           cat SHA256SUMS
 
+      # A release page says what was not tested before it says what was. The checksums go
+      # up with the packages, never after them.
+      - name: notes that say what is untested
+        run: |
+          set -e
+          cat > /tmp/untested.md <<'NOTES'
+          ## What was not tested
+
+          - **Windows**: the same source builds and its tests run on `windows-latest`, and
+            nobody has opened the window on Windows. No Windows artifact is attached here.
+          - **A real wheel or trackpad**: the scroll offsets in the screenshots were set by
+            the client's own review property. A headless capture cannot turn a wheel.
+          - **Slow or failing servers**: nothing here was walked against a server that
+            stalls. The error toasts are compiled, not watched.
+          - **Long sessions**: no run covers hours of use, a resume from sleep, or a server
+            restart while the window is open.
+          - **Text selection and copy inside the window**, and **screen readers**: not
+            walked.
+          - **The packages themselves**: the `.deb` is installed and run under Xvfb on the
+            runner, and the AppImage is assembled and executed on a Linux machine before it
+            is attached. The `.rpm` and the `.flatpak` are built and inspected, not installed.
+
+          Every action and state against the web client is listed, with the rows nobody has
+          walked marked as such, in `docs/DESKTOP-AUDIT.md`.
+          NOTES
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json body -q .body \
+            > /tmp/body.md 2>/dev/null || true
+          cat /tmp/untested.md /tmp/body.md > /tmp/release-body.md
+        env:
+          GH_TOKEN: ${{ github.token }}
+          tag: ${{ github.ref_name }}
+
       - name: upload
         env:
           GH_TOKEN: ${{ github.token }}
@@ -240,4 +272,6 @@ jobs:
           gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
             || gh release create "$tag" --repo "$GITHUB_REPOSITORY" \
                  --title "KFiles $tag" --generate-notes --prerelease
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --notes-file /tmp/release-body.md
+          # The checksums are attached in the same upload as the packages they describe.
           gh release upload "$tag" --repo "$GITHUB_REPOSITORY" --clobber dist/*
