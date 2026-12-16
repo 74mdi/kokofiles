@@ -48,6 +48,10 @@ pub struct Options {
     /// `--nav-probe DIR`: open the destinations menu and photograph it, so the six
     /// destinations are seen rather than claimed.
     pub nav_probe: Option<PathBuf>,
+    /// `--empty-probe DIR`: create a folder with nothing in it, open it, and photograph the
+    /// empty state. The line an empty folder says has to be seen, not grepped for in the
+    /// binary, so the probe makes the state it needs instead of hoping for one.
+    pub empty_probe: Option<PathBuf>,
     /// `--options-probe DIR`: open the share sheet and its expiry list, and photograph
     /// the list, so the control is seen open and not only closed.
     pub options_probe: Option<PathBuf>,
@@ -680,6 +684,9 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     }
     if let Some(dir) = opts.nav_probe.clone() {
         nav_probe(&ui, dir);
+    }
+    if let Some(dir) = opts.empty_probe.clone() {
+        empty_folder_probe(&ui, &ctx, dir);
     }
     if let Some(dir) = opts.options_probe.clone() {
         options_probe(&ui, dir, rects.clone(), false);
@@ -2009,6 +2016,56 @@ fn sort_menu_probe(ui: &AppWindow, dir: PathBuf, rects: Rects) {
                     slint::quit_event_loop().ok();
                 }
                 _ => {}
+            }
+            step.set(n + 1);
+        },
+    );
+}
+
+/// Makes an empty folder through the API the client itself uses, opens it, and photographs
+/// the empty state. The folder is left behind under a name that says what it is; a folder
+/// with nothing in it is not a mess, and making it again on a second run is harmless.
+fn empty_folder_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
+    let _ = std::fs::create_dir_all(&dir);
+    let weak = ui.as_weak();
+    let ctx = ctx.clone();
+    let step = std::cell::Cell::new(0usize);
+    let timer = std::rc::Rc::new(slint::Timer::default());
+    let stopper = timer.clone();
+    timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(300),
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let n = step.get();
+            if n == 0 {
+                ui.global::<Logic>()
+                    .invoke_navigate(crate::slint_generatedAppWindow::View::Files);
+            } else if n == 1 {
+                let api = ctx.api.clone();
+                let ui2 = ui.as_weak();
+                std::thread::spawn(move || {
+                    let name = "empty-folder-probe";
+                    let _ = api.new_folder("/", name);
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(ui) = ui2.upgrade() {
+                            ui.global::<Logic>()
+                                .invoke_open_folder(format!("/{name}").into());
+                        }
+                    });
+                });
+            } else if n >= 4 {
+                if let Ok(buffer) = ui.window().take_snapshot() {
+                    if let Some(image) = image::RgbaImage::from_raw(
+                        buffer.width(),
+                        buffer.height(),
+                        buffer.as_bytes().to_vec(),
+                    ) {
+                        let _ = image.save(dir.join("empty-folder.png"));
+                    }
+                }
+                stopper.stop();
+                slint::quit_event_loop().ok();
             }
             step.set(n + 1);
         },

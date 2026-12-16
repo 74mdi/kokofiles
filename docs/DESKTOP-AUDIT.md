@@ -22,6 +22,7 @@ is a promise, not evidence.
     ./target/debug/kfiles-desktop --destroy-probe DIR                # the three destructive actions
     ./target/debug/kfiles-desktop --sheet-scroll-probe DIR --size 360x400
     ./target/debug/kfiles-desktop --options-probe DIR                # the share sheet's expiry list
+    ./target/debug/kfiles-desktop --empty-probe DIR                  # an empty folder, made and opened
     ./target/debug/kfiles-desktop --copy-probe DIR                   # a share link copied and read back
     ./target/debug/kfiles-desktop --revoke-probe DIR
     ./target/debug/kfiles-desktop --tab-probe DIR                    # tab order, one frame per stop
@@ -147,6 +148,23 @@ its floor. It also fails when a check's own input never arrived.
 | Enter submits a sheet | n/a | yes, and it is why the empty-name refusal had to be visible | seen (`--refuse-probe`) |
 | Rail below 700 px, menu button above 480 | n/a | hamburger and nav menu | seen (`--nav-probe` at 360x400) |
 | Six destinations from the menu | n/a | same | seen (`--nav-probe`) |
+
+## Deliberate divergences from the web
+
+Rows where the desktop does something the web does not, on purpose, with the reason. These
+are decisions, not drift: the next person comparing the two clients should find the reason
+here rather than rediscover the difference.
+
+- **The no-matches state offers "Clear search", the web offers "Upload files".** Someone who
+  has typed a query and matched nothing wants their list back. Uploading is the weaker
+  action there, and it is also the wrong one: it uploads into the folder they were searching
+  rather than into the search. Seen: `--search-probe` (`search-no-results.png`).
+- **The options list is one control at every width.** The web's expiry field is a native
+  `<select>`; this client draws its own list so that it can be one control at every width
+  and anchored under its field. Seen: `--options-probe` at 400x360, 900x600, 1280x860.
+- **The empty state is reachable in one step.** The web's files view has no empty folder in
+  its own fixtures; this client's `--empty-probe` makes one through the API and opens it, so
+  the line is seen rather than assumed. Seen: `--empty-probe`.
 
 ## What is not covered here
 
