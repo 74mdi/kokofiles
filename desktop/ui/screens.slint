@@ -315,7 +315,18 @@ export component WebhooksPage inherits Rectangle {
                 detail: State.load-error-detail;
                 retry => { Logic.refresh(); }
             }
-            Card {
+            // The web's two empty states, in its words: a webhooks page with no token and
+            // no endpoint used to show two empty cards and nothing else, which reads as a
+            // page that failed rather than a page with nothing in it yet.
+            if (State.tokens.length == 0 && State.load-error == "" && !State.list-loading) : EmptyState {
+                title: "No tokens yet";
+                detail: "Create one and hand the curl to your bot.";
+                action: "Create a token";
+                has-action: true;
+                acted => { Logic.new-token(); }
+                height: 140px;
+            }
+            if (State.tokens.length > 0) : Card {
                 for token[index] in State.tokens : Rectangle {
                     height: Theme.row-height;
                     HorizontalLayout {
@@ -367,7 +378,15 @@ export component WebhooksPage inherits Rectangle {
                 Label { text: "OUTBOUND ENDPOINTS"; height: Theme.btn-height; horizontal-stretch: 1; }
                 Btn { text: "New endpoint"; clicked => { Logic.new-endpoint(); } }
             }
-            Card {
+            if (State.endpoints.length == 0 && State.load-error == "" && !State.list-loading) : EmptyState {
+                title: "No endpoints";
+                detail: "Point one at your bot and it will get file.uploaded, file.deleted, share.created and backup.completed.";
+                action: "Add an endpoint";
+                has-action: true;
+                acted => { Logic.new-endpoint(); }
+                height: 160px;
+            }
+            if (State.endpoints.length > 0) : Card {
                 for endpoint[index] in State.endpoints : Rectangle {
                     height: Theme.compact-table ? 76px : Theme.row-height;
                     if (!Theme.compact-table) : HorizontalLayout {
