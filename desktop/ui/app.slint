@@ -767,8 +767,10 @@ component FilesPage inherits Rectangle {
         // offer to upload into a folder the user was only searching.
         if (State.rows.length == 0 && State.load-error == "" && !State.list-loading && State.applied-query != "") : EmptyState {
             vertical-stretch: 1;
-            title: "No matches";
-            detail: "Nothing here matches \"" + State.applied-query + "\".";
+            title: "No matches here";
+            // The web's own sentence, quotation marks and all: a parity list that copies
+            // the title and not the line under it is half a match.
+            detail: "Nothing in this folder matches “" + State.applied-query + "”.";
             action: "Clear search";
             has-action: true;
             acted => { State.query = ""; Logic.search(""); }
@@ -776,7 +778,7 @@ component FilesPage inherits Rectangle {
         if (State.rows.length == 0 && State.load-error == "" && !State.list-loading && State.applied-query == "") : EmptyState {
             vertical-stretch: 1;
             title: "This folder is empty";
-            detail: "Upload files or create a webhook for your bots.";
+            detail: "Upload a file to fill it. Bots can fill it too, from Webhooks.";
             action: "Upload files";
             has-action: true;
             acted => { Logic.upload(); }
