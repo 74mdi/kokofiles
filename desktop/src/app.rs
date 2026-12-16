@@ -2163,6 +2163,39 @@ fn clipped_problems(rects: &[Rect], container: (f32, f32, f32, f32)) -> Vec<Stri
     out
 }
 
+/// A body taller than its viewport has to say so. Without a visible affordance the
+/// overflow is cut off by the clip and nothing on screen suggests there is more, which is
+/// how a form's password field sat below the fold of a sheet that looked complete.
+fn overflow_problems(flicks: &[String], rects: &[Rect]) -> Vec<String> {
+    let mut out = Vec::new();
+    for line in flicks {
+        let Some((name, rest)) = line.split_once('|') else {
+            continue;
+        };
+        if name != "sheet" {
+            continue;
+        }
+        let n: Vec<f32> = rest
+            .split(',')
+            .filter_map(|v| v.trim().parse::<f32>().ok())
+            .collect();
+        if n.len() < 2 {
+            continue;
+        }
+        let (viewport, content) = (n[0], n[1]);
+        if content <= viewport + 1.0 {
+            continue;
+        }
+        if rects.iter().any(|r| r.1 && r.3 == "SheetScroll") {
+            continue;
+        }
+        out.push(format!(
+            "the sheet's body holds {content:.0} px of content in a {viewport:.0} px viewport and shows nothing to say it scrolls"
+        ));
+    }
+    out
+}
+
 fn rect_problems(
     rects: &[Rect],
     win_w: f32,
@@ -2572,6 +2605,7 @@ fn capture(
                                 (panel.4, panel.5, panel.6, panel.7),
                             ));
                         }
+                        problems.extend(overflow_problems(&flicks.borrow(), &collected));
                         // A screen that reports fewer controls than its floor is not
                         // being checked, whatever its problem count says.
                         // The longest matching key wins, so files-grid is not held to

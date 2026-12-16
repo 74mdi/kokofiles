@@ -59,6 +59,27 @@ export component SheetOverlay inherits Rectangle {
     }
 
     panel := Rectangle {
+        // The body's height is arithmetic we own, not a number a layout hands back. A
+        // layout's preferred height follows the height it is given, so every formula built
+        // on it inherited the panel's own size and the body could never be taller than its
+        // viewport: content that did not fit was cut off with nothing to say it scrolled.
+        // Fields are the one part whose height is known: a label, its gap and a 38 px
+        // control, ten apart.
+        property <length> fields-height: State.fields.length * 56px
+            + max(0, State.fields.length - 1) * 10px;
+        // While a list is open the body carries the room for it, worked out from the
+        // option count and the row height: constants, never a measured rect.
+        property <length> list-room: State.select-open
+            ? State.select-options.length * 32px + max(0, State.select-options.length - 1) * 2px + 16px
+            : 0px;
+        property <length> body-content: (State.sheet-message == "" ? 0px : 24px)
+            + (State.fields.length > 0 ? self.fields-height : body.preferred-height)
+            + self.list-room;
+        property <length> body-cap: max(
+            60px,
+            root.height - 32px - head.preferred-height - actions.preferred-height - 60px
+        );
+        property <length> body-height: Math.min(self.body-content, self.body-cap);
         // A list opened by a field has to stay inside this panel, so the panel says where
         // it is whenever it is laid out. Publishing on open would be too late and too
         // narrow: it would miss a window resize and any list not opened by a click.
@@ -88,8 +109,7 @@ export component SheetOverlay inherits Rectangle {
         // made the placement depend on the thing it was placing and the list moved between
         // frames. Nothing here reads a rect that opening the list changes.
         height: Math.min(
-            head.preferred-height + body.preferred-height + actions.preferred-height + 60px
-                + (State.select-open ? State.select-options.length * 32px + 24px : 0px),
+            head.preferred-height + self.body-height + actions.preferred-height + 60px,
             // 16 px of margin on each side, which is the web's own: its sheet is
             // `min(460px, calc(100vw - 32px))`. The 64 px here was 32 a side, and on a
             // 400 px window that is 16% of the screen spent on nothing: the share sheet's
@@ -141,12 +161,9 @@ export component SheetOverlay inherits Rectangle {
             // its own preferred height it came out 0 and the whole body was clipped away
             // while every control still reported a rect.
             Rectangle {
-                height: max(
-                    0px,
-                    panel.height - head.preferred-height - actions.preferred-height - 60px
-                );
+                height: panel.body-height;
                 clip: true;
-                Flickable {
+                flick := Flickable {
                     width: 100%;
                     height: 100%;
                     // Same self-report as the pages: a control scrolled out of the
@@ -154,7 +171,12 @@ export component SheetOverlay inherits Rectangle {
                     out property <string> flick-at: "\{Probe.tick}:\{self.height / 1px},\{self.content-height / 1px},\{body.preferred-height / 1px},\{self.absolute-position.x / 1px},\{self.absolute-position.y / 1px},\{self.width / 1px},\{self.height / 1px}";
                     changed flick-at => { Probe.flick("sheet|" + self.flick-at); }
                     content-width: self.width;
-                    content-height: max(self.height, body.preferred-height);
+                    // At least the layout's own preference: the arithmetic above is a
+                    // good estimate of a form's height and the layout knows the real one,
+                    // which can be a few pixels more. Taking the larger means the body is
+                    // never asked to hold less than it has, and when the real content is
+                    // taller than the viewport the scrollbar appears.
+                    content-height: Math.max(panel.body-content, body.preferred-height);
                     body := VerticalLayout {
                         spacing: 10px;
                         // Children keep their own heights and the layout reports their sum.
@@ -296,6 +318,20 @@ export component SheetOverlay inherits Rectangle {
                 }
 
                     }
+                }
+                // A body taller than its viewport says so: without this the overflow was
+                // cut off by the clip and nothing on screen suggested there was more.
+                if (panel.body-content > panel.body-height + 1px) : Rectangle {
+                    out property <string> at: "\{Probe.tick}:\{self.visible ? 1 : 0}:\{State.view-tag}:\{self.absolute-position.x / 1px},\{self.absolute-position.y / 1px},\{self.width / 1px},\{self.height / 1px}";
+                    changed at => { Probe.node("SheetScroll|" + self.at); }
+                    x: parent.width - 6px;
+                    width: 4px;
+                    height: max(28px, panel.body-height * panel.body-height / panel.body-content);
+                    y: max(0px, min(parent.height - self.height,
+                        (-flick.viewport-y / max(1px, panel.body-content - panel.body-height))
+                            * (panel.body-height - self.height)));
+                    border-radius: 2px;
+                    background: Theme.muted.with-alpha(0.4);
                 }
             }
 
