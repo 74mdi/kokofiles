@@ -2701,11 +2701,15 @@ fn rect_problems(
         .filter(|r| r.1 && texts.iter().any(|t| r.3.starts_with(t)) && r.6 > 0.0 && r.7 > 0.0)
         .filter_map(|r| {
             let mut r = r.clone();
-            let centre = (r.4 + r.6 / 2.0, r.5 + r.7 / 2.0);
-            let found = viewports.iter().find(|(x, y, w, h)| {
-                centre.0 > *x && centre.0 < x + w && centre.1 > *y && centre.1 < y + h
-            });
-            if let Some((x, y, w, h)) = found {
+            // Every box that holds it, not the first one found: a picker row sits inside
+            // the sheet body and inside the list, and the body is wider than the list. Taking
+            // the first match clipped the row to the body and left it overhanging the list,
+            // which is exactly the overlap that failed the packaged run.
+            for (x, y, w, h) in viewports.iter() {
+                let centre = (r.4 + r.6 / 2.0, r.5 + r.7 / 2.0);
+                if !(centre.0 > *x && centre.0 < x + w && centre.1 > *y && centre.1 < y + h) {
+                    continue;
+                }
                 let x0 = r.4.max(*x);
                 let y0 = r.5.max(*y);
                 let x1 = (r.4 + r.6).min(x + w);
