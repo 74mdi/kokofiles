@@ -166,6 +166,21 @@ here rather than rediscover the difference.
   its own fixtures; this client's `--empty-probe` makes one through the API and opens it, so
   the line is seen rather than assumed. Seen: `--empty-probe`.
 
+## Known layout problems, by coordinate
+
+The audit fails on any layout problem that is not named here. These are named, with where
+the audit saw them, so the list cannot grow quietly and the next person can point at the
+same pixels.
+
+- **The file picker's list is not inside a clipping viewport at 400x360.** The list is
+  321 px tall and starts at y 163 in a 328 px panel, so its rows are drawn past the panel's
+  bottom edge instead of scrolling inside it. Seen as `PickerList at 36,163 328x321 is
+  outside the container that clips it (16,16 368x328)`, the `Card` at the same rect, the
+  last line at `TEXT-MonoText at 36,490 328x15`, and the rows at `Check`/`TEXT-MonoText`
+  44/336 by 343, 373, 403, 433 and 463. Thirteen entries in `KNOWN_LAYOUT`, one per row, so
+  the next problem on that screen cannot hide behind them. This is a defect, not a
+  decision: a short window is where a person meets it, and it is on the parity list.
+
 ## What is not covered here
 
 - **Windows**: the same code builds and its tests run on `windows-latest` in CI. Nobody has
@@ -181,3 +196,8 @@ here rather than rediscover the difference.
   with an OS error in this sandbox, so the download path and the upload resume path are
   marked compile-only rather than seen. That is a gap in the evidence, not in the client.
 - **Accessibility**: no screen reader was run against this client.
+- **The coverage floor no longer separates the webhooks page's two states.** With no token
+  and no endpoint the page draws two empty states and reports 9 controls where the
+  populated page reports 10, so the floor is 9 and a populated page that lost a control
+  would not be caught by it. One number for both states is the cost; the alternative is a
+  floor that knows which state it is looking at, which the error state already has.

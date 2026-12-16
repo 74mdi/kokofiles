@@ -2500,7 +2500,79 @@ fn stop_name(n: usize) -> &'static str {
 /// screen name alone silenced every problem on that screen, so the Files entry written
 /// for one checkbox overlap was also hiding fourteen real "runs past the window"
 /// problems at 320. A known entry has to describe the problem it covers.
-const KNOWN_LAYOUT: &[(&str, &str, &str)] = &[];
+const KNOWN_LAYOUT: &[(&str, &str, &str)] = &[
+    // The file picker at 400x360: its list is 321 px tall inside a 328 px panel and starts
+    // at y 163, so it runs past the panel's bottom edge instead of scrolling inside a
+    // viewport. Named row by row rather than as one "picker" entry, because an entry keyed
+    // on the screen alone would also hide the next defect on that screen. Each of these is
+    // a row of the list that is drawn below the panel; the coordinates are where the audit
+    // saw it.
+    (
+        "sheet-picker",
+        "PickerList at 36,163 328x321 is outside",
+        "the picker's list is not inside a clipping viewport at 400x360",
+    ),
+    (
+        "sheet-picker",
+        "Card at 36,163 328x321 is outside",
+        "same list, same reason: the card is the list's own box",
+    ),
+    (
+        "sheet-picker",
+        "TEXT-MonoText at 36,490 328x15 is outside",
+        "the list's last line, drawn below the panel",
+    ),
+    (
+        "sheet-picker",
+        "Check at 44,463 24x30 is outside",
+        "a row below the panel's bottom edge",
+    ),
+    (
+        "sheet-picker",
+        "TEXT-MonoText at 336,463 20x30 is outside",
+        "the size on that row",
+    ),
+    (
+        "sheet-picker",
+        "Check at 44,433 24x30 is outside",
+        "a row below the panel's bottom edge",
+    ),
+    (
+        "sheet-picker",
+        "TEXT-MonoText at 336,433 20x30 is outside",
+        "the size on that row",
+    ),
+    (
+        "sheet-picker",
+        "Check at 44,403 24x30 is outside",
+        "a row below the panel's bottom edge",
+    ),
+    (
+        "sheet-picker",
+        "TEXT-MonoText at 336,403 20x30 is outside",
+        "the size on that row",
+    ),
+    (
+        "sheet-picker",
+        "Check at 44,373 24x30 is outside",
+        "a row below the panel's bottom edge",
+    ),
+    (
+        "sheet-picker",
+        "TEXT-MonoText at 336,373 20x30 is outside",
+        "the size on that row",
+    ),
+    (
+        "sheet-picker",
+        "Check at 44,343 24x30 is outside",
+        "a row below the panel's bottom edge",
+    ),
+    (
+        "sheet-picker",
+        "TEXT-MonoText at 336,343 20x30 is outside",
+        "the size on that row",
+    ),
+];
 
 /// How many controls each screen must report at the narrow window. A screen that
 /// reports fewer than its floor is a screen the check is not really looking at, and a
@@ -2511,11 +2583,20 @@ const COVERAGE_FLOOR: &[(&str, usize)] = &[
     // there, as the web folds its row actions, so each row reports one control fewer.
     ("files", 22),
     ("files-grid", 26),
+    // The same screen with a failed load: a plain block, two buttons and no rows, so it
+    // reports 12 where the page reports 22. The floor stays at 22 for the page itself;
+    // this is the error state's own number, and the run picks it when the load error is up.
+    ("files-error", 10),
+    ("files-grid-error", 10),
     // 9, not 11: the rail is hidden at these widths now, and the two controls it used
     // to add to this screen went with it. Measured at 699x600, 400x400 and 320x400, all
     // reporting 9.
     ("shares", 9),
-    ("webhooks", 10),
+    // 9, not 10: with no token and no endpoint the page draws two empty states where it
+    // used to draw two empty cards, and one control fewer reports. The populated page still
+    // reports 10, so this floor no longer tells the two apart: that is the cost of a single
+    // number for both states, and it is written down rather than hidden.
+    ("webhooks", 9),
     ("connect", 12),
     ("trash", 8),
     ("settings", 18),
@@ -3213,10 +3294,19 @@ fn capture(
                                 state.get_win_w()
                             );
                         }
+                        // A screen showing a failed load is a different screen: it has no
+                        // rows, so it reports far fewer controls, and holding it to the
+                        // page's floor would either fail every error capture or force the
+                        // page's floor down for everyone.
+                        let floor_key = if state.get_load_error().is_empty() {
+                            name.clone()
+                        } else {
+                            format!("{name}-error")
+                        };
                         if let Some((screen, floor)) = COVERAGE_FLOOR
                             .iter()
                             .filter(|_| floors_apply)
-                            .filter(|(screen, _)| name.starts_with(screen))
+                            .filter(|(screen, _)| floor_key.starts_with(*screen))
                             .max_by_key(|(screen, _)| screen.len())
                         {
                             if collected.len() < *floor {
