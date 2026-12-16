@@ -54,6 +54,9 @@ pub struct Options {
     /// The same list, opened from the last field of a taller sheet, where there is no room
     /// below it and it has to go upward.
     pub options_flip_probe: Option<PathBuf>,
+    /// `--destroy-probe DIR`: delete a file for good, delete a webhook endpoint and revoke a
+    /// device, each through its confirmation sheet, photographing before and after.
+    pub destroy_probe: Option<PathBuf>,
     /// `--sheet-scroll-probe DIR`: open a sheet taller than its body, scroll the body to
     /// the bottom and photograph it, so a field below the fold is seen where a person can
     /// reach it rather than argued about.
@@ -678,6 +681,9 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     if let Some(dir) = opts.sheet_scroll_probe.clone() {
         sheet_scroll_probe(&ui, dir, rects.clone());
     }
+    if let Some(dir) = opts.destroy_probe.clone() {
+        destroy_probe(&ui, dir);
+    }
     if let Some(dir) = opts.sort_probe.clone() {
         sort_menu_probe(&ui, dir, rects.clone());
     }
@@ -1266,6 +1272,79 @@ fn list_placement_problem(rects: &[Rect], want: &str) -> Option<String> {
 /// landed. Two cases: the select is the first field, where the list has to drop below it,
 /// and the select is the last of four, where there is no room below and it has to open
 /// upward. A branch that has never rendered is a branch that does not work yet.
+/// The three destructive actions, each through the confirmation sheet a person would see.
+/// The picture after each one is the state that is left; the server's own answer is read
+/// back outside the app, because a window that says a thing is gone proves only that the
+/// window believes it.
+fn destroy_probe(ui: &AppWindow, dir: PathBuf) {
+    let _ = std::fs::create_dir_all(&dir);
+    let weak = ui.as_weak();
+    let step = std::cell::Cell::new(0usize);
+    let timer = std::rc::Rc::new(slint::Timer::default());
+    let stopper = timer.clone();
+    let out = dir.clone();
+    timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(900),
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let logic = ui.global::<Logic>();
+            let state = ui.global::<State>();
+            let say = |what: &str, n: i32| eprintln!("destroy probe: {what} {n} row(s)");
+            match step.get() {
+                0 => logic.invoke_navigate(crate::slint_generatedAppWindow::View::Trash),
+                1 => {
+                    shoot_list(&ui, &out, "trash-before.png");
+                    say("trash", state.get_trash().row_count() as i32);
+                }
+                2 => logic.invoke_purge_item(0),
+                3 => shoot_list(&ui, &out, "purge-confirm.png"),
+                4 => logic.invoke_sheet_submit(),
+                5 => {
+                    shoot_list(&ui, &out, "trash-after.png");
+                    say("trash", state.get_trash().row_count() as i32);
+                }
+                6 => logic.invoke_navigate(crate::slint_generatedAppWindow::View::Webhooks),
+                7 => {
+                    shoot_list(&ui, &out, "webhooks-before.png");
+                    say(
+                        "webhook endpoints",
+                        state.get_endpoints().row_count() as i32,
+                    );
+                }
+                8 => logic.invoke_delete_endpoint(0),
+                9 => shoot_list(&ui, &out, "endpoint-confirm.png"),
+                10 => logic.invoke_sheet_submit(),
+                11 => {
+                    shoot_list(&ui, &out, "webhooks-after.png");
+                    say(
+                        "webhook endpoints",
+                        state.get_endpoints().row_count() as i32,
+                    );
+                }
+                // The paired devices live on Connect, not Settings: the list is filled when
+                // that view loads, and asking Settings for it read 0 while the server held 1.
+                12 => logic.invoke_navigate(crate::slint_generatedAppWindow::View::Connect),
+                13 => {
+                    shoot_list(&ui, &out, "devices-before.png");
+                    say("devices", state.get_devices().row_count() as i32);
+                }
+                14 => logic.invoke_revoke_device(0),
+                15 => shoot_list(&ui, &out, "device-confirm.png"),
+                16 => logic.invoke_sheet_submit(),
+                17 => {
+                    shoot_list(&ui, &out, "devices-after.png");
+                    say("devices", state.get_devices().row_count() as i32);
+                    stopper.stop();
+                    slint::quit_event_loop().ok();
+                }
+                _ => {}
+            }
+            step.set(step.get() + 1);
+        },
+    );
+}
+
 /// Photographs a sheet whose body is taller than its viewport, at both ends of its scroll,
 /// and asserts what the pictures should show. Three things, each of which would have caught
 /// the frame that passed while it was plainly wrong: the last field ends inside the

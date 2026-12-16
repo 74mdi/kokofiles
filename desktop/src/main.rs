@@ -34,6 +34,7 @@ fn main() {
     let mut options_probe: Option<PathBuf> = None;
     let mut options_flip_probe: Option<PathBuf> = None;
     let mut sheet_scroll_probe: Option<PathBuf> = None;
+    let mut destroy_probe: Option<PathBuf> = None;
     let mut sort_probe: Option<PathBuf> = None;
     let mut copy_probe: Option<PathBuf> = None;
     let mut revoke_probe: Option<PathBuf> = None;
@@ -82,6 +83,8 @@ fn main() {
             "--options-flip-probe" => options_flip_probe = args.next().map(PathBuf::from),
             // Review tool: scroll the sheet body and photograph the field that was below the fold.
             "--sheet-scroll-probe" => sheet_scroll_probe = args.next().map(PathBuf::from),
+            // Review tool: the three destructive actions, each confirmed and photographed.
+            "--destroy-probe" => destroy_probe = args.next().map(PathBuf::from),
             "--zip-shot" => {
                 let dir = args.next().map(PathBuf::from);
                 let folder = args.next();
@@ -191,6 +194,7 @@ fn main() {
         options_probe,
         options_flip_probe,
         sheet_scroll_probe,
+        destroy_probe,
         sort_probe,
         copy_probe,
         revoke_probe,
