@@ -147,8 +147,6 @@ export component SelectMenu inherits Rectangle {
         // that it sits below the field or above it, never on top of it.
         out property <string> at: "\{Probe.tick}:\{self.visible ? 1 : 0}:\{State.view-tag}:\{self.absolute-position.x / 1px},\{self.absolute-position.y / 1px},\{self.width / 1px},\{self.height / 1px}";
         changed at => { Probe.node("SelectMenu|" + self.at); }
-        // The sheet makes room for the list, so it has to know how tall the list is.
-        changed height => { State.select-list-height = self.height; }
         // The dialog's own edges, with the window as the fallback for a list opened
         // somewhere that is not a sheet.
         property <length> dialog-left: State.select-sheet-left;
@@ -176,9 +174,9 @@ export component SelectMenu inherits Rectangle {
         property <bool> fits-above: !self.fits-below && self.room-above >= self.full;
         property <length> wanted-y: self.fits-below ? State.select-anchor-y + 4px
             : self.fits-above ? State.select-field-top - 4px - self.full
-            // Nowhere free: sit under the field and shift up only as far as the buttons
-            // need, never past the sentence that says what the dialog is for.
-            : Math.max(self.ceiling, Math.min(State.select-anchor-y + 4px, self.dialog-bottom - self.full - 8px));
+            // Nowhere free at the normal row height: still under the field, with denser
+            // rows, rather than shifted up over the field it belongs to.
+            : State.select-anchor-y + 4px;
         x: Math.max(self.dialog-left + 8px, Math.min(State.select-anchor-x, self.dialog-right - self.width - 8px));
         y: self.wanted-y;
         width: min(280px, parent.width - 32px);

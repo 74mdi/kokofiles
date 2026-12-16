@@ -82,13 +82,14 @@ export component SheetOverlay inherits Rectangle {
         // The three parts are summed rather than taken from the whole layout: the
         // middle one scrolls, so its preferred height is its content's, and taking the
         // layout's own would ask for a panel taller than the window.
-        // The panel is its content, not its content plus the open list. Growing it to take
-        // the list made the list's own placement depend on the growth: the panel moved, the
-        // field moved with it, and the list flipped between above and below the field from
-        // one frame to the next. A dialog that is its content is a dialog whose list has a
-        // fixed place to go.
+        // A dialog grows while its list is open, so the list drops below the field instead
+        // of over it. The growth is worked out from the option count and the row height,
+        // both constants, and never from the measured list: reading the list's own height
+        // made the placement depend on the thing it was placing and the list moved between
+        // frames. Nothing here reads a rect that opening the list changes.
         height: Math.min(
-            head.preferred-height + body.preferred-height + actions.preferred-height + 60px,
+            head.preferred-height + body.preferred-height + actions.preferred-height + 60px
+                + (State.select-open ? State.select-options.length * 32px + 24px : 0px),
             // 16 px of margin on each side, which is the web's own: its sheet is
             // `min(460px, calc(100vw - 32px))`. The 64 px here was 32 a side, and on a
             // 400 px window that is 16% of the screen spent on nothing: the share sheet's
@@ -162,6 +163,10 @@ export component SheetOverlay inherits Rectangle {
                     font-size: 12px;
                     color: Theme.muted;
                     wrap: word-wrap;
+                    // One line of text keeps its own height: left to stretch, the room the
+                    // dialog grows for its list went into the sentence instead, which made
+                    // it 198 px tall and pushed the ceiling down over the fields.
+                    vertical-stretch: 0;
                     // The sentence explaining the dialog is the ceiling too: a menu over it
                     // leaves a person reading a list with no idea what it belongs to.
                     out property <string> text-at: "\{Probe.tick}:\{self.visible ? 1 : 0}:\{State.view-tag}:\{self.absolute-position.x / 1px},\{self.absolute-position.y / 1px},\{self.width / 1px},\{self.height / 1px}";
@@ -212,6 +217,12 @@ export component SheetOverlay inherits Rectangle {
                         }
                     }
                 }
+
+                // The room the dialog grows for its list goes here, at the end of the body,
+                // rather than into the sentence above the fields: the sentence is the only
+                // other stretchable child, and it took the whole 184 px and pushed the
+                // ceiling down over the fields.
+                Rectangle { vertical-stretch: 1; background: transparent; }
 
                 // Preview: the web's sheet shows the picture and says so when it cannot
                 // show the type (files.ts:451-469). A picture comes from the same 320 px
