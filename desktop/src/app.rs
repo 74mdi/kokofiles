@@ -2362,6 +2362,50 @@ fn flick_numbers(rest: &str) -> Vec<f32> {
         .collect()
 }
 
+/// A check that reads a number it did not find must fail and name what was missing. Three
+/// times today a rule passed because its input never arrived: a parse that dropped a field,
+/// a test that compared two NaNs, and a probe that asked for a rect no control reports.
+/// Silence from the app is not a pass, so the sheet has to say where it is before its
+/// heights are believed.
+fn missing_report_problems(rects: &[Rect], flicks: &[String]) -> Vec<String> {
+    let mut out = Vec::new();
+    let sheet_is_up = rects.iter().any(|r| r.1 && r.3 == "SheetPanel");
+    if !sheet_is_up {
+        return out;
+    }
+    for name in ["SheetViewport", "SheetBodySize"] {
+        if !rects.iter().any(|r| r.1 && r.3 == name) {
+            out.push(format!(
+                "the sheet is on screen but never reported {name}, so what the check compares is missing"
+            ));
+        }
+    }
+    let line = flicks.iter().find_map(|l| {
+        let (name, rest) = l.split_once('|')?;
+        if name == "sheet" {
+            Some(rest.to_string())
+        } else {
+            None
+        }
+    });
+    match line {
+        None => out.push(
+            "the sheet is on screen but its body never reported a height, so the overflow rule has nothing to read"
+                .into(),
+        ),
+        Some(rest) => {
+            let n = flick_numbers(&rest);
+            if n.len() < 2 {
+                out.push(format!(
+                    "the sheet's body reported a line with {} number(s) in it, so the overflow rule read nothing",
+                    n.len()
+                ));
+            }
+        }
+    }
+    out
+}
+
 fn overflow_problems(flicks: &[String], rects: &[Rect]) -> Vec<String> {
     let mut out = Vec::new();
     for line in flicks {
@@ -2838,6 +2882,7 @@ fn capture(
                         }
                         problems.extend(overflow_problems(&flicks.borrow(), &collected));
                         problems.extend(sheet_size_problems(&collected, &flicks.borrow()));
+                        problems.extend(missing_report_problems(&collected, &flicks.borrow()));
                         // A screen that reports fewer controls than its floor is not
                         // being checked, whatever its problem count says.
                         // The longest matching key wins, so files-grid is not held to
@@ -5499,5 +5544,75 @@ mod sheet_size_tests {
     #[test]
     fn the_same_overflow_with_a_bar_is_not_reported() {
         assert!(overflow_problems(&[flick(200.0, 320.0)], &[bar()]).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod missing_report_tests {
+    use super::{missing_report_problems, Rect};
+
+    fn rect(name: &str) -> Rect {
+        (
+            0,
+            true,
+            "sheet-share".to_string(),
+            name.to_string(),
+            36.0,
+            90.0,
+            288.0,
+            230.0,
+        )
+    }
+
+    #[test]
+    fn a_sheet_that_reports_everything_is_not_reported() {
+        let rects = vec![
+            rect("SheetPanel"),
+            rect("SheetViewport"),
+            rect("SheetBodySize"),
+        ];
+        let flicks = vec!["sheet|9:230,274,274,240,240,420,230".to_string()];
+        assert!(missing_report_problems(&rects, &flicks).is_empty());
+    }
+
+    #[test]
+    fn a_sheet_with_no_viewport_is_reported_by_name() {
+        let rects = vec![rect("SheetPanel"), rect("SheetBodySize")];
+        let flicks = vec!["sheet|9:230,274,274,240,240,420,230".to_string()];
+        let problems = missing_report_problems(&rects, &flicks);
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert!(problems[0].contains("SheetViewport"), "{problems:?}");
+    }
+
+    #[test]
+    fn a_sheet_whose_body_never_reported_a_height_is_reported() {
+        let rects = vec![
+            rect("SheetPanel"),
+            rect("SheetViewport"),
+            rect("SheetBodySize"),
+        ];
+        let problems = missing_report_problems(&rects, &[]);
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert!(
+            problems[0].contains("never reported a height"),
+            "{problems:?}"
+        );
+    }
+
+    #[test]
+    fn a_line_with_no_numbers_in_it_is_reported_rather_than_skipped() {
+        let rects = vec![
+            rect("SheetPanel"),
+            rect("SheetViewport"),
+            rect("SheetBodySize"),
+        ];
+        let problems = missing_report_problems(&rects, &["sheet|9:".to_string()]);
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert!(problems[0].contains("0 number"), "{problems:?}");
+    }
+
+    #[test]
+    fn no_sheet_on_screen_asks_for_nothing() {
+        assert!(missing_report_problems(&[], &[]).is_empty());
     }
 }
