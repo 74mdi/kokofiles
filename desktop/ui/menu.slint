@@ -179,14 +179,18 @@ export component SelectMenu inherits Rectangle {
         property <length> room-below: self.dialog-bottom - State.select-anchor-y - 8px;
         property <length> room-above: State.select-field-top - self.ceiling - 8px;
         property <int> count: State.select-options.length;
-        property <length> natural-row: 32px;
-        property <length> full: 12px + self.count * self.natural-row + max(0, self.count - 1) * 2px;
+        // One row height at every size. A height computed from the window made the list
+        // breathe while someone dragged its edge, with the text inside re-laying out on
+        // every pixel. 22 px is the constant: at 400x360 four whole rows fit between the
+        // field and the buttons, at 1280x860 all five with room to spare.
+        property <length> row-h: 22px;
+        property <length> full: 12px + self.count * self.row-h + max(0, self.count - 1) * 2px;
         property <bool> fits-below: self.room-below >= self.full;
         property <bool> fits-above: !self.fits-below && self.room-above >= self.full;
         property <length> wanted-y: self.fits-below ? State.select-anchor-y + 4px
             : self.fits-above ? State.select-field-top - 4px - self.full
-            // Nowhere free at the normal row height: still under the field, with denser
-            // rows, rather than shifted up over the field it belongs to.
+            // Nowhere free at the full height: still under the field, showing the rows
+            // that fit rather than shifting up over the field it belongs to.
             : State.select-anchor-y + 4px;
         x: Math.max(self.dialog-left + 8px, Math.min(State.select-anchor-x, self.dialog-right - self.width - 8px));
         y: self.wanted-y;
@@ -199,22 +203,21 @@ export component SelectMenu inherits Rectangle {
         // window and started off the top edge. Its height is its rows, or what is left
         // between the field and the buttons.
         property <length> room: self.dialog-bottom - self.wanted-y - 8px;
-        // Denser rows when the list has to be shorter, never below 20 px, and a scroll
-        // only when even that does not fit.
-        property <length> row-h: self.full <= self.room ? self.natural-row
-            : Math.max(20px, (self.room - 12px - max(0, self.count - 1) * 2px) / max(1, self.count));
-        // What the rows ask for, before the space between the field and the buttons is
-        // considered. A 60 px floor on its own put the list 3 px over Cancel and Create
-        // link at 400x360, and those two buttons are the one thing it may never cover.
-        property <length> wanted-height: Math.max(60px, Math.min(self.full, 12px + self.count * self.row-h + max(0, self.count - 1) * 2px));
-        height: Math.max(0px, Math.min(self.wanted-height, self.room));
+        // Whole rows only. The number that fits, floored, and never a fraction of one: at
+        // 400x360 the room is 109 px, and 109 holds four 22 px rows with their padding and
+        // gaps (106) but not five (130), so the list is four rows and scrolls for the rest.
+        // A 60 px floor on its own once put the list 3 px over Cancel and Create link, and
+        // those two buttons are the one thing it may never cover.
+        property <float> shown: Math.max(1, Math.floor((self.room / 1px - 10) / 24));
+        property <length> rows-height: 12px + self.shown * self.row-h + max(0px, (self.shown - 1) * 2px);
+        height: Math.max(0px, Math.min(self.full, self.rows-height));
         border-width: 1px;
         border-color: Theme.line;
         border-radius: Theme.radius;
         background: Theme.surface;
         // The rows scroll when the card had to be shorter than they are, so a long list in
         // a short dialog is still usable instead of being cut off.
-        Flickable {
+        list := Flickable {
             width: 100%;
             height: 100%;
             content-width: self.width;
@@ -232,6 +235,18 @@ export component SelectMenu inherits Rectangle {
                     }
                 }
             }
+        }
+        // A list shorter than its rows says so, the way the sheet body does: a cut row with
+        // no bar reads as a rendering fault, not as more to come.
+        if (rows.preferred-height > card.height + 1px) : Rectangle {
+            x: card.width - 5px;
+            width: 3px;
+            height: max(20px, card.height * card.height / rows.preferred-height);
+            y: max(0px, min(card.height - self.height,
+                (-list.content-y / max(1px, rows.preferred-height - card.height))
+                    * (card.height - self.height)));
+            border-radius: 1.5px;
+            background: Theme.muted.with-alpha(0.4);
         }
     }
 }
