@@ -1330,15 +1330,41 @@ fn options_probe(ui: &AppWindow, dir: PathBuf, rects: Rects, flip: bool) {
                         fields,
                     );
                 }
-                2 => open_list(&ui),
-                3 => {
+                2 => {
+                    // The sheet before its list opens: the numbers the growth has to be
+                    // measured against, rather than subtracted from the open frame.
+                    shoot_list(&ui, &dir, if flip { "sheet-closed-flip.png" } else { "sheet-closed.png" });
+                    let rects_now = rects.borrow().clone();
+                    let latest = |name: &str| {
+                        rects_now
+                            .iter()
+                            .filter(|r| r.3 == name)
+                            .max_by_key(|r| r.0)
+                            .map(|r| format!("{},{},{},{}", r.4, r.5, r.6, r.7))
+                            .unwrap_or_else(|| "never reported".into())
+                    };
+                    let numbers = format!(
+                        "closed sheet\npanel: {}\ntitle: {}\nsentence: {}\nfield: {}\nbuttons: {}\n",
+                        latest("SheetPanel"),
+                        latest("SheetTitle"),
+                        latest("SheetDescription"),
+                        latest("SelectField"),
+                        latest("SheetFooter"),
+                    );
+                    let _ = std::fs::write(
+                        dir.join(if flip { "sheet-closed-flip.txt" } else { "sheet-closed.txt" }),
+                        numbers,
+                    );
+                }
+                3 => open_list(&ui),
+                4 => {
                     // Ask every control where it is; the next step photographs and checks
                     // the same frame, so the numbers cannot describe a different moment
                     // from the picture.
                     let probe = ui.global::<crate::slint_generatedAppWindow::Probe>();
                     probe.set_tick(probe.get_tick() + 1);
                 }
-                4 => {
+                5 => {
                     // The sheet grows to take the list, so a tall window always has room
                     // below the first field. In a short window there is not, and the rule
                     // left is that the list stays inside and off the buttons.
