@@ -172,14 +172,34 @@ describe("FTP over Bun.listen", () => {
     // The shipped behaviour a person depends on: another FTP server, a second KFiles, or
     // anything else sitting in the passive window must not turn into "no passive port
     // free" on their screen. The server moves to the next window instead.
-    const base = 51000 + Math.floor(Math.random() * 500);
+    // A random pair and hope was a test that depended on luck: on a runner that already had
+    // 51098 taken, the setup threw EADDRINUSE and the test failed before it tested anything.
+    // Try pairs until one is free, and say so plainly when none is.
     const held: any[] = [];
-    for (const port of [base, base + 1]) {
-      held.push(Bun.listen({
-        hostname: "0.0.0.0",
-        port,
-        socket: { data() {}, open() {}, close() {}, error() {} },
-      }));
+    let base = 0;
+    for (let attempt = 0; attempt < 40 && held.length === 0; attempt++) {
+      const candidate = 51000 + Math.floor(Math.random() * 800);
+      try {
+        held.push(Bun.listen({
+          hostname: "0.0.0.0",
+          port: candidate,
+          socket: { data() {}, open() {}, close() {}, error() {} },
+        }));
+        held.push(Bun.listen({
+          hostname: "0.0.0.0",
+          port: candidate + 1,
+          socket: { data() {}, open() {}, close() {}, error() {} },
+        }));
+        base = candidate;
+      } catch {
+        // Something else on this machine holds one of the pair. Let them go and try again.
+        for (const listener of held.splice(0)) {
+          try { listener.stop(true); } catch { /* already gone */ }
+        }
+      }
+    }
+    if (held.length === 0) {
+      throw new Error("no free adjacent port pair for the passive window test");
     }
     const narrow = await startTestServer({ pasvMin: base, pasvMax: base + 1 });
     try {
