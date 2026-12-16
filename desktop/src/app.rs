@@ -2126,6 +2126,43 @@ type Pages = std::rc::Rc<std::cell::RefCell<Vec<PageRect>>>;
 /// Two interactive controls drawn on top of each other, or a control outside the
 /// window. Both are defects that a picture catches and a rightmost-column count does
 /// not, so the capture reports them and says which two.
+/// A control cut off by the inside of the container that clips it. The window check sees a
+/// control outside the window; it cannot see one inside the window but outside its own
+/// dialog, which is how the share sheet's password field was cut off by the panel's bottom
+/// edge while the run printed 0 problems on all nine screens.
+fn clipped_problems(rects: &[Rect], container: (f32, f32, f32, f32)) -> Vec<String> {
+    // Popups and the containers themselves are placed by their own rules and checked by
+    // their own probes; what this looks for is ordinary content that does not fit.
+    const EXEMPT: [&str; 8] = [
+        "Page",
+        "SheetPanel",
+        "SheetBody",
+        "SheetTitle",
+        "SheetDescription",
+        "SheetFooter",
+        "SelectMenu",
+        "SortMenu",
+    ];
+    let (cx, cy, cw, ch) = container;
+    let mut out = Vec::new();
+    for r in rects {
+        if !r.1 || r.6 <= 0.0 || r.7 <= 0.0 {
+            continue;
+        }
+        if EXEMPT.iter().any(|name| r.3 == *name) {
+            continue;
+        }
+        let (x, y, w, h) = (r.4, r.5, r.6, r.7);
+        if x < cx - 1.0 || y < cy - 1.0 || x + w > cx + cw + 1.0 || y + h > cy + ch + 1.0 {
+            out.push(format!(
+                "{} at {:.0},{:.0} {:.0}x{:.0} is outside the container that clips it ({:.0},{:.0} {:.0}x{:.0})",
+                r.3, x, y, w, h, cx, cy, cw, ch
+            ));
+        }
+    }
+    out
+}
+
 fn rect_problems(
     rects: &[Rect],
     win_w: f32,
@@ -2526,6 +2563,15 @@ fn capture(
                             scrolls,
                             &viewports,
                         );
+                        // Inside a dialog the window is not the container that clips: the
+                        // panel is, and a control can be inside the window and outside the
+                        // panel at the same time.
+                        if let Some(panel) = collected.iter().find(|r| r.3 == "SheetPanel") {
+                            problems.extend(clipped_problems(
+                                &collected,
+                                (panel.4, panel.5, panel.6, panel.7),
+                            ));
+                        }
                         // A screen that reports fewer controls than its floor is not
                         // being checked, whatever its problem count says.
                         // The longest matching key wins, so files-grid is not held to
@@ -5044,5 +5090,57 @@ mod download_tests {
         let third = free_path(&dir, "report.pdf");
         assert_eq!(third.file_name().unwrap(), "report (3).pdf");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod clip_tests {
+    use super::{clipped_problems, Rect};
+
+    fn rect(name: &str, x: f32, y: f32, w: f32, h: f32) -> Rect {
+        (
+            0,
+            true,
+            "sheet-share".to_string(),
+            name.to_string(),
+            x,
+            y,
+            w,
+            h,
+        )
+    }
+
+    #[test]
+    fn a_control_cut_off_by_its_panel_is_reported_with_both_rects() {
+        // The share sheet's password field, cut off by the panel's bottom edge: inside the
+        // window, outside the panel, which is what the old check could not see.
+        let rects = vec![
+            rect("SheetPanel", 220.0, 172.0, 460.0, 256.0),
+            // Its bottom edge at 438 is past the panel's at 428: cut off by the dialog.
+            rect("Field[password]", 240.0, 400.0, 420.0, 38.0),
+        ];
+        let problems = clipped_problems(&rects, (220.0, 172.0, 460.0, 256.0));
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert!(problems[0].contains("Field[password]"), "{problems:?}");
+        assert!(problems[0].contains("460x256"), "{problems:?}");
+    }
+
+    #[test]
+    fn a_control_inside_its_panel_is_not_reported() {
+        let rects = vec![
+            rect("SheetPanel", 220.0, 172.0, 460.0, 256.0),
+            rect("Field[password]", 240.0, 240.0, 420.0, 38.0),
+        ];
+        assert!(clipped_problems(&rects, (220.0, 172.0, 460.0, 256.0)).is_empty());
+    }
+
+    #[test]
+    fn the_panel_itself_and_popups_are_not_held_against_the_panel() {
+        let rects = vec![
+            rect("SheetPanel", 220.0, 172.0, 460.0, 256.0),
+            rect("SelectMenu", 240.0, 300.0, 280.0, 180.0),
+            rect("SheetFooter", 240.0, 380.0, 420.0, 34.0),
+        ];
+        assert!(clipped_problems(&rects, (220.0, 172.0, 460.0, 256.0)).is_empty());
     }
 }
