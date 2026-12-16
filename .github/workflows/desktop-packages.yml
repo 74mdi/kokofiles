@@ -13,7 +13,10 @@ on:
   workflow_dispatch:
   push:
     tags:
+      # The desktop line carries its own tag so it never disturbs the app's release
+      # stream: alpha tags stay the app's, and desktop-v0.1.0 is the client's.
       - "v*"
+      - "desktop-v*"
 
 permissions:
   contents: write
