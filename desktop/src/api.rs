@@ -753,13 +753,30 @@ impl Api {
         self.json("/api/settings/stats")
     }
 
-    pub fn new_folder(&self, path: &str, name: &str) -> Result<()> {
-        self.send_json(
+    /// The server answers 201 with the folder it made, so its id comes back here: a caller
+    /// that has to remove what it created needs the id, and looking a folder up by name
+    /// afterwards is how a cleanup deletes somebody else's folder.
+    pub fn new_folder(&self, path: &str, name: &str) -> Result<String> {
+        let body = self.send_json(
             "POST",
             "/api/folders",
             &serde_json::json!({ "path": path, "name": name }),
         )?;
-        Ok(())
+        let value: Value = serde_json::from_slice(&body).map_err(|err| ApiError {
+            status: 0,
+            code: "decode".into(),
+            message: err.to_string(),
+        })?;
+        value
+            .get("folder")
+            .and_then(|f| f.get("id"))
+            .and_then(|id| id.as_str())
+            .map(|id| id.to_string())
+            .ok_or_else(|| ApiError {
+                status: 0,
+                code: "no_folder_id".into(),
+                message: "the server did not say which folder it made".into(),
+            })
     }
 
     pub fn rename_file(&self, id: &str, name: &str) -> Result<()> {

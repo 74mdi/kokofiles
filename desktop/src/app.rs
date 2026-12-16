@@ -48,9 +48,9 @@ pub struct Options {
     /// `--nav-probe DIR`: open the destinations menu and photograph it, so the six
     /// destinations are seen rather than claimed.
     pub nav_probe: Option<PathBuf>,
-    /// `--empty-probe DIR`: create a folder with nothing in it, open it, and photograph the
-    /// empty state. The line an empty folder says has to be seen, not grepped for in the
-    /// binary, so the probe makes the state it needs instead of hoping for one.
+    /// `--empty-probe DIR`: create a folder with nothing in it, open it, photograph the
+    /// empty state, and remove it again. Debug builds only, because it deletes.
+    #[cfg(debug_assertions)]
     pub empty_probe: Option<PathBuf>,
     /// `--options-probe DIR`: open the share sheet and its expiry list, and photograph
     /// the list, so the control is seen open and not only closed.
@@ -685,6 +685,7 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     if let Some(dir) = opts.nav_probe.clone() {
         nav_probe(&ui, dir);
     }
+    #[cfg(debug_assertions)]
     if let Some(dir) = opts.empty_probe.clone() {
         empty_folder_probe(&ui, &ctx, dir);
     }
@@ -2022,43 +2023,32 @@ fn sort_menu_probe(ui: &AppWindow, dir: PathBuf, rects: Rects) {
     );
 }
 
-/// The folder the empty-state probe makes, by one fixed name: a run that dies before its
-/// cleanup leaves it behind, and the next run removes it rather than adding a second one.
-const EMPTY_PROBE_FOLDER: &str = "empty-folder-probe";
-
-/// Takes the probe's folder off the server, wherever it is: in the root, or already in the
-/// trash from a run that got that far. A probe that leaves a folder in someone's file list
-/// moves their storage number and their file count, which is litter in the product.
-fn remove_probe_folder(api: &crate::api::Api) {
-    if let Ok(listing) = api.list("/", "", "name", "asc") {
-        for folder in listing
-            .folders
-            .iter()
-            .filter(|f| f.name == EMPTY_PROBE_FOLDER)
-        {
-            let _ = api.trash_folder(&folder.id);
-        }
-    }
-    if let Ok(trash) = api.trash() {
-        for entry in trash
-            .folders
-            .iter()
-            .filter(|f| f.name == EMPTY_PROBE_FOLDER)
-        {
-            let _ = api.purge(&entry.id);
-        }
-    }
+/// The probe's folder: a name nothing else can be using, so the folder it finds is the
+/// folder it made. It is not a fixed name, because a fixed name is how a cleanup ends up
+/// deleting a folder it did not create.
+#[cfg(debug_assertions)]
+fn probe_folder_name() -> String {
+    let millis = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    format!("empty-folder-probe-{}-{}", std::process::id(), millis)
 }
 
 /// Makes an empty folder through the API the client itself uses, opens it, photographs the
-/// empty state, and takes the folder away again. The removal happens after the capture and
-/// before the process exits, so a run that reaches its frame leaves nothing behind; a run
-/// killed in between is cleaned up by the next one, because the name is fixed.
+/// empty state, and removes that folder again - by the id the server returned when it made
+/// it, never by name.
+///
+/// Debug builds only: a shipping binary must not carry code that deletes folders, whatever
+/// flag it is behind.
+#[cfg(debug_assertions)]
 fn empty_folder_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
     let ctx = ctx.clone();
     let step = std::cell::Cell::new(0usize);
+    // The id crosses a thread boundary twice, so it is a Mutex rather than a RefCell.
+    let created: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
     let timer = std::rc::Rc::new(slint::Timer::default());
     let stopper = timer.clone();
     timer.start(
@@ -2073,13 +2063,17 @@ fn empty_folder_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
             } else if n == 1 {
                 let api = ctx.api.clone();
                 let ui2 = ui.as_weak();
+                let created = created.clone();
                 std::thread::spawn(move || {
-                    remove_probe_folder(&api);
-                    let _ = api.new_folder("/", EMPTY_PROBE_FOLDER);
+                    let name = probe_folder_name();
+                    let id = api.new_folder("/", &name).ok();
+                    if let Some(id) = id {
+                        *created.lock().expect("state") = Some(id);
+                    }
                     let _ = slint::invoke_from_event_loop(move || {
                         if let Some(ui) = ui2.upgrade() {
                             ui.global::<Logic>()
-                                .invoke_open_folder(format!("/{EMPTY_PROBE_FOLDER}").into());
+                                .invoke_open_folder(format!("/{name}").into());
                         }
                     });
                 });
@@ -2094,12 +2088,15 @@ fn empty_folder_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                     }
                 }
                 stopper.stop();
-                // Off the UI thread: the removal is two round trips, and the window has
-                // nothing left to draw. The process exits when the cleanup is done, not
-                // before it, so the folder is gone by the time the run ends.
+                // Off the UI thread: two round trips, and the window has nothing left to
+                // draw. The process exits when the cleanup is done, not before it.
                 let api = ctx.api.clone();
+                let id = created.lock().expect("state").clone();
                 std::thread::spawn(move || {
-                    remove_probe_folder(&api);
+                    if let Some(id) = id {
+                        let _ = api.trash_folder(&id);
+                        let _ = api.purge(&id);
+                    }
                     let _ = slint::invoke_from_event_loop(|| {
                         slint::quit_event_loop().ok();
                     });

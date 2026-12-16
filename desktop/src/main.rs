@@ -54,6 +54,7 @@ fn main() {
     let mut login_probe: Option<PathBuf> = None;
     let mut zip_shot: Option<(PathBuf, String)> = None;
     let mut nav_probe: Option<PathBuf> = None;
+    #[cfg(debug_assertions)]
     let mut empty_probe: Option<PathBuf> = None;
     let mut options_probe: Option<PathBuf> = None;
     let mut options_flip_probe: Option<PathBuf> = None;
@@ -106,6 +107,7 @@ fn main() {
             // Review tool: photograph the window while a folder zip downloads.
             // Review tool: open the destinations menu and photograph it.
             "--nav-probe" => nav_probe = args.next().map(PathBuf::from),
+            #[cfg(debug_assertions)]
             "--empty-probe" => empty_probe = args.next().map(PathBuf::from),
             "--sort-probe" => sort_probe = args.next().map(PathBuf::from),
             "--copy-probe" => copy_probe = args.next().map(PathBuf::from),
@@ -225,6 +227,7 @@ fn main() {
         login_probe,
         zip_shot,
         nav_probe,
+        #[cfg(debug_assertions)]
         empty_probe,
         options_probe,
         options_flip_probe,
