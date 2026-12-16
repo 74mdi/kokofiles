@@ -2666,6 +2666,40 @@ fn rect_problems(
             ));
         }
     }
+    // The other way a number is crowded out of a row: it stays inside its card and inside
+    // the window, and another text is drawn on top of it. Nothing here could see that - the
+    // edge checks are happy, and text is deliberately not part of the control overlap test -
+    // so two texts that cover each other by more than a pixel are reported by name.
+    let inside_window = |r: &Rect| r.5 >= -0.5 && r.5 + r.7 <= win_h + 0.5;
+    let mut pairs: Vec<(Rect, Rect)> = Vec::new();
+    for (i, a) in text_rects.iter().enumerate() {
+        if !inside_window(a) {
+            continue;
+        }
+        for b in text_rects.iter().skip(i + 1) {
+            if !inside_window(b) || a.4 == b.4 && a.5 == b.5 {
+                continue;
+            }
+            let ox = (a.4 + a.6).min(b.4 + b.6) - a.4.max(b.4);
+            let oy = (a.5 + a.7).min(b.5 + b.7) - a.5.max(b.5);
+            if ox > 1.0 && oy > 1.0 {
+                pairs.push(((*a).clone(), (*b).clone()));
+            }
+        }
+    }
+    for (a, b) in pairs {
+        out.push(format!(
+            "text {} at {:.0},{:.0} {:.0}x{:.0} is drawn over text {} at {:.0},{:.0}",
+            a.3.trim_start_matches("TEXT-"),
+            a.4,
+            a.5,
+            a.6,
+            a.7,
+            b.3.trim_start_matches("TEXT-"),
+            b.4,
+            b.5
+        ));
+    }
     // A row that puts a label and a number on one line has to keep the number. A label
     // that grows until the number is outside the card is the defect the eye found in the
     // download card and nothing here could see: the number stays inside the window, so
@@ -5693,5 +5727,63 @@ mod missing_report_tests {
     #[test]
     fn no_sheet_on_screen_asks_for_nothing() {
         assert!(missing_report_problems(&[], &[]).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod text_overlap_tests {
+    use super::{rect_problems, Rect};
+
+    fn text(name: &str, x: f32, y: f32, w: f32, h: f32) -> Rect {
+        (
+            0,
+            true,
+            "files".to_string(),
+            format!("TEXT-{name}"),
+            x,
+            y,
+            w,
+            h,
+        )
+    }
+
+    // A row with a label on the left and a number on the right, both inside the window:
+    // nothing to report.
+    #[test]
+    fn a_label_and_a_number_side_by_side_are_not_reported() {
+        let rects = vec![
+            text("name", 20.0, 40.0, 300.0, 16.0),
+            text("22 MB", 340.0, 40.0, 60.0, 16.0),
+        ];
+        assert!(rect_problems(&rects, 900.0, 600.0, false, &[]).is_empty());
+    }
+
+    // The same row where the label grew until it covered the number. Both are inside the
+    // window and inside the card, so every edge check passes; only this one sees it.
+    #[test]
+    fn a_number_drawn_under_a_label_is_reported() {
+        let rects = vec![
+            text("name", 20.0, 40.0, 380.0, 16.0),
+            text("22 MB", 340.0, 40.0, 60.0, 16.0),
+        ];
+        let problems = rect_problems(&rects, 900.0, 600.0, false, &[]);
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert!(problems[0].contains("22 MB"), "{problems:?}");
+        assert!(problems[0].contains("drawn over"), "{problems:?}");
+    }
+
+    // A text below the fold of a scrolled sheet reports a rect outside the window, and
+    // must not be paired with anything: it is clipped, not drawn over.
+    #[test]
+    fn a_text_outside_the_window_is_not_paired_with_one_inside_it() {
+        let rects = vec![
+            text("hint", 20.0, 40.0, 200.0, 16.0),
+            text("below", 20.0, 610.0, 200.0, 16.0),
+        ];
+        let problems = rect_problems(&rects, 900.0, 600.0, false, &[]);
+        assert!(
+            problems.iter().all(|p| !p.contains("drawn over")),
+            "{problems:?}"
+        );
     }
 }
