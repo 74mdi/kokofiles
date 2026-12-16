@@ -49,6 +49,12 @@ fn main() {
     let mut remote = String::from("/");
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
+        // What a packaged binary has to be able to say about itself: which build this is.
+        // Without it there was no answer to "the version the binary prints".
+        if arg == "--version" || arg == "-V" {
+            println!("kfiles-desktop {}", env!("CARGO_PKG_VERSION"));
+            return;
+        }
         match arg.as_str() {
             "--server" => server = args.next().unwrap_or_default(),
             "--screenshot" => screenshot = args.next().map(PathBuf::from),
