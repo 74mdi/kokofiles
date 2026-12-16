@@ -330,7 +330,10 @@ export component SheetOverlay inherits Rectangle {
                     spacing: 6px;
                     MonoText { text: State.picker-path; font-size: 11px; overflow: elide; }
                     Card {
-                        height: Math.min(320px, State.picker.length * 30px + 2px);
+                        // A whole number of 30 px rows plus the count line under them. The
+                        // 320 cap left a part row, and that row's own text was reported as
+                        // drawn over the count at a window height the audit runs at in CI.
+                        height: Math.min(300px, State.picker.length * 30px) + 21px;
                         // The rows clip themselves. A 30 px row grid rarely divides the
                         // height left above the count line, and at 1280 wide the last row
                         // was drawn over the "N selected" line under it.
