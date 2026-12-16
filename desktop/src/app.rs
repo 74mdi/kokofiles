@@ -48,6 +48,9 @@ pub struct Options {
     /// `--nav-probe DIR`: open the destinations menu and photograph it, so the six
     /// destinations are seen rather than claimed.
     pub nav_probe: Option<PathBuf>,
+    /// `--keys-probe DIR`: open each menu, assert it is open, send Escape, assert it is
+    /// closed, and send Escape again with nothing open to show the key is what closed it.
+    pub keys_probe: Option<PathBuf>,
     /// `--empty-probe DIR`: create a folder with nothing in it, open it, photograph the
     /// empty state, and remove it again. Debug builds only, because it deletes.
     #[cfg(debug_assertions)]
@@ -684,6 +687,9 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     }
     if let Some(dir) = opts.nav_probe.clone() {
         nav_probe(&ui, dir);
+    }
+    if let Some(dir) = opts.keys_probe.clone() {
+        keys_probe(&ui, dir);
     }
     #[cfg(debug_assertions)]
     if let Some(dir) = opts.empty_probe.clone() {
@@ -2101,6 +2107,121 @@ fn empty_folder_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                         slint::quit_event_loop().ok();
                     });
                 });
+            }
+            step.set(n + 1);
+        },
+    );
+}
+
+/// Presses Escape at the menus and says whether each one closed.
+///
+/// The two things that make this a check rather than a picture: it asserts the menu is open
+/// before it presses, so "it is gone afterwards" cannot pass on a menu that never opened;
+/// and it sends the same key with nothing open, so the key press is shown to be the cause
+/// rather than something else that happened between the two reads.
+fn keys_probe(ui: &AppWindow, dir: PathBuf) {
+    let _ = std::fs::create_dir_all(&dir);
+    let weak = ui.as_weak();
+    let step = std::cell::Cell::new(0usize);
+    let lines: std::rc::Rc<std::cell::RefCell<Vec<String>>> =
+        std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let failures = std::rc::Rc::new(std::cell::Cell::new(0usize));
+    let timer = std::rc::Rc::new(slint::Timer::default());
+    let stopper = timer.clone();
+    let escape = |ui: &AppWindow| {
+        ui.window()
+            .dispatch_event(slint::platform::WindowEvent::KeyPressed {
+                text: "\u{001b}".into(),
+            });
+    };
+    timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(350),
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let state = ui.global::<State>();
+            let record = |ok: bool, line: String| {
+                if !ok {
+                    failures.set(failures.get() + 1);
+                }
+                lines
+                    .borrow_mut()
+                    .push(format!("{} {}", if ok { "ok" } else { "FAIL" }, line));
+            };
+            let n = step.get();
+            match n {
+                0 => {
+                    ui.global::<Logic>()
+                        .invoke_navigate(crate::slint_generatedAppWindow::View::Files);
+                }
+                1 => {
+                    state.set_sort_menu_open(true);
+                }
+                2 => {
+                    // Asserted open first: a check that only looks afterwards passes when
+                    // the menu never opened.
+                    record(
+                        state.get_sort_menu_open(),
+                        format!(
+                            "sort menu open before Escape: {}",
+                            state.get_sort_menu_open()
+                        ),
+                    );
+                    escape(&ui);
+                }
+                3 => {
+                    record(
+                        !state.get_sort_menu_open(),
+                        format!(
+                            "sort menu closed by Escape: {}",
+                            !state.get_sort_menu_open()
+                        ),
+                    );
+                }
+                4 => {
+                    state.set_nav_menu_open(true);
+                }
+                5 => {
+                    record(
+                        state.get_nav_menu_open(),
+                        format!("nav menu open before Escape: {}", state.get_nav_menu_open()),
+                    );
+                    escape(&ui);
+                }
+                6 => {
+                    record(
+                        !state.get_nav_menu_open(),
+                        format!("nav menu closed by Escape: {}", !state.get_nav_menu_open()),
+                    );
+                }
+                7 => {
+                    // The control: the same key, nothing open. Nothing may change, and the
+                    // page stays where it was.
+                    let view_before = state.get_view();
+                    escape(&ui);
+                    record(
+                        !state.get_sort_menu_open() && !state.get_nav_menu_open(),
+                        "Escape with no menu open changed nothing".to_string(),
+                    );
+                    record(
+                        state.get_view() == view_before,
+                        "Escape with no menu open left the view alone".to_string(),
+                    );
+                }
+                _ => {
+                    let mut text = lines.borrow().join("\n");
+                    if !text.is_empty() {
+                        text.push('\n');
+                    }
+                    let _ = std::fs::write(dir.join("keys.txt"), &text);
+                    println!(
+                        "keys probe: {} failure(s)\n{}",
+                        failures.get(),
+                        lines.borrow().join("\n")
+                    );
+                    stopper.stop();
+                    slint::quit_event_loop().ok();
+                }
             }
             step.set(n + 1);
         },
