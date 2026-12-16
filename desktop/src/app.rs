@@ -58,6 +58,8 @@ pub struct Options {
     pub sort_probe: Option<PathBuf>,
     /// Copies a share link the way the row's button does, then reads the clipboard back.
     pub copy_probe: Option<PathBuf>,
+    /// Presses Revoke on the first share and checks nothing happens until it is confirmed.
+    pub revoke_probe: Option<PathBuf>,
     /// `--refuse-probe DIR`: open New folder, submit it with nothing typed, and
     /// photograph what the sheet says. The button is disabled, but Enter in the field
     /// reaches submit, so the refusal has to be visible rather than silent.
@@ -674,6 +676,9 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     }
     if let Some(dir) = opts.copy_probe.clone() {
         copy_probe(&ui, dir);
+    }
+    if let Some(dir) = opts.revoke_probe.clone() {
+        revoke_probe(&ui, dir);
     }
     if let Some(dir) = opts.move_probe.clone() {
         move_probe(&ui, dir);
@@ -1437,6 +1442,94 @@ fn shoot_list(ui: &AppWindow, dir: &std::path::Path, name: &str) {
             let _ = image.save(dir.join(name));
         }
     }
+}
+
+/// Presses Revoke on the first share, then checks two things a destructive button has to
+/// get right: nothing is revoked before the confirmation, and the confirmation is the
+/// thing that revokes.
+fn revoke_probe(ui: &AppWindow, dir: PathBuf) {
+    let _ = std::fs::create_dir_all(&dir);
+    let weak = ui.as_weak();
+    let step = std::cell::Cell::new(0usize);
+    let timer = std::rc::Rc::new(slint::Timer::default());
+    let stopper = timer.clone();
+    let log = std::rc::Rc::new(std::cell::RefCell::new(String::from("revoke probe\n")));
+    let log2 = log.clone();
+    timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(700),
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let state = ui.global::<State>();
+            let revoked = |ui: &AppWindow| {
+                ui.global::<State>()
+                    .get_shares()
+                    .row_data(0)
+                    .map(|s| s.revoked)
+                    .unwrap_or(false)
+            };
+            let n = step.get();
+            match n {
+                0 => {
+                    ui.global::<Logic>()
+                        .invoke_navigate(crate::slint_generatedAppWindow::View::Shares);
+                    step.set(1);
+                }
+                1..=3 => {
+                    if state.get_shares().row_count() > 0 {
+                        if revoked(&ui) {
+                            eprintln!("revoke probe: the first share is already revoked");
+                            std::process::exit(1);
+                        }
+                        ui.global::<Logic>().invoke_revoke_share(0);
+                        step.set(4);
+                    } else {
+                        step.set(n + 1);
+                    }
+                }
+                4 => {
+                    let sheet = state.get_sheet();
+                    let asking = sheet == crate::SheetKind::Confirm;
+                    log2.borrow_mut().push_str(&format!(
+                        "after pressing Revoke: sheet={:?}, title={:?}, revoked={}\n",
+                        sheet,
+                        state.get_sheet_title(),
+                        revoked(&ui)
+                    ));
+                    shoot_list(&ui, &dir, "revoke-confirm.png");
+                    if !asking {
+                        let _ = std::fs::write(dir.join("revoke.txt"), log2.borrow().clone());
+                        eprintln!("revoke probe: pressing Revoke did not ask first");
+                        std::process::exit(1);
+                    }
+                    if revoked(&ui) {
+                        let _ = std::fs::write(dir.join("revoke.txt"), log2.borrow().clone());
+                        eprintln!("revoke probe: the share was revoked before it was confirmed");
+                        std::process::exit(1);
+                    }
+                    ui.global::<Logic>().invoke_sheet_submit();
+                    step.set(5);
+                }
+                5..=8 => {
+                    if revoked(&ui) {
+                        log2.borrow_mut()
+                            .push_str("after confirming: revoked=true\n");
+                        let _ = std::fs::write(dir.join("revoke.txt"), log2.borrow().clone());
+                        eprintln!("revoke probe: ok, nothing happened until it was confirmed");
+                        stopper.stop();
+                        slint::quit_event_loop().ok();
+                    } else {
+                        step.set(n + 1);
+                    }
+                }
+                _ => {
+                    let _ = std::fs::write(dir.join("revoke.txt"), log2.borrow().clone());
+                    eprintln!("revoke probe: confirming did not revoke the link");
+                    std::process::exit(1);
+                }
+            }
+        },
+    );
 }
 
 /// Copies the first share's link the way its row button does, then reads the clipboard

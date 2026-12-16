@@ -35,6 +35,7 @@ fn main() {
     let mut options_flip_probe: Option<PathBuf> = None;
     let mut sort_probe: Option<PathBuf> = None;
     let mut copy_probe: Option<PathBuf> = None;
+    let mut revoke_probe: Option<PathBuf> = None;
     let mut refuse_probe: Option<PathBuf> = None;
     let mut move_probe: Option<PathBuf> = None;
     let mut upload_probe: Option<(PathBuf, PathBuf)> = None;
@@ -74,6 +75,7 @@ fn main() {
             "--nav-probe" => nav_probe = args.next().map(PathBuf::from),
             "--sort-probe" => sort_probe = args.next().map(PathBuf::from),
             "--copy-probe" => copy_probe = args.next().map(PathBuf::from),
+            "--revoke-probe" => revoke_probe = args.next().map(PathBuf::from),
             // Review tool: open the expiry list and photograph it.
             "--options-probe" => options_probe = args.next().map(PathBuf::from),
             "--options-flip-probe" => options_flip_probe = args.next().map(PathBuf::from),
@@ -187,6 +189,7 @@ fn main() {
         options_flip_probe,
         sort_probe,
         copy_probe,
+        revoke_probe,
         refuse_probe,
         move_probe,
         upload_probe,

@@ -61,7 +61,7 @@ Evidence kinds, in descending order of worth:
 | List of share links with state | Same | audit (shares) |
 | New link: expiry and password | Same, one select-shaped row | probe:--options-probe, pic:share-select-360.png, pic:options-open-360.png |
 | Copy a link | Same | `--copy-probe`: copies the first share's link through the same callback the row button uses, reads the clipboard back and fails unless it is the server's address plus the share's path. The preview sheet's Copy link had been copying `/api/files/<id>` with no host. |
-| Revoke a link | Same | nothing |
+| Revoke a link | Same | probe:--revoke-probe, pic:revoke-confirm-half.png. Presses the row's Revoke, checks a Confirm sheet titled "Revoke link" is open and the share is still not revoked, then confirms and checks it is. The failure path (a revoke the server refuses) is not covered. |
 | A link past its expiry reads as expired | Same | nothing |
 
 ## Webhooks (`/webhooks`)
