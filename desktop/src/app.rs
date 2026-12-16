@@ -3341,8 +3341,16 @@ fn capture(
                     );
                     state.set_sheet_primary("Upload".into());
                     state.set_sheet_danger(false);
-                    let home = std::env::var("HOME").unwrap_or_else(|_| "/".into());
-                    picker_list(&ui, &ctx, &PathBuf::from(home));
+                    // A folder the audit fills itself, so the picker always has more rows
+                    // than fit. The overlap it once showed was invisible on a machine whose
+                    // home was empty, and a reproduction that depends on the machine's files
+                    // is not a reproduction.
+                    let fixture = std::env::temp_dir().join("kfiles-picker-fixture");
+                    let _ = std::fs::create_dir_all(&fixture);
+                    for i in 0..19 {
+                        let _ = std::fs::write(fixture.join(format!("row-{i:02}.txt")), b"x");
+                    }
+                    picker_list(&ui, &ctx, &fixture);
                 }
                 _ => {
                     // KFILES_FLICK_DUMP writes the lines the app wrote about its own scroll
