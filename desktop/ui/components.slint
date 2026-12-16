@@ -608,9 +608,12 @@ export component LoadError inherits Rectangle {
     border-radius: Theme.radius-lg;
     background: root.plain ? transparent : Theme.surface;
     // Hug the message: a card that stretched to the panel would read as an empty table.
-    // The web's block carries `py-16`, which is what puts it in the middle of the page
-    // rather than under the toolbar.
-    height: content.preferred-height + (root.plain ? 128px : 0px);
+    // The plain shape is the other way round: it takes the room the page has and centres
+    // itself in it, the way the web's `py-16` block sits in the middle of the page. A fixed
+    // 128 px of extra height was the first attempt and it pushed Try again past the bottom
+    // of a 360 px window.
+    min-height: content.preferred-height;
+    vertical-stretch: root.plain ? 1 : 0;
     content := VerticalLayout {
         padding: 20px;
         spacing: 12px;
