@@ -1202,6 +1202,16 @@ fn list_placement_problem(rects: &[Rect], want: &str) -> Option<String> {
             ));
         }
     }
+    // The title and the sentence above the fields say what the dialog is for, and a list
+    // over them leaves the person reading a menu with no idea what it belongs to.
+    if let Some(body) = find("SheetBody") {
+        if my < body.5 - 1.0 {
+            return Some(format!(
+                "the list ({mx:.0},{my:.0}) starts above the sheet's body at {:.0}, over the title and its sentence",
+                body.5
+            ));
+        }
+    }
     let below = my >= fy + fh - 1.0;
     let above = my + mh <= fy + 1.0;
     if want == "above" && !above {
@@ -1313,15 +1323,13 @@ fn options_probe(ui: &AppWindow, dir: PathBuf, rects: Rects, flip: bool) {
                     );
                 }
                 2 => open_list(&ui),
-                3 => shoot_list(
-                    &ui,
-                    &dir,
-                    if flip {
-                        "options-flip.png"
-                    } else {
-                        "options.png"
-                    },
-                ),
+                3 => {
+                    // Ask every control where it is; the next step photographs and checks
+                    // the same frame, so the numbers cannot describe a different moment
+                    // from the picture.
+                    let probe = ui.global::<crate::slint_generatedAppWindow::Probe>();
+                    probe.set_tick(probe.get_tick() + 1);
+                }
                 4 => {
                     // The sheet grows to take the list, so a tall window always has room
                     // below the first field. In a short window there is not, and the rule
@@ -1335,7 +1343,28 @@ fn options_probe(ui: &AppWindow, dir: PathBuf, rects: Rects, flip: bool) {
                         "any"
                     };
                     let where_ = if flip { "last field" } else { "first field" };
-                    if let Some(problem) = list_placement_problem(&rects.borrow(), want) {
+                    shoot_list(&ui, &dir, if flip { "options-flip.png" } else { "options.png" });
+                    let rects_now = rects.borrow().clone();
+                    let latest = |name: &str| {
+                        rects_now
+                            .iter()
+                            .filter(|r| r.3 == name)
+                            .max_by_key(|r| r.0)
+                            .map(|r| format!("{},{},{},{}", r.4, r.5, r.6, r.7))
+                            .unwrap_or_else(|| "never reported".into())
+                    };
+                    let numbers = format!(
+                        "case: {where_}\nsheet panel: {}\nsheet body top: {}\nfield: {}\nlist: {}\n",
+                        latest("SheetPanel"),
+                        latest("SheetBody"),
+                        latest("SelectField"),
+                        latest("SelectMenu"),
+                    );
+                    let _ = std::fs::write(
+                        dir.join(if flip { "options-flip.txt" } else { "options.txt" }),
+                        numbers,
+                    );
+                    if let Some(problem) = list_placement_problem(&rects_now, want) {
                         eprintln!("options probe ({where_}): {problem}");
                         std::process::exit(1);
                     }

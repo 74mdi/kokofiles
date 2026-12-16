@@ -230,6 +230,9 @@ export global State {
     // that ends the dialog: that is the one thing the person still has to press.
     in-out property <length> select-sheet-footer-top: 0px;
     in-out property <length> select-list-height: 0px;
+    // The top of the sheet's body: the title and the sentence above it say what the dialog
+    // is for, so no list may be drawn over them.
+    in-out property <length> select-sheet-body-top: 0px;
     // The search the list on screen was fetched with, which is not the same as what is
     // typed in the field: an empty folder would otherwise claim "no matches" for a
     // search nobody has run yet.

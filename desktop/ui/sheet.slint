@@ -21,6 +21,9 @@ export component SheetOverlay inherits Rectangle {
     // the dialog it belongs to.
     out property <string> panel-at: "\{Probe.tick}:\{self.visible ? 1 : 0}:\{State.view-tag}:\{panel.absolute-position.x / 1px},\{panel.absolute-position.y / 1px},\{panel.width / 1px},\{panel.height / 1px}";
     changed panel-at => { Probe.node("SheetPanel|" + self.panel-at); }
+    // The top of the body, which is the ceiling a list opened by a field may not cross.
+    out property <string> body-at: "\{Probe.tick}:\{self.visible ? 1 : 0}:\{State.view-tag}:\{body.absolute-position.x / 1px},\{body.absolute-position.y / 1px},\{body.width / 1px},\{body.height / 1px}";
+    changed body-at => { Probe.node("SheetBody|" + self.body-at); }
 
     // The first field is what the sheet is about: a folder's name, a new name, a path.
     // With it empty the host would fall back to a default of its own, which put files
@@ -64,12 +67,14 @@ export component SheetOverlay inherits Rectangle {
             State.select-sheet-top = self.absolute-position.y;
             State.select-sheet-right = self.absolute-position.x + self.width;
             State.select-sheet-bottom = self.absolute-position.y + self.height;
+            State.select-sheet-body-top = body.absolute-position.y;
         }
         changed height => {
             State.select-sheet-left = self.absolute-position.x;
             State.select-sheet-top = self.absolute-position.y;
             State.select-sheet-right = self.absolute-position.x + self.width;
             State.select-sheet-bottom = self.absolute-position.y + self.height;
+            State.select-sheet-body-top = body.absolute-position.y;
         }
         width: Math.min(460px, root.width - 32px);
         // The body already carries its own 20 px padding: adding 40 px on top left the
