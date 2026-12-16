@@ -3767,7 +3767,26 @@ fn load_view(ui: &AppWindow, ctx: &Arc<Ctx>) {
                         clear_list(&state, view);
                         return;
                     }
-                    let (sentence, detail) = explain(&err);
+                    // The files view says what the web says here, and says it in two
+                    // sentences rather than the generic one: a folder someone can see in
+                    // their breadcrumb is either gone from the server or failed to load,
+                    // and the web names those two cases separately.
+                    let (sentence, detail) = if view == crate::slint_generatedAppWindow::View::Files
+                    {
+                        if err.status == 404 {
+                            (
+                                "That folder is not there".to_string(),
+                                "It may have been moved or deleted.".to_string(),
+                            )
+                        } else {
+                            (
+                                "This folder could not be loaded".to_string(),
+                                "Could not load this folder.".to_string(),
+                            )
+                        }
+                    } else {
+                        explain(&err)
+                    };
                     state.set_load_error(sentence.into());
                     state.set_load_error_detail(detail.into());
                     // The storage figures come from this same fetch, so a failure here is

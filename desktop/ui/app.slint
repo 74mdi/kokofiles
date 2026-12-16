@@ -556,6 +556,10 @@ component FilesPage inherits Rectangle {
         if (State.load-error != "") : LoadError {
             message: State.load-error;
             detail: State.load-error-detail;
+            // The web puts the second sentence under the first and leaves it there. Here
+            // the detail was behind a toggle, so the files view said one line where the web
+            // says two, and the line it hid is the one that says what to do about it.
+            detail-behind-toggle: false;
             retry => { Logic.refresh(); }
         }
 
