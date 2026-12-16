@@ -85,6 +85,11 @@ pub struct Options {
 
 struct Ctx {
     api: Arc<Api>,
+    /// Which load the screen is waiting for. A request that comes back after a newer one
+    /// has started is stale, and its failure must not paint a banner over a screen the
+    /// newer request already filled: that is how a packaged build showed "the server
+    /// didn't accept this session" across ten files it had just listed.
+    load_seq: std::sync::atomic::AtomicU64,
     designs: Mutex<Value>,
     path: Mutex<String>,
     query: Mutex<String>,
@@ -499,6 +504,7 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     let api = Arc::new(Api::new(&server, saved_cookie));
     let ctx = Arc::new(Ctx {
         api: api.clone(),
+        load_seq: std::sync::atomic::AtomicU64::new(0),
         designs: Mutex::new(Value::Null),
         path: Mutex::new("/".into()),
         query: Mutex::new(String::new()),
@@ -3569,9 +3575,24 @@ fn apply_loaded(ui: &AppWindow, ctx: &Arc<Ctx>, loaded: Loaded) {
     }
 }
 
+/// A load that comes back after a newer one has started is stale: its answer belongs to a
+/// screen the person has already left, and a failure among them must not paint a banner
+/// over a screen the newer load has already filled.
+fn is_stale(seq: u64, current: u64) -> bool {
+    seq != current
+}
+
 fn load_view(ui: &AppWindow, ctx: &Arc<Ctx>) {
     let api = ctx.api.clone();
     let ctx = ctx.clone();
+    let seq = ctx
+        .load_seq
+        .fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+        + 1;
+    let current = {
+        let ctx = ctx.clone();
+        move || !is_stale(seq, ctx.load_seq.load(std::sync::atomic::Ordering::SeqCst))
+    };
     let view = ui.global::<State>().get_view();
     let path = ctx.path.lock().expect("state").clone();
     let query = ctx.query.lock().expect("state").clone();
@@ -3581,23 +3602,36 @@ fn load_view(ui: &AppWindow, ctx: &Arc<Ctx>) {
     spawn(
         ui,
         move || fetch_view(&api, view, &path, &query, &sort, dir),
-        move |ui, result| match result {
-            Ok(loaded) => apply_loaded(ui, &ctx, loaded),
-            Err(err) => {
-                ui.global::<State>().set_list_loading(false);
-                // A failed load is a state, not an event: the list is cleared rather
-                // than left showing rows from before the failure, and the screen says
-                // what went wrong with a way to try again.
-                let state = ui.global::<State>();
-                let (sentence, detail) = explain(&err);
-                state.set_load_error(sentence.into());
-                state.set_load_error_detail(detail.into());
-                // The storage figures come from this same fetch, so a failure here is
-                // why they are missing, and the panel does not have to guess.
-                if view == crate::slint_generatedAppWindow::View::Settings {
-                    state.set_storage_failed(true);
+        move |ui, result| {
+            if !current() {
+                return;
+            }
+            match result {
+                Ok(loaded) => apply_loaded(ui, &ctx, loaded),
+                Err(err) => {
+                    ui.global::<State>().set_list_loading(false);
+                    // A failed load is a state, not an event: the list is cleared rather
+                    // than left showing rows from before the failure, and the screen says
+                    // what went wrong with a way to try again.
+                    let state = ui.global::<State>();
+                    // A 401 while the sign-in screen is up is not a rejection of a session:
+                    // there is no session yet, so there is nothing for the server to reject.
+                    if matches!(err.status, 401 | 403)
+                        && state.get_view() == crate::slint_generatedAppWindow::View::Login
+                    {
+                        clear_list(&state, view);
+                        return;
+                    }
+                    let (sentence, detail) = explain(&err);
+                    state.set_load_error(sentence.into());
+                    state.set_load_error_detail(detail.into());
+                    // The storage figures come from this same fetch, so a failure here is
+                    // why they are missing, and the panel does not have to guess.
+                    if view == crate::slint_generatedAppWindow::View::Settings {
+                        state.set_storage_failed(true);
+                    }
+                    clear_list(&state, view);
                 }
-                clear_list(&state, view);
             }
         },
     );
@@ -5844,5 +5878,22 @@ mod text_overlap_tests {
             problems.iter().all(|p| !p.contains("drawn over")),
             "{problems:?}"
         );
+    }
+}
+
+#[cfg(test)]
+mod stale_load_tests {
+    use super::is_stale;
+
+    #[test]
+    fn the_newest_load_is_the_one_that_paints() {
+        assert!(!is_stale(7, 7));
+    }
+
+    #[test]
+    fn an_older_load_that_finishes_late_is_ignored() {
+        // The sign-in screen's first load failed with 401 after the list had loaded, which
+        // is the banner that sat over ten listed files in the packaged build.
+        assert!(is_stale(6, 7));
     }
 }
