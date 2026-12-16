@@ -250,11 +250,11 @@ jobs:
           $bytes = [System.IO.File]::ReadAllBytes($exe)
           if ($bytes.Length -lt 0x100) { throw "$exe is $($bytes.Length) bytes, too short to hold a PE header" }
           $pe = [System.BitConverter]::ToInt32($bytes, 0x3C)
-          if ($pe -le 0 -or $pe + 70 -ge $bytes.Length) { throw "$exe: the PE header offset 0x$($pe.ToString('X')) does not point inside the file" }
-          if (-not ($bytes[$pe] -eq 0x50 -and $bytes[$pe+1] -eq 0x45)) { throw "$exe: no PE signature at 0x$($pe.ToString('X'))" }
+          if ($pe -le 0 -or $pe + 70 -ge $bytes.Length) { throw "${exe}: the PE header offset 0x$($pe.ToString('X')) does not point inside the file" }
+          if (-not ($bytes[$pe] -eq 0x50 -and $bytes[$pe+1] -eq 0x45)) { throw "${exe}: no PE signature at 0x$($pe.ToString('X'))" }
           $opt = $pe + 24
           $magic = [System.BitConverter]::ToUInt16($bytes, $opt)
-          if ($magic -ne 0x10B -and $magic -ne 0x20B) { throw "$exe: optional header magic 0x$($magic.ToString('X')) is neither PE32 nor PE32+" }
+          if ($magic -ne 0x10B -and $magic -ne 0x20B) { throw "${exe}: optional header magic 0x$($magic.ToString('X')) is neither PE32 nor PE32+" }
           $subsystem = [System.BitConverter]::ToUInt16($bytes, $opt + 68)
           Write-Output "PE optional header 0x$($magic.ToString('X')), subsystem $subsystem"
           # 2 is IMAGE_SUBSYSTEM_WINDOWS_GUI, 3 is IMAGE_SUBSYSTEM_WINDOWS_CUI.
