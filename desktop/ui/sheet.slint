@@ -331,6 +331,12 @@ export component SheetOverlay inherits Rectangle {
                     MonoText { text: State.picker-path; font-size: 11px; overflow: elide; }
                     Card {
                         height: Math.min(320px, State.picker.length * 30px + 2px);
+                        // The rows clip themselves. A 30 px row grid rarely divides the
+                        // height left above the count line, and at 1280 wide the last row
+                        // was drawn over the "N selected" line under it.
+                        Rectangle {
+                            clip: true;
+                            vertical-stretch: 1;
                         ListView {
                             for item[index] in State.picker : Rectangle {
                                 height: 30px;
@@ -355,6 +361,7 @@ export component SheetOverlay inherits Rectangle {
                                 touch := TouchArea { mouse-cursor: pointer; clicked => { Logic.picker-toggle(index); } }
                                 Rectangle { y: parent.height - 1px; height: 1px; width: 100%; background: Theme.line; }
                             }
+                        }
                         }
                     }
                     MonoText { text: "\{State.picker-count} selected"; font-size: 11px; }
