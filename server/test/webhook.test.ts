@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { startTestServer, bytesOf, type Client } from "./helpers.ts";
 import { deliverDue } from "../src/webhooks/dispatch.ts";
 import { verify } from "../src/webhooks/sign.ts";
@@ -103,6 +103,12 @@ describe("endpoint events", () => {
 });
 
 describe("outbound events", () => {
+  // These wait on a real HTTP delivery to a local receiver. On a loaded runner that can
+  // take longer than bun's five second default - it did on 2026-12-17, on a commit that
+  // touched two markdown files - and a timeout here reads as a delivery that never
+  // happened, which is a different and much worse claim.
+  setDefaultTimeout(20000);
+
   test("a file upload delivers a signed event that verifies", async () => {
     received = [];
     nextStatus = 200;
