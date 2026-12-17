@@ -30,14 +30,20 @@ file is what they are written from when he asks for the release.
   then, dropping a file on the window does nothing, and this line is here so nobody has to
   find that out by trying it.
 
-## How it was checked
+## The layout audit is clean, and repeatable
 
-- The layout audit runs at 320x400, 400x360, 400x400, 450x300, 640x430, 900x600 and
-  1280x860 and reports 0 unexplained problems on data it builds itself through the API
-  before the run and removes after it, so the numbers are about the client and not about
-  how full the server happened to be.
+Seven window sizes, one run each: 320x400, 400x360, 400x400, 450x300, 640x430, 900x600 and
+1280x860. Every run reported 0 unexplained problems and 0 known ones, and every run removed
+the 14 items it made. That is the first time this audit can be called clean without a
+caveat, and what makes it repeatable is the fixture: the audit builds its own data through
+the API before the first screen is drawn - files at the root, a folder with files in it,
+three links, two items in the trash - keeps the ids the server returns, and removes exactly
+those afterwards. The same sizes on a server with no shares and an empty trash used to
+report floors that assumed rows, which read as a broken client and was really an empty
+database.
 - It refuses to run at all when more than one process is listening on the server's port,
   because that splits a run between two databases and produced a week of "0 here, 5 there".
 - The desktop's checks: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`,
-  `cargo test`, and the server's `bun test` (46 tests, including three that pin the purge
-  behaviour above).
+  `cargo test`, and the server's `bun test` (including three tests that pin the purge
+  behaviour above). CI is the authority for these: the Linux job on the release commit runs
+  all three.
