@@ -343,6 +343,30 @@ that has the runtime library but not the headers. Windows builds from the same s
 the MSVC toolchain, and CI builds and tests it on `windows-latest` (run 49131848011, both
 jobs green).
 
+**When the small machine cannot link it.** rustc peaks above 2 GB on the crate that
+carries Slint's generated code, and on a 2 GB box the kernel kills it: `cargo check` passes
+and `cargo build` never finishes. Do not spend a run fighting it. Build on a runner and
+display here:
+
+```sh
+git push origin <branch>
+TOKEN=$(cat <token file>)
+curl -X POST -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+  -d '{"ref":"<branch>"}' \
+  https://api.github.com/repos/74mdi/kokofiles/actions/workflows/desktop.yml/dispatches
+# then, once the Linux job is green:
+curl -L -H "Authorization: Bearer $TOKEN" -o art.zip \
+  https://api.github.com/repos/74mdi/kokofiles/actions/artifacts/<artifact id>/zip
+unzip art.zip && chmod +x kfiles-desktop && ./kfiles-desktop --options-probe /tmp/out
+```
+
+The workflow must be dispatched on the branch, not pushed to it: it triggers on `main`
+and on dispatch. The Linux job runs on ubuntu-22.04 for a reason - a binary from
+ubuntu-latest needs a newer glibc than this machine has, and it fails on GLIBC_2.39 before
+printing anything - and its cache step carries a key naming that image, because
+rust-cache's default key does not include the runner image and a 22.04 runner restored
+with 24.04 artifacts fails in clippy with "can't find crate for `slint`".
+
 **Building it on a small machine.** The crate that carries Slint's generated code peaks
 around 1.7 GB of RSS while rustc compiles it, and on a 2 GB box the kernel kills the
 compiler rather than the linker: `dmesg` says "Out of memory: Killed process (rustc)
