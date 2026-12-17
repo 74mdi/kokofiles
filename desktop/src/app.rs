@@ -60,6 +60,10 @@ pub struct Options {
     /// that opens first. Debug builds only, because it empties a trash.
     #[cfg(debug_assertions)]
     pub confirm_probe: Option<PathBuf>,
+    /// `--account-probe DIR`: a new pairing code, copying it, refreshing the device list, and
+    /// signing out and back in. Debug builds only, because it signs the window out.
+    #[cfg(debug_assertions)]
+    pub account_probe: Option<PathBuf>,
     /// `--empty-probe DIR`: create a folder with nothing in it, open it, photograph the
     /// empty state, and remove it again. Debug builds only, because it deletes.
     #[cfg(debug_assertions)]
@@ -706,6 +710,10 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     #[cfg(debug_assertions)]
     if let Some(dir) = opts.confirm_probe.clone() {
         confirm_probe(&ui, &ctx, dir);
+    }
+    #[cfg(debug_assertions)]
+    if let Some(dir) = opts.account_probe.clone() {
+        account_probe(&ui, &ctx, dir);
     }
     #[cfg(debug_assertions)]
     if let Some(dir) = opts.empty_probe.clone() {
@@ -2877,6 +2885,199 @@ fn confirm_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                     let text = lines.lock().expect("state").join("\n");
                     let _ = std::fs::write(dir.join("confirm.txt"), format!("{text}\n"));
                     println!("confirm probe\n{text}");
+                    stopper.stop();
+                    slint::quit_event_loop().ok();
+                }
+            }
+            step.set(n + 1);
+        },
+    );
+}
+
+/// Walks the Connect phone page and the one Settings row that leaves the app: a new pairing
+/// code, copying that code, refreshing the device list, and signing out and back in.
+///
+/// The pairing code is the interesting one, because the server makes a new code every time
+/// it is asked for one, so there is nothing to read back and compare. What can be held to
+/// account is that the page showed a code before the press, that the press replaced it with
+/// a different one in the shape the server mints (ten upper-case hex characters), and that
+/// the clipboard then holds that exact string.
+#[cfg(debug_assertions)]
+fn account_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
+    let _ = std::fs::create_dir_all(&dir);
+    let weak = ui.as_weak();
+    let ctx = ctx.clone();
+    let step = std::cell::Cell::new(0usize);
+    let lines: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+    let before: Arc<Mutex<String>> = Arc::new(Mutex::new(String::new()));
+    let devices_on_server: Arc<Mutex<usize>> = Arc::new(Mutex::new(0));
+    let signed_in: Arc<Mutex<Option<bool>>> = Arc::new(Mutex::new(None));
+    let shots = dir.clone();
+    let timer = std::rc::Rc::new(slint::Timer::default());
+    let stopper = timer.clone();
+    timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(1000),
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let logic = ui.global::<Logic>();
+            let state = ui.global::<State>();
+            let n = step.get();
+            match n {
+                0 => {
+                    logic.invoke_navigate(crate::slint_generatedAppWindow::View::Connect);
+                }
+                1 => {
+                    // What the page shows before anything is pressed, so "it changed" has
+                    // something to be measured against.
+                    let code = state.get_pair_code().to_string();
+                    *before.lock().expect("state") = code.clone();
+                    lines.lock().expect("state").push(format!(
+                        "{} the page shows a pairing code before anything is pressed: {}, {} character(s)",
+                        if !code.is_empty() { "ok" } else { "FAIL" },
+                        !code.is_empty(),
+                        code.len()
+                    ));
+                }
+                2 => {
+                    logic.invoke_new_pair_code();
+                }
+                3 => {
+                    let code = state.get_pair_code().to_string();
+                    let was = before.lock().expect("state").clone();
+                    let shaped = code.len() == 10
+                        && code.chars().all(|c| c.is_ascii_hexdigit())
+                        && code.chars().all(|c| !c.is_ascii_lowercase());
+                    lines.lock().expect("state").push(format!(
+                        "{} a new code after the press: different from the old one {}, ten upper-case hex {}, has-code {}",
+                        if !code.is_empty() && code != was && shaped && state.get_pair_has_code() {
+                            "ok"
+                        } else {
+                            "FAIL"
+                        },
+                        code != was,
+                        shaped,
+                        state.get_pair_has_code()
+                    ));
+                    if let Ok(buffer) = ui.window().take_snapshot() {
+                        if let Some(image) = image::RgbaImage::from_raw(
+                            buffer.width(),
+                            buffer.height(),
+                            buffer.as_bytes().to_vec(),
+                        ) {
+                            let _ = image.save(shots.join("account-new-code.png"));
+                        }
+                    }
+                    logic.invoke_copy_text(code.into());
+                }
+                4 => {
+                    let code = state.get_pair_code().to_string();
+                    let got = arboard::Clipboard::new()
+                        .and_then(|mut clipboard| clipboard.get_text())
+                        .unwrap_or_else(|err| format!("could not read the clipboard: {err}"));
+                    lines.lock().expect("state").push(format!(
+                        "{} copy the code: the clipboard holds what the page shows {}",
+                        if got == code { "ok" } else { "FAIL" },
+                        got == code
+                    ));
+                }
+                5 => {
+                    let api = ctx.api.clone();
+                    let devices_on_server = devices_on_server.clone();
+                    std::thread::spawn(move || {
+                        let (devices, _) = api.devices().unwrap_or_default();
+                        *devices_on_server.lock().expect("state") = devices.len();
+                    });
+                    logic.invoke_refresh_devices();
+                }
+                6 => {
+                    let shown = state.get_devices().row_count();
+                    let server = *devices_on_server.lock().expect("state");
+                    // With no paired device a matching count only proves the list invented
+                    // nothing, so the line says which of the two it was.
+                    lines.lock().expect("state").push(format!(
+                        "{} refresh the device list: {} row(s) against the server's {}{}",
+                        if shown == server { "ok" } else { "FAIL" },
+                        shown,
+                        server,
+                        if server == 0 {
+                            " (the server has none paired, so this proves the list invents none)"
+                        } else {
+                            ""
+                        }
+                    ));
+                }
+                7 => {
+                    logic.invoke_navigate(crate::slint_generatedAppWindow::View::Settings);
+                }
+                8 => {
+                    logic.invoke_sign_out();
+                }
+                9 => {
+                    let api = ctx.api.clone();
+                    let signed_in = signed_in.clone();
+                    let view = state.get_view();
+                    lines.lock().expect("state").push(format!(
+                        "{} sign out: the window is on the login page {}",
+                        if view == crate::slint_generatedAppWindow::View::Login {
+                            "ok"
+                        } else {
+                            "FAIL"
+                        },
+                        view == crate::slint_generatedAppWindow::View::Login
+                    ));
+                    std::thread::spawn(move || {
+                        *signed_in.lock().expect("state") = api.signed_in().ok();
+                    });
+                }
+                10 => {
+                    let server = *signed_in.lock().expect("state");
+                    lines.lock().expect("state").push(format!(
+                        "{} sign out reached the server: it says signed in is {:?}",
+                        if server == Some(false) { "ok" } else { "FAIL" },
+                        server
+                    ));
+                    // Signing back in is part of the check: a probe that left the app
+                    // signed out would hand the next run a broken session.
+                    state.set_username("owner".into());
+                    state.set_password(
+                        std::env::var("KFILES_PROBE_PASSWORD")
+                            .unwrap_or_default()
+                            .into(),
+                    );
+                    logic.invoke_sign_in();
+                }
+                11 => {
+                    // Signing in is a request like any other: read the server a couple of
+                    // beats later, or the read races the login and calls a good sign-in bad.
+                }
+                12 => {
+                    let api = ctx.api.clone();
+                    let signed_in = signed_in.clone();
+                    std::thread::spawn(move || {
+                        *signed_in.lock().expect("state") = api.signed_in().ok();
+                    });
+                }
+                13 => {
+                    let view = state.get_view();
+                    let server = *signed_in.lock().expect("state");
+                    lines.lock().expect("state").push(format!(
+                        "{} sign back in: the window is off the login page {}, the server says signed in is {:?}",
+                        if view != crate::slint_generatedAppWindow::View::Login
+                            && server == Some(true)
+                        {
+                            "ok"
+                        } else {
+                            "FAIL"
+                        },
+                        view != crate::slint_generatedAppWindow::View::Login,
+                        server
+                    ));
+                }
+                _ => {
+                    let text = lines.lock().expect("state").join("\n");
+                    let _ = std::fs::write(dir.join("account.txt"), format!("{text}\n"));
+                    println!("account probe\n{text}");
                     stopper.stop();
                     slint::quit_event_loop().ok();
                 }
