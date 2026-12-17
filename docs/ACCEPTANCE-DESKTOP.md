@@ -78,7 +78,7 @@ are unproven states and missing probes, and they are the next batch's work.
 | Empty folder state | Same | probe:--empty-probe (makes an empty folder through the API, opens it, and the line is in the frame) |
 | Load error state with a retry | Same component | nothing |
 | Pagination past one page of files | Same | Same sentence, "Showing the first N of M items" | built (app.rs:454); not a divergence - the web is not paged either, both show the cap notice; proof needs a folder over the cap |
-| A file whose bytes are gone (410) | Same sentence | probe:--gone-probe uploads its own file, removes that file's blob, presses the row's Download from inside the process and checks the toast carries the server's words ("The stored bytes for this file is missing" is the server's, and the probe matches its own text); frame: gone.png |
+| A file whose bytes are gone (410) | Same sentence | probe:--gone-probe uploads its own file, removes that file's blob, presses the row's Download from inside the process and checks the toast carries the server's own sentence, "The stored bytes for this file are missing."; frame: gone.png |
 
 ## Shares (`/shares`)
 
