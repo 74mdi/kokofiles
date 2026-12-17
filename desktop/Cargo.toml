@@ -1,6 +1,6 @@
 [package]
 name = "kfiles-desktop"
-version = "0.1.11"
+version = "0.1.12"
 edition = "2021"
 description = "KFiles desktop client: Rust and Slint, drawing the web client's design itself"
 license = "MIT"
