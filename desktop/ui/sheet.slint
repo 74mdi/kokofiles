@@ -161,10 +161,14 @@ export component SheetOverlay inherits Rectangle {
         // holds this number against what was drawn and fails when they disagree.
         property <length> fields-height: State.fields.length * 55px
             + max(0, State.fields.length - 1) * 10px;
-        // While a list is open the body carries the room for it, worked out from the
-        // option count and the row height: constants, never a measured rect.
+        // The room an open list needs, worked out from the option count and the row height:
+        // constants, never a measured rect. The numbers are the list's own (menu.slint's
+        // `full`: 6 px of padding at each end and 2 px between rows, over 28 px rows), and
+        // they are the same numbers for the same reason: a reservation that does not match
+        // what is drawn is a strip of empty space, and 184 reserved for a 160 px list was
+        // exactly that.
         property <length> list-room: State.select-open
-            ? State.select-options.length * 32px + max(0, State.select-options.length - 1) * 2px + 16px
+            ? 12px + State.select-options.length * 28px + max(0, State.select-options.length - 1) * 2px
             : 0px;
         // A sheet with no fields is a list or a paragraph, and its own layout is the only
         // thing that knows how tall that is: the message term was added on top and put the
@@ -384,13 +388,21 @@ export component SheetOverlay inherits Rectangle {
                             font-size: 11px;
                             color: Theme.danger;
                         }
+                        // The room for the list goes here, under the field that owns it,
+                        // because that is where the list is drawn. It used to be reserved at
+                        // the end of the body, so the list covered the field below it and the
+                        // reservation showed up as 85 px of empty space above the buttons.
+                        if (field.kind == "options" && State.select-open && State.select-key == field.key) : Rectangle {
+                            height: panel.list-room;
+                            background: transparent;
+                        }
                     }
                 }
 
-                // The room the dialog grows for its list goes here, at the end of the body,
-                // rather than into the sentence above the fields: the sentence is the only
-                // other stretchable child, and it took the whole 184 px and pushed the
-                // ceiling down over the fields.
+                // The room the dialog grows for its list is inside the fields, under the
+                // field whose list is open - see above. It is not here at the end of the
+                // body: that is where it was, and a list drawn under its field then sat
+                // over the field below it while its reservation sat empty at the bottom.
 
                 // Preview: the web's sheet shows the picture and says so when it cannot
                 // show the type (files.ts:451-469). A picture comes from the same 320 px
