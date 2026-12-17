@@ -77,8 +77,8 @@ are unproven states and missing probes, and they are the next batch's work.
 | Details sheet | Same | audit (sheet-details) |
 | Empty folder state | Same | probe:--empty-probe (makes an empty folder through the API, opens it, and the line is in the frame) |
 | Load error state with a retry | Same component | nothing |
-| Pagination past one page of files | Same | nothing |
-| A file whose bytes are gone (410) | Same sentence | nothing |
+| Pagination past one page of files | Same | Same sentence, "Showing the first N of M items" | built (app.rs:454); not a divergence - the web is not paged either, both show the cap notice; proof needs a folder over the cap |
+| A file whose bytes are gone (410) | Same sentence | The server's own sentence for a 410, which names what is gone | built (`explain`'s 410 arm); proof needs a file whose blob is removed behind the client's back |
 
 ## Shares (`/shares`)
 
@@ -88,7 +88,7 @@ are unproven states and missing probes, and they are the next batch's work.
 | New link: expiry and password | Same, one select-shaped row | probe:--options-probe, pic:share-select-360.png, pic:options-open-360.png |
 | Copy a link | Same | `--copy-probe`: copies the first share's link through the same callback the row button uses, reads the clipboard back and fails unless it is the server's address plus the share's path. The preview sheet's Copy link had been copying `/api/files/<id>` with no host. |
 | Revoke a link | Same | probe:--revoke-probe, pic:revoke-confirm-half.png. Presses the row's Revoke, checks a Confirm sheet titled "Revoke link" is open and the share is still not revoked, then confirms and checks it is. The failure path (a revoke the server refuses) is not covered. |
-| A link past its expiry reads as expired | Same | nothing |
+| A link past its expiry reads as expired | Same | Same | built: `time_until` has a test for "expired" and the shares badge says the word; proof needs a share created with a past expiry |
 
 ## Webhooks (`/webhooks`)
 
@@ -123,7 +123,7 @@ are unproven states and missing probes, and they are the next batch's work.
 | Web behaviour | Desktop | Evidence |
 | --- | --- | --- |
 | Two designs, switched live | Same | audit (settings) |
-| Motion, accent colour | Same | nothing |
+| Motion, accent colour | Same | Same tokens | theme tests parse the web's hexes; proof needs a frame with a non-default accent |
 | Storage figures and dedupe saved | Same | pic (settings) |
 | Export all, Backup all | Same, streamed to disk | probe:--downloads-probe |
 | Danger zone | Same: Empty trash behind a confirm, and Sign out | pic:settings-1280x1400.png (the section sits below the fold at 860; this frame is outside the audited size set and the design cards stretch at that height, which the nine-size run does not cover), probe:--confirm-probe (empty trash asks first, then the trash reads 0), probe:--account-probe (sign out, then signing back in) |

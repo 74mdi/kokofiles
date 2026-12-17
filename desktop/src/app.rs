@@ -254,6 +254,16 @@ pub fn explain(err: &crate::api::ApiError) -> (String, String) {
         401 | 403 => "The server didn't accept this session. Sign in again.",
         404 => "That isn't on the server any more.",
         409 => "Something else changed it first. Reload and try again.",
+        // 410 is the server saying the thing itself is gone: the bytes behind a file, an
+        // expired link, an expired pair code. Its own sentence names which, and the web
+        // shows that sentence, so this does too instead of "the server refused that".
+        410 => {
+            if err.message.is_empty() {
+                "That is gone from the server."
+            } else {
+                return (err.message.clone(), detail);
+            }
+        }
         413 => "The server won't take a file that size.",
         500..=599 => "The server ran into a problem handling that.",
         _ => "The server refused that.",
