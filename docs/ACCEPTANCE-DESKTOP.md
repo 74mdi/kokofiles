@@ -136,5 +136,7 @@ Evidence kinds, in descending order of worth:
   with nothing to prove the rule catches it. Those cards cannot hold a free-positioned probe at
   all, because `Card` puts its children in a `VerticalLayout` and Slint refuses to set a child's
   `y` there; that is also why the card probe sits inside the table's header rectangle. The
-  release refusal is still only compiled out - no published AppImage has been read back
-  refusing `--card-clip-probe`.
+  release refusal was read back from the published binary on 0.1.9: the AppImage downloaded
+  from the release page prints `kfiles-desktop 0.1.9` and answers `--card-clip-probe` with
+  `unknown argument: --card-clip-probe`, as it does for `--screenshot`, so the probe is not in
+  a release build.
