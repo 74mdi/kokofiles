@@ -280,6 +280,26 @@ when content passes the viewport.
 Both lines are gone at 320x400 and 400x360, and the frame shows the whole field. The
 remaining lines at those sizes are the coverage floors described above.
 
+## A check's report is not evidence until a frame shows the same thing
+
+Written after `--card-clip-probe`, because the check passed three times while the picture said
+otherwise. The probe draws one control past the files table card's right edge, and the audit
+has to report it as cut. Each of these was green in the audit and wrong on screen:
+
+1. The control was drawn in `Theme.muted`, the card's own surface. Twenty pixels of it sat
+   inside the edge and read as nothing; the forty past the edge were clipped away by the card
+   being tested. The report was right and the frame proved nothing.
+2. Made magenta, it was still a child of the `Card` component, so every instance's rows painted
+   over it. The audit collected the rect and reported the cut; the frame showed a clean card.
+3. Magenta and on top, `x: self.width - 40px` used the bar's own width, so it sat next to the
+   checkbox, well inside the card. The check correctly reported nothing, and only the frame
+   said why.
+
+The rule: when a check is new, or its subject is a pixel, the frame is the evidence and the
+check is the claim. Look at the picture before believing the line. A check that reports the
+right thing about the wrong picture will keep doing so, and the next person reads the line and
+not the picture.
+
 ## What is not covered here
 
 - **Windows**: the same code builds and its tests run on `windows-latest` in CI. Nobody has
