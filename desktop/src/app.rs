@@ -73,6 +73,11 @@ pub struct Options {
     /// that opens first. Debug builds only, because it empties a trash.
     #[cfg(debug_assertions)]
     pub confirm_probe: Option<PathBuf>,
+    /// `--fixture-probe DIR`: delete a trashed folder for good, delete a webhook endpoint and
+    /// revoke a device, each one made by the probe through the API and found by its own id.
+    /// Debug builds only, because it destroys things.
+    #[cfg(debug_assertions)]
+    pub fixture_probe: Option<PathBuf>,
     /// `--account-probe DIR`: a new pairing code, copying it, refreshing the device list, and
     /// signing out and back in. Debug builds only, because it signs the window out.
     #[cfg(debug_assertions)]
@@ -749,6 +754,10 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     #[cfg(debug_assertions)]
     if let Some(dir) = opts.confirm_probe.clone() {
         confirm_probe(&ui, &ctx, dir);
+    }
+    #[cfg(debug_assertions)]
+    if let Some(dir) = opts.fixture_probe.clone() {
+        fixture_probe(&ui, &ctx, dir);
     }
     #[cfg(debug_assertions)]
     if let Some(dir) = opts.account_probe.clone() {
@@ -2917,6 +2926,331 @@ fn confirm_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                     println!("confirm probe\n{text}");
                     stopper.stop();
                     slint::quit_event_loop().ok();
+                }
+            }
+            step.set(n + 1);
+        },
+    );
+}
+
+/// Deletes for good, deletes an endpoint and revokes a device, each one a row this probe
+/// made itself and found by the id the server gave it.
+///
+/// The three rows this covers used to rest on `--destroy-probe`, which pressed the first
+/// row of whatever list it found; that is why it was deleted rather than gated. Here the
+/// fixture is made through the API first (a folder, then trashed; an endpoint; a device
+/// paired by claiming a code of its own), the row about to be pressed is checked to be
+/// that fixture, the sheet that opens is checked to be the one for that action by its
+/// title, and the read-back is the server's list, not the window's.
+#[cfg(debug_assertions)]
+fn fixture_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
+    let _ = std::fs::create_dir_all(&dir);
+    let weak = ui.as_weak();
+    let ctx = ctx.clone();
+    let step = std::cell::Cell::new(0usize);
+    let lines: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    // Named so that nothing another run or another person made can be mistaken for it.
+    let folder_name = format!("fixture-probe-folder-{stamp}");
+    let endpoint_name = format!("fixture-probe-endpoint-{stamp}");
+    let device_name = format!("fixture-probe-device-{stamp}");
+    // Set when a precondition is not exactly what this probe made: it then presses nothing.
+    let refused: Arc<Mutex<bool>> = Arc::new(Mutex::new(false));
+    // folder id, endpoint id, device id, device name
+    let made: Arc<Mutex<(String, String, String, String)>> = Arc::new(Mutex::new((
+        String::new(),
+        String::new(),
+        String::new(),
+        String::new(),
+    )));
+    let shots = dir.clone();
+    let timer = std::rc::Rc::new(slint::Timer::default());
+    let stopper = timer.clone();
+    timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(1000),
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let logic = ui.global::<Logic>();
+            let state = ui.global::<State>();
+            let n = step.get();
+            if *refused.lock().expect("state") && n < 90 {
+                step.set(90);
+                return;
+            }
+            match n {
+                0 => {
+                    let api = ctx.api.clone();
+                    let lines = lines.clone();
+                    let made = made.clone();
+                    let refused = refused.clone();
+                    let folder_name = folder_name.clone();
+                    let endpoint_name = endpoint_name.clone();
+                    let device_name = device_name.clone();
+                    std::thread::spawn(move || {
+                        let folder = api.new_folder("/", &folder_name).unwrap_or_default();
+                        let endpoint = api
+                            .create_endpoint(&endpoint_name, "https://example.invalid/fixture-probe")
+                            .map(|e| e.id)
+                            .unwrap_or_default();
+                        // A device is paired the way a phone pairs: ask for a code, then
+                        // claim that code with a name of this run's own.
+                        let device = api
+                            .pair_qr()
+                            .and_then(|qr| api.claim_pair(&qr.code, &device_name, "linux"))
+                            .unwrap_or_default();
+                        let all = !folder.is_empty() && !endpoint.is_empty() && !device.is_empty();
+                        {
+                            let mut m = made.lock().expect("state");
+                            m.0 = folder.clone();
+                            m.1 = endpoint.clone();
+                            m.2 = device.clone();
+                            m.3 = device_name.clone();
+                        }
+                        let trashed = if folder.is_empty() {
+                            false
+                        } else {
+                            api.trash_folder(&folder).is_ok()
+                        };
+                        let t = api.trash().unwrap_or_default();
+                        let held: Vec<String> = t
+                            .folders
+                            .iter()
+                            .chain(t.files.iter())
+                            .map(|e| e.id.clone())
+                            .collect();
+                        // The folder has to be the only thing this probe put in the trash,
+                        // and it has to be there: a purge row that is not there would pass a
+                        // check that only asks "is it gone".
+                        // Exactly this probe's folder, once. Not "the trash is empty":
+                        // another run that stopped before it pressed leaves its own fixture
+                        // behind, and refusing forever because of a stranger's row would
+                        // make the probe fail for a reason that is not a defect.
+                        let exact = held.iter().filter(|id| **id == folder).count() == 1;
+                        lines.lock().expect("state").push(format!(
+                            "{} fixtures made through the API: a folder {}, an endpoint {}, a paired device {}{}",
+                            if all && exact { "ok" } else { "FAIL" },
+                            trashed,
+                            !endpoint.is_empty(),
+                            !device.is_empty(),
+                            if all && exact {
+                                String::new()
+                            } else {
+                                format!(
+                                    " (ids {:?} {:?} {:?}, trash holds {:?} - refusing to press anything)",
+                                    folder, endpoint, device, held
+                                )
+                            }
+                        ));
+                        if !all || !exact {
+                            *refused.lock().expect("state") = true;
+                        }
+                    });
+                }
+                1 => {
+                    logic.invoke_navigate(crate::slint_generatedAppWindow::View::Trash);
+                }
+                2 => {
+                    let rows: Vec<crate::TrashItem> = state.get_trash().iter().collect();
+                    let folder = made.lock().expect("state").0.clone();
+                    let index = rows.iter().position(|r| r.id == folder);
+                    lines.lock().expect("state").push(format!(
+                        "{} the row about to be deleted for good is this probe's folder: {} of {} row(s), index {:?}",
+                        if index.is_some() { "ok" } else { "FAIL" },
+                        rows.iter().filter(|r| r.id == folder).count(),
+                        rows.len(),
+                        index
+                    ));
+                    if let Some(index) = index {
+                        logic.invoke_purge_item(index as i32);
+                    }
+                }
+                3 => {
+                    // Open, and this confirm rather than another one: pressing Submit on a
+                    // sheet for something else is how a probe lies about what it did.
+                    let open = state.get_sheet() == crate::SheetKind::Confirm;
+                    let title = state.get_sheet_title();
+                    let still_there = {
+                        let rows: Vec<crate::TrashItem> = state.get_trash().iter().collect();
+                        let folder = made.lock().expect("state").0.clone();
+                        rows.iter().any(|r| r.id == folder)
+                    };
+                    lines.lock().expect("state").push(format!(
+                        "{} the delete-forever confirm is open with its own title, and nothing is gone yet: {}, \"{}\", still listed {}",
+                        if open && title == "Delete forever" && still_there {
+                            "ok"
+                        } else {
+                            "FAIL"
+                        },
+                        open,
+                        title,
+                        still_there
+                    ));
+                    shoot_list(&ui, &shots, "fixture-purge-confirm.png");
+                    if !open || title != "Delete forever" {
+                        *refused.lock().expect("state") = true;
+                    } else {
+                        logic.invoke_sheet_submit();
+                    }
+                }
+                4 => {
+                    let api = ctx.api.clone();
+                    let lines = lines.clone();
+                    let made = made.clone();
+                    std::thread::spawn(move || {
+                        let folder = made.lock().expect("state").0.clone();
+                        let t = api.trash().unwrap_or_default();
+                        let gone = !t
+                            .folders
+                            .iter()
+                            .chain(t.files.iter())
+                            .any(|e| e.id == folder);
+                        lines.lock().expect("state").push(format!(
+                            "{} delete for good through the page: the server's trash no longer holds it {}",
+                            if gone { "ok" } else { "FAIL" },
+                            gone
+                        ));
+                    });
+                }
+                5 => {
+                    logic.invoke_navigate(crate::slint_generatedAppWindow::View::Webhooks);
+                }
+                6 => {
+                    let rows: Vec<crate::EndpointItem> = state.get_endpoints().iter().collect();
+                    let endpoint = made.lock().expect("state").1.clone();
+                    let index = rows.iter().position(|r| r.id == endpoint);
+                    lines.lock().expect("state").push(format!(
+                        "{} the endpoint row about to be deleted is this probe's: {} of {} row(s), index {:?}",
+                        if index.is_some() { "ok" } else { "FAIL" },
+                        rows.iter().filter(|r| r.id == endpoint).count(),
+                        rows.len(),
+                        index
+                    ));
+                    if let Some(index) = index {
+                        logic.invoke_delete_endpoint(index as i32);
+                    }
+                }
+                7 => {
+                    let open = state.get_sheet() == crate::SheetKind::Confirm;
+                    let title = state.get_sheet_title();
+                    let there = {
+                        let rows: Vec<crate::EndpointItem> = state.get_endpoints().iter().collect();
+                        let endpoint = made.lock().expect("state").1.clone();
+                        rows.iter().any(|r| r.id == endpoint)
+                    };
+                    lines.lock().expect("state").push(format!(
+                        "{} the delete-endpoint confirm is open with its own title, and nothing is gone yet: {}, \"{}\", still listed {}",
+                        if open && title == "Delete endpoint" && there {
+                            "ok"
+                        } else {
+                            "FAIL"
+                        },
+                        open,
+                        title,
+                        there
+                    ));
+                    shoot_list(&ui, &shots, "fixture-endpoint-confirm.png");
+                    if !open || title != "Delete endpoint" {
+                        *refused.lock().expect("state") = true;
+                    } else {
+                        logic.invoke_sheet_submit();
+                    }
+                }
+                8 => {
+                    let api = ctx.api.clone();
+                    let lines = lines.clone();
+                    let made = made.clone();
+                    std::thread::spawn(move || {
+                        let endpoint = made.lock().expect("state").1.clone();
+                        let gone = !api
+                            .endpoints()
+                            .unwrap_or_default()
+                            .iter()
+                            .any(|e| e.id == endpoint);
+                        lines.lock().expect("state").push(format!(
+                            "{} delete endpoint through the page: the server no longer lists it {}",
+                            if gone { "ok" } else { "FAIL" },
+                            gone
+                        ));
+                    });
+                }
+                9 => {
+                    logic.invoke_navigate(crate::slint_generatedAppWindow::View::Connect);
+                }
+                10 => {
+                    let rows: Vec<crate::DeviceItem> = state.get_devices().iter().collect();
+                    let device = made.lock().expect("state").2.clone();
+                    let index = rows.iter().position(|r| r.id == device);
+                    lines.lock().expect("state").push(format!(
+                        "{} the device row about to be revoked is this probe's: {} of {} row(s), index {:?}",
+                        if index.is_some() { "ok" } else { "FAIL" },
+                        rows.iter().filter(|r| r.id == device).count(),
+                        rows.len(),
+                        index
+                    ));
+                    if let Some(index) = index {
+                        logic.invoke_revoke_device(index as i32);
+                    }
+                }
+                11 => {
+                    let open = state.get_sheet() == crate::SheetKind::Confirm;
+                    let title = state.get_sheet_title();
+                    let detail = state.get_sheet_message();
+                    let name = made.lock().expect("state").3.clone();
+                    // The confirm has to say which device loses access, by name.
+                    let names_it = detail.contains(&name);
+                    lines.lock().expect("state").push(format!(
+                        "{} the revoke-device confirm is open, with its own title and the device's name: {}, \"{}\", names it {}",
+                        if open && title == "Revoke device" && names_it {
+                            "ok"
+                        } else {
+                            "FAIL"
+                        },
+                        open,
+                        title,
+                        names_it
+                    ));
+                    shoot_list(&ui, &shots, "fixture-device-confirm.png");
+                    if !open || title != "Revoke device" || !names_it {
+                        *refused.lock().expect("state") = true;
+                    } else {
+                        logic.invoke_sheet_submit();
+                    }
+                }
+                12 => {
+                    let api = ctx.api.clone();
+                    let lines = lines.clone();
+                    let made = made.lock().expect("state").clone();
+                    std::thread::spawn(move || {
+                        let (_, _, device, _) = made;
+                        let devices = api.devices().map(|(d, _)| d).unwrap_or_default();
+                        // The server keeps the row and marks it revoked, so the read-back is
+                        // that mark, not the row's absence.
+                        let revoked = devices
+                            .iter()
+                            .find(|d| d.id == device)
+                            .map(|d| d.revoked_at.is_some())
+                            .unwrap_or(false);
+                        lines.lock().expect("state").push(format!(
+                            "{} revoke device through the page: the server has it marked revoked {}",
+                            if revoked { "ok" } else { "FAIL" },
+                            revoked
+                        ));
+                    });
+                }
+                _ => {
+                    let text = lines.lock().expect("state").join("\n");
+                    let _ = std::fs::write(dir.join("fixtures.txt"), format!("{text}\n"));
+                    println!("fixture probe\n{text}");
+                    let failed = text.contains("FAIL");
+                    stopper.stop();
+                    slint::quit_event_loop().ok();
+                    if failed {
+                        std::process::exit(1);
+                    }
                 }
             }
             step.set(n + 1);

@@ -724,6 +724,21 @@ impl Api {
         self.json_post::<PairQr>("/api/pair/qr", &serde_json::json!({}))
     }
 
+    /// Pairs a device the way a phone does: a code from the server, then a claim carrying
+    /// a name this run made up. Returns the id of the device it created, so a probe has
+    /// something it owns to revoke.
+    pub fn claim_pair(&self, code: &str, name: &str, platform: &str) -> Result<String> {
+        #[derive(Deserialize)]
+        struct Resp {
+            device_id: String,
+        }
+        let resp: Resp = self.json_post(
+            "/api/pair/claim",
+            &serde_json::json!({ "code": code, "name": name, "platform": platform }),
+        )?;
+        Ok(resp.device_id)
+    }
+
     pub fn devices(&self) -> Result<(Vec<Device>, String)> {
         #[derive(Deserialize)]
         struct Resp {

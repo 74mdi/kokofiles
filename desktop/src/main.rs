@@ -73,6 +73,8 @@ fn main() {
     #[cfg(debug_assertions)]
     let mut confirm_probe: Option<PathBuf> = None;
     #[cfg(debug_assertions)]
+    let mut fixture_probe: Option<PathBuf> = None;
+    #[cfg(debug_assertions)]
     let mut account_probe: Option<PathBuf> = None;
     #[cfg(debug_assertions)]
     let mut settings_probe: Option<PathBuf> = None;
@@ -163,6 +165,8 @@ fn main() {
             "--webhooks-probe" => webhooks_probe = args.next().map(PathBuf::from),
             #[cfg(debug_assertions)]
             "--confirm-probe" => confirm_probe = args.next().map(PathBuf::from),
+            #[cfg(debug_assertions)]
+            "--fixture-probe" => fixture_probe = args.next().map(PathBuf::from),
             #[cfg(debug_assertions)]
             "--account-probe" => account_probe = args.next().map(PathBuf::from),
             #[cfg(debug_assertions)]
@@ -318,6 +322,8 @@ fn main() {
         keys_probe,
         #[cfg(debug_assertions)]
         confirm_probe,
+        #[cfg(debug_assertions)]
+        fixture_probe,
         #[cfg(debug_assertions)]
         account_probe,
         #[cfg(debug_assertions)]
