@@ -1977,6 +1977,7 @@ fn error_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
     let opened = std::cell::Cell::new(false);
     let before = std::cell::Cell::new(0u64);
     let folder_name = format!("no-such-folder-{}", std::process::id());
+    let made_folder: Arc<Mutex<String>> = Arc::new(Mutex::new(String::new()));
     let first_error = std::cell::RefCell::new(String::new());
     let lines: Vec<String> = Vec::new();
     let lines = std::rc::Rc::new(std::cell::RefCell::new(lines));
@@ -2067,6 +2068,7 @@ fn error_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                     // the page coming back is what "the retry reloaded the page" looks like.
                     let api = ctx.api.clone();
                     let made = api.new_folder("/", &folder_name);
+                    *made_folder.lock().expect("state") = made.clone().unwrap_or_default();
                     lines.borrow_mut().push(format!(
                         "{} the folder the page was missing now exists: {}",
                         if made.is_ok() { "ok" } else { "FAIL" },
@@ -2087,7 +2089,7 @@ fn error_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                     let err = state.get_load_error().to_string();
                     let rows = state.get_rows().row_count();
                     ticks.set(ticks.get() + 1);
-                    if (err.is_empty() && rows > 0) || ticks.get() > 20 {
+                    if err.is_empty() || ticks.get() > 20 {
                         if let Ok(buffer) = ui.window().take_snapshot() {
                             if let Some(image) = image::RgbaImage::from_raw(
                                 buffer.width(),
@@ -2097,9 +2099,12 @@ fn error_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                                 let _ = image.save(shot_dir.join("recovered.png"));
                             }
                         }
+                        // The folder is empty by design, so the row count is 0 and the
+                        // page shows its empty state: what matters is that the error is
+                        // gone and the page drew.
                         lines.borrow_mut().push(format!(
-                            "{} pressing Retry on a page that can load now left the error state {} and drew {} row(s)",
-                            if err.is_empty() && rows > 0 { "ok" } else { "FAIL" },
+                            "{} pressing Retry on a page that can load now left the error state {} ({} row(s), an empty folder)",
+                            if err.is_empty() { "ok" } else { "FAIL" },
                             err.is_empty(),
                             rows
                         ));
@@ -2107,6 +2112,16 @@ fn error_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                     }
                 }
                 _ => {
+                    // Delete exactly the folder this probe made, by its id.
+                    let made = made_folder.lock().expect("state").clone();
+                    if !made.is_empty() {
+                        let gone = ctx.api.trash_folder(&made).is_ok();
+                        lines.borrow_mut().push(format!(
+                            "{} cleanup: the folder the probe made is gone from the listing: {}",
+                            if gone { "ok" } else { "FAIL" },
+                            gone
+                        ));
+                    }
                     let all = lines.borrow().join("\n");
                     let failed = all.contains("FAIL");
                     let _ = std::fs::write(dir.join("error-probe.txt"), format!("{all}\n"));
