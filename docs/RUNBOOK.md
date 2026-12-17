@@ -495,3 +495,16 @@ on 8787. Point the client at it and use any probe:
 The session file is per server, so copy the signed-in `~/.config/kfiles/session.json` into the
 `HOME` you run with and change its `server` field to the proxy's address; otherwise the client
 correctly shows its sign-in page and the probe measures nothing.
+
+## Photographing a screen while its request is out
+
+`--slow-walk DIR` visits Shares, Webhooks, Connect, Trash and Settings, shoots each one half a
+second after the navigation, then waits for the loading flag to actually change before shooting
+the loaded state, printing what it saw at each shot. Run it through the proxy above. A screen
+that never stops loading is named rather than waited on (20 s), and the loaded shot is only
+taken when the client itself says it is loaded - a frame on a timer measures the timer.
+
+`--token-double-probe DIR` opens the token sheet, presses its button twice half a second apart,
+and prints how many tokens the server holds afterwards; it deletes the ids it made, and only
+those. Against the proxy this is the check that a second press cannot quietly create a second
+token, which is what it did before `bd0bf1f`.

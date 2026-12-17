@@ -183,5 +183,15 @@ in `docs/RUNBOOK.md`).
 - **A first request that cannot be answered is an error on the app, not a sign-out.** The same
   build keeps the files page open, names the failure and offers the reload every failed load
   has.
-- **What is still wrong:** while that first request hangs, the sidebar storage line reads
-  "Storage unavailable". It says what it knows, but it reads as a failure rather than a wait.
+- **The storage line says it is waiting, not that it is broken.** With no figure yet the rail
+  used to print "Storage unavailable" during the seconds before anything had failed; it now says
+  it is waiting and keeps "unavailable" for an answer that came back wrong.
+- **The pairing card says which it is.** An empty box under "PAIRING CODE" with a live copy
+  button read as "there is no code"; it now says "Waiting for the server" or "No code yet", and
+  the copy button only exists when there is a code.
+- **A second press on the token sheet makes nothing.** The sheet stays open while its request is
+  out, and its button stayed live: on a slow link a second press made a second token whose secret
+  was never shown. Proven by count, same probe both ways: 2 tokens before `bd0bf1f`, 1 after.
+- **What is still unproven here:** the buttons on the Files screen (download, zip, move, trash)
+  close their sheet before the request, so a second press has nothing to press, but nothing yet
+  counts what a double press sends there.
