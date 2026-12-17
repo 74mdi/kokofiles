@@ -56,6 +56,10 @@ pub struct Options {
     /// has to read "some" rather than "none".
     #[cfg(debug_assertions)]
     pub select_probe: Option<PathBuf>,
+    /// `--gone-probe DIR`: upload a file, delete its stored bytes behind the server's back,
+    /// press that row's Download, and photograph what the page says.
+    #[cfg(debug_assertions)]
+    pub gone_probe: Option<PathBuf>,
     /// `--error-probe DIR`: point the client at a server that is not there, photograph the
     /// load error, press Retry, and check the retry really went out again.
     #[cfg(debug_assertions)]
@@ -846,6 +850,10 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     #[cfg(debug_assertions)]
     if let Some(dir) = opts.error_probe.clone() {
         error_probe(&ui, &ctx, dir);
+    }
+    #[cfg(debug_assertions)]
+    if let Some(dir) = opts.gone_probe.clone() {
+        gone_probe(&ui, &ctx, dir);
     }
     #[cfg(debug_assertions)]
     if let Some(dir) = opts.revoke_probe.clone() {
@@ -2127,6 +2135,177 @@ fn error_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                     let _ = std::fs::write(dir.join("error-probe.txt"), format!("{all}\n"));
                     for line in lines.borrow().iter() {
                         eprintln!("error probe: {line}");
+                    }
+                    stopper.stop();
+                    if failed {
+                        std::process::exit(1);
+                    }
+                }
+            }
+        },
+    );
+}
+
+/// `--gone-probe DIR`: a file whose stored bytes are gone.
+///
+/// The server answers 410 with its own sentence for this - "The stored bytes for this file
+/// are missing" - and the point of the row is that the client shows that sentence rather than
+/// "the server refused that". The probe uploads its own file, removes the blob from the data
+/// directory named by `KFILES_DATA_DIR` (the same variable the server is started with), then
+/// presses the row's Download from inside the process, because a synthetic click on a row is
+/// not something a headless run can land.
+#[cfg(debug_assertions)]
+fn gone_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
+    let _ = std::fs::create_dir_all(&dir);
+    let ctx = ctx.clone();
+    let weak = ui.as_weak();
+    let step = std::cell::Cell::new(0usize);
+    let ticks = std::cell::Cell::new(0usize);
+    let lines: std::rc::Rc<std::cell::RefCell<Vec<String>>> =
+        std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let name = format!("gone-probe-{}.txt", std::process::id());
+    let made: Arc<Mutex<(String, String)>> = Arc::new(Mutex::new((String::new(), String::new())));
+    let timer = std::rc::Rc::new(slint::Timer::default());
+    let stopper = timer.clone();
+    let shot_dir = dir.clone();
+    let name2 = name.clone();
+    timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(800),
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let state = ui.global::<State>();
+            match step.get() {
+                0 => {
+                    // A file of our own, so the probe can only ever remove its own bytes.
+                    let path = std::env::temp_dir().join(&name2);
+                    let bytes = format!("gone probe {} bytes\n", name2);
+                    let _ = std::fs::write(&path, bytes.as_bytes());
+                    let mut progress = |_f: f64| {};
+                    match ctx.api.upload_file(&path, "/", &mut progress) {
+                        Ok(report) => {
+                            let sha = {
+                                use sha2::Digest;
+                                let mut h = sha2::Sha256::new();
+                                h.update(bytes.as_bytes());
+                                format!("{:x}", h.finalize())
+                            };
+                            *made.lock().expect("state") = (report.id.clone(), sha);
+                            lines.borrow_mut().push(format!(
+                                "ok the probe's own file is on the server: {} ({} bytes)",
+                                report.id, bytes.len()
+                            ));
+                            ui.global::<Logic>().invoke_refresh();
+                            step.set(1);
+                            ticks.set(0);
+                        }
+                        Err(err) => {
+                            lines.borrow_mut().push(format!(
+                                "FAIL could not upload the probe's file: {}",
+                                err.message
+                            ));
+                            step.set(9);
+                        }
+                    }
+                }
+                1 => {
+                    ticks.set(ticks.get() + 1);
+                    if state.get_rows().row_count() > 0 || ticks.get() > 20 {
+                        let (id, sha) = made.lock().expect("state").clone();
+                        let root = std::env::var("KFILES_DATA_DIR").unwrap_or_default();
+                        if root.is_empty() {
+                            lines.borrow_mut().push(
+                                "FAIL KFILES_DATA_DIR is not set, so the probe cannot reach the bytes"
+                                    .to_string(),
+                            );
+                            step.set(9);
+                            return;
+                        }
+                        let blob = std::path::Path::new(&root)
+                            .join("files")
+                            .join(&sha[0..2])
+                            .join(&sha[2..4])
+                            .join(&sha);
+                        let gone = std::fs::remove_file(&blob).is_ok();
+                        lines.borrow_mut().push(format!(
+                            "{} the file's stored bytes were removed from the data directory: {}",
+                            if gone { "ok" } else { "FAIL" },
+                            blob.display()
+                        ));
+                        let _ = id;
+                        step.set(2);
+                        ticks.set(0);
+                    }
+                }
+                2 => {
+                    // The row for the probe's file, by id.
+                    let (id, _) = made.lock().expect("state").clone();
+                    let rows = state.get_rows();
+                    let mut index = None;
+                    for i in 0..rows.row_count() {
+                        if let Some(row) = rows.row_data(i) {
+                            if row.id == id.as_str() {
+                                index = Some(i);
+                            }
+                        }
+                    }
+                    match index {
+                        Some(i) => {
+                            ui.global::<Logic>().invoke_download_row(i as i32);
+                            step.set(3);
+                            ticks.set(0);
+                        }
+                        None => {
+                            lines.borrow_mut().push(
+                                "FAIL the probe's file is not in the list, so nothing could be pressed"
+                                    .to_string(),
+                            );
+                            step.set(9);
+                        }
+                    }
+                }
+                3 => {
+                    ticks.set(ticks.get() + 1);
+                    let said = state.get_toast_text().to_string();
+                    let shown = state.get_toast_visible();
+                    if (shown && said.contains("stored bytes")) || ticks.get() > 15 {
+                        if let Ok(buffer) = ui.window().take_snapshot() {
+                            if let Some(image) = image::RgbaImage::from_raw(
+                                buffer.width(),
+                                buffer.height(),
+                                buffer.as_bytes().to_vec(),
+                            ) {
+                                let _ = image.save(shot_dir.join("gone.png"));
+                            }
+                        }
+                        lines.borrow_mut().push(format!(
+                            "{} pressing Download on a file whose bytes are gone says the server's own sentence: {} ({:?})",
+                            if said.contains("stored bytes") { "ok" } else { "FAIL" },
+                            said.contains("stored bytes"),
+                            said
+                        ));
+                        step.set(4);
+                    }
+                }
+                4 => {
+                    // Clean up the row this probe made, by its id.
+                    let (id, _) = made.lock().expect("state").clone();
+                    if !id.is_empty() {
+                        let trashed = ctx.api.trash_file(&id).is_ok();
+                        lines.borrow_mut().push(format!(
+                            "{} cleanup: the probe's file is out of the listing: {}",
+                            if trashed { "ok" } else { "FAIL" },
+                            trashed
+                        ));
+                    }
+                    step.set(9);
+                }
+                _ => {
+                    let all = lines.borrow().join("\n");
+                    let failed = all.contains("FAIL");
+                    let _ = std::fs::write(dir.join("gone-probe.txt"), format!("{all}\n"));
+                    for line in lines.borrow().iter() {
+                        eprintln!("gone probe: {line}");
                     }
                     stopper.stop();
                     if failed {
