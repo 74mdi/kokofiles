@@ -665,7 +665,7 @@ component FilesPage inherits Rectangle {
             y: 0px;
             width: 100%;
             height: Math.min(32px + State.rows.length * Theme.row-height, table-box.height);
-            Rectangle {
+            header := Rectangle {
                 height: 32px;
                 background: Theme.surface2;
                 HorizontalLayout {
@@ -690,7 +690,7 @@ component FilesPage inherits Rectangle {
                     // magenta because nothing else in this UI is. The card clips, so the frame
                     // shows a bar that stops dead at its border while the rect runs on past it.
                     if (Probe.clip-probe) : Rectangle {
-                        x: self.width - 40px;
+                        x: header.width - 40px;
                         y: 6px;
                         width: 80px;
                         height: 18px;
