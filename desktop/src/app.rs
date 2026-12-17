@@ -562,7 +562,14 @@ fn preview_image(preview: &Preview) -> slint::Image {
     slint::Image::from_rgba8(buffer)
 }
 
+/// How many listing requests the window has made. The search probe reads it either side of a
+/// typed query: one request per keystroke and one request per search look the same on screen.
+#[cfg(debug_assertions)]
+static LIST_REQUESTS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 fn refresh_files(ui: &AppWindow, ctx: &Arc<Ctx>) {
+    #[cfg(debug_assertions)]
+    LIST_REQUESTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let api = ctx.api.clone();
     let path = ctx.path.lock().expect("state").clone();
     let query = ctx.query.lock().expect("state").clone();
@@ -5598,6 +5605,7 @@ fn search_probe(ui: &AppWindow, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
     let step = std::cell::Cell::new(0usize);
+    let before = std::cell::Cell::new(0u64);
     let timer = std::rc::Rc::new(slint::Timer::default());
     let stopper = timer.clone();
     timer.start(
@@ -5619,10 +5627,24 @@ fn search_probe(ui: &AppWindow, dir: PathBuf) {
             };
             match n {
                 0 => {
-                    ui.global::<State>().set_query("zebra".into());
-                    ui.global::<Logic>().invoke_search("zebra".into());
+                    // Typed one character at a time, the way a person types it.
+                    before.set(LIST_REQUESTS.load(std::sync::atomic::Ordering::Relaxed));
+                    for (i, ch) in "zebra".char_indices() {
+                        let typed = &"zebra"[..=i];
+                        ui.global::<State>().set_query(typed.into());
+                        ui.global::<Logic>().invoke_search(typed.into());
+                        let _ = ch;
+                    }
                 }
-                1 => shot("search-no-results.png"),
+                1 => {
+                    let made =
+                        LIST_REQUESTS.load(std::sync::atomic::Ordering::Relaxed) - before.get();
+                    eprintln!(
+                        "search probe: typing 5 characters made {} listing request(s)",
+                        made
+                    );
+                    shot("search-no-results.png");
+                }
                 _ => {
                     shot("search-cleared.png");
                     stopper.stop();
