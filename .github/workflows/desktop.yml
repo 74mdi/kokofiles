@@ -59,6 +59,22 @@ jobs:
         working-directory: desktop
         run: cargo test
 
+      # The binary itself, for a machine that cannot link it. The sandbox this client
+      # was built on has 2 GB and rustc peaks above that on the crate carrying Slint's
+      # generated code, so a UI change was checked by compiling it here and running the
+      # probe on a machine that can only display. This makes that a route rather than a
+      # favour: dispatch this workflow on a branch, download the artifact, run it.
+      - name: build the client
+        working-directory: desktop
+        run: cargo build
+
+      - name: upload the Linux binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: kfiles-desktop-linux
+          path: desktop/target/debug/kfiles-desktop
+          if-no-files-found: error
+
   windows:
     name: "Windows: build and tests"
     runs-on: windows-latest
