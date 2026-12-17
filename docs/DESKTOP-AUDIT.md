@@ -204,8 +204,22 @@ is not its chrome - the buttons and the scroll bar are still held against the pa
 only while the body actually scrolls: a body whose content already fits its viewport excuses
 nothing, or a row past its edge would be excused and really be cut off. Two tests hold both
 halves: `content_in_a_scrolling_body_is_not_clipped_but_its_chrome_is` and
-`a_body_that_does_not_scroll_excuses_nothing`. At 400x360 and at 1280x860 the audit now
-reports 0 unexplained and 0 known.
+`a_body_that_does_not_scroll_excuses_nothing`. At 400x360 and at 1280x860 the audit reported
+0 unexplained and 0 known on the day that was written.
+
+**That number is not reproducible, and this paragraph says so rather than repeating it.**
+Run on 17 December against the same server data, the same sizes gave 0 at 900x600 and
+1280x860, and 3 to 5 at 320x400, 400x360, 400x400, 450x300 and 640x430; a second run at
+640x430 in the same minute gave 0. The problems in the failing runs are coverage-floor
+lines (`files-error reported 9 controls, floor is 10`, `shares reported 4 controls, floor is
+9`), which means the capture measured a screen in its error or empty state rather than with
+its rows. So the run currently measures how fast the server answered as much as it measures
+the client.
+
+The fix is a fixture the audit builds itself: a known set of files, folders, a trashed item,
+a share and a token, made before the run and removed after, so the screens are the same on
+every machine and every run. Until that exists, no release note may say "0 unexplained": it
+may say which sizes were run, on what data, and what came out.
 
 ## What is not covered here
 
