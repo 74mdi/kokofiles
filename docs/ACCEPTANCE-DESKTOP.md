@@ -124,15 +124,14 @@ Evidence kinds, in descending order of worth:
 
 ## Known issues, with numbers
 
-- **The card check is proven on a card, not on a page that went wrong.** With
-  `--card-clip-probe` the debug build draws one control 40 px past every card's right edge; the
-  audit then reports 7 of them, by name and with the card's box, and the same build without the
-  flag reports 0 on all twelve screens at 900x600 and 1280x860. That is the check catching a
-  control a real card cuts, on screen. It is not yet a defect that reached a person, and the
-  flag is refused by a release build only because it is compiled out with the other probes -
-  that refusal has not been read back from a published AppImage. The probe covers one card,
-  the files table, so it proves the check catches a cut control; it does not survey every card,
-  and a card the probe never touches could cut a control without anyone seeing it. The grid cells still clip
-  (`desktop/ui/app.slint:477`) and report no rect of their own, so a file tile cut by its cell
-  is outside every check: the cells would have to report themselves before the check could see
-  them.
+- **The clip check is proven on two containers, not on every one.** `Card` and the grid's file
+  cell both report themselves and are judged by the same rule, and `--card-clip-probe` draws a
+  control past each: the card bar and the tile stripe are both reported by name (7 and 10 of
+  them respectively on the fixture) and the same build without the flag reports 0 on all
+  twelve screens at 900x600 and 1280x860. The cell was the gap that mattered - file tiles are
+  what a person looks at most on that screen - and it is closed: `files-grid` reports 63
+  controls where it reported 53 before the cell published. What is left is scope, not a
+  defect: the probe draws on the files table and the grid, so a sheet, a settings card or a
+  panel the probe never touches could cut a control and this list would still read closed. The
+  release refusal is also still only compiled out - no published AppImage has been read back
+  refusing `--card-clip-probe`.
