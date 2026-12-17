@@ -2496,6 +2496,10 @@ fn webhooks_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
     // The ids the server returned, so the cleanup deletes exactly what this probe made and
     // nothing else that happens to share its name.
     let made_token: Arc<Mutex<String>> = Arc::new(Mutex::new(String::new()));
+    // What the sheet's Copy button was asked to put on the clipboard, so the next tick can
+    // read it back. This proves the client wrote the right string, not that a person's
+    // desktop pastes it: no probe can press paste in another application.
+    let copied: Arc<Mutex<String>> = Arc::new(Mutex::new(String::new()));
     let made_endpoint: Arc<Mutex<String>> = Arc::new(Mutex::new(String::new()));
     let timer = std::rc::Rc::new(slint::Timer::default());
     let stopper = timer.clone();
@@ -2582,6 +2586,10 @@ fn webhooks_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                         // The frame is taken before the sheet closes, because the sheet is
                         // the only place this curl exists.
                         let _ = shot(&ui, &shot_dir, "token-created.png");
+                        // The button a person presses, with the string the sheet shows.
+                        *copied.lock().expect("state") = curl_shown.clone();
+                        ui.global::<Logic>()
+                            .invoke_copy_text(curl_shown.clone().into());
                         ui.global::<Logic>().invoke_sheet_close();
                     }
                     let api = ctx.api.clone();
@@ -2665,6 +2673,26 @@ fn webhooks_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                         drawn.describe()
                     ));
                     ui.global::<Logic>().invoke_close_log();
+                    // The Copy button's own string, read back one tick after it was asked
+                    // to write it.
+                    let wanted = copied.lock().expect("state").clone();
+                    let got = arboard::Clipboard::new()
+                        .and_then(|mut clipboard| clipboard.get_text())
+                        .unwrap_or_else(|err| format!("could not read the clipboard: {err}"));
+                    lines.lock().expect("state").push(format!(
+                        "{} the token sheet's Copy put its curl on the clipboard: {} character(s), {}",
+                        if !wanted.is_empty() && got == wanted {
+                            "ok"
+                        } else {
+                            "FAIL"
+                        },
+                        got.chars().count(),
+                        if got == wanted {
+                            "identical to what the sheet showed".to_string()
+                        } else {
+                            format!("clipboard holds {got:?}, the sheet showed {wanted:?}")
+                        }
+                    ));
                 }
                 5 => {
                     // The audit row for this page covers enable, disable and delete as well
