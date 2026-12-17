@@ -124,14 +124,13 @@ Evidence kinds, in descending order of worth:
 
 ## Known issues, with numbers
 
-- **The card check has no deliberately clipped control to prove it on.** The audit now
-  reports a visible control that is not wholly inside the `Card` it sits in, unless a scroll
-  area inside that card can reach it (`card_clip_problems` in `desktop/src/app.rs`, with six
-  tests). The sheets keep their own rule, which knows the body scrolls, and a rect that
-  contains the card is the card's parent rather than its content. On the build from
-  `d4a3ff5`, the audit reports 0 problems on all twelve screens at 900x600 and 1280x860. What
-  is missing is the other half of the proof: a control deliberately drawn past a card's edge,
-  on screen, so the check can be seen to catch one - the six tests use rects written by hand.
-  Until that exists the check is unproven against the window it judges, which is why this
-  entry stays. The grid cells also clip (`desktop/ui/app.slint:477`) and report no rect of
-  their own, so a file tile cut by its cell is still outside every check.
+- **The card check is proven on a card, not on a page that went wrong.** With
+  `--card-clip-probe` the debug build draws one control 40 px past every card's right edge; the
+  audit then reports 7 of them, by name and with the card's box, and the same build without the
+  flag reports 0 on all twelve screens at 900x600 and 1280x860. That is the check catching a
+  control a real card cuts, on screen. It is not yet a defect that reached a person, and the
+  flag is refused by a release build only because it is compiled out with the other probes -
+  that refusal has not been read back from a published AppImage. The grid cells still clip
+  (`desktop/ui/app.slint:477`) and report no rect of their own, so a file tile cut by its cell
+  is outside every check: the cells would have to report themselves before the check could see
+  them.
