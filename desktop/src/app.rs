@@ -21,6 +21,10 @@ pub struct Options {
     /// and photograph what the trash page says about it.
     #[cfg(debug_assertions)]
     pub trash_notice_probe: Option<PathBuf>,
+    /// `--card-clip-probe`: draw a control past a real card's edge, so the card check can be
+    /// seen to catch one. Off by default, and the flag does not exist in a release build.
+    #[cfg(debug_assertions)]
+    pub card_clip_probe: bool,
     /// `--audit-fixture`: make the rows the layout audit measures, before the capture,
     /// and remove exactly those afterwards. Off by default: a review shot should not
     /// write anything to the server.
@@ -589,6 +593,14 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     });
 
     let ui = AppWindow::new()?;
+    // The card check is only worth having if it can be seen to catch a control that a card
+    // really cuts, so this flag draws one past a real card's edge. The flag is compiled out
+    // of a release build, which refuses it rather than ignoring it.
+    #[cfg(debug_assertions)]
+    if opts.card_clip_probe {
+        ui.global::<crate::slint_generatedAppWindow::Probe>()
+            .set_clip_probe(true);
+    }
     {
         let state = ui.global::<State>();
         state.set_server(server.clone().into());

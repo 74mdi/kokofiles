@@ -430,4 +430,7 @@ export global Probe {
     // if nothing moved. Without this a static page reports almost nothing, which is
     // exactly when the picture is taken.
     in-out property <int> tick: 0;
+    // Set by `--card-clip-probe` only. Draws a control past a card's edge so the card check
+    // can be seen to catch one; a release build has no flag that sets it.
+    in-out property <bool> clip-probe: false;
 }

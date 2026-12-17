@@ -293,6 +293,18 @@ export component Card inherits Rectangle {
     background: Theme.surface;
     clip: true;
 
+    // Debug only: a control that hangs 40 px past this card's right edge, so the audit's
+    // card check has something real to catch. Nothing sets `clip-probe` in a release build.
+    if (Probe.clip-probe) : Rectangle {
+        x: root.width - 20px;
+        y: 6px;
+        width: 60px;
+        height: 18px;
+        background: Theme.muted;
+        out property <string> at: "\{Probe.tick}:\{self.visible ? 1 : 0}:\{State.view-tag}:\{self.absolute-position.x / 1px},\{self.absolute-position.y / 1px},\{self.width / 1px},\{self.height / 1px}";
+        changed at => { Probe.node("ClipProbe|" + self.at); }
+    }
+
     VerticalLayout {
         @children
     }

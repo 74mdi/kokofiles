@@ -77,6 +77,8 @@ fn main() {
     #[cfg(debug_assertions)]
     let mut trash_notice_probe: Option<PathBuf> = None;
     #[cfg(debug_assertions)]
+    let mut card_clip_probe = false;
+    #[cfg(debug_assertions)]
     let mut fixture_probe: Option<PathBuf> = None;
     #[cfg(debug_assertions)]
     let mut save_probe: Option<PathBuf> = None;
@@ -173,6 +175,8 @@ fn main() {
             "--confirm-probe" => confirm_probe = args.next().map(PathBuf::from),
             #[cfg(debug_assertions)]
             "--audit-fixture" => audit_fixture = true,
+            #[cfg(debug_assertions)]
+            "--card-clip-probe" => card_clip_probe = true,
             #[cfg(debug_assertions)]
             "--trash-notice-probe" => trash_notice_probe = args.next().map(PathBuf::from),
             #[cfg(debug_assertions)]
@@ -336,6 +340,8 @@ fn main() {
         confirm_probe,
         #[cfg(debug_assertions)]
         audit_fixture,
+        #[cfg(debug_assertions)]
+        card_clip_probe,
         #[cfg(debug_assertions)]
         trash_notice_probe,
         #[cfg(debug_assertions)]
