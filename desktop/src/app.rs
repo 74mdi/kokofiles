@@ -5239,6 +5239,87 @@ fn clipped_problems(
     out
 }
 
+/// A control cut off by the card it sits in.
+///
+/// `Card` clips, and the audit used to check only the sheet's panel: a control past a card's
+/// edge was invisible to it, which is the one class of defect the list of known issues still
+/// had in it. A control that is inside a scroll area inside that card is reachable by
+/// scrolling and is not cut off, so a card with a scroll area in it excuses the content that
+/// scroll area holds - the same rule the sheet's body gets.
+#[cfg(debug_assertions)]
+fn card_clip_problems(rects: &[Rect], flicks: &[String]) -> Vec<String> {
+    const EXEMPT: [&str; 6] = [
+        "Card",
+        "Page",
+        "SheetPanel",
+        "SheetBody",
+        "SelectMenu",
+        "SortMenu",
+    ];
+    // (x, y, width, viewport height, content height): a control inside the content is
+    // reachable even when it starts below the viewport, which is what scrolling is for.
+    let boxes: Vec<(f32, f32, f32, f32, f32)> = flicks
+        .iter()
+        .filter_map(|line| {
+            let (_, rest) = line.split_once('|')?;
+            let n = flick_numbers(rest);
+            if n.len() < 7 {
+                return None;
+            }
+            Some((n[3], n[4], n[5], n[6], n[1]))
+        })
+        .collect();
+    let inside = |r: (f32, f32, f32, f32), b: (f32, f32, f32, f32)| {
+        r.0 >= b.0 - 1.0
+            && r.1 >= b.1 - 1.0
+            && r.0 + r.2 <= b.0 + b.2 + 1.0
+            && r.1 + r.3 <= b.1 + b.3 + 1.0
+    };
+    let overlaps = |r: (f32, f32, f32, f32), b: (f32, f32, f32, f32)| {
+        r.0 < b.0 + b.2 && b.0 < r.0 + r.2 && r.1 < b.1 + b.3 && b.1 < r.1 + r.3
+    };
+    let cards: Vec<(f32, f32, f32, f32)> = rects
+        .iter()
+        .filter(|r| r.1 && r.3 == "Card" && r.6 > 0.0 && r.7 > 0.0)
+        .map(|r| (r.4, r.5, r.6, r.7))
+        .collect();
+    let mut out = Vec::new();
+    for r in rects {
+        if !r.1 || r.6 <= 0.0 || r.7 <= 0.0 || EXEMPT.iter().any(|n| r.3 == *n) {
+            continue;
+        }
+        let rect = (r.4, r.5, r.6, r.7);
+        // The card this control is in: the smallest one that touches it, so a card inside a
+        // card is judged by the inner one.
+        let card = cards.iter().filter(|c| overlaps(rect, **c)).min_by(|a, b| {
+            (a.2 * a.3)
+                .partial_cmp(&(b.2 * b.3))
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
+        let Some(card) = card else { continue };
+        if inside(rect, *card) {
+            continue;
+        }
+        // Reachable by scrolling inside this card is not cut off.
+        let reachable = boxes.iter().any(|b| {
+            let viewport = (b.0, b.1, b.2, b.3);
+            inside(viewport, *card)
+                && rect.0 >= b.0 - 1.0
+                && rect.0 + rect.2 <= b.0 + b.2 + 1.0
+                && rect.1 >= b.1 - 1.0
+                && rect.1 + rect.3 <= b.1 + b.4 + 1.0
+        });
+        if reachable {
+            continue;
+        }
+        out.push(format!(
+            "{} at {:.0},{:.0} {:.0}x{:.0} is cut by the card it sits in ({:.0},{:.0} {:.0}x{:.0})",
+            r.3, r.4, r.5, r.6, r.7, card.0, card.1, card.2, card.3
+        ));
+    }
+    out
+}
+
 /// A body taller than its viewport has to say so. Without a visible affordance the
 /// overflow is cut off by the clip and nothing on screen suggests there is more, which is
 /// how a form's password field sat below the fold of a sheet that looked complete.
@@ -5912,6 +5993,7 @@ fn capture(
                                 body,
                             ));
                         }
+                        problems.extend(card_clip_problems(&collected, &flicks.borrow()));
                         problems.extend(overflow_problems(&flicks.borrow(), &collected));
                         problems.extend(sheet_size_problems(&collected, &flicks.borrow()));
                         problems.extend(missing_report_problems(&collected, &flicks.borrow()));
@@ -8989,7 +9071,7 @@ mod stale_load_tests {
 
 #[cfg(test)]
 mod clipped_text_tests {
-    use super::{rect_problems, Rect};
+    use super::{card_clip_problems, rect_problems, Rect};
 
     fn text(name: &str, x: f32, y: f32, w: f32, h: f32) -> Rect {
         (
@@ -9032,5 +9114,96 @@ mod clipped_text_tests {
         let problems = rect_problems(&rects, 1280.0, 860.0, false, &[]);
         assert_eq!(problems.len(), 1, "{problems:?}");
         assert!(problems[0].contains("drawn over"), "{problems:?}");
+    }
+
+    // A control cut off by the card it sits in: the class of defect the audit could not see,
+    // because it only knew about the sheet's panel.
+    #[test]
+    fn a_control_inside_its_card_is_not_reported() {
+        let rects = vec![
+            (
+                1,
+                true,
+                "files".to_string(),
+                "Card".to_string(),
+                100.0,
+                100.0,
+                400.0,
+                200.0,
+            ),
+            (
+                1,
+                true,
+                "files".to_string(),
+                "TEXT-Label".to_string(),
+                120.0,
+                120.0,
+                80.0,
+                17.0,
+            ),
+        ];
+        assert!(card_clip_problems(&rects, &[]).is_empty());
+    }
+
+    #[test]
+    fn a_control_cut_by_its_card_is_reported_by_name() {
+        let rects = vec![
+            (
+                1,
+                true,
+                "files".to_string(),
+                "Card".to_string(),
+                100.0,
+                100.0,
+                400.0,
+                200.0,
+            ),
+            // Half of it is past the card's right edge.
+            (
+                1,
+                true,
+                "files".to_string(),
+                "Btn[Share]".to_string(),
+                450.0,
+                150.0,
+                80.0,
+                34.0,
+            ),
+        ];
+        let problems = card_clip_problems(&rects, &[]);
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert!(problems[0].contains("Btn[Share]"), "{problems:?}");
+        assert!(problems[0].contains("cut by the card"), "{problems:?}");
+    }
+
+    #[test]
+    fn a_control_reachable_by_scrolling_inside_the_card_is_not_reported() {
+        let rects = vec![
+            (
+                1,
+                true,
+                "files".to_string(),
+                "Card".to_string(),
+                100.0,
+                100.0,
+                400.0,
+                200.0,
+            ),
+            (
+                1,
+                true,
+                "files".to_string(),
+                "Btn[Last row]".to_string(),
+                120.0,
+                280.0,
+                80.0,
+                34.0,
+            ),
+        ];
+        // A scroll area inside the card that holds the row and can reveal it.
+        let flicks = vec!["files|1:200,400,400,110,110,380,190".to_string()];
+        assert!(card_clip_problems(&rects, &flicks).is_empty());
+        // The same control with nothing to scroll: reported.
+        assert_eq!(card_clip_problems(&rects, &[]).len(), 1);
     }
 }
