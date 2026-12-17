@@ -390,6 +390,31 @@ export component SheetOverlay inherits Rectangle {
                 // show the type (files.ts:451-469). A picture comes from the same 320 px
                 // thumbnail the grid uses, so no new decoder is needed; text, PDF and
                 // video are not previewed here and fall into the sentence.
+                // A token's secret is shown here and nowhere else, so this sheet is the
+                // one place the curl exists: the web says the same sentence and prints the
+                // same line (webhooks.ts:229-236).
+                if (State.sheet == SheetKind.token-made) : Rectangle {
+                    background: Theme.surface2;
+                    border-radius: Theme.radius;
+                    height: 240px;
+                    clip: true;
+                    Flickable {
+                        width: 100%;
+                        height: 100%;
+                        content-width: self.width;
+                        content-height: token-block.preferred-height + 24px;
+                        token-block := VerticalLayout {
+                            padding: 12px;
+                            MonoText {
+                                text: State.token-curl;
+                                font-size: 12px;
+                                vertical-alignment: top;
+                                horizontal-alignment: left;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+                }
                 if (State.sheet == SheetKind.preview) : VerticalLayout {
                     spacing: 10px;
                     if (State.preview-kind == "image") : Image {
@@ -507,10 +532,15 @@ export component SheetOverlay inherits Rectangle {
                 Rectangle { horizontal-stretch: 1; background: transparent; }
                 // The preview sheet has no Cancel: the web's has Copy link and Download
                 // only, and its X closes it (files.ts:474-477).
-                if (State.sheet != SheetKind.preview) : Btn {
+                if (State.sheet != SheetKind.preview && State.sheet != SheetKind.token-made) : Btn {
                     horizontal-stretch: 0;
                     text: "Cancel";
                     clicked => { Logic.sheet-close(); }
+                }
+                if (State.sheet == SheetKind.token-made) : Btn {
+                    horizontal-stretch: 0;
+                    text: "Copy";
+                    clicked => { Logic.copy-text(State.token-curl); }
                 }
                 if (State.sheet == SheetKind.preview) : Btn {
                     horizontal-stretch: 0;

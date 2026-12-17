@@ -2345,6 +2345,24 @@ fn webhooks_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                     ui.global::<Logic>().invoke_sheet_submit();
                 }
                 3 => {
+                    // The secret is sent once and never again, so what this presses next
+                    // depends on the sheet that carries it having opened: a client that
+                    // drops it has made a token no bot can use.
+                    // The sheet, and then whether the curl in it carries the secret the
+                    // server actually stored. A check that only asks "is there a string
+                    // after /hook/" passes when the secret was dropped and the template's
+                    // own tail is all that is left, which is what the first version of
+                    // this check did.
+                    let state = ui.global::<State>();
+                    let sheet_open = state.get_sheet() == crate::SheetKind::TokenMade;
+                    let sheet_title = state.get_sheet_title().to_string();
+                    let curl_shown = state.get_token_curl().to_string();
+                    if sheet_open {
+                        // The frame is taken before the sheet closes, because the sheet is
+                        // the only place this curl exists.
+                        let _ = shot(&ui, &shot_dir, "token-created.png");
+                        ui.global::<Logic>().invoke_sheet_close();
+                    }
                     let api = ctx.api.clone();
                     let lines = lines.clone();
                     let before = before.clone();
@@ -2353,8 +2371,27 @@ fn webhooks_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                     let ui2 = ui.as_weak();
                     std::thread::spawn(move || {
                         let tokens = api.tokens().unwrap_or_default();
-                        let found = tokens.iter().any(|t| t.name == token_name);
+                        let mine = tokens.iter().find(|t| t.name == token_name);
+                        let found = mine.is_some();
                         let count = tokens.len();
+                        // The server keeps the first ten characters of the secret as the
+                        // token's prefix and hands the whole secret over once. The curl
+                        // shown must contain that prefix: anything less and the secret was
+                        // dropped between the response and the sheet.
+                        let prefix = mine.map(|t| t.prefix.clone()).unwrap_or_default();
+                        let carries_secret = !prefix.is_empty()
+                            && curl_shown.contains(&prefix)
+                            && curl_shown.contains("whk_")
+                            && !curl_shown.contains("<token>");
+                        lines.lock().expect("state").push(format!(
+                            "{} the token sheet opened with the curl in it, carrying the secret the server stored: open {}, title {:?}, prefix {:?} in the curl {}, no placeholder left {}",
+                            if sheet_open && carries_secret { "ok" } else { "FAIL" },
+                            sheet_open,
+                            sheet_title,
+                            prefix,
+                            curl_shown.contains(&prefix),
+                            !curl_shown.contains("<token>")
+                        ));
                         let base = before.lock().expect("state").0;
                         lines.lock().expect("state").push(format!(
                             "{} token created through the page: server has {} (was {}){}",
@@ -2686,7 +2723,7 @@ fn confirm_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                         let b = api.new_folder("/", &gone).unwrap_or_default();
                         let token = api
                             .create_token(&token_name, "/")
-                            .map(|t| t.id)
+                            .map(|(t, _)| t.id)
                             .unwrap_or_default();
                         let made_all = !a.is_empty() && !b.is_empty() && !token.is_empty();
                         {
@@ -6536,6 +6573,53 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
     // The walk costs one round trip per folder, so it runs off the UI thread and the
     // sheet's button says "Checking" while it does; the sheet stays open either way,
     // because the refusal belongs under the field it is about.
+    // A token's secret is shown once and never again, so creating one opens the sheet
+    // that carries it. The web does the same (webhooks.ts:227-238): "Token created", the
+    // sentence about it being stored as a hash, and the curl with the secret in it.
+    if kind == crate::SheetKind::TokenNew {
+        let maker = api.clone();
+        let after = ctx.clone();
+        // The curl's placeholder is replaced with the server this window is signed in to,
+        // not with whatever the Connect page last showed.
+        let base = api.base();
+        let token_name = if name.trim().is_empty() {
+            "bot".to_string()
+        } else {
+            name.clone()
+        };
+        let typed_folder = field_value(ui, "path");
+        let folder = if typed_folder.is_empty() {
+            "/".to_string()
+        } else {
+            typed_folder.clone()
+        };
+        spawn(
+            ui,
+            move || maker.create_token(&token_name, &folder),
+            move |ui, result| match result {
+                Ok((token, secret)) => {
+                    let curl = token
+                        .curl
+                        .replace("$KFILES_URL", &base)
+                        .replace("<token>", &secret);
+                    ui.global::<State>().set_token_curl(curl.into());
+                    open_form(
+                        ui,
+                        crate::SheetKind::TokenMade,
+                        "Token created",
+                        "This is the only time the token is shown. It is stored as a hash.",
+                        "Done",
+                        false,
+                        Vec::new(),
+                    );
+                    load_view(ui, &after);
+                }
+                Err(err) => refuse(ui, "name", &err.message),
+            },
+        );
+        return;
+    }
+
     if kind == crate::SheetKind::Move {
         let typed = field_value(ui, "path");
         let from = path.clone();
@@ -6555,7 +6639,6 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
         );
         return;
     }
-    let dest = field_value(ui, "path");
     let password = field_value(ui, "password");
     let expires = field_value(ui, "expires");
     let url = field_value(ui, "url");
@@ -6593,15 +6676,8 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
             let share = api.create_share(&target, hours, &password)?;
             Ok(format!("Link created: /s/{}", share.slug))
         }),
-        crate::SheetKind::TokenNew => Box::new(move || {
-            let folder = if dest.is_empty() {
-                "/".to_string()
-            } else {
-                dest.clone()
-            };
-            api.create_token(&name, &folder)?;
-            Ok("Token created".to_string())
-        }),
+        // Tokens never come through here: the secret is sent once and never again, so the
+        // create path opens its own sheet with the curl in it. See the TokenNew arm above.
         crate::SheetKind::EndpointNew => Box::new(move || {
             api.create_endpoint(&name, &url)?;
             Ok("Endpoint created".to_string())

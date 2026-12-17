@@ -69,9 +69,9 @@ Evidence kinds, in descending order of worth:
 | Web behaviour | Desktop | Evidence |
 | --- | --- | --- |
 | List of tokens with scope and expiry | Same | audit (webhooks) |
-| New token, shown once | Same | nothing |
-| Copy a token | Same | nothing |
-| Revoke | Same | nothing |
+| New token, shown once | Same: the sheet says the token is shown once and stored as a hash, and prints the curl with the secret in it | probe:--webhooks-probe (creating one opens that sheet and the curl carries the prefix the server stored; with the secret dropped between the response and the sheet the same line fails by name), pic:token-created.png |
+| Copy a token | The sheet's Copy button calls the same clipboard call the rest of the client uses | nothing yet: no probe reads the clipboard back for this button |
+| Revoke | Same, behind a confirm that names the token | probe:--confirm-probe (deletes its own token through the confirm and reads the server's list back) |
 | Delivery log / last status | Same | probe:--webhooks-probe (the sheet draws the server's own row) |
 
 ## Connect (`/connect`)

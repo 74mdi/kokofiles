@@ -643,19 +643,19 @@ impl Api {
         Ok(self.json::<Resp>("/api/webhooks/tokens")?.tokens)
     }
 
-    pub fn create_token(&self, name: &str, path: &str) -> Result<Token> {
+    /// The token and its secret. The secret is only ever sent once, by this call: the
+    /// server stores a hash, so a client that drops it has made a token nobody can use.
+    pub fn create_token(&self, name: &str, path: &str) -> Result<(Token, String)> {
         #[derive(Deserialize)]
         struct Resp {
             token: Token,
-            #[allow(dead_code)]
             secret: String,
         }
-        Ok(self
-            .json_post::<Resp>(
-                "/api/webhooks/tokens",
-                &serde_json::json!({ "name": name, "path": path }),
-            )?
-            .token)
+        let resp: Resp = self.json_post(
+            "/api/webhooks/tokens",
+            &serde_json::json!({ "name": name, "path": path }),
+        )?;
+        Ok((resp.token, resp.secret))
     }
 
     pub fn set_token_enabled(&self, id: &str, enabled: bool) -> Result<()> {

@@ -30,6 +30,9 @@ export enum SheetKind {
     picker,
     share-new,
     token-new,
+    // The sheet a new token opens: its secret is shown once, so the curl carrying it is
+    // the whole body and there is nothing to edit.
+    token-made,
     endpoint-new,
     accent,
 }
@@ -317,6 +320,9 @@ export global State {
     // The preview sheet's Copy link target, the way the web builds it:
     // `${location.origin}${api.downloadUrl(id)}` (files.ts:475).
     in-out property <string> preview-link: "";
+    // The curl for a token that was just made, secret and all. Empty for every other
+    // sheet.
+    in-out property <string> token-curl: "";
     in-out property <bool> preview-password: false;
 
     // Toast
