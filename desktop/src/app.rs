@@ -1963,6 +1963,7 @@ fn error_probe(ui: &AppWindow, dir: PathBuf) {
     let ticks = std::cell::Cell::new(0usize);
     let saw_attempt = std::cell::Cell::new(false);
     let opened = std::cell::Cell::new(false);
+    let before = std::cell::Cell::new(0u64);
     let first_error = std::cell::RefCell::new(String::new());
     let lines: Vec<String> = Vec::new();
     let lines = std::rc::Rc::new(std::cell::RefCell::new(lines));
@@ -2017,6 +2018,7 @@ fn error_probe(ui: &AppWindow, dir: PathBuf) {
                             "ok the page says the load failed: {:?}",
                             err
                         ));
+                        before.set(LOAD_VIEW_CALLS.load(std::sync::atomic::Ordering::Relaxed));
                         ui.global::<Logic>().invoke_refresh();
                         step.set(1);
                     } else if ticks.get() > 40 {
@@ -2029,9 +2031,10 @@ fn error_probe(ui: &AppWindow, dir: PathBuf) {
                     ticks.set(ticks.get() + 1);
                 }
                 1 => {
-                    // Either the error clears or the loading flag rises: both mean the
-                    // handler did more than return.
-                    if state.get_list_loading() || state.get_load_error().is_empty() {
+                    // A 404 comes back faster than this timer, so the loading flag can rise
+                    // and fall between two ticks. The loader's own count is the fact: it was
+                    // recorded before the press and is read again here.
+                    if LOAD_VIEW_CALLS.load(std::sync::atomic::Ordering::Relaxed) > before.get() {
                         saw_attempt.set(true);
                     }
                     ticks.set(ticks.get() + 1);
@@ -2042,7 +2045,7 @@ fn error_probe(ui: &AppWindow, dir: PathBuf) {
                 2 => {
                     let err = state.get_load_error().to_string();
                     lines.borrow_mut().push(format!(
-                        "{} pressing Retry asked again: the page left the error state after the press {}, and is back in it {}",
+                        "{} pressing Retry asked the page to load again: the loader ran again {}, and the page is still in the error state {}",
                         if saw_attempt.get() && !err.is_empty() { "ok" } else { "FAIL" },
                         saw_attempt.get(),
                         !err.is_empty()
@@ -6747,7 +6750,16 @@ fn is_stale(seq: u64, current: u64) -> bool {
     seq != current
 }
 
+/// How many times the view loader has run. The error probe reads it either side of a Retry:
+/// a 404 comes back faster than the probe's own tick, so watching for the loading flag to
+/// rise catches nothing, and a check that cannot see the attempt would pass a Retry wired to
+/// nothing.
+#[cfg(debug_assertions)]
+static LOAD_VIEW_CALLS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 fn load_view(ui: &AppWindow, ctx: &Arc<Ctx>) {
+    #[cfg(debug_assertions)]
+    LOAD_VIEW_CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let api = ctx.api.clone();
     let ctx = ctx.clone();
     let seq = ctx
