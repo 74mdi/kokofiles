@@ -123,7 +123,7 @@ are unproven states and missing probes, and they are the next batch's work.
 | Web behaviour | Desktop | Evidence |
 | --- | --- | --- |
 | Two designs, switched live | Same | audit (settings) |
-| Motion, accent colour | Same | Same tokens | theme tests parse the web's hexes; proof needs a frame with a non-default accent |
+| Motion, accent colour | Same | Same tokens | probe:--design-probe switches to the other design through the design card's own callback, reads the accent the window draws and holds it against the accent the server sent for that design (trove draws #18181B, the server says #18181B), then switches back; frame: design.png |
 | Storage figures and dedupe saved | Same | pic (settings) |
 | Export all, Backup all | Same, streamed to disk | probe:--downloads-probe |
 | Danger zone | Same: Empty trash behind a confirm, and Sign out | pic:settings-1280x1400.png (the section sits below the fold at 860; this frame is outside the audited size set and the design cards stretch at that height, which the nine-size run does not cover), probe:--confirm-probe (empty trash asks first, then the trash reads 0), probe:--account-probe (sign out, then signing back in) |
