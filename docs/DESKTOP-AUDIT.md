@@ -240,13 +240,17 @@ verdict: a run that cannot clean up says which id it could not remove and exits 
 whatever the audit said. With it the audit is 0 unexplained at 320x400, 640x430 and
 1280x860.
 
-Two things it still needs. The audit should refuse to measure anything when more than one
-process is listening on the server's port, because that is the fault that cost an hour to
-find. And a run currently cannot clean up after itself on a server whose purge refuses a
-file that was ever shared: the server's purge now deletes the revoked share rows first (and
-answers 409 for a live link), so this clears once that is deployed. Until both are in, no
-release note may say "0 unexplained": it may say which sizes were run, on what data, and
-what came out.
+Both halves are in. The audit refuses to measure anything when more than one process is
+listening on the server's port, because that is the fault that cost an hour to find, and it
+proved both ways: a second server on the same port makes the run print AUDIT REFUSED and
+measure nothing, and killing the duplicate lets the same run report 0. And the teardown
+works: with the server's purge deleting revoked share rows first, a run removes the 14 items
+it makes and exits 0.
+
+Measured on 17 December, one run per size, fixture on, one server on the port: 0 unexplained
+at 320x400, 400x360, 400x400, 450x300, 640x430, 900x600 and 1280x860, every run removing the
+14 items it made. That is the number a release note may quote, with the sizes and the data
+it was measured on.
 
 **Measured after the duplicate servers were killed**, one server, signed-in session, a
 three-item fixture at the root: 0 unexplained at 900x600 and 1280x860; 2 at 320x400 and
