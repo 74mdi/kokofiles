@@ -618,6 +618,11 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     } else {
         opts.server.clone()
     };
+    // A session on disk is not a session the server has confirmed, but it is enough to
+    // open the app. The first request is in flight for as long as the server takes, and
+    // a sign-in form on the screen while it runs tells a signed-in person they are not
+    // signed in - for every slow answer, not only a broken one.
+    let resume_from_disk = saved_cookie.is_some();
     let api = Arc::new(Api::new(&server, saved_cookie));
     let ctx = Arc::new(Ctx {
         api: api.clone(),
@@ -769,7 +774,14 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     wire_more(&ui, &ctx);
     wire_actions(&ui, &ctx);
     wire_rest(&ui, &ctx);
-    initial_load(&ui, &ctx);
+    if resume_from_disk {
+        // Open on the files page with its loading state, so the window shows the app
+        // working rather than a form to fill in again.
+        let state = ui.global::<State>();
+        state.set_view(View::Files);
+        state.set_list_loading(true);
+    }
+    initial_load(&ui, &ctx, resume_from_disk);
 
     #[cfg(debug_assertions)]
     if let Some(dir) = opts.screenshot.clone() {
@@ -1154,25 +1166,29 @@ fn wire(ui: &AppWindow, ctx: &Arc<Ctx>) {
     }
 }
 
-fn initial_load(ui: &AppWindow, ctx: &Arc<Ctx>) {
+fn initial_load(ui: &AppWindow, ctx: &Arc<Ctx>, resume_from_disk: bool) {
     let api = ctx.api.clone();
     let ctx = ctx.clone();
     spawn(
         ui,
         move || {
             let designs = api.design_json().unwrap_or(Value::Null);
-            if !api.signed_in().unwrap_or(false) {
-                return (designs, None);
-            }
-            match api.me() {
-                Ok(me) => {
-                    let listing = api.list("/", "", "name", "asc").ok();
-                    (designs, Some((me, listing)))
-                }
-                Err(_) => (designs, None),
+            match api.signed_in() {
+                // The server answered: either there is a session to restore or there is not.
+                Ok(true) => match api.me() {
+                    Ok(me) => {
+                        let listing = api.list("/", "", "name", "asc").ok();
+                        (designs, Some((me, listing)), None)
+                    }
+                    Err(err) => (designs, None, Some(err)),
+                },
+                Ok(false) => (designs, None, None),
+                // The question could not be asked. That is not the server rejecting a
+                // session, so it must not be reported as one.
+                Err(err) => (designs, None, Some(err)),
             }
         },
-        move |ui, (designs, session)| {
+        move |ui, (designs, session, failure)| {
             *ctx.designs.lock().expect("state") = designs;
             match session {
                 Some((me, listing)) => {
@@ -1188,6 +1204,21 @@ fn initial_load(ui: &AppWindow, ctx: &Arc<Ctx>) {
                     // screen already wears the server's design.
                     let settings = crate::api::Settings::default();
                     crate::theme::apply(ui, &ctx.designs.lock().expect("state"), &settings);
+                    let state = ui.global::<State>();
+                    state.set_list_loading(false);
+                    match failure {
+                        // A saved session whose first request failed is not a sign-out.
+                        // Keep the app open on the error it can name, with the reload
+                        // that every failed load has, instead of asking for a password
+                        // that was never the problem.
+                        Some(err) if resume_from_disk => {
+                            let (sentence, detail) = explain(&err);
+                            state.set_view(View::Files);
+                            state.set_load_error(sentence.into());
+                            state.set_load_error_detail(detail.into());
+                        }
+                        _ => state.set_view(View::Login),
+                    }
                 }
             }
         },
