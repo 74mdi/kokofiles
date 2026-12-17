@@ -56,6 +56,10 @@ pub struct Options {
     /// has to read "some" rather than "none".
     #[cfg(debug_assertions)]
     pub select_probe: Option<PathBuf>,
+    /// `--error-probe DIR`: point the client at a server that is not there, photograph the
+    /// load error, press Retry, and check the retry really went out again.
+    #[cfg(debug_assertions)]
+    pub error_probe: Option<PathBuf>,
     /// `--preview-probe DIR`: open the preview sheet on the first file and photograph it.
     #[cfg(debug_assertions)]
     pub preview_probe: Option<PathBuf>,
@@ -828,6 +832,10 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     #[cfg(debug_assertions)]
     if let Some(dir) = opts.copy_probe.clone() {
         copy_probe(&ui, dir);
+    }
+    #[cfg(debug_assertions)]
+    if let Some(dir) = opts.error_probe.clone() {
+        error_probe(&ui, dir);
     }
     #[cfg(debug_assertions)]
     if let Some(dir) = opts.revoke_probe.clone() {
@@ -1937,6 +1945,98 @@ fn revoke_probe(ui: &AppWindow, dir: PathBuf) {
 /// back. The API hands back a path, so what lands on the clipboard is the thing to check:
 /// "/s/abc" pastes into a message as nothing a person can open.
 #[cfg(debug_assertions)]
+/// `--error-probe DIR`: the load error, and whether Retry actually asks again.
+///
+/// Point the client at a port nothing listens on. The page has to say so, and pressing
+/// Retry has to start another attempt - which is only worth asserting if something is seen
+/// to change, so the probe watches for the loading flag or for the error clearing between
+/// the press and the next failure.
+#[cfg(debug_assertions)]
+fn error_probe(ui: &AppWindow, dir: PathBuf) {
+    let _ = std::fs::create_dir_all(&dir);
+    let weak = ui.as_weak();
+    let step = std::cell::Cell::new(0usize);
+    let ticks = std::cell::Cell::new(0usize);
+    let saw_attempt = std::cell::Cell::new(false);
+    let first_error = std::cell::RefCell::new(String::new());
+    let lines: Vec<String> = Vec::new();
+    let lines = std::rc::Rc::new(std::cell::RefCell::new(lines));
+    let timer = std::rc::Rc::new(slint::Timer::default());
+    let stopper = timer.clone();
+    let shot_dir = dir.clone();
+    timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(300),
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let state = ui.global::<State>();
+            match step.get() {
+                0 => {
+                    let err = state.get_load_error().to_string();
+                    if !err.is_empty() {
+                        *first_error.borrow_mut() = err.clone();
+                        if let Ok(buffer) = ui.window().take_snapshot() {
+                            if let Some(image) = image::RgbaImage::from_raw(
+                                buffer.width(),
+                                buffer.height(),
+                                buffer.as_bytes().to_vec(),
+                            ) {
+                                let _ = image.save(shot_dir.join("load-error.png"));
+                            }
+                        }
+                        lines.borrow_mut().push(format!(
+                            "ok the page says the load failed: {:?}",
+                            err
+                        ));
+                        ui.global::<Logic>().invoke_refresh();
+                        step.set(1);
+                    } else if ticks.get() > 40 {
+                        lines.borrow_mut().push(format!(
+                            "FAIL no load error appeared against a server that is not there ({} ticks)",
+                            ticks.get()
+                        ));
+                        step.set(9);
+                    }
+                    ticks.set(ticks.get() + 1);
+                }
+                1 => {
+                    // Either the error clears or the loading flag rises: both mean the
+                    // handler did more than return.
+                    if state.get_list_loading() || state.get_load_error().is_empty() {
+                        saw_attempt.set(true);
+                    }
+                    ticks.set(ticks.get() + 1);
+                    if ticks.get() > 25 {
+                        step.set(2);
+                    }
+                }
+                2 => {
+                    let err = state.get_load_error().to_string();
+                    lines.borrow_mut().push(format!(
+                        "{} pressing Retry asked again: the page left the error state after the press {}, and is back in it {}",
+                        if saw_attempt.get() && !err.is_empty() { "ok" } else { "FAIL" },
+                        saw_attempt.get(),
+                        !err.is_empty()
+                    ));
+                    step.set(9);
+                }
+                _ => {
+                    let all = lines.borrow().join("\n");
+                    let failed = all.contains("FAIL");
+                    let _ = std::fs::write(dir.join("error-probe.txt"), format!("{all}\n"));
+                    for line in lines.borrow().iter() {
+                        eprintln!("error probe: {line}");
+                    }
+                    stopper.stop();
+                    if failed {
+                        std::process::exit(1);
+                    }
+                }
+            }
+        },
+    );
+}
+
 fn copy_probe(ui: &AppWindow, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
