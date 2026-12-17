@@ -2237,6 +2237,10 @@ fn webhooks_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
     // "something happened".
     let hits: Arc<Mutex<usize>> = Arc::new(Mutex::new(0));
     let endpoint_hits: Arc<Mutex<usize>> = Arc::new(Mutex::new(0));
+    // The ids the server returned, so the cleanup deletes exactly what this probe made and
+    // nothing else that happens to share its name.
+    let made_token: Arc<Mutex<String>> = Arc::new(Mutex::new(String::new()));
+    let made_endpoint: Arc<Mutex<String>> = Arc::new(Mutex::new(String::new()));
     let timer = std::rc::Rc::new(slint::Timer::default());
     let stopper = timer.clone();
     // The directory is cloned into each capture: a closure that borrows it cannot outlive
@@ -2309,6 +2313,7 @@ fn webhooks_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                     let api = ctx.api.clone();
                     let lines = lines.clone();
                     let before = before.clone();
+                    let made_token = made_token.clone();
                     let hits = hits.clone();
                     let ui2 = ui.as_weak();
                     std::thread::spawn(move || {
@@ -2334,6 +2339,7 @@ fn webhooks_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                         if let Some(token) = tokens.iter().find(|t| t.name == token_name) {
                             let n = api.token_log(&token.id).map(|v| v.len()).unwrap_or(0);
                             *hits.lock().expect("state") = n;
+                            *made_token.lock().expect("state") = token.id.clone();
                         }
                         let _ = slint::invoke_from_event_loop(move || {
                             if let Some(ui) = ui2.upgrade() {
@@ -2368,9 +2374,58 @@ fn webhooks_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                     ui.global::<Logic>().invoke_close_log();
                 }
                 5 => {
-                    ui.global::<Logic>().invoke_new_endpoint();
+                    // The audit row for this page covers enable, disable and delete as well
+                    // as create, so the probe walks the toggle. It reads the list's first row
+                    // first: pressing a button on a row the probe did not create would test
+                    // the button and change someone else's token.
+                    let first = ui.global::<State>().get_tokens().row_data(0);
+                    let ours = first.map(|t| t.name == token_name).unwrap_or(false);
+                    lines.lock().expect("state").push(format!(
+                        "{} the list's first row is the probe's token before anything is pressed: {}",
+                        if ours { "ok" } else { "FAIL" },
+                        ours
+                    ));
+                    ui.global::<Logic>().invoke_toggle_token(0);
                 }
                 6 => {
+                    let api = ctx.api.clone();
+                    let lines = lines.clone();
+                    std::thread::spawn(move || {
+                        let tokens = api.tokens().unwrap_or_default();
+                        let enabled = tokens
+                            .iter()
+                            .find(|t| t.name == token_name)
+                            .map(|t| t.enabled);
+                        lines.lock().expect("state").push(format!(
+                            "{} token paused through the page: server says enabled is {}",
+                            if enabled == Some(false) { "ok" } else { "FAIL" },
+                            enabled.map(|e| e.to_string()).unwrap_or("gone".into())
+                        ));
+                    });
+                }
+                7 => {
+                    ui.global::<Logic>().invoke_toggle_token(0);
+                }
+                8 => {
+                    let api = ctx.api.clone();
+                    let lines = lines.clone();
+                    std::thread::spawn(move || {
+                        let tokens = api.tokens().unwrap_or_default();
+                        let enabled = tokens
+                            .iter()
+                            .find(|t| t.name == token_name)
+                            .map(|t| t.enabled);
+                        lines.lock().expect("state").push(format!(
+                            "{} token enabled again through the page: server says enabled is {}",
+                            if enabled == Some(true) { "ok" } else { "FAIL" },
+                            enabled.map(|e| e.to_string()).unwrap_or("gone".into())
+                        ));
+                    });
+                }
+                9 => {
+                    ui.global::<Logic>().invoke_new_endpoint();
+                }
+                10 => {
                     ui.global::<State>()
                         .set_fields(ModelRc::new(VecModel::from(vec![
                             crate::FormField {
@@ -2398,7 +2453,7 @@ fn webhooks_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                         ])));
                     ui.global::<Logic>().invoke_sheet_submit();
                 }
-                7 => {
+                11 => {
                     let api = ctx.api.clone();
                     let lines = lines.clone();
                     let before = before.clone();
@@ -2424,15 +2479,16 @@ fn webhooks_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                         ));
                     });
                 }
-                8 => {
+                12 => {
                     // A test event first, so the endpoint's log has a row in it: a sheet held
                     // to a count of zero is held to nothing. The server records the delivery
                     // before it answers, so the row is there by the time this step returns.
                     ui.global::<Logic>().invoke_test_endpoint(0);
                 }
-                9 => {
+                13 => {
                     let api = ctx.api.clone();
                     let endpoint_hits = endpoint_hits.clone();
+                    let made_endpoint = made_endpoint.clone();
                     let ui2 = ui.as_weak();
                     std::thread::spawn(move || {
                         let endpoints = api.endpoints().unwrap_or_default();
@@ -2440,6 +2496,7 @@ fn webhooks_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                         {
                             let n = api.endpoint_log(&endpoint.id).map(|v| v.len()).unwrap_or(0);
                             *endpoint_hits.lock().expect("state") = n;
+                            *made_endpoint.lock().expect("state") = endpoint.id.clone();
                         }
                         let _ = slint::invoke_from_event_loop(move || {
                             if let Some(ui) = ui2.upgrade() {
@@ -2448,7 +2505,7 @@ fn webhooks_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                         });
                     });
                 }
-                10 => {
+                14 => {
                     let open = ui.global::<State>().get_logs_open();
                     let shown = ui.global::<State>().get_logs().row_count();
                     let expected = *endpoint_hits.lock().expect("state");
@@ -2469,25 +2526,25 @@ fn webhooks_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                     ));
                     ui.global::<Logic>().invoke_close_log();
                 }
-                11 => {
+                15 => {
                     let _ = shot(&ui, &shot_dir, "webhooks-test-event.png");
                 }
-                12 => {
+                16 => {
                     // Cleanup, and the last read-back: both rows gone again, so the probe
                     // leaves the page as it found it.
                     let api = ctx.api.clone();
                     let lines = lines.clone();
                     let before = before.clone();
+                    let made_token = made_token.clone();
+                    let made_endpoint = made_endpoint.clone();
                     std::thread::spawn(move || {
-                        for token in api.tokens().unwrap_or_default() {
-                            if token.name == token_name {
-                                let _ = api.delete_token(&token.id);
-                            }
+                        let token = made_token.lock().expect("state").clone();
+                        if !token.is_empty() {
+                            let _ = api.delete_token(&token);
                         }
-                        for endpoint in api.endpoints().unwrap_or_default() {
-                            if endpoint.name == endpoint_name {
-                                let _ = api.delete_endpoint(&endpoint.id);
-                            }
+                        let endpoint = made_endpoint.lock().expect("state").clone();
+                        if !endpoint.is_empty() {
+                            let _ = api.delete_endpoint(&endpoint);
                         }
                         let t = api.tokens().map(|v| v.len()).unwrap_or(99);
                         let e = api.endpoints().map(|v| v.len()).unwrap_or(99);

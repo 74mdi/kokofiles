@@ -119,7 +119,7 @@ would have stayed empty and a row count of zero would have matched a server sayi
 | Delete an endpoint, after confirming | `api.deleteEndpoint` | same, server read back | seen (`--destroy-probe`: 1 to 0, `/api/webhooks/endpoints` empty) |
 | Send a test event | `api.testEndpoint` | same call | seen (`--webhooks-probe`: toast "Test event sent") |
 | Endpoint log | `api.endpointLog` | same call | seen (`--webhooks-probe`: after a test event the sheet draws with the log title and 1 row against the server's 1, card 558x436 at 361,212 with 559 px of title ink; the same probe fails when the sheet is unmounted) |
-| Tokens: list, create, enable or disable, delete | `api.webhookTokens` and the rest | same calls | create and list seen (`--webhooks-probe`: the server has one more); enable, disable and delete compile-only |
+| Tokens: list, create, enable or disable, delete | `api.webhookTokens` and the rest | same calls | create and list seen, and enable and disable seen (`--webhooks-probe`: after pressing Pause the server says enabled is false, after pressing again true, and it reads the list's first row before it presses); delete from the page compile-only |
 | Token log | `api.webhookTokenLog` | same call | seen (`--webhooks-probe`: the sheet draws the title and the empty-state sentence against a server with no hits, card 558x436 at 361,212 with 443 px of title ink; the same probe fails when the sheet is unmounted) |
 
 ## Connect phone
