@@ -914,6 +914,8 @@ impl Api {
         target: &std::path::Path,
         progress: &mut dyn FnMut(u64, Option<u64>),
     ) -> Result<u64> {
+        #[cfg(debug_assertions)]
+        REQUESTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let mut req = self.agent.get(&format!("{}{}", self.base, path));
         if let Some(cookie) = self.cookie() {
             req = req.header("cookie", &cookie);
@@ -999,6 +1001,8 @@ impl Api {
     /// file failed with "the response body is larger than request limit" and nothing
     /// on screen said why. This reads the body to its end instead.
     fn get_whole_file(&self, path: &str) -> Result<Vec<u8>> {
+        #[cfg(debug_assertions)]
+        REQUESTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let mut req = self.agent.get(&format!("{}{}", self.base, path));
         if let Some(cookie) = self.cookie() {
             req = req.header("cookie", &cookie);
