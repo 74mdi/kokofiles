@@ -5893,7 +5893,10 @@ fn wire_actions(ui: &AppWindow, ctx: &Arc<Ctx>) {
                 &ctx,
                 "delete-token",
                 "Delete token",
-                "The endpoint stops accepting uploads with it.",
+                // The web client says "Any bot still using <prefix>… will get 404." and names
+                // the token itself. This said "the endpoint", which is the other list: the
+                // thing being deleted here is an inbound token, and a bot uploads with it.
+                "Any bot still using this token will get 404.",
                 "Delete",
             );
         });
