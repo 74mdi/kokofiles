@@ -56,6 +56,10 @@ pub struct Options {
     /// has to read "some" rather than "none".
     #[cfg(debug_assertions)]
     pub select_probe: Option<PathBuf>,
+    /// `--design-probe DIR`: switch to the other design, read the accent the window is
+    /// actually drawing, and hold it against the value the server sent for that design.
+    #[cfg(debug_assertions)]
+    pub design_probe: Option<PathBuf>,
     /// `--expired-probe DIR`: make a share that is already expired, open Shares, and
     /// photograph the row that says so.
     #[cfg(debug_assertions)]
@@ -862,6 +866,10 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     #[cfg(debug_assertions)]
     if let Some(dir) = opts.expired_probe.clone() {
         expired_probe(&ui, &ctx, dir);
+    }
+    #[cfg(debug_assertions)]
+    if let Some(dir) = opts.design_probe.clone() {
+        design_probe(&ui, &ctx, dir);
     }
     #[cfg(debug_assertions)]
     if let Some(dir) = opts.revoke_probe.clone() {
@@ -2443,6 +2451,139 @@ fn expired_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                     let _ = std::fs::write(dir.join("expired-probe.txt"), format!("{all}\n"));
                     for line in lines.borrow().iter() {
                         eprintln!("expired probe: {line}");
+                    }
+                    stopper.stop();
+                    if failed {
+                        std::process::exit(1);
+                    }
+                }
+            }
+        },
+    );
+}
+
+/// `--design-probe DIR`: the other design, and the accent the window really draws.
+///
+/// The expected value comes from the design payload the server sends - the same payload the
+/// web client draws from - not from a constant in this client. The check is between what the
+/// window says its accent is and what the server said that design's accent is, so a
+/// screenshot that merely looks different would not pass it.
+#[cfg(debug_assertions)]
+fn design_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
+    let _ = std::fs::create_dir_all(&dir);
+    let ctx = ctx.clone();
+    let weak = ui.as_weak();
+    let step = std::cell::Cell::new(0usize);
+    let ticks = std::cell::Cell::new(0usize);
+    let lines: std::rc::Rc<std::cell::RefCell<Vec<String>>> =
+        std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let plan: Arc<Mutex<(String, String, String)>> =
+        Arc::new(Mutex::new((String::new(), String::new(), String::new())));
+    let timer = std::rc::Rc::new(slint::Timer::default());
+    let stopper = timer.clone();
+    let shot_dir = dir.clone();
+    timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(800),
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let theme = ui.global::<crate::Theme>();
+            match step.get() {
+                0 => {
+                    // The design list, and which one we are on now.
+                    let payload = ctx.designs.lock().expect("state").clone();
+                    let map = payload
+                        .get("designs")
+                        .and_then(|v| v.as_object())
+                        .or_else(|| payload.as_object())
+                        .cloned()
+                        .unwrap_or_default();
+                    let current = theme.get_design_id().to_string();
+                    let other = map
+                        .keys()
+                        .find(|id| id.as_str() != current.as_str())
+                        .cloned();
+                    match other {
+                        Some(id) => {
+                            let expected = map
+                                .get(&id)
+                                .and_then(|d| d.get("colors"))
+                                .and_then(|c| c.get("light"))
+                                .and_then(|l| l.get("accent"))
+                                .and_then(|a| a.as_str())
+                                .unwrap_or_default()
+                                .to_string();
+                            lines.borrow_mut().push(format!(
+                                "ok there is a second design to switch to: {:?} while the window is on {:?}, and the server says its light accent is {:?}",
+                                id, current, expected
+                            ));
+                            *plan.lock().expect("state") = (current, id.clone(), expected);
+                            ui.global::<Logic>()
+                                .invoke_navigate(crate::slint_generatedAppWindow::View::Settings);
+                            ui.global::<Logic>().invoke_set_design(id.into());
+                            step.set(1);
+                            ticks.set(0);
+                        }
+                        None => {
+                            lines.borrow_mut().push(
+                                "FAIL the server offers no second design, so there is nothing to switch to"
+                                    .to_string(),
+                            );
+                            step.set(9);
+                        }
+                    }
+                }
+                1 => {
+                    ticks.set(ticks.get() + 1);
+                    let (_, want_id, expected) = plan.lock().expect("state").clone();
+                    let now = theme.get_design_id().to_string();
+                    if now == want_id || ticks.get() > 15 {
+                        let drawn = theme.get_accent().color();
+                        let drawn_hex =
+                            format!("#{:02X}{:02X}{:02X}", drawn.red(), drawn.green(), drawn.blue());
+                        if let Ok(buffer) = ui.window().take_snapshot() {
+                            if let Some(image) = image::RgbaImage::from_raw(
+                                buffer.width(),
+                                buffer.height(),
+                                buffer.as_bytes().to_vec(),
+                            ) {
+                                let _ = image.save(shot_dir.join("design.png"));
+                            }
+                        }
+                        lines.borrow_mut().push(format!(
+                            "{} the window switched to {:?} and draws accent {} against the server's {} for that design",
+                            if now == want_id
+                                && drawn_hex.eq_ignore_ascii_case(&expected)
+                            {
+                                "ok"
+                            } else {
+                                "FAIL"
+                            },
+                            now,
+                            drawn_hex,
+                            expected
+                        ));
+                        step.set(2);
+                    }
+                }
+                2 => {
+                    // Back to the design the window started on, so a run leaves no trace.
+                    let (was, _, _) = plan.lock().expect("state").clone();
+                    if !was.is_empty() {
+                        ui.global::<Logic>().invoke_set_design(was.clone().into());
+                        lines.borrow_mut().push(format!(
+                            "ok the window is back on the design it started with: {:?}",
+                            was
+                        ));
+                    }
+                    step.set(9);
+                }
+                _ => {
+                    let all = lines.borrow().join("\n");
+                    let failed = all.contains("FAIL");
+                    let _ = std::fs::write(dir.join("design-probe.txt"), format!("{all}\n"));
+                    for line in lines.borrow().iter() {
+                        eprintln!("design probe: {line}");
                     }
                     stopper.stop();
                     if failed {
