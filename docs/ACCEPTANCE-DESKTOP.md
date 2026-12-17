@@ -120,7 +120,7 @@ Evidence kinds, in descending order of worth:
 | Coverage floors per screen | Reported, measured at the widths they apply to | audit |
 | Windows: builds and tests in CI | Green on windows-latest | CI |
 | **Windows: the window has ever been run** | **Never** | nothing |
-| **Packaging: AppImage/.deb, .msi/exe** | AppImage, .deb, .rpm, flatpak and a Windows zip, published on the release page | pic:the desktop-v0.1.7 release page, seven assets with SHA256SUMS; all six download and every sum verifies, the published AppImage prints `kfiles-desktop 0.1.7` and refuses `--screenshot`, `--fixture-probe`, `--trash-notice-probe` and `--audit-fixture` with "unknown argument" |
+| **Packaging: AppImage/.deb, .msi/exe** | AppImage, .deb, .rpm, flatpak and a Windows zip, published on the release page | pic:the desktop-v0.1.8 release page, seven assets with SHA256SUMS; all six download and every sum verifies, the published AppImage prints `kfiles-desktop 0.1.8` and refuses `--screenshot`, `--fixture-probe`, `--trash-notice-probe` and `--audit-fixture` with "unknown argument" |
 
 ## Known issues, with numbers
 
