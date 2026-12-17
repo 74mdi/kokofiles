@@ -25,6 +25,7 @@ is a promise, not evidence.
     ./target/debug/kfiles-desktop --empty-probe DIR                  # an empty folder, made and opened
     ./target/debug/kfiles-desktop --webhooks-probe DIR               # both webhook logs, held to the pixels
     ./target/debug/kfiles-desktop --confirm-probe DIR                # restore, empty the trash, delete a token, each through its confirm
+    ./target/debug/kfiles-desktop --account-probe DIR                # new pairing code, copy it, refresh devices, sign out and back in
     ./target/debug/kfiles-desktop --copy-probe DIR                   # a share link copied and read back
     ./target/debug/kfiles-desktop --revoke-probe DIR
     ./target/debug/kfiles-desktop --tab-probe DIR                    # tab order, one frame per stop
@@ -87,8 +88,8 @@ debug-only, so none of it reaches a release binary.
 | Move to the trash | `api.trashFile`, `api.trashFolder` | same, asks first | seen (`--dialog-probe`) |
 | Select rows, select all | checkbox | same | seen (`--select-probe`) |
 | Upload one or more files, chunked | `api.upload` | same, picker sheet | seen (`--upload-probe`) |
-| Resume an interrupted upload | chunk offsets | same call | compile-only: `--resume-probe` fails here with an OS error, so the resume path has not been watched |
-| Download a file | `api.downloadUrl` | saved to Downloads, name made safe, no overwrite | compile-only: `--downloads-probe` fails here with an OS error, and the naming has two unit tests but no frame |
+| Resume an interrupted upload | chunk offsets | same call | never exercised: `--resume-probe` stops with an OS error in this sandbox, so the resume path has not been watched even once. Not "documented", not "covered": untested |
+| Download a file | `api.downloadUrl` | saved to Downloads, name made safe, no overwrite | never exercised: `--downloads-probe` stops with an OS error in this sandbox, so no file has been watched landing in Downloads. The naming has two unit tests and no frame |
 | Download a folder as a zip, with progress | `api.folderZipUrl` | same, card with a bar and a byte count | seen (`--zip-probe` on `/zipdemo`: 3 files, 5900424 bytes written, zip header true, 5 progress reports; `--zip-shot` for the card while it runs) |
 | Copy a share link as a link | `copyAndSay(location.origin + api.downloadUrl(id))` | same, absolute URL, read back from the clipboard | seen (`--copy-probe`; unit test for the URL) |
 | Row menu on a phone width | folded into the row menu | same | seen (`files` at 360x400) |
@@ -134,9 +135,9 @@ debug-only, so none of it reaches a release binary.
 | Action or state | Web | Desktop | Mark |
 | --- | --- | --- | --- |
 | Show a pairing code and its QR | `api.pairQr` | same, code, expiry and server URL | seen (`connect` frame) |
-| New code | same call | same | compile-only |
-| Copy the code | button | same | compile-only |
-| Refresh the device list | `api.devices` | same | compile-only |
+| New code | same call | same | seen (`--account-probe`: the page showed a code first, the press replaced it with a different ten-character upper-case hex code, and the server mints a new one per call so there is nothing to read back) |
+| Copy the code | button | same | seen (`--account-probe`: the clipboard holds the code the page shows, read back with the same clipboard call the row's button uses) |
+| Refresh the device list | `api.devices` | same | seen (`--account-probe`: 1 row against the server's 1 on the dev server; on a server with none paired the line says so rather than counting a matching zero as proof) |
 | Revoke a device, after confirming, naming it | `api.revokeDevice` | same, server read back | seen (`--destroy-probe`: the row stays with `revoked_at` set and reads revoked, which is what the web does) |
 | No devices paired | empty state | present | seen (`connect` frame before pairing) |
 
@@ -152,7 +153,7 @@ debug-only, so none of it reaches a release binary.
 | Storage numbers | `api.stats` | same | seen (`settings` frame) |
 | Backup estimate and Backup All | `api.backupEstimate`, `api.backupUrl` | same calls, saved to Downloads | compile-only |
 | Export All | `api.exportUrl` | same call | compile-only |
-| Sign out | `api.logout` | same | compile-only |
+| Sign out | `api.logout` | same | seen (`--account-probe`: the window lands on the login page and the server says signed in is false; signing back in then reads signed in is true, and that second read is what found the dead cookie the fix before it addressed) |
 | Danger zone | empty the trash from Settings | same | compile-only |
 
 ## Window and keyboard
@@ -213,8 +214,10 @@ reports 0 unexplained and 0 known.
 - **Long sessions**: no row was checked after hours of use, a resume from sleep, or a
   server restart while the window is open.
 - **Two probes that do not run here**: `--downloads-probe` and `--resume-probe` both stop
-  with an OS error in this sandbox, so the download path and the upload resume path are
-  marked compile-only rather than seen. That is a gap in the evidence, not in the client.
+  with an OS error in this sandbox, so the download path and the upload resume path were
+  never exercised at all: no download was watched landing in Downloads, no resumed upload
+  was watched continuing from an offset. The two rows say "never exercised" for that
+  reason, and it is a gap in the evidence, not in the client.
 - **Accessibility**: no screen reader was run against this client.
 - **The coverage floor no longer separates the webhooks page's two states.** With no token
   and no endpoint the page draws two empty states and reports 9 controls where the
