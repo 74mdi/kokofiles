@@ -124,14 +124,17 @@ Evidence kinds, in descending order of worth:
 
 ## Known issues, with numbers
 
-- **The clip check is proven on two containers, not on every one.** `Card` and the grid's file
-  cell both report themselves and are judged by the same rule, and `--card-clip-probe` draws a
-  control past each: the card bar and the tile stripe are both reported by name (7 and 10 of
-  them respectively on the fixture) and the same build without the flag reports 0 on all
-  twelve screens at 900x600 and 1280x860. The cell was the gap that mattered - file tiles are
-  what a person looks at most on that screen - and it is closed: `files-grid` reports 63
-  controls where it reported 53 before the cell published. What is left is scope, not a
-  defect: the probe draws on the files table and the grid, so a sheet, a settings card or a
-  panel the probe never touches could cut a control and this list would still read closed. The
-  release refusal is also still only compiled out - no published AppImage has been read back
+- **The clip check is proven on the three containers the client draws, on some of their
+  instances.** `Card`, the grid's file cell and the sheet panel each report themselves, and
+  `--card-clip-probe` draws a control past each one: the card bar, the tile stripe and the
+  sheet block are all reported by name (7 cards, 10 cells, 10 sheets on the fixture) and the
+  same build without the flag reports 0 on all twelve screens at 900x600 and 1280x860. The
+  cell was the gap that mattered - file tiles are what a person looks at most on that screen -
+  and it is closed: `files-grid` reports 63 controls where it reported 53 before the cell
+  published. What is left is coverage of instances, not of kinds: the probe draws on the files
+  table card, the grid and every sheet, so a shares or settings card could still cut a control
+  with nothing to prove the rule catches it. Those cards cannot hold a free-positioned probe at
+  all, because `Card` puts its children in a `VerticalLayout` and Slint refuses to set a child's
+  `y` there; that is also why the card probe sits inside the table's header rectangle. The
+  release refusal is still only compiled out - no published AppImage has been read back
   refusing `--card-clip-probe`.
