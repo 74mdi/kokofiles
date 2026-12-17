@@ -80,6 +80,12 @@ export component SettingsPage inherits Rectangle {
         out property <string> flick-at: "\{Probe.tick}:\{self.height / 1px},\{self.content-height / 1px},\{body.preferred-height / 1px},\{self.absolute-position.x / 1px},\{self.absolute-position.y / 1px},\{self.width / 1px},\{self.height / 1px}";
         changed flick-at => { Probe.flick("settings|" + self.flick-at); }
         body := VerticalLayout {
+        // The page is a column of rows at their own height, with the window's spare height
+        // left at the bottom the way the web leaves it. Without this the layout hands the
+        // leftover space to whichever child can take it: in a tall window the design cards
+        // grew from 50 to 170 px, and pinning only the cards moved the same 150 px to a gap
+        // above the first section.
+        height: self.preferred-height;
         padding-left: 32px; padding-right: 32px; padding-top: 24px; padding-bottom: State.toast-visible ? 72px : 24px;
         spacing: 8px;
         if (Theme.hidden-rail) : IconButton {
@@ -106,10 +112,14 @@ export component SettingsPage inherits Rectangle {
         Rectangle { height: 8px; background: transparent; }
         if (!State.list_loading) : Label { text: "DESIGN"; }
         if (!root.narrow && !State.list_loading) : HorizontalLayout {
+            // The cards are as tall as their own two lines at every window size, as the
+            // web's are.
+            height: self.preferred-height;
             spacing: 8px;
             for design in State.designs : DesignCard { width: root.design-card-w; name: design.name; blurb: design.blurb; id: design.id; }
         }
         if (root.narrow && !State.list_loading) : VerticalLayout {
+            height: self.preferred-height;
             spacing: 8px;
             for design in State.designs : DesignCard { width: 100%; name: design.name; blurb: design.blurb; id: design.id; }
         }

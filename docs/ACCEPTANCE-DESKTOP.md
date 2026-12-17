@@ -38,7 +38,7 @@ Evidence kinds, in descending order of worth:
 | Search this folder | Same | probe:--search-probe |
 | Breadcrumbs, clickable | Same | pic:files-320.png |
 | Upload one or many, 4 MiB chunks, resume | Same | probe:--upload-probe, probe:--resume-probe |
-| **Drag and drop files onto the page** | **Missing: no drop target at all** | nothing (a real gap: the web client accepts a drop anywhere over the list) |
+| **Drag and drop files onto the page** | **Missing: no drop target at all** | nothing, and why: `docs/DESKTOP-DRAG-AND-DROP.md` (the winit backend forwards no OS drop, so a DropArea would compile and never fire; the options and their costs are there) |
 | Open a folder | Same | audit |
 | Folder menu: Open, Download as zip, Move to trash | Same, plus rename and move | probe:--zip-probe, probe:--move-probe |
 | Toolbar Zip for the folder on screen | Same, with the byte count while it downloads | probe:--zip-shot, pic:zip-card-320-mid.png |
