@@ -173,6 +173,7 @@ struct Ctx {
     /// newer request already filled: that is how a packaged build showed "the server
     /// didn't accept this session" across ten files it had just listed.
     load_seq: std::sync::atomic::AtomicU64,
+    list_seq: std::sync::atomic::AtomicU64,
     designs: Mutex<Value>,
     path: Mutex<String>,
     query: Mutex<String>,
@@ -573,6 +574,17 @@ fn refresh_files(ui: &AppWindow, ctx: &Arc<Ctx>) {
     let api = ctx.api.clone();
     let path = ctx.path.lock().expect("state").clone();
     let query = ctx.query.lock().expect("state").clone();
+    // Typing quickly starts several of these, and they can come back in any order. Without
+    // this, the answer to "ph" landing after the answer to "photo" put the wrong rows under
+    // the right query - the list and the box disagreeing, with nothing on screen to say so.
+    let seq = ctx
+        .list_seq
+        .fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+        + 1;
+    let current = {
+        let ctx = ctx.clone();
+        move || !is_stale(seq, ctx.list_seq.load(std::sync::atomic::Ordering::SeqCst))
+    };
     ui.global::<State>().set_applied_query(query.clone().into());
     let (sort, desc) = ctx.sort.lock().expect("state").clone();
     let dir = if desc { "desc" } else { "asc" };
@@ -584,12 +596,17 @@ fn refresh_files(ui: &AppWindow, ctx: &Arc<Ctx>) {
             let me = api.me()?;
             Ok::<_, crate::api::ApiError>((listing, me))
         },
-        move |ui, result| match result {
-            Ok((listing, me)) => {
-                apply_me(ui, &ctx, &me);
-                apply_listing(ui, &ctx, &listing);
+        move |ui, result| {
+            if !current() {
+                return;
             }
-            Err(err) => toast(ui, &ctx, &err.message, true),
+            match result {
+                Ok((listing, me)) => {
+                    apply_me(ui, &ctx, &me);
+                    apply_listing(ui, &ctx, &listing);
+                }
+                Err(err) => toast(ui, &ctx, &err.message, true),
+            }
         },
     );
 }
@@ -605,6 +622,7 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     let ctx = Arc::new(Ctx {
         api: api.clone(),
         load_seq: std::sync::atomic::AtomicU64::new(0),
+        list_seq: std::sync::atomic::AtomicU64::new(0),
         designs: Mutex::new(Value::Null),
         path: Mutex::new("/".into()),
         query: Mutex::new(String::new()),
@@ -976,9 +994,22 @@ fn wire(ui: &AppWindow, ctx: &Arc<Ctx>) {
     {
         let ui = ui.clone_strong();
         let ctx = ctx.clone();
+        // The box calls this on every character. A request per keystroke means five
+        // listings for the word "photo", each one a round trip, and on a slow link the list
+        // flickers through every prefix. Wait for a pause, then ask once.
+        let typing = std::rc::Rc::new(slint::Timer::default());
+        {
+            let ui = ui.clone_strong();
+            let ctx = ctx.clone();
+            typing.start(
+                slint::TimerMode::SingleShot,
+                std::time::Duration::from_millis(250),
+                move || refresh_files(&ui, &ctx),
+            );
+        }
         logic.on_search(move |query| {
             *ctx.query.lock().expect("state") = query.to_string();
-            refresh_files(&ui, &ctx);
+            typing.restart();
         });
     }
 
