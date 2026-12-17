@@ -130,7 +130,9 @@ Evidence kinds, in descending order of worth:
   flag reports 0 on all twelve screens at 900x600 and 1280x860. That is the check catching a
   control a real card cuts, on screen. It is not yet a defect that reached a person, and the
   flag is refused by a release build only because it is compiled out with the other probes -
-  that refusal has not been read back from a published AppImage. The grid cells still clip
+  that refusal has not been read back from a published AppImage. The probe covers one card,
+  the files table, so it proves the check catches a cut control; it does not survey every card,
+  and a card the probe never touches could cut a control without anyone seeing it. The grid cells still clip
   (`desktop/ui/app.slint:477`) and report no rect of their own, so a file tile cut by its cell
   is outside every check: the cells would have to report themselves before the check could see
   them.
