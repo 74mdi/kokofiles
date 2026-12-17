@@ -93,8 +93,9 @@ jobs:
           dpkg-deb -c desktop/dist/kfiles-desktop_*_amd64.deb
 
       # Installed and launched on the runner, so "it installs" is a fact rather
-      # than an intention. The window is drawn into Xvfb, which is the same path
-      # --screenshot takes on a machine with no display.
+      # than an intention. The window is drawn into Xvfb, the same path the capture
+      # flag used to take on a machine with no display, and that flag is now refused
+      # here rather than run: it is not in this build.
       - name: install the .deb and run it
         run: |
           set -e
