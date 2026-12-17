@@ -1052,7 +1052,7 @@ fn refuse_probe(ui: &AppWindow, dir: PathBuf) {
                             key: "name".into(),
                             label: "FOLDER NAME".into(),
                             value: "".into(),
-                            placeholder: "Photos 2026".into(),
+                            placeholder: "Folder name".into(),
                             kind: "text".into(),
                             options: ModelRc::new(
                                 VecModel::from(Vec::<slint::SharedString>::new()),
@@ -3503,7 +3503,7 @@ fn capture(
                         "It is created in the folder you are looking at.",
                         "Create",
                         false,
-                        vec![form_field("name", "FOLDER NAME", "", "Photos 2026", "text", &[])],
+                        vec![form_field("name", "FOLDER NAME", "", "Folder name", "text", &[])],
                     );
                 }
                 n if n == views.len() + 2 => {
@@ -4677,7 +4677,7 @@ fn wire_more(ui: &AppWindow, ctx: &Arc<Ctx>) {
                     "name",
                     "FOLDER NAME",
                     "",
-                    "Photos 2026",
+                    "Folder name",
                     "text",
                     &[],
                 )],
