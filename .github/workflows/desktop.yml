@@ -43,9 +43,14 @@ jobs:
         with:
           components: clippy, rustfmt
 
+      # A cache key of its own: the action's default key does not include the runner
+      # image, so a cache written on ubuntu-latest was restored on ubuntu-22.04 and
+      # clippy then failed with "can't find crate for `slint`" - artifacts from a
+      # different image are not artifacts this one can use.
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: desktop
+          key: ubuntu-2204
 
       - name: the icons still match the web client's icon map
         run: python3 scripts/gen-desktop-icons.py --check
