@@ -24,6 +24,7 @@ is a promise, not evidence.
     ./target/debug/kfiles-desktop --options-probe DIR                # the share sheet's expiry list
     ./target/debug/kfiles-desktop --empty-probe DIR                  # an empty folder, made and opened
     ./target/debug/kfiles-desktop --webhooks-probe DIR               # both webhook logs, held to the pixels
+    ./target/debug/kfiles-desktop --confirm-probe DIR                # restore, empty the trash, delete a token, each through its confirm
     ./target/debug/kfiles-desktop --copy-probe DIR                   # a share link copied and read back
     ./target/debug/kfiles-desktop --revoke-probe DIR
     ./target/debug/kfiles-desktop --tab-probe DIR                    # tab order, one frame per stop
@@ -55,6 +56,12 @@ early reads as a broken feature. Its endpoint posts to `https://example.com/hook
 rather than to `127.0.0.1`, because the server's SSRF guard refuses loopback targets, which
 is the server working; a fixture that cannot be reached is not a delivery, so the log
 would have stayed empty and a row count of zero would have matched a server saying zero.
+
+Two builds, and they are not the same build. The probes are compiled and run from an
+incremental debug build, because a full rebuild of this crate is the slowest step in the
+loop; the gate before a commit is the clean one, `cargo fmt --check`, `cargo clippy
+--all-targets -- -D warnings` and `cargo test` with `CARGO_INCREMENTAL=0`. Every probe is
+debug-only, so none of it reaches a release binary.
 
 ## Login
 
@@ -106,9 +113,9 @@ would have stayed empty and a row count of zero would have matched a server sayi
 | Action or state | Web | Desktop | Mark |
 | --- | --- | --- | --- |
 | List what is in the trash | `api.trash` | same | seen (`--destroy-probe`, `trash-before.png`) |
-| Restore one item | `api.restore` | same call | compile-only |
+| Restore one item | `api.restore` | same call | seen (`--confirm-probe`: the row it presses is checked to be its own fixture first, then the folder leaves the trash and is back in the root listing while the other fixture stays trashed) |
 | Delete one item for good, after confirming | `api.purge` | same, confirmed, server read back | seen (`--destroy-probe`: 35 to 34 in the window, `/api/trash` 34) |
-| Empty the trash, after confirming | `api.emptyTrash` | same | compile-only |
+| Empty the trash, after confirming | `api.emptyTrash` | same | seen (`--confirm-probe`: the confirm is checked open with the title "Empty trash" before Submit, then the trash reads 0 and the fixture is gone; with the handler changed to empty without asking, that line fails) |
 
 ## Webhooks
 
@@ -119,7 +126,7 @@ would have stayed empty and a row count of zero would have matched a server sayi
 | Delete an endpoint, after confirming | `api.deleteEndpoint` | same, server read back | seen (`--destroy-probe`: 1 to 0, `/api/webhooks/endpoints` empty) |
 | Send a test event | `api.testEndpoint` | same call | seen (`--webhooks-probe`: toast "Test event sent") |
 | Endpoint log | `api.endpointLog` | same call | seen (`--webhooks-probe`: after a test event the sheet draws with the log title and 1 row against the server's 1, card 558x436 at 361,212 with 559 px of title ink; the same probe fails when the sheet is unmounted) |
-| Tokens: list, create, enable or disable, delete | `api.webhookTokens` and the rest | same calls | create and list seen, and enable and disable seen (`--webhooks-probe`: after pressing Pause the server says enabled is false, after pressing again true, and it reads the list's first row before it presses); delete from the page compile-only |
+| Tokens: list, create, enable or disable, delete | `api.webhookTokens` and the rest | same calls | create, list, enable and disable seen (`--webhooks-probe`: after pressing Pause the server says enabled is false, after pressing again true, and it reads the list's first row before it presses); delete seen (`--confirm-probe`: the row is checked to be the probe's token, the confirm is checked open with the title "Delete token", then the server has no token with that id) |
 | Token log | `api.webhookTokenLog` | same call | seen (`--webhooks-probe`: the sheet draws the title and the empty-state sentence against a server with no hits, card 558x436 at 361,212 with 443 px of title ink; the same probe fails when the sheet is unmounted) |
 
 ## Connect phone
