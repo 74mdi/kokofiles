@@ -38,6 +38,12 @@ impl From<ureq::Error> for ApiError {
 
 pub type Result<T> = std::result::Result<T, ApiError>;
 
+/// Debug-only: every request this client sends, so a probe can say what a press actually
+/// sent rather than what the code appears to do. A button that looks guarded because its
+/// sheet closed can still put two requests on the wire.
+#[cfg(debug_assertions)]
+pub static REQUESTS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct User {
     pub id: String,
@@ -296,6 +302,8 @@ impl Api {
     }
 
     fn get(&self, path: &str) -> Result<Vec<u8>> {
+        #[cfg(debug_assertions)]
+        REQUESTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let mut req = self.agent.get(&format!("{}{}", self.base, path));
         if let Some(cookie) = self.cookie() {
             req = req.header("cookie", &cookie);
@@ -310,6 +318,8 @@ impl Api {
     }
 
     fn send_json(&self, method: &str, path: &str, body: &Value) -> Result<Vec<u8>> {
+        #[cfg(debug_assertions)]
+        REQUESTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let url = format!("{}{}", self.base, path);
         let mut req = match method {
             "POST" => self.agent.post(&url),
@@ -329,6 +339,8 @@ impl Api {
     }
 
     fn post_empty(&self, path: &str) -> Result<Vec<u8>> {
+        #[cfg(debug_assertions)]
+        REQUESTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let mut req = self.agent.post(&format!("{}{}", self.base, path));
         if let Some(cookie) = self.cookie() {
             req = req.header("cookie", &cookie);
@@ -343,6 +355,8 @@ impl Api {
     }
 
     fn delete(&self, path: &str) -> Result<Vec<u8>> {
+        #[cfg(debug_assertions)]
+        REQUESTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let mut req = self.agent.delete(&format!("{}{}", self.base, path));
         if let Some(cookie) = self.cookie() {
             req = req.header("cookie", &cookie);

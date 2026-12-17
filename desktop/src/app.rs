@@ -97,6 +97,10 @@ pub struct Options {
     /// server holds afterwards, so a second press cannot quietly make a second token.
     #[cfg(debug_assertions)]
     pub token_double_probe: Option<PathBuf>,
+    /// `--press-double-probe DIR`: press the Files screen's download, zip and trash buttons
+    /// twice and count the requests that actually went out.
+    #[cfg(debug_assertions)]
+    pub press_double_probe: Option<PathBuf>,
     /// `--webhooks-probe DIR`: create a token and an endpoint through the page's own
     /// callbacks, open both logs, send a test event, and read the server back after each
     /// step, so the rows the audit marks compile-only can be marked seen.
@@ -848,6 +852,10 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     #[cfg(debug_assertions)]
     if let Some(dir) = opts.token_double_probe.clone() {
         token_double_probe(&ui, &ctx, dir);
+    }
+    #[cfg(debug_assertions)]
+    if let Some(dir) = opts.press_double_probe.clone() {
+        press_double_probe(&ui, &ctx, dir);
     }
     #[cfg(debug_assertions)]
     if let Some(dir) = opts.keys_probe.clone() {
@@ -5905,6 +5913,119 @@ fn token_double_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                     shot("token-after.png");
                 }
                 15 => {
+                    stopper.stop();
+                    slint::quit_event_loop().ok();
+                }
+                _ => {}
+            }
+            step.set(n + 1);
+        },
+    );
+}
+
+/// Press the Files screen's buttons twice, half a second apart, and count the requests that
+/// actually went out. Those buttons close their sheet before the request, which looks like a
+/// guard; a closed sheet only means there is nothing left to press a second time, and this
+/// probe says whether that is true of each one. Run it against `scripts/slow-server.py`, where
+/// the two presses are 3 seconds inside the same answer.
+#[cfg(debug_assertions)]
+fn press_double_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
+    let _ = std::fs::create_dir_all(&dir);
+    let weak = ui.as_weak();
+    let ctx = ctx.clone();
+    let step = std::cell::Cell::new(0usize);
+    let mark = std::cell::Cell::new(0u64);
+    let before: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+    let timer = std::rc::Rc::new(slint::Timer::default());
+    let stopper = timer.clone();
+    let out = dir.clone();
+    timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(500),
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let state = ui.global::<State>();
+            let n = step.get();
+            let shot = |file: &str| {
+                if let Ok(buffer) = ui.window().take_snapshot() {
+                    if let Some(image) = image::RgbaImage::from_raw(
+                        buffer.width(),
+                        buffer.height(),
+                        buffer.as_bytes().to_vec(),
+                    ) {
+                        let _ = image.save(out.join(file));
+                    }
+                }
+            };
+            let sent = || crate::api::REQUESTS.load(std::sync::atomic::Ordering::Relaxed);
+            match n {
+                0 => {
+                    // Wait for a listing before pressing anything: a press on an empty list
+                    // measures nothing.
+                    if state.get_list_loading() {
+                        return;
+                    }
+                    let ids = ctx
+                        .api
+                        .list("/", "", "name", "asc")
+                        .map(|l| l.files.iter().map(|f| f.id.clone()).collect())
+                        .unwrap_or_default();
+                    *before.lock().expect("state") = ids;
+                    mark.set(sent());
+                    ui.global::<Logic>().invoke_download_row(0);
+                    ui.global::<Logic>().invoke_download_row(0);
+                    shot("press-download.png");
+                }
+                10 => {
+                    eprintln!(
+                        "press probe: download pressed twice sent {} request(s)",
+                        sent() - mark.get()
+                    );
+                    mark.set(sent());
+                    ui.global::<Logic>().invoke_zip_folder();
+                    ui.global::<Logic>().invoke_zip_folder();
+                }
+                20 => {
+                    eprintln!(
+                        "press probe: zip pressed twice sent {} request(s)",
+                        sent() - mark.get()
+                    );
+                    mark.set(sent());
+                    // The trash button opens a sheet, so the second press is of the sheet's
+                    // own button: that is where a double press would double-send.
+                    ui.global::<Logic>().invoke_trash_row(0);
+                }
+                21 => {
+                    ui.global::<Logic>().invoke_sheet_submit();
+                    ui.global::<Logic>().invoke_sheet_submit();
+                    shot("press-trash.png");
+                }
+                30 => {
+                    eprintln!(
+                        "press probe: the trash confirm pressed twice sent {} request(s)",
+                        sent() - mark.get()
+                    );
+                    // Only the files this probe made are deleted, and only by the ids the
+                    // server returned.
+                    let baseline = before.lock().expect("state").clone();
+                    let after = match ctx.api.list("/", "", "name", "asc") {
+                        Ok(listing) => listing.files,
+                        Err(_) => Vec::new(),
+                    };
+                    let made: Vec<String> = after
+                        .iter()
+                        .filter(|f| !baseline.contains(&f.id))
+                        .map(|f| f.id.clone())
+                        .collect();
+                    for id in &made {
+                        let _ = ctx.api.purge(id);
+                    }
+                    eprintln!(
+                        "press probe: deleted the {} file(s) this probe made, by id",
+                        made.len()
+                    );
+                }
+                31 => {
                     stopper.stop();
                     slint::quit_event_loop().ok();
                 }

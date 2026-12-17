@@ -114,6 +114,8 @@ fn main() {
     #[cfg(debug_assertions)]
     let mut token_double_probe: Option<PathBuf> = None;
     #[cfg(debug_assertions)]
+    let mut press_double_probe: Option<PathBuf> = None;
+    #[cfg(debug_assertions)]
     let mut revoke_probe: Option<PathBuf> = None;
     #[cfg(debug_assertions)]
     let mut refuse_probe: Option<PathBuf> = None;
@@ -219,6 +221,9 @@ fn main() {
             // Review tool: press the token button twice and count what the server holds.
             #[cfg(debug_assertions)]
             "--token-double-probe" => token_double_probe = args.next().map(PathBuf::from),
+            // Review tool: press the Files buttons twice and count what went out.
+            #[cfg(debug_assertions)]
+            "--press-double-probe" => press_double_probe = args.next().map(PathBuf::from),
             #[cfg(debug_assertions)]
             "--revoke-probe" => revoke_probe = args.next().map(PathBuf::from),
             // Review tool: open the expiry list and photograph it.
@@ -406,6 +411,8 @@ fn main() {
         slow_walk,
         #[cfg(debug_assertions)]
         token_double_probe,
+        #[cfg(debug_assertions)]
+        press_double_probe,
         #[cfg(debug_assertions)]
         revoke_probe,
         #[cfg(debug_assertions)]
