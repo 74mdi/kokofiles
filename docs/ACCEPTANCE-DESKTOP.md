@@ -124,20 +124,6 @@ Evidence kinds, in descending order of worth:
 
 ## Known issues, with numbers
 
-- **An open list leaves 95 px of empty space above the sheet's buttons.** Re-measured on
-  the build that sizes the body from the larger of its arithmetic and the layout's preferred
-  height (`100614f`), with the share sheet at 900x600 and at 1280x860:
-  - List closed: the last field ends 10 px above the buttons at both widths - the body's own
-    spacing - so the 85 px this entry used to describe is gone. The body is 144 px tall for
-    144 px of content.
-  - List open: the panel is 466 px tall at both widths, the list's last row ends 95 px above
-    the buttons, and the body is 328 px tall for 243 px of content.
-  So the space moved rather than disappeared: it now sits inside the body instead of between
-  the body and the footer, and only while a list is open. The body layout still reports more
-  preferred height than it draws - the inflation the two earlier arithmetic attempts were
-  chasing - and the viewport now inherits it, which is what makes it visible in the body's
-  own box. The next step is to find the child that stretches when the list opens, not to size
-  the viewport around it.
 - **Nothing checks a control clipped by its own container.** With the panel's height
   constant reduced, the share sheet's password field was clipped by the panel's bottom edge
   and the audit still printed `0 unexplained problem(s)` on all nine screens, because it
