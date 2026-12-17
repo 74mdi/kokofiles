@@ -5288,6 +5288,11 @@ fn card_clip_problems(rects: &[Rect], flicks: &[String]) -> Vec<String> {
         if !r.1 || r.6 <= 0.0 || r.7 <= 0.0 || EXEMPT.iter().any(|n| r.3 == *n) {
             continue;
         }
+        // The sheets have their own rule, which knows that the body scrolls; judging their
+        // rects again here would report a row the sheet's list can scroll to.
+        if r.2.starts_with("sheet-") {
+            continue;
+        }
         let rect = (r.4, r.5, r.6, r.7);
         // The card this control is in: the smallest one that touches it, so a card inside a
         // card is judged by the inner one.
@@ -5297,7 +5302,9 @@ fn card_clip_problems(rects: &[Rect], flicks: &[String]) -> Vec<String> {
                 .unwrap_or(std::cmp::Ordering::Equal)
         });
         let Some(card) = card else { continue };
-        if inside(rect, *card) {
+        // Wholly inside the card is the normal case. A rect that contains the card is the
+        // card's parent, not something the card could cut.
+        if inside(rect, *card) || inside(*card, rect) {
             continue;
         }
         // Reachable by scrolling inside this card is not cut off.
@@ -9174,6 +9181,62 @@ mod clipped_text_tests {
         assert_eq!(problems.len(), 1, "{problems:?}");
         assert!(problems[0].contains("Btn[Share]"), "{problems:?}");
         assert!(problems[0].contains("cut by the card"), "{problems:?}");
+    }
+
+    #[test]
+    fn a_sheet_row_is_left_to_the_sheets_own_rule() {
+        // The picker's list sits in a card and scrolls; the sheet rule owns those rects, so
+        // this check must not report the same row for the same reason it cannot see.
+        let rects = vec![
+            (
+                1,
+                true,
+                "sheet-picker".to_string(),
+                "Card".to_string(),
+                240.0,
+                164.0,
+                420.0,
+                321.0,
+            ),
+            (
+                1,
+                true,
+                "sheet-picker".to_string(),
+                "Check".to_string(),
+                248.0,
+                464.0,
+                24.0,
+                30.0,
+            ),
+        ];
+        assert!(card_clip_problems(&rects, &[]).is_empty());
+    }
+
+    #[test]
+    fn a_container_around_the_card_is_not_cut_by_it() {
+        let rects = vec![
+            (
+                1,
+                true,
+                "files".to_string(),
+                "Card".to_string(),
+                240.0,
+                164.0,
+                420.0,
+                321.0,
+            ),
+            (
+                1,
+                true,
+                "files".to_string(),
+                "SheetViewport".to_string(),
+                240.0,
+                104.0,
+                420.0,
+                401.0,
+            ),
+        ];
+        assert!(card_clip_problems(&rects, &[]).is_empty());
     }
 
     #[test]
