@@ -825,6 +825,18 @@ impl Api {
         self.get_whole_file(path)
     }
 
+    /// What a backup would contain, before anyone downloads it: the web client asks for
+    /// this and says the number in its confirm, so the desktop asks for it too rather than
+    /// starting a two-gigabyte download on a press with no question in front of it.
+    pub fn backup_estimate(&self) -> Result<(f64, i64)> {
+        let body = self.get("/api/backup/all/estimate")?;
+        let value: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+        Ok((
+            value.get("bytes").and_then(|v| v.as_f64()).unwrap_or(0.0),
+            value.get("files").and_then(|v| v.as_i64()).unwrap_or(0),
+        ))
+    }
+
     /// Writes a download to a file and reports how much has landed. The bytes go to
     /// `<target>.part` and the file is renamed only after the last one arrives, so a
     /// download that dies half way leaves nothing called .zip behind: a truncated

@@ -64,6 +64,11 @@ pub struct Options {
     /// signing out and back in. Debug builds only, because it signs the window out.
     #[cfg(debug_assertions)]
     pub account_probe: Option<PathBuf>,
+    /// `--settings-probe DIR`: Backup all files, checked by what lands and what is inside
+    /// it, and the danger zone's Empty trash. Debug builds only, because it writes and
+    /// deletes in Downloads and in the store.
+    #[cfg(debug_assertions)]
+    pub settings_probe: Option<PathBuf>,
     /// `--empty-probe DIR`: create a folder with nothing in it, open it, photograph the
     /// empty state, and remove it again. Debug builds only, because it deletes.
     #[cfg(debug_assertions)]
@@ -714,6 +719,10 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     #[cfg(debug_assertions)]
     if let Some(dir) = opts.account_probe.clone() {
         account_probe(&ui, &ctx, dir);
+    }
+    #[cfg(debug_assertions)]
+    if let Some(dir) = opts.settings_probe.clone() {
+        settings_probe(&ui, &ctx, dir);
     }
     #[cfg(debug_assertions)]
     if let Some(dir) = opts.empty_probe.clone() {
@@ -3078,6 +3087,301 @@ fn account_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                     let text = lines.lock().expect("state").join("\n");
                     let _ = std::fs::write(dir.join("account.txt"), format!("{text}\n"));
                     println!("account probe\n{text}");
+                    stopper.stop();
+                    slint::quit_event_loop().ok();
+                }
+            }
+            step.set(n + 1);
+        },
+    );
+}
+
+/// What a finished backup file turned out to be: how many bytes landed, and the entries
+/// inside it with their uncompressed sizes.
+type BackupFile = (u64, Vec<(String, u64)>);
+
+/// Reads the entry names and uncompressed sizes out of a zip's central directory. The
+/// backup is a zip, and "a file appeared" says nothing about what is inside it.
+fn zip_entries(bytes: &[u8]) -> Vec<(String, u64)> {
+    let mut out = Vec::new();
+    if bytes.len() < 22 {
+        return out;
+    }
+    // End of central directory: walk back over any comment to the signature.
+    let mut eocd = None;
+    let floor = bytes.len().saturating_sub(65_557);
+    for i in (floor..bytes.len() - 4).rev() {
+        if bytes[i..i + 4] == [0x50, 0x4b, 0x05, 0x06] {
+            eocd = Some(i);
+            break;
+        }
+    }
+    let Some(eocd) = eocd else { return out };
+    let count = u16::from_le_bytes([bytes[eocd + 10], bytes[eocd + 11]]) as usize;
+    let mut at = u32::from_le_bytes([
+        bytes[eocd + 16],
+        bytes[eocd + 17],
+        bytes[eocd + 18],
+        bytes[eocd + 19],
+    ]) as usize;
+    for _ in 0..count {
+        if at + 46 > bytes.len() || bytes[at..at + 4] != [0x50, 0x4b, 0x01, 0x02] {
+            break;
+        }
+        let size = u32::from_le_bytes([
+            bytes[at + 24],
+            bytes[at + 25],
+            bytes[at + 26],
+            bytes[at + 27],
+        ]) as u64;
+        let name_len = u16::from_le_bytes([bytes[at + 28], bytes[at + 29]]) as usize;
+        let extra_len = u16::from_le_bytes([bytes[at + 30], bytes[at + 31]]) as usize;
+        let comment_len = u16::from_le_bytes([bytes[at + 32], bytes[at + 33]]) as usize;
+        if at + 46 + name_len > bytes.len() {
+            break;
+        }
+        let name = String::from_utf8_lossy(&bytes[at + 46..at + 46 + name_len]).to_string();
+        out.push((name, size));
+        at += 46 + name_len + extra_len + comment_len;
+    }
+    out
+}
+
+/// Walks the two Settings rows that leave the app with a file: Backup all files, which the
+/// web asks about with a size and a count before it downloads anything, and the danger
+/// zone's Empty trash, which is the same confirm as the Trash page's own button.
+///
+/// The backup is proved by what lands and what is inside it: one file, the name the page
+/// promised, and entries that match the files the server holds by name and count. A file
+/// appearing is not a backup.
+#[cfg(debug_assertions)]
+fn settings_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
+    let _ = std::fs::create_dir_all(&dir);
+    let weak = ui.as_weak();
+    let ctx = ctx.clone();
+    let step = std::cell::Cell::new(0usize);
+    let lines: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    let names: Vec<String> = (1..=3)
+        .map(|i| format!("settings-probe-{stamp}-{i}.txt"))
+        .collect();
+    let made: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+    let estimate: Arc<Mutex<(f64, i64)>> = Arc::new(Mutex::new((0.0, 0)));
+    let landed: Arc<Mutex<Option<BackupFile>>> = Arc::new(Mutex::new(None));
+    let shots = dir.clone();
+    let fixture_dir = dir.join("fixtures");
+    let timer = std::rc::Rc::new(slint::Timer::default());
+    let stopper = timer.clone();
+    let downloads = downloads_dir();
+    timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(1200),
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let logic = ui.global::<Logic>();
+            let state = ui.global::<State>();
+            let n = step.get();
+            match n {
+                0 => {
+                    // Three small files, so the backup this writes is small enough to open
+                    // and read back here rather than a two-gigabyte surprise.
+                    let api = ctx.api.clone();
+                    let lines = lines.clone();
+                    let made = made.clone();
+                    let estimate = estimate.clone();
+                    let names = names.clone();
+                    let fixture_dir = fixture_dir.clone();
+                    std::thread::spawn(move || {
+                        let _ = std::fs::create_dir_all(&fixture_dir);
+                        let mut uploaded = Vec::new();
+                        for name in &names {
+                            let path = fixture_dir.join(name);
+                            let body = format!("{name}\n").repeat(64);
+                            let _ = std::fs::write(&path, body.as_bytes());
+                            if api.upload_file(&path, "/", &mut |_| {}).is_ok() {
+                                uploaded.push(name.clone());
+                            }
+                        }
+                        let est = api.backup_estimate().unwrap_or((0.0, 0));
+                        *estimate.lock().expect("state") = est;
+                        lines.lock().expect("state").push(format!(
+                            "{} {} small files uploaded, the server says a backup is {} across {} file(s)",
+                            if uploaded.len() == names.len() { "ok" } else { "FAIL" },
+                            uploaded.len(),
+                            crate::format::format_bytes(est.0),
+                            est.1
+                        ));
+                        *made.lock().expect("state") = uploaded;
+                    });
+                }
+                1 => {
+                    logic.invoke_navigate(crate::slint_generatedAppWindow::View::Settings);
+                }
+                2 => {
+                    logic.invoke_backup_all();
+                }
+                3 => {
+                    let open = state.get_sheet() == crate::SheetKind::Confirm;
+                    let title = state.get_sheet_title().to_string();
+                    let body = state.get_sheet_message().to_string();
+                    let est = *estimate.lock().expect("state");
+                    let says_size = body.contains(&crate::format::format_bytes(est.0));
+                    let says_count = body.contains(&format!("{} file(s)", est.1));
+                    let already = downloads.join("kfiles-backup.zip").exists();
+                    lines.lock().expect("state").push(format!(
+                        "{} the backup confirm is open with its own title: {}, \"{}\", and it says the server's {} across {} file(s) {}",
+                        if open && title == "Backup all files" && says_size && says_count {
+                            "ok"
+                        } else {
+                            "FAIL"
+                        },
+                        open,
+                        title,
+                        crate::format::format_bytes(est.0),
+                        est.1,
+                        says_size && says_count
+                    ));
+                    lines.lock().expect("state").push(format!(
+                        "{} nothing is written to Downloads before the confirm is answered: {}",
+                        if !already { "ok" } else { "FAIL" },
+                        !already
+                    ));
+                    if let Ok(buffer) = ui.window().take_snapshot() {
+                        if let Some(image) = image::RgbaImage::from_raw(
+                            buffer.width(),
+                            buffer.height(),
+                            buffer.as_bytes().to_vec(),
+                        ) {
+                            let _ = image.save(shots.join("settings-backup-confirm.png"));
+                        }
+                    }
+                    logic.invoke_sheet_submit();
+                }
+                4 => {
+                    let lines = lines.clone();
+                    let landed = landed.clone();
+                    let path = downloads.join("kfiles-backup.zip");
+                    std::thread::spawn(move || {
+                        // The archive is streamed, so give it a moment to finish.
+                        for _ in 0..40 {
+                            if path.exists() {
+                                break;
+                            }
+                            std::thread::sleep(std::time::Duration::from_millis(250));
+                        }
+                        let got = std::fs::read(&path).ok().map(|bytes| {
+                            (bytes.len() as u64, zip_entries(&bytes))
+                        });
+                        *landed.lock().expect("state") = got;
+                        let _ = &lines;
+                    });
+                }
+                5 => {
+                    let est = *estimate.lock().expect("state");
+                    let names = names.clone();
+                    let made = made.lock().expect("state").clone();
+                    let got = landed.lock().expect("state").clone();
+                    let (size, entries) = got.unwrap_or_default();
+                    let have: Vec<String> = entries
+                        .iter()
+                        .map(|(n, _)| n.rsplit('/').next().unwrap_or(n).to_string())
+                        .collect();
+                    let all_there = made.iter().all(|m| have.iter().any(|h| h == m));
+                    lines.lock().expect("state").push(format!(
+                        "{} one file landed, named as promised: {}, {} entry(s) inside, all {} fixture(s) by name {}",
+                        if size > 0 && have.len() >= made.len() && all_there {
+                            "ok"
+                        } else {
+                            "FAIL"
+                        },
+                        size > 0,
+                        have.len(),
+                        made.len(),
+                        all_there
+                    ));
+                    // Not "the same number": a zip compresses, so the size has to be in the
+                    // same world as the estimate, and both numbers are printed to be judged.
+                    let close = size as f64 <= est.0 + 4096.0 && size as f64 >= est.0 / 50.0;
+                    lines.lock().expect("state").push(format!(
+                        "{} the file's real size is {} against the page's estimate of {}: {}",
+                        if close { "ok" } else { "FAIL" },
+                        crate::format::format_bytes(size as f64),
+                        crate::format::format_bytes(est.0),
+                        close
+                    ));
+                    let _ = names;
+                }
+                6 => {
+                    // Clean up what the press wrote, by the path it went to, and read the
+                    // folder back rather than trusting the delete call.
+                    let path = downloads.join("kfiles-backup.zip");
+                    let removed = std::fs::remove_file(&path).is_ok();
+                    let left = path.exists();
+                    lines.lock().expect("state").push(format!(
+                        "{} the backup is gone from Downloads: removed {}, still there {}",
+                        if removed && !left { "ok" } else { "FAIL" },
+                        removed,
+                        left
+                    ));
+                }
+                7 => {
+                    logic.invoke_navigate(crate::slint_generatedAppWindow::View::Settings);
+                }
+                8 => {
+                    logic.invoke_empty_trash();
+                }
+                9 => {
+                    // The second entry point to the same sheet: what has to match is the
+                    // confirm itself, not the trash being empty afterwards.
+                    let open = state.get_sheet() == crate::SheetKind::Confirm;
+                    let title = state.get_sheet_title().to_string();
+                    lines.lock().expect("state").push(format!(
+                        "{} the danger zone's Empty trash opens the same confirm: {}, \"{}\"",
+                        if open && title == "Empty trash" { "ok" } else { "FAIL" },
+                        open,
+                        title
+                    ));
+                    logic.invoke_sheet_close();
+                }
+                10 => {
+                    // Remove the fixtures by the ids the server gave them, and read the
+                    // listing back.
+                    let api = ctx.api.clone();
+                    let lines = lines.clone();
+                    let made = made.lock().expect("state").clone();
+                    std::thread::spawn(move || {
+                        let listing = api.list("/", "", "name", "asc").ok();
+                        let mut gone = 0;
+                        if let Some(listing) = listing {
+                            for row in &listing.files {
+                                if made.contains(&row.name) {
+                                    let _ = api.trash_file(&row.id);
+                                    let _ = api.purge(&row.id);
+                                    gone += 1;
+                                }
+                            }
+                        }
+                        let after = api.list("/", "", "name", "asc").ok();
+                        let left = after
+                            .map(|l| {
+                                l.files.iter().filter(|r| made.contains(&r.name)).count()
+                            })
+                            .unwrap_or(99);
+                        lines.lock().expect("state").push(format!(
+                            "{} cleanup: {} fixture(s) removed by id, {} left in the listing",
+                            if left == 0 { "ok" } else { "FAIL" },
+                            gone,
+                            left
+                        ));
+                    });
+                }
+                _ => {
+                    let text = lines.lock().expect("state").join("\n");
+                    let _ = std::fs::write(dir.join("settings.txt"), format!("{text}\n"));
+                    println!("settings probe\n{text}");
                     stopper.stop();
                     slint::quit_event_loop().ok();
                 }
@@ -5587,6 +5891,14 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
                 "delete-endpoint" => api.delete_endpoint(&target)?,
                 "revoke-device" => api.revoke_device(&target)?,
                 "purge" => api.purge(&target)?,
+                "backup-all" => {
+                    let bytes = api.download_path("/api/backup/all")?;
+                    let note = match write_download("kfiles-backup.zip", &bytes) {
+                        Ok(path) => format!("Backup written to {}", path.display()),
+                        Err(why) => why,
+                    };
+                    return Ok(note);
+                }
                 "empty-trash" => api.empty_trash()?,
                 _ => {}
             }
@@ -6517,24 +6829,31 @@ fn wire_rest(ui: &AppWindow, ctx: &Arc<Ctx>) {
         let ui = ui.clone_strong();
         let ctx = ctx.clone();
         logic.on_backup_all(move || {
+            // The web client asks the server what a backup would be and puts that number in
+            // a confirm before anything downloads (settings.ts:103). Pressing the button
+            // here used to start the whole archive straight away, with no size and no
+            // question, which on a real store is a two-gigabyte surprise in Downloads.
             let api = ctx.api.clone();
+            let ui2 = ui.as_weak();
             let ctx2 = ctx.clone();
-            spawn(
-                &ui,
-                move || api.download_path("/api/backup/all"),
-                move |ui, result| match result {
-                    Ok(bytes) => match write_download("kfiles-backup.zip", &bytes) {
-                        Ok(path) => toast(
-                            ui,
-                            &ctx2,
-                            &format!("Backup written to {}", path.display()),
-                            false,
+            std::thread::spawn(move || {
+                let (bytes, files) = api.backup_estimate().unwrap_or((0.0, 0));
+                let _ = slint::invoke_from_event_loop(move || {
+                    let Some(ui) = ui2.upgrade() else { return };
+                    confirm_sheet(
+                        &ui,
+                        &ctx2,
+                        "backup-all",
+                        "Backup all files",
+                        &format!(
+                            "This downloads every stored file as one zip: {} across {} file(s).",
+                            crate::format::format_bytes(bytes),
+                            files
                         ),
-                        Err(err) => toast(ui, &ctx2, &err, true),
-                    },
-                    Err(err) => toast(ui, &ctx2, &err.message, true),
-                },
-            );
+                        "Download backup",
+                    );
+                });
+            });
         });
     }
 }
