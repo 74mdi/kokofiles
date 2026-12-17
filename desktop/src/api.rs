@@ -232,6 +232,13 @@ impl Api {
         self.cookie.lock().expect("cookie lock").clone()
     }
 
+    /// Adopts a session cookie from another client. Signing in builds its own client, and
+    /// the rest of the window keeps using this one: without this it keeps the cookie that
+    /// sign-out killed, so the first request after signing back in is refused.
+    pub fn set_cookie(&self, cookie: Option<String>) {
+        *self.cookie.lock().expect("cookie lock") = cookie;
+    }
+
     fn finish(&self, mut res: ureq::http::Response<ureq::Body>) -> Result<(u16, Vec<u8>)> {
         let status = res.status().as_u16();
         if let Some(raw) = res

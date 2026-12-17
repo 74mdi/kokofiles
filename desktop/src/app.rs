@@ -780,6 +780,11 @@ fn wire(ui: &AppWindow, ctx: &Arc<Ctx>) {
                     match result {
                         Ok((api, designs, me, listing)) => {
                             *ctx2.designs.lock().expect("state") = designs;
+                            // The window keeps talking through ctx.api, so it has to carry
+                            // the session this sign-in just made: signing out kills the old
+                            // cookie, and without this the first request after signing back
+                            // in is refused.
+                            ctx2.api.set_cookie(api.cookie());
                             save_session(&api.base(), api.cookie(), &me.user.username);
                             state.set_view(View::Files);
                             state.set_error("".into());
