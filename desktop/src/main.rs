@@ -112,6 +112,8 @@ fn main() {
     #[cfg(debug_assertions)]
     let mut slow_walk: Option<PathBuf> = None;
     #[cfg(debug_assertions)]
+    let mut token_double_probe: Option<PathBuf> = None;
+    #[cfg(debug_assertions)]
     let mut revoke_probe: Option<PathBuf> = None;
     #[cfg(debug_assertions)]
     let mut refuse_probe: Option<PathBuf> = None;
@@ -214,6 +216,9 @@ fn main() {
             // Review tool: every screen twice, while its request is out and after it.
             #[cfg(debug_assertions)]
             "--slow-walk" => slow_walk = args.next().map(PathBuf::from),
+            // Review tool: press the token button twice and count what the server holds.
+            #[cfg(debug_assertions)]
+            "--token-double-probe" => token_double_probe = args.next().map(PathBuf::from),
             #[cfg(debug_assertions)]
             "--revoke-probe" => revoke_probe = args.next().map(PathBuf::from),
             // Review tool: open the expiry list and photograph it.
@@ -399,6 +404,8 @@ fn main() {
         design_probe,
         #[cfg(debug_assertions)]
         slow_walk,
+        #[cfg(debug_assertions)]
+        token_double_probe,
         #[cfg(debug_assertions)]
         revoke_probe,
         #[cfg(debug_assertions)]

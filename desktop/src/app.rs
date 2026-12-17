@@ -93,6 +93,10 @@ pub struct Options {
     /// waits is seen rather than argued about. Meant to be run against a slow server.
     #[cfg(debug_assertions)]
     pub slow_walk: Option<PathBuf>,
+    /// `--token-double-probe DIR`: press the token sheet's button twice and count what the
+    /// server holds afterwards, so a second press cannot quietly make a second token.
+    #[cfg(debug_assertions)]
+    pub token_double_probe: Option<PathBuf>,
     /// `--webhooks-probe DIR`: create a token and an endpoint through the page's own
     /// callbacks, open both logs, send a test event, and read the server back after each
     /// step, so the rows the audit marks compile-only can be marked seen.
@@ -840,6 +844,10 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     #[cfg(debug_assertions)]
     if let Some(dir) = opts.slow_walk.clone() {
         slow_walk(&ui, dir);
+    }
+    #[cfg(debug_assertions)]
+    if let Some(dir) = opts.token_double_probe.clone() {
+        token_double_probe(&ui, &ctx, dir);
     }
     #[cfg(debug_assertions)]
     if let Some(dir) = opts.keys_probe.clone() {
@@ -5727,15 +5735,15 @@ fn search_probe(ui: &AppWindow, dir: PathBuf) {
     );
 }
 
-/// Visit every screen and photograph it twice: once while its request is still out and once
-/// after the answer. Run it against `scripts/slow-server.py`, where those two moments are
-/// three seconds apart; against a fast server the two frames are the same picture and the
-/// probe says so.
+/// Visit every screen and photograph it twice: once while its request is still out, and
+/// once after the answer has actually landed. The second shot waits for the loading state
+/// to change rather than for a fixed number of seconds: a shot taken on a timer measures
+/// the timer, not the screen, and a frame that claims to show the loaded state has to be
+/// one where the client says it is loaded. Run it against `scripts/slow-server.py`.
 #[cfg(debug_assertions)]
 fn slow_walk(ui: &AppWindow, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
-    let step = std::cell::Cell::new(0usize);
     let views: [(View, &str); 5] = [
         (View::Shares, "shares"),
         (View::Webhooks, "webhooks"),
@@ -5743,6 +5751,10 @@ fn slow_walk(ui: &AppWindow, dir: PathBuf) {
         (View::Trash, "trash"),
         (View::Settings, "settings"),
     ];
+    // 0 = navigate, 1 = photograph while the request is out, 2 = wait for the answer.
+    let index = std::cell::Cell::new(0usize);
+    let phase = std::cell::Cell::new(0usize);
+    let waited = std::cell::Cell::new(0usize);
     let timer = std::rc::Rc::new(slint::Timer::default());
     let stopper = timer.clone();
     let out = dir.clone();
@@ -5751,15 +5763,13 @@ fn slow_walk(ui: &AppWindow, dir: PathBuf) {
         std::time::Duration::from_millis(500),
         move || {
             let Some(ui) = weak.upgrade() else { return };
-            let n = step.get();
-            let index = n / 10;
-            if index >= views.len() {
+            let i = index.get();
+            if i >= views.len() {
                 stopper.stop();
                 slint::quit_event_loop().ok();
                 return;
             }
-            let (view, name) = views[index];
-            let phase = n % 10;
+            let (view, name) = views[i];
             let shot = |file: &str| {
                 if let Ok(buffer) = ui.window().take_snapshot() {
                     if let Some(image) = image::RgbaImage::from_raw(
@@ -5772,8 +5782,11 @@ fn slow_walk(ui: &AppWindow, dir: PathBuf) {
                 }
             };
             let state = ui.global::<State>();
-            match phase {
-                0 => ui.global::<Logic>().invoke_navigate(view),
+            match phase.get() {
+                0 => {
+                    ui.global::<Logic>().invoke_navigate(view);
+                    phase.set(1);
+                }
                 1 => {
                     eprintln!(
                         "slow walk: {} while its request is out: loading={} error={:?}",
@@ -5782,15 +5795,118 @@ fn slow_walk(ui: &AppWindow, dir: PathBuf) {
                         state.get_load_error().to_string()
                     );
                     shot(&format!("{name}-waiting.png"));
+                    phase.set(2);
+                    waited.set(0);
                 }
-                8 => {
+                _ => {
+                    let ticks = waited.get() + 1;
+                    waited.set(ticks);
+                    let loading = state.get_list_loading();
+                    // 40 ticks is 20 s: long enough for any answer, short enough that a
+                    // screen that never stops loading is named instead of waited on.
+                    if !loading || ticks >= 40 {
+                        eprintln!(
+                            "slow walk: {} after the answer: loading={} error={:?}{}",
+                            name,
+                            loading,
+                            state.get_load_error().to_string(),
+                            if loading {
+                                " (never stopped loading)"
+                            } else {
+                                ""
+                            }
+                        );
+                        shot(&format!("{name}-loaded.png"));
+                        index.set(i + 1);
+                        phase.set(0);
+                    }
+                }
+            }
+        },
+    );
+}
+
+/// Press the token sheet's button twice, the way a person does when nothing seems to
+/// happen, and count what the server holds afterwards. The point is the count: a second
+/// press that creates a second token leaves a person with a device they cannot pair.
+/// Only the ids this probe made are deleted, and they are the ids the server returned.
+#[cfg(debug_assertions)]
+fn token_double_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
+    let _ = std::fs::create_dir_all(&dir);
+    let weak = ui.as_weak();
+    let ctx = ctx.clone();
+    let step = std::cell::Cell::new(0usize);
+    let before: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+    let timer = std::rc::Rc::new(slint::Timer::default());
+    let stopper = timer.clone();
+    let out = dir.clone();
+    timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(500),
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let n = step.get();
+            let shot = |file: &str| {
+                if let Ok(buffer) = ui.window().take_snapshot() {
+                    if let Some(image) = image::RgbaImage::from_raw(
+                        buffer.width(),
+                        buffer.height(),
+                        buffer.as_bytes().to_vec(),
+                    ) {
+                        let _ = image.save(out.join(file));
+                    }
+                }
+            };
+            match n {
+                0 => {
+                    let ids: Vec<String> = ctx
+                        .api
+                        .tokens()
+                        .map(|list| list.iter().map(|t| t.id.clone()).collect())
+                        .unwrap_or_default();
+                    *before.lock().expect("state") = ids;
+                    ui.global::<Logic>().invoke_new_token();
+                }
+                1 => {
+                    ui.global::<Logic>().invoke_sheet_submit();
+                    let working = ui.global::<State>().get_sheet_checking();
+                    ui.global::<Logic>().invoke_sheet_submit();
                     eprintln!(
-                        "slow walk: {} after the answer: loading={} error={:?}",
-                        name,
-                        state.get_list_loading(),
-                        state.get_load_error().to_string()
+                        "token probe: after the first press the sheet was {}",
+                        if working {
+                            "working, so the second press has nothing to do"
+                        } else {
+                            "idle, so the second press went out as a second request"
+                        }
                     );
-                    shot(&format!("{name}-loaded.png"));
+                    shot("token-pressed.png");
+                }
+                14 => {
+                    let after = ctx.api.tokens().unwrap_or_default();
+                    let baseline = before.lock().expect("state").clone();
+                    let made: Vec<String> = after
+                        .iter()
+                        .filter(|t| !baseline.contains(&t.id))
+                        .map(|t| t.id.clone())
+                        .collect();
+                    eprintln!(
+                        "token probe: two presses made {} token(s) ({} before, {} after)",
+                        made.len(),
+                        baseline.len(),
+                        after.len()
+                    );
+                    for id in &made {
+                        let _ = ctx.api.delete_token(id);
+                    }
+                    eprintln!(
+                        "token probe: deleted the {} token(s) this probe made, by id",
+                        made.len()
+                    );
+                    shot("token-after.png");
+                }
+                15 => {
+                    stopper.stop();
+                    slint::quit_event_loop().ok();
                 }
                 _ => {}
             }
@@ -8063,6 +8179,14 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
     // that carries it. The web does the same (webhooks.ts:227-238): "Token created", the
     // sentence about it being stored as a hash, and the curl with the secret in it.
     if kind == crate::SheetKind::TokenNew {
+        // This arm keeps its sheet open while the request is out - the secret has to be
+        // shown where the form was - so the button has to say something is happening and
+        // refuse a second press. Without that, a slow link turns one press into two
+        // tokens, and only the last secret is ever shown.
+        if state.get_sheet_checking() {
+            return;
+        }
+        state.set_sheet_checking(true);
         let maker = api.clone();
         let after = ctx.clone();
         // The curl's placeholder is replaced with the server this window is signed in to,
@@ -8082,25 +8206,28 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
         spawn(
             ui,
             move || maker.create_token(&token_name, &folder),
-            move |ui, result| match result {
-                Ok((token, secret)) => {
-                    let curl = token
-                        .curl
-                        .replace("$KFILES_URL", &base)
-                        .replace("<token>", &secret);
-                    ui.global::<State>().set_token_curl(curl.into());
-                    open_form(
-                        ui,
-                        crate::SheetKind::TokenMade,
-                        "Token created",
-                        "This is the only time the token is shown. It is stored as a hash.",
-                        "Done",
-                        false,
-                        Vec::new(),
-                    );
-                    load_view(ui, &after);
+            move |ui, result| {
+                ui.global::<State>().set_sheet_checking(false);
+                match result {
+                    Ok((token, secret)) => {
+                        let curl = token
+                            .curl
+                            .replace("$KFILES_URL", &base)
+                            .replace("<token>", &secret);
+                        ui.global::<State>().set_token_curl(curl.into());
+                        open_form(
+                            ui,
+                            crate::SheetKind::TokenMade,
+                            "Token created",
+                            "This is the only time the token is shown. It is stored as a hash.",
+                            "Done",
+                            false,
+                            Vec::new(),
+                        );
+                        load_view(ui, &after);
+                    }
+                    Err(err) => refuse(ui, "name", &err.message),
                 }
-                Err(err) => refuse(ui, "name", &err.message),
             },
         );
         return;
