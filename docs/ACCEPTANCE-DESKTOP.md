@@ -124,17 +124,20 @@ Evidence kinds, in descending order of worth:
 
 ## Known issues, with numbers
 
-- **The sheet carries 85 px of empty space above its buttons.** Measured on the build at
-  5e9ca2a: share sheet at 900x600 has the field's bottom at 309 and the buttons at 394 when
-  closed, and the list's bottom at 401 against the buttons at 486 when open. The gap is the
-  same both ways, so the growth for the open list does not cause it: the panel stands about
-  70 px taller than its content. The body layout reports 158 px of preferred height for
-  content that needs about 80, and it keeps doing that with the Flickable removed, with
-  its height bound to the children, and with the body's children pinned to the top instead
-  of stretching, which took 10 px off the strip and no more. Any formula reading the
-  layout's preferred height inherits the figure. Two
-  attempts to fix it by arithmetic are recorded in the commits before this one; the next
-  approach is to size the body from the sheet's parts rather than from the layout.
+- **An open list leaves 95 px of empty space above the sheet's buttons.** Re-measured on
+  the build that sizes the body from the larger of its arithmetic and the layout's preferred
+  height (`100614f`), with the share sheet at 900x600 and at 1280x860:
+  - List closed: the last field ends 10 px above the buttons at both widths - the body's own
+    spacing - so the 85 px this entry used to describe is gone. The body is 144 px tall for
+    144 px of content.
+  - List open: the panel is 466 px tall at both widths, the list's last row ends 95 px above
+    the buttons, and the body is 328 px tall for 243 px of content.
+  So the space moved rather than disappeared: it now sits inside the body instead of between
+  the body and the footer, and only while a list is open. The body layout still reports more
+  preferred height than it draws - the inflation the two earlier arithmetic attempts were
+  chasing - and the viewport now inherits it, which is what makes it visible in the body's
+  own box. The next step is to find the child that stretches when the list opens, not to size
+  the viewport around it.
 - **Nothing checks a control clipped by its own container.** With the panel's height
   constant reduced, the share sheet's password field was clipped by the panel's bottom edge
   and the audit still printed `0 unexplained problem(s)` on all nine screens, because it
