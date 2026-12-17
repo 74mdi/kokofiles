@@ -325,6 +325,32 @@ Startup (ports, uid, data dir), FTP binds, webhook delivery failures with the
 endpoint id, and job loop errors. File contents, tokens and passwords are never
 logged.
 
+## Running the layout audit against a dev server
+
+The audit needs a server and a session cookie. On a machine where a process started in one
+shell command does not survive that command (this sandbox kills detached children when the
+call returns), the server and the audit have to go in the same command, or the audit starts
+against a closed port and prints nothing at all - which reads like a broken binary rather
+than a missing server. One command, server first, killed at the end:
+
+```sh
+cd desktop
+KFILES_DATA_DIR=/tmp/kfaudit KFILES_FTP_ENABLED=false \
+  bun run ../server/src/index.ts > /tmp/srv.log 2>&1 &
+SRV=$!
+sleep 6
+ss -ltn | grep -q 8787 && echo 'server up'
+HOME=/tmp/kfhome-audit xvfb-run -a -s '-screen 0 1400x1000x24' \
+  ./kfiles-desktop --server http://127.0.0.1:8787 \
+  --screenshot /tmp/shot --size 900x600 --audit-fixture
+kill $SRV; wait $SRV
+```
+
+`--audit-fixture` makes its own rows and removes exactly those afterwards, so it needs a
+disposable data directory (`KFILES_DATA_DIR=/tmp/kfaudit` here), never one holding anything
+worth keeping. The audit refuses to run if something else already listens on 8787, because
+two servers in one data directory is how a probe once measured the wrong one.
+
 ## The desktop client
 
 `desktop/` is the native client: Rust and Slint, no webview. It talks to the same server
