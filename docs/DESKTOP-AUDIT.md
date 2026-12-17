@@ -26,6 +26,7 @@ is a promise, not evidence.
     ./target/debug/kfiles-desktop --webhooks-probe DIR               # both webhook logs, held to the pixels
     ./target/debug/kfiles-desktop --confirm-probe DIR                # restore, empty the trash, delete a token, each through its confirm
     ./target/debug/kfiles-desktop --account-probe DIR                # new pairing code, copy it, refresh devices, sign out and back in
+    ./target/debug/kfiles-desktop --settings-probe DIR               # backup and export, opened and read; the danger zone's confirm
     ./target/debug/kfiles-desktop --copy-probe DIR                   # a share link copied and read back
     ./target/debug/kfiles-desktop --revoke-probe DIR
     ./target/debug/kfiles-desktop --tab-probe DIR                    # tab order, one frame per stop
@@ -135,7 +136,7 @@ debug-only, so none of it reaches a release binary.
 | Action or state | Web | Desktop | Mark |
 | --- | --- | --- | --- |
 | Show a pairing code and its QR | `api.pairQr` | same, code, expiry and server URL | seen (`connect` frame) |
-| New code | same call | same | seen (`--account-probe`: the page showed a code first, the press replaced it with a different ten-character upper-case hex code, and the server mints a new one per call so there is nothing to read back) |
+| New code | same call | same | seen (`--account-probe`: the page showed a code first, the press replaced it with a different ten-character upper-case hex code). The code itself is not compared with the server's, because the server mints a new one on every ask, so there is nothing to read back: the shape, the change and the clipboard are what the row rests on |
 | Copy the code | button | same | seen (`--account-probe`: the clipboard holds the code the page shows, read back with the same clipboard call the row's button uses) |
 | Refresh the device list | `api.devices` | same | seen (`--account-probe`: 1 row against the server's 1 on the dev server; on a server with none paired the line says so rather than counting a matching zero as proof) |
 | Revoke a device, after confirming, naming it | `api.revokeDevice` | same, server read back | seen (`--destroy-probe`: the row stays with `revoked_at` set and reads revoked, which is what the web does) |
@@ -151,10 +152,10 @@ debug-only, so none of it reaches a release binary.
 | Accent colour | same | same | seen (`settings` frame) |
 | Density and motion | same | same | seen (`settings` frame) |
 | Storage numbers | `api.stats` | same | seen (`settings` frame) |
-| Backup estimate and Backup All | `api.backupEstimate`, `api.backupUrl` | same calls, saved to Downloads | compile-only |
-| Export All | `api.exportUrl` | same call | compile-only |
+| Backup estimate and Backup All | `api.backupEstimate`, `api.backupUrl` | same calls, saved to Downloads | seen (`--settings-probe`: the confirm opens with the title and the server's own numbers, 6.6 KB across 3 file(s), nothing is in Downloads before it is answered, one `kfiles-backup.zip` lands with 3 entries whose names are the three fixtures, its real 7.1 KB against the 6.6 KB estimate, and it is deleted by its path with Downloads read back empty. With the handler put back to download on the press, both the confirm line and the nothing-written line fail) |
+| Export All | `api.exportUrl` | same call | seen (`--settings-probe`: `kfiles-export.zip` lands with 7 entries, `index.json` and six `.csv` files, and is deleted by its path with Downloads read back empty. No confirm here, because the web's is a plain download link too) |
 | Sign out | `api.logout` | same | seen (`--account-probe`: the window lands on the login page and the server says signed in is false; signing back in then reads signed in is true, and that second read is what found the dead cookie the fix before it addressed) |
-| Danger zone | empty the trash from Settings | same | compile-only |
+| Danger zone | empty the trash from Settings | same | seen (`--settings-probe`: this entry point opens the same confirm with the same title, "Empty trash", which is what the row is about, not the trash being empty again) |
 
 ## Window and keyboard
 
