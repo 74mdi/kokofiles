@@ -773,9 +773,17 @@ impl Api {
         Ok(())
     }
 
-    pub fn empty_trash(&self) -> Result<()> {
-        self.post_empty("/api/trash/empty")?;
-        Ok(())
+    /// Empty the trash. The answer carries a sentence when the server kept something back
+    /// (a file whose link is still live cannot be deleted for good), and that sentence is
+    /// the whole point: the person has to know why the trash is not empty.
+    pub fn empty_trash(&self) -> Result<Option<String>> {
+        let body = self.post_empty("/api/trash/empty")?;
+        let value: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+        Ok(value
+            .get("message")
+            .and_then(|m| m.as_str())
+            .filter(|m| !m.is_empty())
+            .map(|m| m.to_string()))
     }
 
     pub fn stats(&self) -> Result<Stats> {

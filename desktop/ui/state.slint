@@ -177,6 +177,11 @@ export global State {
     // Set when a list load fails, so the screen can say so and offer a retry instead of
     // showing an empty list and a toast that disappears.
     in-out property <string> load-error: "";
+    /// The server's own words when the trash would not empty or an item would not be
+    /// deleted for good. A separate line rather than the load error: the list is still
+    /// there and still true, and replacing it with a failure block hides the row the
+    /// sentence is about.
+    in-out property <string> trash-notice: "";
     // The runtime's own words, kept for the Details line rather than shown first.
     in-out property <string> load-error-detail: "";
     // True while a list is being fetched, so a slow server shows work in progress

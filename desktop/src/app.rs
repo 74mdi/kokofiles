@@ -6752,6 +6752,9 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
     let kind = state.get_sheet();
     let target = ctx.sheet_target.lock().expect("state").clone();
     let confirm = ctx.confirm.lock().expect("state").clone();
+    // The completion below reports in a different place depending on which confirm this
+    // was, so the action is kept next to the closure that runs it.
+    let action = confirm.clone();
     let api = ctx.api.clone();
     let ctx = ctx.clone();
     let path = ctx.path.lock().expect("state").clone();
@@ -6925,7 +6928,13 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
                     };
                     return Ok(note);
                 }
-                "empty-trash" => api.empty_trash()?,
+                "empty-trash" => {
+                    // The server's sentence, when it kept something back, is the answer the
+                    // person needs: it becomes this action's message.
+                    if let Some(note) = api.empty_trash()? {
+                        return Ok(note);
+                    }
+                }
                 _ => {}
             }
             Ok("Done".to_string())
@@ -6937,13 +6946,28 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
     clear_fields(ui);
     spawn(ui, work, move |ui, result| match result {
         Ok(message) => {
-            if !message.is_empty() {
+            // A trash action answers in the trash page's own line, not in a toast that is
+            // gone in three seconds: the sentence names the file that stayed and what to
+            // do about it.
+            if action == "empty-trash" || action == "purge" {
+                ui.global::<State>()
+                    .set_trash_notice(message.clone().into());
+            } else if !message.is_empty() {
                 toast(ui, &ctx, &message, false);
             }
             *ctx.sel.lock().expect("state") = HashSet::new();
             load_view(ui, &ctx);
         }
-        Err(err) => toast(ui, &ctx, &err.message, true),
+        Err(err) => {
+            let on_trash =
+                ui.global::<State>().get_view() == crate::slint_generatedAppWindow::View::Trash;
+            if on_trash && (action == "purge" || action == "empty-trash") {
+                ui.global::<State>()
+                    .set_trash_notice(err.message.clone().into());
+            } else {
+                toast(ui, &ctx, &err.message, true);
+            }
+        }
     });
 }
 

@@ -238,3 +238,74 @@ describe("storage numbers", () => {
     expect(after.stored_bytes + after.trash_bytes).toBe(before.stored_bytes + before.trash_bytes);
   });
 });
+
+// A share row points at its file with a foreign key, so before this the delete was refused
+// by SQLite and the person saw "the server hit an error": a file that had ever been shared
+// could never be deleted for good, revoked or not.
+describe("purging a file that has a link", () => {
+  const makeFile = async (name: string) => {
+    const up = await c.call("POST", `/api/files/raw?path=/&name=${name}`, bytesOf(`${name}\n`));
+    return up.json.file.id as string;
+  };
+  const shareOf = async (fileId: string) => {
+    const made = await c.call("POST", "/api/shares", { file_id: fileId });
+    return made.json.share as { id: string; slug: string };
+  };
+
+  test("a revoked link does not stop the file being deleted for good", async () => {
+    const id = await makeFile("revoked-then-purged.txt");
+    const share = await shareOf(id);
+    expect((await c.call("DELETE", `/api/shares/${share.id}`)).status).toBe(200);
+    expect((await c.call("DELETE", `/api/files/${id}`)).status).toBe(200);
+
+    const purge = await c.call("DELETE", `/api/trash/${id}`);
+    expect(purge.status).toBe(200);
+
+    const shares = await c.call("GET", "/api/shares");
+    expect(shares.json.shares.map((s: any) => s.id)).not.toContain(share.id);
+    const trash = await c.call("GET", "/api/trash");
+    expect(trash.json.files.map((f: any) => f.id)).not.toContain(id);
+  });
+
+  test("a live link keeps the file, and the refusal says why", async () => {
+    const id = await makeFile("live-then-purged.txt");
+    const share = await shareOf(id);
+    expect((await c.call("DELETE", `/api/files/${id}`)).status).toBe(200);
+
+    const purge = await c.call("DELETE", `/api/trash/${id}`);
+    expect(purge.status).toBe(409);
+    expect(purge.json.error).toBe("has_live_share");
+    expect(purge.json.message).toContain("Revoke the link first");
+
+    const trash = await c.call("GET", "/api/trash");
+    expect(trash.json.files.map((f: any) => f.id)).toContain(id);
+    const shares = await c.call("GET", "/api/shares");
+    expect(shares.json.shares.map((s: any) => s.id)).toContain(share.id);
+    expect((await c.call("GET", `/api/share/${share.slug}`)).status).toBe(404);
+
+    expect((await c.call("DELETE", `/api/shares/${share.id}`)).status).toBe(200);
+    expect((await c.call("DELETE", `/api/trash/${id}`)).status).toBe(200);
+  });
+
+  test("empty trash removes the rest and names what it kept", async () => {
+    const free = await makeFile("empty-trash-free.txt");
+    const held = await makeFile("empty-trash-held.txt");
+    const share = await shareOf(held);
+    expect((await c.call("DELETE", `/api/files/${free}`)).status).toBe(200);
+    expect((await c.call("DELETE", `/api/files/${held}`)).status).toBe(200);
+
+    const emptied = await c.call("POST", "/api/trash/empty");
+    expect(emptied.status).toBe(200);
+    expect(emptied.json.kept_with_live_link.map((f: any) => f.id)).toEqual([held]);
+    expect(emptied.json.message).toContain("empty-trash-held.txt");
+    expect(emptied.json.message).toContain("Revoke the link");
+
+    const trash = await c.call("GET", "/api/trash");
+    const ids = trash.json.files.map((f: any) => f.id);
+    expect(ids).toContain(held);
+    expect(ids).not.toContain(free);
+
+    await c.call("DELETE", `/api/shares/${share.id}`);
+    expect((await c.call("DELETE", `/api/trash/${held}`)).status).toBe(200);
+  });
+});

@@ -329,11 +329,36 @@ export function registerFileRoutes(app: App): void {
     throw new HttpError(404, "not_found", "Nothing in the trash with that id.");
   }
 
+  // A share row points at its file with a foreign key, so deleting the file while the row
+  // is there is refused by SQLite - which reached the person as "the server hit an error"
+  // and left a file that had ever been shared impossible to delete, revoked or not.
+  //
+  // A revoked link is a record of a link that no longer works, so it goes with the file. A
+  // live link is a promise to somebody outside this account: the file stays, and the person
+  // is told to revoke the link first rather than having the promise broken silently.
+  function liveShareOn(ids: string[]): string | null {
+    for (const id of ids) {
+      const row = db.query<{ id: string }, [string]>("SELECT id FROM shares WHERE file_id = ? AND revoked_at IS NULL").get(id);
+      if (row) return id;
+    }
+    return null;
+  }
+
+  function dropRevokedShares(ids: string[]): void {
+    for (const id of ids) db.query("DELETE FROM shares WHERE file_id = ? AND revoked_at IS NOT NULL").run(id);
+  }
+
+  function refuseLiveShare(fileId: string): never {
+    throw new HttpError(409, "has_live_share", "This file has a live link. Revoke the link first.");
+  }
+
   function purge(ctx: Ctx): Response | Promise<Response> {
     const user = requireUser(ctx.user);
     const id = ctx.params.id;
     const file = db.query<FileRow, [string, string]>("SELECT * FROM files WHERE id = ? AND user_id = ?").get(id, user.id);
     if (file) {
+      if (liveShareOn([id])) refuseLiveShare(id);
+      dropRevokedShares([id]);
       const folder = db.query<FolderRow, [string]>("SELECT * FROM folders WHERE id = ?").get(file.folder_id);
       if (folder) void app.blobs.unlink(user.id, folder.path, file.name);
       db.query("DELETE FROM files WHERE id = ?").run(id);
@@ -343,6 +368,9 @@ export function registerFileRoutes(app: App): void {
     if (!folder) throw new HttpError(404, "not_found", "Nothing in the trash with that id.");
     const kids = db.query<FileRow, [string, string, string, string]>("SELECT * FROM files WHERE user_id = ? AND folder_id IN (SELECT id FROM folders WHERE user_id = ? AND (id = ? OR path LIKE ?))")
       .all(user.id, user.id, id, `${folder.path}/%`);
+    const live = liveShareOn(kids.map((f) => f.id));
+    if (live) refuseLiveShare(live);
+    dropRevokedShares(kids.map((f) => f.id));
     for (const f of kids) db.query("DELETE FROM files WHERE id = ?").run(f.id);
     db.query("DELETE FROM folders WHERE user_id = ? AND (id = ? OR path LIKE ?)").run(user.id, id, `${folder.path}/%`);
     rmSync(app.blobs.treePath(user.id, folder.path, ""), { recursive: true, force: true });
@@ -352,8 +380,27 @@ export function registerFileRoutes(app: App): void {
   function emptyTrash(ctx: Ctx): Response | Promise<Response> {
     const user = requireUser(ctx.user);
     const files = db.query<FileRow, [string]>("SELECT * FROM files WHERE user_id = ? AND deleted_at IS NOT NULL").all(user.id);
-    for (const f of files) db.query("DELETE FROM files WHERE id = ?").run(f.id);
+    // One file with a live link must not stop the whole trash from emptying, and it must
+    // not be emptied behind somebody's back either: it stays, the rest goes, and the answer
+    // says how many stayed and why.
+    const held = files.filter((f) => liveShareOn([f.id]));
+    const going = files.filter((f) => !held.includes(f));
+    dropRevokedShares(going.map((f) => f.id));
+    for (const f of going) db.query("DELETE FROM files WHERE id = ?").run(f.id);
     db.query("DELETE FROM folders WHERE user_id = ? AND deleted_at IS NOT NULL AND path != '/'").run(user.id);
-    return jsonResponse({ ok: true, deleted: files.length });
+    // The words matter: "the trash did not empty" with no reason is what sent people
+    // looking for a bug in the client. One file is named; several are counted and the
+    // first is named.
+    const message = held.length === 0
+      ? null
+      : held.length === 1
+        ? `${held[0].name} has a live link, so it stays in the trash. Revoke the link, then empty the trash again.`
+        : `${held.length} files have live links, so they stay in the trash, starting with ${held[0].name}. Revoke the links, then empty the trash again.`;
+    return jsonResponse({
+      ok: true,
+      deleted: going.length,
+      kept_with_live_link: held.map((f) => ({ id: f.id, name: f.name })),
+      message,
+    });
   }
 }
