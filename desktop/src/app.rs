@@ -5266,8 +5266,12 @@ fn card_clip_problems(rects: &[Rect], flicks: &[String], screen: &str) -> Vec<St
     if screen.starts_with("sheet-") {
         return Vec::new();
     }
-    const EXEMPT: [&str; 6] = [
+    // The things that clip, so their own rects are judged by their contents rather than by
+    // whatever contains them.
+    const CLIPPERS: [&str; 2] = ["Card", "FileCell"];
+    const EXEMPT: [&str; 7] = [
         "Card",
+        "FileCell",
         "Page",
         "SheetPanel",
         "SheetBody",
@@ -5298,7 +5302,7 @@ fn card_clip_problems(rects: &[Rect], flicks: &[String], screen: &str) -> Vec<St
     };
     let cards: Vec<(f32, f32, f32, f32)> = rects
         .iter()
-        .filter(|r| r.1 && r.3 == "Card" && r.6 > 0.0 && r.7 > 0.0)
+        .filter(|r| r.1 && CLIPPERS.contains(&r.3.as_str()) && r.6 > 0.0 && r.7 > 0.0)
         .map(|r| (r.4, r.5, r.6, r.7))
         .collect();
     let mut out = Vec::new();
@@ -9226,6 +9230,61 @@ mod clipped_text_tests {
         // The same rects on a page are reported, so the skip is the screen's name and not
         // the rects themselves.
         assert_eq!(card_clip_problems(&rects, &[], "files").len(), 1);
+    }
+
+    #[test]
+    fn a_tile_control_cut_by_its_grid_cell_is_reported() {
+        let rects = vec![
+            (
+                1,
+                true,
+                "files".to_string(),
+                "FileCell".to_string(),
+                100.0,
+                100.0,
+                200.0,
+                190.0,
+            ),
+            // The name under the picture, running past the cell's bottom edge.
+            (
+                1,
+                true,
+                "files".to_string(),
+                "TEXT-name".to_string(),
+                108.0,
+                270.0,
+                180.0,
+                17.0,
+            ),
+        ];
+        let problems = card_clip_problems(&rects, &[], "files");
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert!(problems[0].contains("TEXT-name"), "{problems:?}");
+        assert!(problems[0].contains("FileCell"), "{problems:?}");
+        // Inside the cell, nothing to say.
+        let inside = vec![
+            (
+                1,
+                true,
+                "files".to_string(),
+                "FileCell".to_string(),
+                100.0,
+                100.0,
+                200.0,
+                190.0,
+            ),
+            (
+                1,
+                true,
+                "files".to_string(),
+                "TEXT-name".to_string(),
+                108.0,
+                250.0,
+                180.0,
+                17.0,
+            ),
+        ];
+        assert!(card_clip_problems(&inside, &[], "files").is_empty());
     }
 
     #[test]
