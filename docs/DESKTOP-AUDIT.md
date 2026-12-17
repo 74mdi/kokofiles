@@ -216,10 +216,53 @@ lines (`files-error reported 9 controls, floor is 10`, `shares reported 4 contro
 its rows. So the run currently measures how fast the server answered as much as it measures
 the client.
 
-The fix is a fixture the audit builds itself: a known set of files, folders, a trashed item,
-a share and a token, made before the run and removed after, so the screens are the same on
-every machine and every run. Until that exists, no release note may say "0 unexplained": it
-may say which sizes were run, on what data, and what came out.
+**What actually made it vary: three servers on one port.** Checking the machine rather than
+the client, `ss -ltnp` showed three separate server processes all listening on
+`127.0.0.1:8787` - two of them on one data directory and one on another. With more than one
+listener on a port the kernel hands each new connection to a different process, so a capture
+run's requests were split between two databases: the session cookie was valid on one and a
+401 on the other. That is why the same build against "the same data" gave 0 in one minute and
+5 in the next, and why the failing screens were the signed-in ones (`shares`, `webhooks`,
+`trash`) with "The server didn't accept this session. Sign in again." on them. Killing the
+duplicates and running one server left the numbers stable and the session errors gone; the
+coverage lines that remain are floors measured on an empty database (below).
+
+The coverage line now carries the screen's own error when it has one, so a capture that
+measures an error state says which error it measured instead of only that the count fell
+short.
+
+The fix for the floors is a fixture the audit builds itself: a known set of files, folders, a
+trashed item, a share and a token, made before the run and removed after, so the screens are
+the same on every machine and every run. Until that exists, no release note may say "0
+unexplained": it may say which sizes were run, on what data, and what came out.
+
+**Measured after the duplicate servers were killed**, one server, signed-in session, a
+three-item fixture at the root: 0 unexplained at 900x600 and 1280x860; 2 at 320x400 and
+400x360 (`shares` 3 controls against a floor of 9, `trash` 3 against 8 - both empty on that
+database); 3 at 450x300 and 640x430 (the same two plus `files-grid` 24 against 26). None of
+those lines is about the client's layout: they are floors that assume rows the database did
+not have.
+
+## A sheet whose body was sized from an estimate clipped its own field
+
+At 320x400 and 400x360 the audit reported, for `sheet-newfolder` and `sheet-rename`, that the
+body held 93 px of content in a 79 px viewport (new-folder) and 79 in 55 (rename) with nothing
+to say it scrolled, and that the sheet had worked out 55 px of content where 79 was drawn.
+Both were real: the frame showed the rename sheet's name field cut off at the bottom edge of
+the body, half the input hidden behind the buttons, with no scroll bar because the viewport
+was the sheet's own estimate and the estimate said everything fitted.
+
+The panel sizes its viewport from `body-content`, arithmetic built on constants (a 17 px
+label, a 4 px gap, a 34 px control, a 24 px sentence). A sentence that wraps to two lines at
+320 px is taller than 24, and the layout knows the real number. The viewport is now
+`min(max(body-content, body.preferred-height), body-cap)`: the arithmetic is still the
+estimate it always was, the layout's own preferred height is the floor, and the cap still
+keeps the panel inside the window. The scroll bar's condition, the flickable's
+`content-height` and its offset clamp all read the same number, so the bar appears exactly
+when content passes the viewport.
+
+Both lines are gone at 320x400 and 400x360, and the frame shows the whole field. The
+remaining lines at those sizes are the coverage floors described above.
 
 ## What is not covered here
 
