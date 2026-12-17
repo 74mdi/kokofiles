@@ -1947,7 +1947,8 @@ fn revoke_probe(ui: &AppWindow, dir: PathBuf) {
 #[cfg(debug_assertions)]
 /// `--error-probe DIR`: the load error, and whether Retry actually asks again.
 ///
-/// Point the client at a port nothing listens on. The page has to say so, and pressing
+/// Run against a live server with a valid session: the probe opens a folder that cannot
+/// exist, so the load fails the way a real one does. The page has to say so, and pressing
 /// Retry has to start another attempt - which is only worth asserting if something is seen
 /// to change, so the probe watches for the loading flag or for the error clearing between
 /// the press and the next failure.
@@ -1958,6 +1959,7 @@ fn error_probe(ui: &AppWindow, dir: PathBuf) {
     let step = std::cell::Cell::new(0usize);
     let ticks = std::cell::Cell::new(0usize);
     let saw_attempt = std::cell::Cell::new(false);
+    let opened = std::cell::Cell::new(false);
     let first_error = std::cell::RefCell::new(String::new());
     let lines: Vec<String> = Vec::new();
     let lines = std::rc::Rc::new(std::cell::RefCell::new(lines));
@@ -1972,6 +1974,15 @@ fn error_probe(ui: &AppWindow, dir: PathBuf) {
             let state = ui.global::<State>();
             match step.get() {
                 0 => {
+                    // A dead port puts the client on the sign-in page, not on a failed
+                    // load: the session check fails first. A folder that cannot exist is a
+                    // load failure with a live session, which is the state the page's own
+                    // error and its Retry are for.
+                    if !opened.get() {
+                        opened.set(true);
+                        let missing = format!("/no-such-folder-{}", std::process::id());
+                        ui.global::<Logic>().invoke_open_folder(missing.into());
+                    }
                     let err = state.get_load_error().to_string();
                     if !err.is_empty() {
                         *first_error.borrow_mut() = err.clone();
