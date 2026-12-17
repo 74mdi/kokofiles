@@ -90,7 +90,7 @@ Evidence kinds, in descending order of worth:
 | Trashed files and folders with age | Same | audit (trash) |
 | Restore | Same | probe:--confirm-probe (restores its own folder and checks the server's trash and the root listing) |
 | Delete for good, with a confirm | Same | probe:--fixture-probe |
-| Retention notice | Same | nothing |
+| Retention notice | Same, carrying the server's own number | probe:--confirm-probe (the page says "30 days" and the server's own /api/trash says 30; with the number hard-coded to 14 the line fails by name), pic:trash-1280x860.png |
 
 ## Settings (`/settings`)
 
@@ -100,7 +100,7 @@ Evidence kinds, in descending order of worth:
 | Motion, accent colour | Same | nothing |
 | Storage figures and dedupe saved | Same | pic (settings) |
 | Export all, Backup all | Same, streamed to disk | probe:--downloads-probe |
-| Danger zone | Same | nothing |
+| Danger zone | Same: Empty trash behind a confirm, and Sign out | pic:settings-1280x1400.png (the section sits below the fold at 860; this frame is outside the audited size set and the design cards stretch at that height, which the nine-size run does not cover), probe:--confirm-probe (empty trash asks first, then the trash reads 0), probe:--account-probe (sign out, then signing back in) |
 
 ## Routes that are not the desktop's
 

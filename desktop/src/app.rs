@@ -2774,6 +2774,23 @@ fn confirm_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                     logic.invoke_navigate(crate::slint_generatedAppWindow::View::Trash);
                 }
                 2 => {
+                    // The retention line is the server's own number, not a constant in the
+                    // client: the page is compared with what /api/trash says today.
+                    {
+                        let shown = state.get_retention().to_string();
+                        let api = ctx.api.clone();
+                        let lines = lines.clone();
+                        std::thread::spawn(move || {
+                            let days = api.trash().map(|t| t.retention_days).unwrap_or(-1);
+                            let want = format!("{days} days");
+                            lines.lock().expect("state").push(format!(
+                                "{} the retention line carries the server's own number: page {:?}, server {} day(s)",
+                                if shown == want { "ok" } else { "FAIL" },
+                                shown,
+                                days
+                            ));
+                        });
+                    }
                     let rows: Vec<crate::TrashItem> = state.get_trash().iter().collect();
                     let keep_id = made.lock().expect("state").0.clone();
                     let index = rows.iter().position(|r| r.id == keep_id);
