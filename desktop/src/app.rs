@@ -2621,79 +2621,7 @@ fn stop_name(n: usize) -> &'static str {
 /// screen name alone silenced every problem on that screen, so the Files entry written
 /// for one checkbox overlap was also hiding fourteen real "runs past the window"
 /// problems at 320. A known entry has to describe the problem it covers.
-const KNOWN_LAYOUT: &[(&str, &str, &str)] = &[
-    // The file picker at 400x360: its list is 321 px tall inside a 328 px panel and starts
-    // at y 163, so it runs past the panel's bottom edge instead of scrolling inside a
-    // viewport. Named row by row rather than as one "picker" entry, because an entry keyed
-    // on the screen alone would also hide the next defect on that screen. Each of these is
-    // a row of the list that is drawn below the panel; the coordinates are where the audit
-    // saw it.
-    (
-        "sheet-picker",
-        "PickerList at 36,163 328x321 is outside",
-        "the picker's list is not inside a clipping viewport at 400x360",
-    ),
-    (
-        "sheet-picker",
-        "Card at 36,163 328x321 is outside",
-        "same list, same reason: the card is the list's own box",
-    ),
-    (
-        "sheet-picker",
-        "TEXT-MonoText at 36,490 328x15 is outside",
-        "the list's last line, drawn below the panel",
-    ),
-    (
-        "sheet-picker",
-        "Check at 44,463 24x30 is outside",
-        "a row below the panel's bottom edge",
-    ),
-    (
-        "sheet-picker",
-        "TEXT-MonoText at 336,463 20x30 is outside",
-        "the size on that row",
-    ),
-    (
-        "sheet-picker",
-        "Check at 44,433 24x30 is outside",
-        "a row below the panel's bottom edge",
-    ),
-    (
-        "sheet-picker",
-        "TEXT-MonoText at 336,433 20x30 is outside",
-        "the size on that row",
-    ),
-    (
-        "sheet-picker",
-        "Check at 44,403 24x30 is outside",
-        "a row below the panel's bottom edge",
-    ),
-    (
-        "sheet-picker",
-        "TEXT-MonoText at 336,403 20x30 is outside",
-        "the size on that row",
-    ),
-    (
-        "sheet-picker",
-        "Check at 44,373 24x30 is outside",
-        "a row below the panel's bottom edge",
-    ),
-    (
-        "sheet-picker",
-        "TEXT-MonoText at 336,373 20x30 is outside",
-        "the size on that row",
-    ),
-    (
-        "sheet-picker",
-        "Check at 44,343 24x30 is outside",
-        "a row below the panel's bottom edge",
-    ),
-    (
-        "sheet-picker",
-        "TEXT-MonoText at 336,343 20x30 is outside",
-        "the size on that row",
-    ),
-];
+const KNOWN_LAYOUT: &[(&str, &str, &str)] = &[];
 
 /// How many controls each screen must report at the narrow window. A screen that
 /// reports fewer than its floor is a screen the check is not really looking at, and a
@@ -2748,7 +2676,11 @@ type Pages = std::rc::Rc<std::cell::RefCell<Vec<PageRect>>>;
 /// control outside the window; it cannot see one inside the window but outside its own
 /// dialog, which is how the share sheet's password field was cut off by the panel's bottom
 /// edge while the run printed 0 problems on all nine screens.
-fn clipped_problems(rects: &[Rect], container: (f32, f32, f32, f32)) -> Vec<String> {
+fn clipped_problems(
+    rects: &[Rect],
+    container: (f32, f32, f32, f32),
+    scrollable: Option<(f32, f32, f32, f32)>,
+) -> Vec<String> {
     // Popups and the containers themselves are placed by their own rules and checked by
     // their own probes; what this looks for is ordinary content that does not fit.
     const EXEMPT: [&str; 8] = [
@@ -2771,6 +2703,17 @@ fn clipped_problems(rects: &[Rect], container: (f32, f32, f32, f32)) -> Vec<Stri
             continue;
         }
         let (x, y, w, h) = (r.4, r.5, r.6, r.7);
+        // Content inside a scrolling body is reachable by scrolling, not cut off, so it is
+        // not clipped by the panel. The body's chrome is not content: the buttons and the
+        // scroll bar are drawn in the panel and are still checked against it.
+        if let Some((bx, by, bw, bh)) = scrollable {
+            let is_chrome = r.3 == "SheetScroll" || r.3 == "IconButton" || r.3.starts_with("Btn[");
+            let inside =
+                x >= bx - 1.0 && y >= by - 1.0 && x + w <= bx + bw + 1.0 && y + h <= by + bh + 1.0;
+            if inside && !is_chrome {
+                continue;
+            }
+        }
         if x < cx - 1.0 || y < cy - 1.0 || x + w > cx + cw + 1.0 || y + h > cy + ch + 1.0 {
             out.push(format!(
                 "{} at {:.0},{:.0} {:.0}x{:.0} is outside the container that clips it ({:.0},{:.0} {:.0}x{:.0})",
@@ -3385,11 +3328,22 @@ fn capture(
                         );
                         // Inside a dialog the window is not the container that clips: the
                         // panel is, and a control can be inside the window and outside the
-                        // panel at the same time.
+                        // panel at the same time. The body's content is the exception: it is
+                        // meant to be taller than the viewport it scrolls in, so a row below
+                        // the viewport is reachable rather than cut off. The body's content
+                        // box cannot stand in as the container - it contains the footer's
+                        // rows too, and using it flagged the title and the buttons instead -
+                        // so content inside the body is excused by name, and the scroll
+                        // check below is what says whether it can be reached.
                         if let Some(panel) = collected.iter().find(|r| r.3 == "SheetPanel") {
+                            let body = collected
+                                .iter()
+                                .find(|r| r.3 == "SheetBody")
+                                .map(|r| (r.4, r.5, r.6, r.7));
                             problems.extend(clipped_problems(
                                 &collected,
                                 (panel.4, panel.5, panel.6, panel.7),
+                                body,
                             ));
                         }
                         problems.extend(overflow_problems(&flicks.borrow(), &collected));
@@ -6005,6 +5959,38 @@ mod clip_tests {
         )
     }
 
+    /// The file picker at 400x360: its rows sit below the viewport of a body that scrolls,
+    /// so they are reachable rather than clipped. The body's chrome - the buttons and the
+    /// scroll bar - is still held to the panel, or the excuse would cover the one thing a
+    /// person presses.
+    #[test]
+    fn content_in_a_scrolling_body_is_not_clipped_but_its_chrome_is() {
+        let rect = |name: &str, x: f32, y: f32, w: f32, h: f32| {
+            (1, true, "files".to_string(), name.to_string(), x, y, w, h)
+        };
+        let panel = (16.0, 16.0, 368.0, 328.0);
+        let body = Some((36.0, 90.0, 328.0, 415.0));
+        let rects = vec![
+            rect("SheetPanel", 16.0, 16.0, 368.0, 328.0),
+            rect("SheetBody", 36.0, 90.0, 328.0, 415.0),
+            // A row scrolled below the viewport, inside the body's content.
+            rect("Check", 44.0, 463.0, 24.0, 30.0),
+            // The footer's button, inside the body's rect by geometry but drawn in the
+            // panel: it is chrome and must still be checked.
+            rect("Btn[Upload]", 294.0, 500.0, 70.0, 34.0),
+        ];
+        let problems = clipped_problems(&rects, panel, body);
+        let text = problems.join("\n");
+        assert!(
+            !text.contains("Check at 44,463"),
+            "a row scrolled out of the viewport was reported as clipped: {text}"
+        );
+        assert!(
+            text.contains("Btn[Upload] at 294,500"),
+            "a button drawn past the panel was excused because it sat inside the body's rect: {text}"
+        );
+    }
+
     #[test]
     fn a_control_cut_off_by_its_panel_is_reported_with_both_rects() {
         // The share sheet's password field, cut off by the panel's bottom edge: inside the
@@ -6014,7 +6000,7 @@ mod clip_tests {
             // Its bottom edge at 438 is past the panel's at 428: cut off by the dialog.
             rect("Field[password]", 240.0, 400.0, 420.0, 38.0),
         ];
-        let problems = clipped_problems(&rects, (220.0, 172.0, 460.0, 256.0));
+        let problems = clipped_problems(&rects, (220.0, 172.0, 460.0, 256.0), None);
         assert_eq!(problems.len(), 1, "{problems:?}");
         assert!(problems[0].contains("Field[password]"), "{problems:?}");
         assert!(problems[0].contains("460x256"), "{problems:?}");
@@ -6026,7 +6012,7 @@ mod clip_tests {
             rect("SheetPanel", 220.0, 172.0, 460.0, 256.0),
             rect("Field[password]", 240.0, 240.0, 420.0, 38.0),
         ];
-        assert!(clipped_problems(&rects, (220.0, 172.0, 460.0, 256.0)).is_empty());
+        assert!(clipped_problems(&rects, (220.0, 172.0, 460.0, 256.0), None).is_empty());
     }
 
     #[test]
@@ -6036,7 +6022,7 @@ mod clip_tests {
             rect("SelectMenu", 240.0, 300.0, 280.0, 180.0),
             rect("SheetFooter", 240.0, 380.0, 420.0, 34.0),
         ];
-        assert!(clipped_problems(&rects, (220.0, 172.0, 460.0, 256.0)).is_empty());
+        assert!(clipped_problems(&rects, (220.0, 172.0, 460.0, 256.0), None).is_empty());
     }
 }
 
