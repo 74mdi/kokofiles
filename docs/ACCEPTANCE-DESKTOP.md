@@ -124,13 +124,14 @@ Evidence kinds, in descending order of worth:
 
 ## Known issues, with numbers
 
-- **Nothing checks a control clipped by a container that clips.** The audit looks for
-  controls past the window's edges, controls drawn over each other, a sheet body holding more
-  than its viewport without a scroll bar, and content in a scrolling body being reachable. It
-  does not look for a control cut off by a card or a panel that clips. The example that found
-  the gap - the share sheet's password field cut by the panel's bottom edge at a reduced
-  panel height, with the audit still reporting 0 on all nine screens - no longer reproduces,
-  because the body now takes the larger of its arithmetic and its layout's preferred height
-  and the room for a list is placed where the list is drawn; but the check itself is still
-  missing, so the next control cut this way will not be caught either. That is the next piece
-  of work.
+- **The card check has no deliberately clipped control to prove it on.** The audit now
+  reports a visible control that is not wholly inside the `Card` it sits in, unless a scroll
+  area inside that card can reach it (`card_clip_problems` in `desktop/src/app.rs`, with six
+  tests). The sheets keep their own rule, which knows the body scrolls, and a rect that
+  contains the card is the card's parent rather than its content. On the build from
+  `d4a3ff5`, the audit reports 0 problems on all twelve screens at 900x600 and 1280x860. What
+  is missing is the other half of the proof: a control deliberately drawn past a card's edge,
+  on screen, so the check can be seen to catch one - the six tests use rects written by hand.
+  Until that exists the check is unproven against the window it judges, which is why this
+  entry stays. The grid cells also clip (`desktop/ui/app.slint:477`) and report no rect of
+  their own, so a file tile cut by its cell is still outside every check.
