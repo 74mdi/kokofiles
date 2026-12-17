@@ -103,6 +103,7 @@ fn main() {
     #[cfg(debug_assertions)]
     let mut downloads_probe: Option<PathBuf> = None;
     let mut scroll: Option<f32> = None;
+    #[cfg(debug_assertions)]
     let mut remote = String::from("/");
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -201,6 +202,7 @@ fn main() {
                     upload_probe = Some((dir, file));
                 }
             }
+            #[cfg(debug_assertions)]
             "--path" => remote = args.next().unwrap_or_else(|| "/".into()),
             // The window a screenshot is taken at: most layout defects only show up
             // when the window is narrow, so the audit runs at two sizes.

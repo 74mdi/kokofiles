@@ -205,6 +205,9 @@ const JSON_BODY_LIMIT: u64 = 64 * 1024 * 1024;
 
 /// What an upload actually did on the wire. "It arrived" is not enough to tell a
 /// continued transfer from one that started over, so the counts come back too.
+// Its two fields are read by the upload probe, which is compiled out of release builds,
+// so the struct is allowed to look unused there rather than being split in two.
+#[cfg_attr(not(debug_assertions), allow(dead_code))]
 #[derive(Debug, Clone, Copy)]
 pub struct UploadReport {
     pub sent: usize,
@@ -1068,6 +1071,7 @@ impl Api {
     /// path and prints how many chunks that second run actually sent, followed by the
     /// server's stored bytes hashed against the local file. Reached only by
     /// --resume-probe, which no normal launch passes.
+    #[cfg(debug_assertions)]
     pub fn resume_probe(&self, dir: &std::path::Path) -> Result<String> {
         let mut log = String::new();
         let name = "resume-probe.bin";
@@ -1174,6 +1178,7 @@ impl Api {
 /// The two downloads that are a whole server in a zip. They went through
 /// `download()`, which expects a file id, so they were 404s with a message about a
 /// missing file. This prints what each one actually returns now.
+#[cfg(debug_assertions)]
 pub fn downloads_probe(api: &Api, dir: &std::path::Path) -> Result<String> {
     let mut log = String::new();
     for (path, name) in [
@@ -1199,6 +1204,7 @@ pub fn downloads_probe(api: &Api, dir: &std::path::Path) -> Result<String> {
     Ok(log)
 }
 
+#[cfg(debug_assertions)]
 fn sha_of(bytes: &[u8]) -> String {
     use sha2::{Digest, Sha256};
     let mut h = Sha256::new();

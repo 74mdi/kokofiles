@@ -1229,6 +1229,7 @@ fn move_probe_path(ui: &AppWindow, value: &str) {
         }])));
 }
 
+#[cfg(debug_assertions)]
 fn shot(ui: &AppWindow, dir: &std::path::Path, name: &str) {
     if let Ok(buffer) = ui.window().take_snapshot() {
         if let Some(image) =
@@ -1297,6 +1298,7 @@ fn login_probe(ui: &AppWindow, dir: PathBuf) {
 /// dialog and clear its own field: below the field when there is room, above it when
 /// there is not. Clamping to the window let it spill onto the page behind the sheet at
 /// 400 tall and cover the rest of the form, which reads as a broken sheet.
+#[cfg(debug_assertions)]
 fn list_placement_problem(rects: &[Rect], want: &str) -> Option<String> {
     // The last thing each control said about itself, whatever tick it said it on. Reading
     // only the newest tick made a control that had not moved read as absent, and an absent
@@ -1777,6 +1779,7 @@ fn options_probe(ui: &AppWindow, dir: PathBuf, rects: Rects, flip: bool) {
 
 /// Ask every control where it is, then take the picture; the check runs on a later tick so
 /// it reads the laid-out truth rather than the previous frame's.
+#[cfg(debug_assertions)]
 fn shoot_list(ui: &AppWindow, dir: &std::path::Path, name: &str) {
     let probe = ui.global::<crate::slint_generatedAppWindow::Probe>();
     probe.set_tick(probe.get_tick() + 1);
@@ -2133,6 +2136,7 @@ fn empty_folder_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
 /// count, and the handler sets both whether or not anything is drawn. The card is the only
 /// solid white block in this window (the toast is a sixth of its width), and the title is
 /// drawn above the scrim, so it is the darkest ink in the frame.
+#[cfg(debug_assertions)]
 struct DrawnSheet {
     area: u64,
     x: u32,
@@ -2142,6 +2146,7 @@ struct DrawnSheet {
     title_ink: usize,
 }
 
+#[cfg(debug_assertions)]
 impl DrawnSheet {
     fn nothing() -> Self {
         DrawnSheet {
@@ -3105,10 +3110,12 @@ fn account_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
 
 /// What a finished backup file turned out to be: how many bytes landed, and the entries
 /// inside it with their uncompressed sizes.
+#[cfg(debug_assertions)]
 type BackupFile = (u64, Vec<(String, u64)>);
 
 /// Reads the entry names and uncompressed sizes out of a zip's central directory. The
 /// backup is a zip, and "a file appeared" says nothing about what is inside it.
+#[cfg(debug_assertions)]
 fn zip_entries(bytes: &[u8]) -> Vec<(String, u64)> {
     let mut out = Vec::new();
     if bytes.len() < 22 {
@@ -3984,6 +3991,7 @@ fn dialog_probe(ui: &AppWindow, dir: PathBuf) {
     );
 }
 
+#[cfg(debug_assertions)]
 fn stop_name(n: usize) -> &'static str {
     match n {
         0 => "no-focus",
@@ -7039,6 +7047,7 @@ fn write_download(name: &str, bytes: &[u8]) -> Result<PathBuf, String> {
 /// --resume-probe; no normal launch reaches it. The log it returns is meant to be
 /// read: counts and hashes, not a pass mark.
 /// Prints what Export all and Backup all actually return. Behind --downloads-probe.
+#[cfg(debug_assertions)]
 pub fn downloads_probe(server: &str, dir: &std::path::Path) -> Result<String, String> {
     let (saved_server, cookie, _) =
         load_session().ok_or("no saved session; sign in once with the window first")?;
@@ -7057,6 +7066,7 @@ pub fn downloads_probe(server: &str, dir: &std::path::Path) -> Result<String, St
 /// This process's peak resident memory so far, from the kernel's own high-water mark.
 /// A download that streams has to leave it flat; reading /proc is the only way to see
 /// that from inside, and a platform without /proc reports 0 and gets no check.
+#[cfg(debug_assertions)]
 fn peak_rss_kb() -> u64 {
     std::fs::read_to_string("/proc/self/status")
         .ok()
@@ -7070,6 +7080,7 @@ fn peak_rss_kb() -> u64 {
         .unwrap_or(0)
 }
 
+#[cfg(debug_assertions)]
 pub fn zip_probe(server: &str, out_dir: &std::path::Path, folder: &str) -> Result<String, String> {
     let (saved_server, cookie, _) =
         load_session().ok_or("no saved session; sign in once with the window first")?;
@@ -7147,6 +7158,7 @@ pub fn zip_probe(server: &str, out_dir: &std::path::Path, folder: &str) -> Resul
     ))
 }
 
+#[cfg(debug_assertions)]
 pub fn resume_probe(server: &str, dir: &std::path::Path) -> Result<String, String> {
     let (saved_server, cookie, _) =
         load_session().ok_or("no saved session; sign in once with the window first")?;
@@ -7159,6 +7171,7 @@ pub fn resume_probe(server: &str, dir: &std::path::Path) -> Result<String, Strin
     api.resume_probe(dir).map_err(|err| err.message)
 }
 
+#[cfg(debug_assertions)]
 pub fn upload_once(server: &str, local: &std::path::Path, remote: &str) -> Result<(), String> {
     let (saved_server, cookie, _) =
         load_session().ok_or("no saved session; sign in once with the window first")?;
