@@ -11,6 +11,98 @@ import { State, Logic, SheetKind } from "state.slint";
 import { Btn, Card, Field, Label, MonoText, Icon, RowIcon, IconButton, Hairline, Check, SelectField } from "components.slint";
 import { ListView } from "std-widgets.slint";
 
+// The delivery log and the token's hit log. The handlers have always fetched these rows,
+// set the title, the rows and `logs-open` - and nothing drew any of it, so both Log buttons
+// on the webhooks page looked dead while the request went out and the data came back.
+//
+// It is the same panel as every other dialog: scrim, title, close, a body that scrolls, and
+// the rows carry the same ok/failed mark the web's log rows do.
+export component LogsSheet inherits Rectangle {
+    width: 100%;
+    height: 100%;
+    background: transparent;
+    // Reports itself, so a probe can assert the window changed rather than only that the
+    // server answered.
+    out property <string> at: "\{Probe.tick}:\{self.visible ? 1 : 0}:\{State.view-tag}:\{self.absolute-position.x / 1px},\{self.absolute-position.y / 1px},\{self.width / 1px},\{self.height / 1px}";
+    changed at => { Probe.node("LogsSheet|" + self.at); }
+    // How many rows are on screen, which is the number the probe holds against the server's.
+    out property <int> rows-shown: State.logs.length;
+
+    Rectangle {
+        background: Theme.bg.with-alpha(0.72);
+        TouchArea { clicked => { Logic.close-log(); } }
+    }
+
+    card := Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: min(560px, parent.width - 32px);
+        height: min(440px, parent.height - 32px);
+        border-width: 1px;
+        border-color: Theme.line;
+        border-radius: Theme.radius-lg;
+        background: Theme.surface;
+
+        VerticalLayout {
+            padding: 20px;
+            spacing: 10px;
+
+            HorizontalLayout {
+                spacing: 8px;
+                Text {
+                    text: State.log-title;
+                    font-family: Theme.font-display;
+                    font-size: 18px;
+                    color: Theme.fg;
+                    horizontal-stretch: 1;
+                    overflow: elide;
+                    vertical-alignment: center;
+                }
+                IconButton { label: "Close"; icon: @image-url("../assets/icons/close.svg"); clicked => { Logic.close-log(); } }
+            }
+
+            if (State.logs.length == 0) : Text {
+                text: "Nothing here yet. A row appears the first time this token is used or this endpoint is sent an event.";
+                font-family: Theme.font-ui;
+                font-size: 13px;
+                color: Theme.muted;
+                wrap: word-wrap;
+            }
+
+            if (State.logs.length > 0) : Rectangle {
+                vertical-stretch: 1;
+                clip: true;
+                Flickable {
+                    width: 100%;
+                    height: 100%;
+                    content-width: self.width;
+                    content-height: rows.preferred-height;
+                    rows := VerticalLayout {
+                        spacing: 2px;
+                        for row in State.logs : Rectangle {
+                            height: 46px;
+                            VerticalLayout {
+                                padding-left: 10px;
+                                padding-right: 10px;
+                                alignment: center;
+                                spacing: 2px;
+                                Text {
+                                    text: row.title;
+                                    font-family: Theme.font-ui;
+                                    font-size: 13px;
+                                    color: row.ok ? Theme.fg : Theme.danger;
+                                    overflow: elide;
+                                }
+                                MonoText { text: row.detail; font-size: 11px; color: Theme.muted; overflow: elide; }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 export component SheetOverlay inherits Rectangle {
     // Reports the page itself, so the check can tell that a control inside a hidden
     // container is not on screen: a child's own visible stays true under a hidden

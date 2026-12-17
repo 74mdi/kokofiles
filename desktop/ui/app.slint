@@ -9,7 +9,7 @@ import { State, Logic, Probe, View, Tone, SheetKind, FileItem, Crumb, DesignItem
 import { ListView } from "std-widgets.slint";
 import { SharesPage, WebhooksPage, ConnectPage, TrashPage } from "screens.slint";
 import { SettingsPage } from "settings.slint";
-import { SheetOverlay } from "sheet.slint";
+import { SheetOverlay, LogsSheet } from "sheet.slint";
 import { SortMenu, NavMenu, SelectMenu } from "menu.slint";
 
 // The host reads these, so they have to be public from the entry file: a global or
@@ -885,6 +885,7 @@ export component AppWindow inherits Window {
     // page underneath.
     if (State.sheet != SheetKind.none) : SheetOverlay {}
     if (State.nav-menu-open) : NavMenu {}
+    if (State.logs-open) : LogsSheet {}
     if (State.select-open) : SelectMenu {}
     if (State.toast-visible) : ToastView {}
 }
