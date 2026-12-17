@@ -231,10 +231,22 @@ The coverage line now carries the screen's own error when it has one, so a captu
 measures an error state says which error it measured instead of only that the count fell
 short.
 
-The fix for the floors is a fixture the audit builds itself: a known set of files, folders, a
-trashed item, a share and a token, made before the run and removed after, so the screens are
-the same on every machine and every run. Until that exists, no release note may say "0
-unexplained": it may say which sizes were run, on what data, and what came out.
+The fix for the floors is a fixture the audit builds itself, and it exists now:
+`--audit-fixture` makes seven files at the root, three inside a folder, three links and two
+files in the trash through the API before the first screen is drawn, keeps every id the
+server returned, and removes exactly those afterwards. Names carry the process id and the
+millisecond so a run cannot collide with a person's file, and the teardown runs before the
+verdict: a run that cannot clean up says which id it could not remove and exits non-zero,
+whatever the audit said. With it the audit is 0 unexplained at 320x400, 640x430 and
+1280x860.
+
+Two things it still needs. The audit should refuse to measure anything when more than one
+process is listening on the server's port, because that is the fault that cost an hour to
+find. And a run currently cannot clean up after itself on a server whose purge refuses a
+file that was ever shared: the server's purge now deletes the revoked share rows first (and
+answers 409 for a live link), so this clears once that is deployed. Until both are in, no
+release note may say "0 unexplained": it may say which sizes were run, on what data, and
+what came out.
 
 **Measured after the duplicate servers were killed**, one server, signed-in session, a
 three-item fixture at the root: 0 unexplained at 900x600 and 1280x860; 2 at 320x400 and
