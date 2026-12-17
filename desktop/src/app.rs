@@ -5480,11 +5480,22 @@ fn capture(
                             .max_by_key(|(screen, _)| screen.len())
                         {
                             if collected.len() < *floor {
+                                // The screen's own error, when it has one: a screen in its
+                                // error state reports the error's controls, and whether that
+                                // is the capture arriving early or the client failing to load
+                                // is the difference between a slow server and a defect he
+                                // will meet. The line says which.
+                                let why = state.get_load_error().to_string();
                                 problems.push(format!(
-                                    "coverage: {} reported {} controls, floor is {}",
+                                    "coverage: {} reported {} controls, floor is {}{}",
                                     screen,
                                     collected.len(),
-                                    floor
+                                    floor,
+                                    if why.is_empty() {
+                                        String::new()
+                                    } else {
+                                        format!(" (the screen's error: {why})")
+                                    }
                                 ));
                             }
                         }
