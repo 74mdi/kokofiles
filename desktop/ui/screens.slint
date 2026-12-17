@@ -456,9 +456,13 @@ component PairCard inherits Card {
         padding: 16px;
         spacing: 8px;
         Label { text: "PAIRING CODE"; }
+        // An empty box under "PAIRING CODE" is not the same fact as "there is no code":
+        // while the request is out the card said the former and meant the latter. It now
+        // says which one it is, and the copy button only exists when there is something
+        // to copy.
         if (!root.narrow) : HorizontalLayout {
             spacing: 8px;
-            Text {
+            if (State.pair-code != "") : Text {
                 text: State.pair-code;
                 font-family: Theme.font-mono;
                 font-size: 24px;
@@ -466,7 +470,12 @@ component PairCard inherits Card {
                 color: Theme.fg;
                 horizontal-stretch: 1;
             }
-            IconButton { label: "Copy code"; icon: @image-url("../assets/icons/copy.svg"); clicked => { Logic.copy-text(State.pair-code); } }
+            if (State.pair-code == "") : MonoText {
+                text: State.list-loading ? "Waiting for the server" : "No code yet";
+                font-size: 11px;
+                horizontal-stretch: 1;
+            }
+            if (State.pair-code != "") : IconButton { label: "Copy code"; icon: @image-url("../assets/icons/copy.svg"); clicked => { Logic.copy-text(State.pair-code); } }
         }
         if (root.narrow) : VerticalLayout {
             spacing: 8px;
@@ -479,7 +488,7 @@ component PairCard inherits Card {
             // smaller code rather than a horizontal scrollbar", and a code someone reads
             // off the screen to type into a phone must not need scrolling, so the narrow
             // card sets it at 20 px with 2 px tracking, which fits with room to spare.
-            Text {
+            if (State.pair-code != "") : Text {
                 text: State.pair-code;
                 font-family: Theme.font-mono;
                 font-size: 20px;
@@ -487,11 +496,15 @@ component PairCard inherits Card {
                 color: Theme.fg;
                 horizontal-stretch: 1;
             }
+            if (State.pair-code == "") : MonoText {
+                text: State.list-loading ? "Waiting for the server" : "No code yet";
+                font-size: 11px;
+            }
             // The web keeps an icon-only copy button beside the code. Under the code on
             // its own line the same icon reads as an orphan glyph with a gap above and
             // below it, and there is no room to put it back beside a 20 px code in a
             // 168 px box, so at this width it says what it does.
-            Btn {
+            if (State.pair-code != "") : Btn {
                 text: "Copy code";
                 icon: @image-url("../assets/icons/copy.svg");
                 has-icon: true;
