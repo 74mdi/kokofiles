@@ -178,10 +178,12 @@ dialog's panel instead of the body they scroll in.
 Using the body's content box as the container is the obvious fix and is wrong: that box
 contains the footer's rows as well, so the title and the buttons were then reported instead
 (twenty-three problems). What works is excusing content that sits inside the body's box and
-is not its chrome - the buttons and the scroll bar are still held against the panel - with a
-test that fails if either half stops working
-(`content_in_a_scrolling_body_is_not_clipped_but_its_chrome_is`). At 400x360 and at
-1280x860 the audit now reports 0 unexplained and 0 known.
+is not its chrome - the buttons and the scroll bar are still held against the panel - and
+only while the body actually scrolls: a body whose content already fits its viewport excuses
+nothing, or a row past its edge would be excused and really be cut off. Two tests hold both
+halves: `content_in_a_scrolling_body_is_not_clipped_but_its_chrome_is` and
+`a_body_that_does_not_scroll_excuses_nothing`. At 400x360 and at 1280x860 the audit now
+reports 0 unexplained and 0 known.
 
 ## What is not covered here
 

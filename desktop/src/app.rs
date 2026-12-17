@@ -2676,6 +2676,19 @@ type Pages = std::rc::Rc<std::cell::RefCell<Vec<PageRect>>>;
 /// control outside the window; it cannot see one inside the window but outside its own
 /// dialog, which is how the share sheet's password field was cut off by the panel's bottom
 /// edge while the run printed 0 problems on all nine screens.
+/// The body's box is only an excuse while the body actually scrolls. Content taller than the
+/// viewport is reachable by scrolling; content that already fits is not excused at all, or a
+/// row past the edge of a body with nothing to scroll would be excused and really be cut off.
+fn scrollable_body(
+    body: Option<(f32, f32, f32, f32)>,
+    viewport: Option<(f32, f32, f32, f32)>,
+) -> Option<(f32, f32, f32, f32)> {
+    match (body, viewport) {
+        (Some(b), Some(v)) if b.3 > v.3 + 1.0 => Some(b),
+        _ => None,
+    }
+}
+
 fn clipped_problems(
     rects: &[Rect],
     container: (f32, f32, f32, f32),
@@ -3340,6 +3353,11 @@ fn capture(
                                 .iter()
                                 .find(|r| r.3 == "SheetBody")
                                 .map(|r| (r.4, r.5, r.6, r.7));
+                            let viewport = collected
+                                .iter()
+                                .find(|r| r.3 == "SheetViewport")
+                                .map(|r| (r.4, r.5, r.6, r.7));
+                            let body = scrollable_body(body, viewport);
                             problems.extend(clipped_problems(
                                 &collected,
                                 (panel.4, panel.5, panel.6, panel.7),
@@ -5944,7 +5962,7 @@ mod download_tests {
 
 #[cfg(test)]
 mod clip_tests {
-    use super::{clipped_problems, Rect};
+    use super::{clipped_problems, scrollable_body, Rect};
 
     fn rect(name: &str, x: f32, y: f32, w: f32, h: f32) -> Rect {
         (
@@ -5963,6 +5981,30 @@ mod clip_tests {
     /// so they are reachable rather than clipped. The body's chrome - the buttons and the
     /// scroll bar - is still held to the panel, or the excuse would cover the one thing a
     /// person presses.
+    #[test]
+    fn a_body_that_does_not_scroll_excuses_nothing() {
+        // The same row at the same place, in a body whose content already fits its
+        // viewport: there is nothing to scroll to, so the row is cut off and must be
+        // reported. Without this the excuse would be a false negative rather than a fix.
+        let panel = (16.0, 16.0, 368.0, 328.0);
+        let body = (36.0, 90.0, 328.0, 190.0);
+        let viewport = (36.0, 90.0, 328.0, 190.0);
+        assert_eq!(scrollable_body(Some(body), Some(viewport)), None);
+        let rect = |name: &str, x: f32, y: f32, w: f32, h: f32| {
+            (1, true, "files".to_string(), name.to_string(), x, y, w, h)
+        };
+        let rects = vec![
+            rect("SheetPanel", 16.0, 16.0, 368.0, 328.0),
+            rect("SheetBody", 36.0, 90.0, 328.0, 190.0),
+            rect("Check", 44.0, 463.0, 24.0, 30.0),
+        ];
+        let problems = clipped_problems(&rects, panel, scrollable_body(Some(body), Some(viewport)));
+        assert!(
+            problems.iter().any(|p| p.contains("Check at 44,463")),
+            "a row outside a body that cannot scroll was excused: {problems:?}"
+        );
+    }
+
     #[test]
     fn content_in_a_scrolling_body_is_not_clipped_but_its_chrome_is() {
         let rect = |name: &str, x: f32, y: f32, w: f32, h: f32| {
