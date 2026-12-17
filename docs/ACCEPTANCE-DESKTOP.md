@@ -96,7 +96,7 @@ are unproven states and missing probes, and they are the next batch's work.
 | --- | --- | --- |
 | List of tokens with scope and expiry | Same | audit (webhooks) |
 | New token, shown once | Same: the sheet says the token is shown once and stored as a hash, and prints the curl with the secret in it | probe:--webhooks-probe (creating one opens that sheet and the curl carries the prefix the server stored; with the secret dropped between the response and the sheet the same line fails by name), pic:token-created.png |
-| Copy a token | The sheet's Copy button calls the same clipboard call the rest of the client uses | nothing yet: no probe reads the clipboard back for this button |
+| Copy a token | The sheet's Copy button calls the same clipboard call the rest of the client uses | probe:--webhooks-probe presses it with the curl the sheet shows and reads the clipboard back: it establishes that the client wrote that exact string, not that a person's desktop pastes it into their own application |
 | Revoke | Same, behind a confirm that names the token | probe:--confirm-probe (deletes its own token through the confirm and reads the server's list back) |
 | Delivery log / last status | Same | probe:--webhooks-probe (the sheet draws the server's own row) |
 
