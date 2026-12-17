@@ -887,5 +887,10 @@ export component AppWindow inherits Window {
     if (State.nav-menu-open) : NavMenu {}
     if (State.logs-open) : LogsSheet {}
     if (State.select-open) : SelectMenu {}
+    // Last, so it sits above every overlay, and that is the web client's order, not an
+    // accident of this ladder: its scrim is z-index 50, its sheet 51 and its toast 60, so a
+    // toast fired a moment before a sheet opens stays bright over the scrim for the rest of
+    // its 2.6 s. It reads like a bug and is the web's own choice. Keep it; covering the
+    // toast or clearing it on open would be a divergence from the client this one copies.
     if (State.toast-visible) : ToastView {}
 }
