@@ -88,6 +88,11 @@ pub struct Options {
     /// destinations are seen rather than claimed.
     #[cfg(debug_assertions)]
     pub nav_probe: Option<PathBuf>,
+    /// `--slow-walk DIR`: visit every screen and photograph each one twice - while its
+    /// request is still out, and after the answer - so a screen that looks dead while it
+    /// waits is seen rather than argued about. Meant to be run against a slow server.
+    #[cfg(debug_assertions)]
+    pub slow_walk: Option<PathBuf>,
     /// `--webhooks-probe DIR`: create a token and an endpoint through the page's own
     /// callbacks, open both logs, send a test event, and read the server back after each
     /// step, so the rows the audit marks compile-only can be marked seen.
@@ -831,6 +836,10 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     #[cfg(debug_assertions)]
     if let Some(dir) = opts.nav_probe.clone() {
         nav_probe(&ui, dir);
+    }
+    #[cfg(debug_assertions)]
+    if let Some(dir) = opts.slow_walk.clone() {
+        slow_walk(&ui, dir);
     }
     #[cfg(debug_assertions)]
     if let Some(dir) = opts.keys_probe.clone() {
@@ -5712,6 +5721,78 @@ fn search_probe(ui: &AppWindow, dir: PathBuf) {
                     stopper.stop();
                     slint::quit_event_loop().ok();
                 }
+            }
+            step.set(n + 1);
+        },
+    );
+}
+
+/// Visit every screen and photograph it twice: once while its request is still out and once
+/// after the answer. Run it against `scripts/slow-server.py`, where those two moments are
+/// three seconds apart; against a fast server the two frames are the same picture and the
+/// probe says so.
+#[cfg(debug_assertions)]
+fn slow_walk(ui: &AppWindow, dir: PathBuf) {
+    let _ = std::fs::create_dir_all(&dir);
+    let weak = ui.as_weak();
+    let step = std::cell::Cell::new(0usize);
+    let views: [(View, &str); 5] = [
+        (View::Shares, "shares"),
+        (View::Webhooks, "webhooks"),
+        (View::Connect, "connect"),
+        (View::Trash, "trash"),
+        (View::Settings, "settings"),
+    ];
+    let timer = std::rc::Rc::new(slint::Timer::default());
+    let stopper = timer.clone();
+    let out = dir.clone();
+    timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(500),
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let n = step.get();
+            let index = n / 10;
+            if index >= views.len() {
+                stopper.stop();
+                slint::quit_event_loop().ok();
+                return;
+            }
+            let (view, name) = views[index];
+            let phase = n % 10;
+            let shot = |file: &str| {
+                if let Ok(buffer) = ui.window().take_snapshot() {
+                    if let Some(image) = image::RgbaImage::from_raw(
+                        buffer.width(),
+                        buffer.height(),
+                        buffer.as_bytes().to_vec(),
+                    ) {
+                        let _ = image.save(out.join(file));
+                    }
+                }
+            };
+            let state = ui.global::<State>();
+            match phase {
+                0 => ui.global::<Logic>().invoke_navigate(view),
+                1 => {
+                    eprintln!(
+                        "slow walk: {} while its request is out: loading={} error={:?}",
+                        name,
+                        state.get_list_loading(),
+                        state.get_load_error().to_string()
+                    );
+                    shot(&format!("{name}-waiting.png"));
+                }
+                8 => {
+                    eprintln!(
+                        "slow walk: {} after the answer: loading={} error={:?}",
+                        name,
+                        state.get_list_loading(),
+                        state.get_load_error().to_string()
+                    );
+                    shot(&format!("{name}-loaded.png"));
+                }
+                _ => {}
             }
             step.set(n + 1);
         },
