@@ -343,6 +343,17 @@ that has the runtime library but not the headers. Windows builds from the same s
 the MSVC toolchain, and CI builds and tests it on `windows-latest` (run 49131848011, both
 jobs green).
 
+**Building it on a small machine.** The crate that carries Slint's generated code peaks
+around 1.7 GB of RSS while rustc compiles it, and on a 2 GB box the kernel kills the
+compiler rather than the linker: `dmesg` says "Out of memory: Killed process (rustc)
+total-vm:3492140kB, anon-rss:1717604kB". What works there is
+`CARGO_PROFILE_DEV_OPT_LEVEL=1 CARGO_PROFILE_DEV_DEBUG=0 CARGO_BUILD_JOBS=1 cargo build`:
+unoptimized IR is what makes the peak, and `opt-level=1` cuts it below the line (7m17s for
+a full tree, under a minute for the client alone afterwards). `ld.gold` is on that box and
+does not fix it by itself; nothing in the manifest needs changing, and CI builds with the
+default profile, so this is a machine limit rather than a code one. Run the gate on a
+machine that can take the default profile - CI is that machine.
+
 **Checking a change without a display.** `cargo run -- --screenshot /tmp/shots` walks the
 six screens, waits for each one to load against the server it is pointed at, and writes a
 PNG per screen plus the sheets. Read the PNGs rather than trusting that it compiled: the
