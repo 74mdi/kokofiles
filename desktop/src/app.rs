@@ -5300,10 +5300,10 @@ fn card_clip_problems(rects: &[Rect], flicks: &[String], screen: &str) -> Vec<St
     let overlaps = |r: (f32, f32, f32, f32), b: (f32, f32, f32, f32)| {
         r.0 < b.0 + b.2 && b.0 < r.0 + r.2 && r.1 < b.1 + b.3 && b.1 < r.1 + r.3
     };
-    let cards: Vec<(f32, f32, f32, f32)> = rects
+    let cards: Vec<(&str, f32, f32, f32, f32)> = rects
         .iter()
         .filter(|r| r.1 && CLIPPERS.contains(&r.3.as_str()) && r.6 > 0.0 && r.7 > 0.0)
-        .map(|r| (r.4, r.5, r.6, r.7))
+        .map(|r| (r.3.as_str(), r.4, r.5, r.6, r.7))
         .collect();
     let mut out = Vec::new();
     for r in rects {
@@ -5313,21 +5313,27 @@ fn card_clip_problems(rects: &[Rect], flicks: &[String], screen: &str) -> Vec<St
         let rect = (r.4, r.5, r.6, r.7);
         // The card this control is in: the smallest one that touches it, so a card inside a
         // card is judged by the inner one.
-        let card = cards.iter().filter(|c| overlaps(rect, **c)).min_by(|a, b| {
-            (a.2 * a.3)
-                .partial_cmp(&(b.2 * b.3))
-                .unwrap_or(std::cmp::Ordering::Equal)
-        });
-        let Some(card) = card else { continue };
+        let card = cards
+            .iter()
+            .filter(|c| overlaps(rect, (c.1, c.2, c.3, c.4)))
+            .min_by(|a, b| {
+                (a.3 * a.4)
+                    .partial_cmp(&(b.3 * b.4))
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            });
+        let Some((clipper, cx, cy, cw, ch)) = card.copied() else {
+            continue;
+        };
+        let card = (cx, cy, cw, ch);
         // Wholly inside the card is the normal case. A rect that contains the card is the
         // card's parent, not something the card could cut.
-        if inside(rect, *card) || inside(*card, rect) {
+        if inside(rect, card) || inside(card, rect) {
             continue;
         }
         // Reachable by scrolling inside this card is not cut off.
         let reachable = boxes.iter().any(|b| {
             let viewport = (b.0, b.1, b.2, b.3);
-            inside(viewport, *card)
+            inside(viewport, card)
                 && rect.0 >= b.0 - 1.0
                 && rect.0 + rect.2 <= b.0 + b.2 + 1.0
                 && rect.1 >= b.1 - 1.0
@@ -5337,8 +5343,8 @@ fn card_clip_problems(rects: &[Rect], flicks: &[String], screen: &str) -> Vec<St
             continue;
         }
         out.push(format!(
-            "{} at {:.0},{:.0} {:.0}x{:.0} is cut by the card it sits in ({:.0},{:.0} {:.0}x{:.0})",
-            r.3, r.4, r.5, r.6, r.7, card.0, card.1, card.2, card.3
+            "{} at {:.0},{:.0} {:.0}x{:.0} is cut by the {} it sits in ({:.0},{:.0} {:.0}x{:.0})",
+            r.3, r.4, r.5, r.6, r.7, clipper, card.0, card.1, card.2, card.3
         ));
     }
     out
@@ -9197,7 +9203,7 @@ mod clipped_text_tests {
         let problems = card_clip_problems(&rects, &[], "files");
         assert_eq!(problems.len(), 1, "{problems:?}");
         assert!(problems[0].contains("Btn[Share]"), "{problems:?}");
-        assert!(problems[0].contains("cut by the card"), "{problems:?}");
+        assert!(problems[0].contains("cut by the Card"), "{problems:?}");
     }
 
     #[test]
@@ -9252,7 +9258,7 @@ mod clipped_text_tests {
                 "files".to_string(),
                 "TEXT-name".to_string(),
                 108.0,
-                270.0,
+                285.0,
                 180.0,
                 17.0,
             ),
