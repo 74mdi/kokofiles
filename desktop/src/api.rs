@@ -44,6 +44,22 @@ pub type Result<T> = std::result::Result<T, ApiError>;
 #[cfg(debug_assertions)]
 pub static REQUESTS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
+/// Debug-only: what each request was, in order, so a probe can say which requests a press
+/// sent rather than only how many.
+#[cfg(debug_assertions)]
+pub static SENT: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+#[cfg(debug_assertions)]
+fn record(method: &str, path: &str) {
+    if let Ok(mut log) = SENT.lock() {
+        log.push(format!(
+            "{} {}",
+            method,
+            path.split('?').next().unwrap_or(path)
+        ));
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct User {
     pub id: String,
@@ -303,6 +319,8 @@ impl Api {
 
     fn get(&self, path: &str) -> Result<Vec<u8>> {
         #[cfg(debug_assertions)]
+        record("GET", path);
+        #[cfg(debug_assertions)]
         REQUESTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let mut req = self.agent.get(&format!("{}{}", self.base, path));
         if let Some(cookie) = self.cookie() {
@@ -318,6 +336,8 @@ impl Api {
     }
 
     fn send_json(&self, method: &str, path: &str, body: &Value) -> Result<Vec<u8>> {
+        #[cfg(debug_assertions)]
+        record(method, path);
         #[cfg(debug_assertions)]
         REQUESTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let url = format!("{}{}", self.base, path);
@@ -340,6 +360,8 @@ impl Api {
 
     fn post_empty(&self, path: &str) -> Result<Vec<u8>> {
         #[cfg(debug_assertions)]
+        record("POST", path);
+        #[cfg(debug_assertions)]
         REQUESTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let mut req = self.agent.post(&format!("{}{}", self.base, path));
         if let Some(cookie) = self.cookie() {
@@ -355,6 +377,8 @@ impl Api {
     }
 
     fn delete(&self, path: &str) -> Result<Vec<u8>> {
+        #[cfg(debug_assertions)]
+        record("DELETE", path);
         #[cfg(debug_assertions)]
         REQUESTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let mut req = self.agent.delete(&format!("{}{}", self.base, path));
@@ -915,6 +939,8 @@ impl Api {
         progress: &mut dyn FnMut(u64, Option<u64>),
     ) -> Result<u64> {
         #[cfg(debug_assertions)]
+        record("GET", path);
+        #[cfg(debug_assertions)]
         REQUESTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let mut req = self.agent.get(&format!("{}{}", self.base, path));
         if let Some(cookie) = self.cookie() {
@@ -1001,6 +1027,8 @@ impl Api {
     /// file failed with "the response body is larger than request limit" and nothing
     /// on screen said why. This reads the body to its end instead.
     fn get_whole_file(&self, path: &str) -> Result<Vec<u8>> {
+        #[cfg(debug_assertions)]
+        record("GET", path);
         #[cfg(debug_assertions)]
         REQUESTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let mut req = self.agent.get(&format!("{}{}", self.base, path));

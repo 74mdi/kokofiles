@@ -5941,6 +5941,7 @@ fn press_double_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
     let ctx = ctx.clone();
     let step = std::cell::Cell::new(0usize);
     let mark = std::cell::Cell::new(0u64);
+    let mark_at = std::cell::Cell::new(0usize);
     let before: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
     let timer = std::rc::Rc::new(slint::Timer::default());
     let stopper = timer.clone();
@@ -5964,6 +5965,19 @@ fn press_double_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                 }
             };
             let sent = || crate::api::REQUESTS.load(std::sync::atomic::Ordering::Relaxed);
+            // What those requests were, so a count can be read rather than guessed at.
+            let since = |from: usize| -> String {
+                let log = crate::api::SENT
+                    .lock()
+                    .map(|l| l.clone())
+                    .unwrap_or_default();
+                log.iter()
+                    .skip(from)
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            };
+            let seen = || crate::api::SENT.lock().map(|l| l.len()).unwrap_or(0);
             match n {
                 0 => {
                     // Wait for a listing before pressing anything: a press on an empty list
@@ -5978,25 +5992,30 @@ fn press_double_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                         .unwrap_or_default();
                     *before.lock().expect("state") = ids;
                     mark.set(sent());
+                    mark_at.set(seen());
                     ui.global::<Logic>().invoke_download_row(0);
                     ui.global::<Logic>().invoke_download_row(0);
                     shot("press-download.png");
                 }
                 10 => {
                     eprintln!(
-                        "press probe: download pressed twice sent {} request(s)",
-                        sent() - mark.get()
+                        "press probe: download pressed twice sent {} request(s): {}",
+                        sent() - mark.get(),
+                        since(mark_at.get())
                     );
                     mark.set(sent());
+                    mark_at.set(seen());
                     ui.global::<Logic>().invoke_zip_folder();
                     ui.global::<Logic>().invoke_zip_folder();
                 }
                 20 => {
                     eprintln!(
-                        "press probe: zip pressed twice sent {} request(s)",
-                        sent() - mark.get()
+                        "press probe: zip pressed twice sent {} request(s): {}",
+                        sent() - mark.get(),
+                        since(mark_at.get())
                     );
                     mark.set(sent());
+                    mark_at.set(seen());
                     // The trash button opens a sheet, so the second press is of the sheet's
                     // own button: that is where a double press would double-send.
                     ui.global::<Logic>().invoke_trash_row(0);
@@ -6008,8 +6027,9 @@ fn press_double_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                 }
                 30 => {
                     eprintln!(
-                        "press probe: the trash confirm pressed twice sent {} request(s)",
-                        sent() - mark.get()
+                        "press probe: the trash confirm pressed twice sent {} request(s): {}",
+                        sent() - mark.get(),
+                        since(mark_at.get())
                     );
                     // Only the files this probe made are deleted, and only by the ids the
                     // server returned.
