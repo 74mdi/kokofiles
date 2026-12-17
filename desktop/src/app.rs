@@ -3171,6 +3171,7 @@ fn settings_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
     let made: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
     let estimate: Arc<Mutex<(f64, i64)>> = Arc::new(Mutex::new((0.0, 0)));
     let landed: Arc<Mutex<Option<BackupFile>>> = Arc::new(Mutex::new(None));
+    let exported: Arc<Mutex<Option<BackupFile>>> = Arc::new(Mutex::new(None));
     let shots = dir.clone();
     let fixture_dir = dir.join("fixtures");
     let timer = std::rc::Rc::new(slint::Timer::default());
@@ -3377,6 +3378,56 @@ fn settings_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                             left
                         ));
                     });
+                }
+                11 => {
+                    // Export all has no estimate and no confirm on the web either: it is a
+                    // plain link with a download attribute (settings.ts:204), so the press is
+                    // supposed to start the file, and what is checked is what comes out.
+                    logic.invoke_export_all();
+                }
+                12 => {
+                    let exported = exported.clone();
+                    let path = downloads.join("kfiles-export.zip");
+                    std::thread::spawn(move || {
+                        for _ in 0..40 {
+                            if path.exists() {
+                                break;
+                            }
+                            std::thread::sleep(std::time::Duration::from_millis(250));
+                        }
+                        let got = std::fs::read(&path)
+                            .ok()
+                            .map(|bytes| (bytes.len() as u64, zip_entries(&bytes)));
+                        *exported.lock().expect("state") = got;
+                    });
+                }
+                13 => {
+                    let got = exported.lock().expect("state").clone().unwrap_or_default();
+                    let (size, entries) = got;
+                    let names: Vec<String> = entries.iter().map(|(n, _)| n.clone()).collect();
+                    let has_json = names.iter().any(|n| n.ends_with(".json"));
+                    let has_csv = names.iter().any(|n| n.ends_with(".csv"));
+                    lines.lock().expect("state").push(format!(
+                        "{} the export landed with {} entry(s), a .json {} and a .csv {}: {}",
+                        if size > 0 && has_json && has_csv {
+                            "ok"
+                        } else {
+                            "FAIL"
+                        },
+                        names.len(),
+                        has_json,
+                        has_csv,
+                        names.join(", ")
+                    ));
+                    let path = downloads.join("kfiles-export.zip");
+                    let removed = std::fs::remove_file(&path).is_ok();
+                    let left = path.exists();
+                    lines.lock().expect("state").push(format!(
+                        "{} the export is gone from Downloads: removed {}, still there {}",
+                        if removed && !left { "ok" } else { "FAIL" },
+                        removed,
+                        left
+                    ));
                 }
                 _ => {
                     let text = lines.lock().expect("state").join("\n");
