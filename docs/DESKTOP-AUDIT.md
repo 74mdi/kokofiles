@@ -89,7 +89,7 @@ debug-only, so none of it reaches a release binary.
 | Select rows, select all | checkbox | same | seen (`--select-probe`) |
 | Upload one or more files, chunked | `api.upload` | same, picker sheet | seen (`--upload-probe`) |
 | Resume an interrupted upload | chunk offsets | same call | seen (`--resume-probe` on a 20 MiB file: 5 chunks of 4 MiB, cut after 2, the second init came back `resumed true` holding chunks [0,1], the second run sent 3 and skipped 2, and the server's copy has the local sha256. It used to stop with an OS error, which was the disk being full rather than the sandbox; with room on the disk it runs end to end) |
-| Download a file | `api.downloadUrl` | saved to Downloads, name made safe, no overwrite | never exercised, and the earlier reason given here was wrong: `--downloads-probe` downloads the export and backup zips, not a file row, so it never covered this path. Nothing has watched a single file land in Downloads. The naming has two unit tests and no frame. What would close it: a probe that uploads a file of its own, presses that row's download, and checks the file in Downloads and that a second press does not overwrite it |
+| Download a file | `api.downloadUrl` | saved to Downloads, name made safe, no overwrite | seen (`--save-probe`: it uploads 64 KiB of its own, presses that row (found by the file id the server returned in the finish response), checks the bytes in Downloads equal the bytes it uploaded, presses again, and finds the second save written as "name (2).txt" with the first file still holding the uploaded bytes; with `free_path` changed to hand back the taken name, the second press replaces the first and that line fails by name. The naming itself has two unit tests) |
 | Download a folder as a zip, with progress | `api.folderZipUrl` | same, card with a bar and a byte count | seen (`--zip-probe` on `/zipdemo`: 3 files, 5900424 bytes written, zip header true, 5 progress reports; `--zip-shot` for the card while it runs) |
 | Copy a share link as a link | `copyAndSay(location.origin + api.downloadUrl(id))` | same, absolute URL, read back from the clipboard | seen (`--copy-probe`; unit test for the URL) |
 | Row menu on a phone width | folded into the row menu | same | seen (`files` at 360x400) |
@@ -221,9 +221,8 @@ reports 0 unexplained and 0 known.
 - **Two probes that did not run here, and the reason**: `--downloads-probe` and
   `--resume-probe` both stopped with an OS error, which was the disk being full, not
   something the sandbox forbids. With room they both run: the resume probe is now in the
-  table with its offsets, and the downloads probe writes the export and backup zips. What
-  is still missing is a probe for a single file's download, which is a gap in the
-  evidence, not in the client.
+  table with its offsets, and the downloads probe writes the export and backup zips. The
+  single file's download, which neither of them covered, is now `--save-probe`.
 - **Accessibility**: no screen reader was run against this client.
 - **The coverage floor no longer separates the webhooks page's two states.** With no token
   and no endpoint the page draws two empty states and reports 9 controls where the

@@ -208,10 +208,14 @@ const JSON_BODY_LIMIT: u64 = 64 * 1024 * 1024;
 // Its two fields are read by the upload probe, which is compiled out of release builds,
 // so the struct is allowed to look unused there rather than being split in two.
 #[cfg_attr(not(debug_assertions), allow(dead_code))]
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct UploadReport {
     pub sent: usize,
     pub skipped: usize,
+    /// The id the server gave the file. A probe that uploaded it can then find that exact
+    /// row instead of looking for it by name, which is the difference between acting on
+    /// something it made and acting on something that happens to share a name.
+    pub id: String,
 }
 
 impl Api {
@@ -1048,9 +1052,36 @@ impl Api {
             sent += 1;
             progress((end as f64 / data.len().max(1) as f64) * 100.0);
         }
-        self.post_empty(&format!("/api/upload/{}/finish", encode(&init.id)))?;
+        // The finish call is what names the file row: the upload's own id is not the file's,
+        // and a probe that pressed the row by the upload id found nothing.
+        #[derive(Deserialize)]
+        struct FinishFile {
+            #[serde(default)]
+            id: String,
+        }
+        #[derive(Deserialize)]
+        struct Finish {
+            #[serde(default)]
+            file: Option<FinishFile>,
+            #[serde(default)]
+            file_id: String,
+        }
+        let done: Finish = self.json_post(
+            &format!("/api/upload/{}/finish", encode(&init.id)),
+            &serde_json::json!({}),
+        )?;
         progress(100.0);
-        Ok(UploadReport { sent, skipped })
+        Ok(UploadReport {
+            sent,
+            skipped,
+            // A fresh finish names the row under "file"; a deduplicated one hands back
+            // "file_id" for the row that was already there.
+            id: done
+                .file
+                .map(|f| f.id)
+                .filter(|id| !id.is_empty())
+                .unwrap_or(done.file_id),
+        })
     }
 
     /// One chunk of an upload, with the hash the server checks it against.

@@ -78,6 +78,10 @@ pub struct Options {
     /// Debug builds only, because it destroys things.
     #[cfg(debug_assertions)]
     pub fixture_probe: Option<PathBuf>,
+    /// `--save-probe DIR`: upload a file, download it through its own row twice, and read
+    /// what lands in Downloads. Debug builds only, because it uploads and deletes.
+    #[cfg(debug_assertions)]
+    pub save_probe: Option<PathBuf>,
     /// `--account-probe DIR`: a new pairing code, copying it, refreshing the device list, and
     /// signing out and back in. Debug builds only, because it signs the window out.
     #[cfg(debug_assertions)]
@@ -758,6 +762,10 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     #[cfg(debug_assertions)]
     if let Some(dir) = opts.fixture_probe.clone() {
         fixture_probe(&ui, &ctx, dir);
+    }
+    #[cfg(debug_assertions)]
+    if let Some(dir) = opts.save_probe.clone() {
+        save_probe(&ui, &ctx, dir);
     }
     #[cfg(debug_assertions)]
     if let Some(dir) = opts.account_probe.clone() {
@@ -3245,6 +3253,225 @@ fn fixture_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                     let text = lines.lock().expect("state").join("\n");
                     let _ = std::fs::write(dir.join("fixtures.txt"), format!("{text}\n"));
                     println!("fixture probe\n{text}");
+                    let failed = text.contains("FAIL");
+                    stopper.stop();
+                    slint::quit_event_loop().ok();
+                    if failed {
+                        std::process::exit(1);
+                    }
+                }
+            }
+            step.set(n + 1);
+        },
+    );
+}
+
+/// Downloads one file of its own through its row's download button, twice, and reads what
+/// lands on the disk rather than what the window says.
+///
+/// The row this covers said "never exercised" for a long time, and the reason it gave named
+/// a probe that downloads the export and backup archives, not a file. This one uploads a
+/// file it made, presses that exact row (found by the id the server returned), checks the
+/// bytes in Downloads against the bytes it uploaded, presses again, and checks that the
+/// second download did not replace the first.
+#[cfg(debug_assertions)]
+fn save_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
+    let _ = std::fs::create_dir_all(&dir);
+    let weak = ui.as_weak();
+    let ctx = ctx.clone();
+    let step = std::cell::Cell::new(0usize);
+    let lines: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    let name = format!("save-probe-{stamp}.txt");
+    // Set when a precondition is not exactly what this probe made: it then presses nothing.
+    let refused: Arc<Mutex<bool>> = Arc::new(Mutex::new(false));
+    // The id the server gave the file, and the name it was uploaded under.
+    let made: Arc<Mutex<(String, String)>> = Arc::new(Mutex::new((String::new(), String::new())));
+    let shots = dir.clone();
+    let timer = std::rc::Rc::new(slint::Timer::default());
+    let stopper = timer.clone();
+    timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(700),
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let logic = ui.global::<Logic>();
+            let state = ui.global::<State>();
+            let n = step.get();
+            if *refused.lock().expect("state") && n < 90 {
+                step.set(90);
+                return;
+            }
+            match n {
+                0 => {
+                    let api = ctx.api.clone();
+                    let lines = lines.clone();
+                    let made = made.clone();
+                    let refused = refused.clone();
+                    let name = name.clone();
+                    let local = shots.join(&name);
+                    std::thread::spawn(move || {
+                        // 64 KiB of bytes with a shape, so a truncated or empty download
+                        // cannot pass by matching a short file.
+                        let bytes: Vec<u8> =
+                            (0..64 * 1024usize).map(|i| (i % 241) as u8).collect();
+                        let wrote = std::fs::write(&local, &bytes).is_ok();
+                        let mut tick = |_f: f64| {};
+                        match api.upload_file(&local, "/", &mut tick) {
+                            Ok(report) => {
+                                {
+                                    let mut m = made.lock().expect("state");
+                                    m.0 = report.id.clone();
+                                    m.1 = name.clone();
+                                }
+                                let good = wrote && !report.id.is_empty();
+                                lines.lock().expect("state").push(format!(
+                                    "{} uploaded {} bytes as {}, {} sent and {} skipped, server id {}",
+                                    if good { "ok" } else { "FAIL" },
+                                    bytes.len(),
+                                    name,
+                                    report.sent,
+                                    report.skipped,
+                                    report.id
+                                ));
+                                if !good {
+                                    *refused.lock().expect("state") = true;
+                                }
+                            }
+                            Err(err) => {
+                                lines.lock().expect("state").push(format!(
+                                    "FAIL the upload did not go through: {} - refusing to press anything",
+                                    err.message
+                                ));
+                                *refused.lock().expect("state") = true;
+                            }
+                        }
+                    });
+                }
+                1 => {
+                    logic.invoke_navigate(crate::slint_generatedAppWindow::View::Files);
+                }
+                2 => {
+                    let rows: Vec<crate::FileItem> = state.get_rows().iter().collect();
+                    let id = made.lock().expect("state").0.clone();
+                    let index = rows.iter().position(|r| r.id == id);
+                    lines.lock().expect("state").push(format!(
+                        "{} the row about to be downloaded is this probe's file: {} of {} row(s), index {:?}",
+                        if index.is_some() { "ok" } else { "FAIL" },
+                        rows.iter().filter(|r| r.id == id).count(),
+                        rows.len(),
+                        index
+                    ));
+                    match index {
+                        Some(index) => logic.invoke_download_row(index as i32),
+                        None => *refused.lock().expect("state") = true,
+                    }
+                }
+                3..=10 => {
+                    let downloads = downloads_dir();
+                    let first_name = made.lock().expect("state").1.clone();
+                    let target = downloads.join(&first_name);
+                    if target.exists() {
+                        let local = shots.join(&first_name);
+                        let same = match (std::fs::read(&target), std::fs::read(&local)) {
+                            (Ok(a), Ok(b)) => a == b && !a.is_empty(),
+                            _ => false,
+                        };
+                        lines.lock().expect("state").push(format!(
+                            "{} the download landed in Downloads with the uploaded bytes: {}, same bytes {}",
+                            if same { "ok" } else { "FAIL" },
+                            target.display(),
+                            same
+                        ));
+                        // Press again: that name is now taken, so a save that overwrites
+                        // would replace the file the first press wrote.
+                        let rows: Vec<crate::FileItem> = state.get_rows().iter().collect();
+                        let id = made.lock().expect("state").0.clone();
+                        if let Some(index) = rows.iter().position(|r| r.id == id) {
+                            logic.invoke_download_row(index as i32);
+                        }
+                        step.set(11);
+                        return;
+                    }
+                    if n == 10 {
+                        lines.lock().expect("state").push(format!(
+                            "FAIL nothing landed in Downloads within seven seconds: {}",
+                            target.display()
+                        ));
+                        *refused.lock().expect("state") = true;
+                    }
+                }
+                11..=18 => {
+                    let downloads = downloads_dir();
+                    let first_name = made.lock().expect("state").1.clone();
+                    let stem = first_name
+                        .rsplit_once('.')
+                        .map(|(s, _)| s.to_string())
+                        .unwrap_or(first_name.clone());
+                    let second = downloads.join(format!("{stem} (2).txt"));
+                    if second.exists() {
+                        let local = shots.join(&first_name);
+                        let want = std::fs::read(&local).unwrap_or_default();
+                        let first_kept = std::fs::read(downloads.join(&first_name))
+                            .map(|b| b == want && !want.is_empty())
+                            .unwrap_or(false);
+                        let second_same = std::fs::read(&second)
+                            .map(|b| b == want && !want.is_empty())
+                            .unwrap_or(false);
+                        lines.lock().expect("state").push(format!(
+                            "{} the second download did not replace the first: first kept {}, second written as \"{}\" with the same bytes {}",
+                            if first_kept && second_same { "ok" } else { "FAIL" },
+                            first_kept,
+                            second
+                                .file_name()
+                                .map(|n| n.to_string_lossy().to_string())
+                                .unwrap_or_default(),
+                            second_same
+                        ));
+                        let api = ctx.api.clone();
+                        let lines = lines.clone();
+                        let (id, uploaded_name) = made.lock().expect("state").clone();
+                        let downloads = downloads.clone();
+                        std::thread::spawn(move || {
+                            let trashed = api.trash_file(&id).is_ok();
+                            let stem = uploaded_name
+                                .rsplit_once('.')
+                                .map(|(s, _)| s.to_string())
+                                .unwrap_or(uploaded_name.clone());
+                            let removed_first =
+                                std::fs::remove_file(downloads.join(&uploaded_name)).is_ok();
+                            let removed_second =
+                                std::fs::remove_file(downloads.join(format!("{stem} (2).txt"))).is_ok();
+                            lines.lock().expect("state").push(format!(
+                                "{} cleanup: the uploaded file trashed {}, the two downloads removed {} and {}",
+                                if trashed && removed_first && removed_second {
+                                    "ok"
+                                } else {
+                                    "FAIL"
+                                },
+                                trashed,
+                                removed_first,
+                                removed_second
+                            ));
+                        });
+                        step.set(90);
+                        return;
+                    }
+                    if n == 18 {
+                        lines.lock().expect("state").push(format!(
+                            "FAIL the second download wrote nothing: no \"{}\" in Downloads",
+                            second.display()
+                        ));
+                        *refused.lock().expect("state") = true;
+                    }
+                }
+                _ => {
+                    let text = lines.lock().expect("state").join("\n");
+                    let _ = std::fs::write(dir.join("save.txt"), format!("{text}\n"));
+                    println!("save probe\n{text}");
                     let failed = text.contains("FAIL");
                     stopper.stop();
                     slint::quit_event_loop().ok();
