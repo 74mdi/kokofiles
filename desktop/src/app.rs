@@ -2078,6 +2078,69 @@ fn sort_menu_probe(ui: &AppWindow, dir: PathBuf, rects: Rects) {
 /// folder it made. It is not a fixed name, because a fixed name is how a cleanup ends up
 /// deleting a folder it did not create.
 #[cfg(debug_assertions)]
+/// How many sockets are listening on a port, read from the kernel's own table.
+///
+/// Two listeners on one port is not a slow server: the kernel hands each new connection to
+/// a different process, so a capture run's requests land on different databases, and the
+/// session cookie that works for one is a 401 for the other. That is what made the audit
+/// report 0 problems in one minute and 5 in the next against "the same data". The audit
+/// refuses to measure when it sees it.
+#[cfg(debug_assertions)]
+fn listeners_on_port(port: u16) -> Result<usize, String> {
+    let mut count = 0usize;
+    let mut read_any = false;
+    for path in ["/proc/net/tcp", "/proc/net/tcp6"] {
+        let Ok(text) = std::fs::read_to_string(path) else {
+            continue;
+        };
+        read_any = true;
+        for line in text.lines().skip(1) {
+            // sl local_address rem_address st ...
+            let fields: Vec<&str> = line.split_whitespace().collect();
+            if fields.len() < 4 || fields[3] != "0A" {
+                continue; // 0A is LISTEN; everything else is an open connection
+            }
+            let Some((_, port_hex)) = fields[1].split_once(':') else {
+                continue;
+            };
+            if u16::from_str_radix(port_hex, 16).ok() == Some(port) {
+                count += 1;
+            }
+        }
+    }
+    if !read_any {
+        return Err("/proc/net/tcp is not readable".to_string());
+    }
+    Ok(count)
+}
+
+/// Refuse to measure when more than one process is listening on the server's port.
+#[cfg(debug_assertions)]
+fn audit_port_guard(api: &crate::api::Api) {
+    let base = api.base();
+    let Some(rest) = base.split("://").nth(1) else {
+        return;
+    };
+    let Some((host, port)) = rest.split_once(':') else {
+        return;
+    };
+    let Ok(port) = port.trim_end_matches('/').parse::<u16>() else {
+        return;
+    };
+    match listeners_on_port(port) {
+        Ok(n) if n > 1 => {
+            eprintln!(
+                "AUDIT REFUSED: {n} processes are listening on {host}:{port}. The kernel splits each connection between them, so one run would measure more than one database - a 401 on one and a session on the other. Stop all but one and run again."
+            );
+            std::process::exit(1);
+        }
+        Ok(_) => {}
+        Err(err) => eprintln!(
+            "audit: could not count the listeners on {host}:{port} ({err}); measuring anyway"
+        ),
+    }
+}
+
 /// The audit's own data.
 ///
 /// The audit measures how many controls each screen reports and fails when a screen
@@ -5347,6 +5410,9 @@ fn capture(
     // those rects are stale the moment the window is resized. Start from empty: a
     // control that never reports again shows up as a low count on the screen's line.
     rects.borrow_mut().clear();
+    // Before anything is measured: one port, one server, or the numbers are about the
+    // machine rather than the client.
+    audit_port_guard(&ctx.api);
     // The rows the audit measures, made before the first screen is drawn and removed after
     // the last one, so the floors are measured against the same data on every machine.
     let fixture: std::rc::Rc<std::cell::RefCell<Option<AuditFixture>>> =
