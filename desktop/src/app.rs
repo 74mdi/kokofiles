@@ -17,6 +17,11 @@ pub struct Options {
     pub server: String,
     #[cfg(debug_assertions)]
     pub screenshot: Option<PathBuf>,
+    /// `--audit-fixture`: make the rows the layout audit measures, before the capture,
+    /// and remove exactly those afterwards. Off by default: a review shot should not
+    /// write anything to the server.
+    #[cfg(debug_assertions)]
+    pub audit_fixture: bool,
     /// Scroll the page this far before the shot, so a tall page can be photographed at
     /// its bottom and the controls down there can be checked.
     #[cfg(debug_assertions)]
@@ -709,6 +714,7 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
             flicks.clone(),
             pages.clone(),
             scroll,
+            opts.audit_fixture,
         );
     }
     #[cfg(debug_assertions)]
@@ -2072,6 +2078,138 @@ fn sort_menu_probe(ui: &AppWindow, dir: PathBuf, rects: Rects) {
 /// folder it made. It is not a fixed name, because a fixed name is how a cleanup ends up
 /// deleting a folder it did not create.
 #[cfg(debug_assertions)]
+/// The audit's own data.
+///
+/// The audit measures how many controls each screen reports and fails when a screen
+/// reports fewer than its floor. Those floors assume rows, and a database with no shares
+/// and an empty trash reports three controls where the floor says nine - which reads as a
+/// broken client and is really an empty server. This makes the rows the audit needs, with
+/// the same API the client uses, keeps the ids the server returned, and removes exactly
+/// those afterwards.
+///
+/// Every delete takes an id this run was given. Nothing is looked up by name, so a
+/// teardown cannot remove somebody else's file. The teardown returns the ids it could not
+/// remove, and the run exits non-zero and says so: a broken run must not leave rows behind
+/// for the next one to measure.
+#[cfg(debug_assertions)]
+struct AuditFixture {
+    folder_id: String,
+    /// Files this run made at the root that are still there.
+    live: Vec<String>,
+    /// Files inside the folder. They go when the folder does: asking the server to trash
+    /// one file inside a folder answers 500, and the folder's own purge takes them.
+    inner: Vec<String>,
+    /// Files this run made and then trashed, so the trash has rows in it.
+    trashed: Vec<String>,
+    shares: Vec<String>,
+    temp: std::path::PathBuf,
+}
+
+#[cfg(debug_assertions)]
+fn audit_fixture_make(api: &crate::api::Api) -> Result<AuditFixture, String> {
+    let millis = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    // A name that cannot collide with a person's file, so a run never measures or deletes
+    // something that was already there.
+    let base = format!("audit-fixture-{}-{}", std::process::id(), millis);
+    let temp = std::env::temp_dir().join(&base);
+    std::fs::create_dir_all(&temp).map_err(|err| format!("local scratch dir: {err}"))?;
+    let folder_id = api
+        .new_folder("/", &base)
+        .map_err(|err| format!("the folder: {}", err.message))?;
+    let mut fixture = AuditFixture {
+        folder_id,
+        live: Vec::new(),
+        inner: Vec::new(),
+        trashed: Vec::new(),
+        shares: Vec::new(),
+        temp: temp.clone(),
+    };
+    let upload = |dir: &str, name: &str| -> Result<String, String> {
+        let local = temp.join(name);
+        std::fs::write(&local, format!("audit fixture: {name}\n")).map_err(|e| e.to_string())?;
+        let report = api
+            .upload_file(&local, dir, &mut |_| {})
+            .map_err(|err| format!("{name}: {}", err.message))?;
+        Ok(report.id)
+    };
+    // Seven at the root so the grid has more cards than one row even after two go to the
+    // trash, and three inside the folder so opening it is not the empty state.
+    for i in 1..=7 {
+        let id = upload("/", &format!("{base}-root-{i}.txt"))?;
+        fixture.live.push(id);
+    }
+    for i in 1..=3 {
+        let id = upload(&format!("/{base}"), &format!("{base}-inner-{i}.txt"))?;
+        fixture.inner.push(id);
+    }
+    // Three links: the shares page lists a row each, and its floor was written for a page
+    // that has them.
+    for id in fixture.live.iter().take(3) {
+        let share = api
+            .create_share(id, None, "")
+            .map_err(|err| format!("share on {id}: {}", err.message))?;
+        fixture.shares.push(share.id);
+    }
+    // Two in the trash, taken from the end of the root files.
+    for _ in 0..2 {
+        let id = fixture.live.remove(5);
+        api.trash_file(&id)
+            .map_err(|err| format!("trash {id}: {}", err.message))?;
+        fixture.trashed.push(id);
+    }
+    Ok(fixture)
+}
+
+/// Remove what `audit_fixture_make` made, by the ids it was given. Answers how many items
+/// went, or every failure in one string.
+#[cfg(debug_assertions)]
+fn audit_fixture_drop(api: &crate::api::Api, fixture: AuditFixture) -> Result<usize, String> {
+    let mut errors: Vec<String> = Vec::new();
+    let mut removed = 0usize;
+    for id in &fixture.shares {
+        match api.revoke_share(id) {
+            Ok(()) => removed += 1,
+            Err(err) => errors.push(format!("share {id}: {}", err.message)),
+        }
+    }
+    for id in &fixture.trashed {
+        match api.purge(id) {
+            Ok(()) => removed += 1,
+            Err(err) => errors.push(format!("trashed file {id}: {}", err.message)),
+        }
+    }
+    // The folder before the files inside it: its purge takes the contents, and asking the
+    // server to trash a single file inside a folder answers 500 - which is how the first
+    // version of this teardown reported three failures for three files that the folder's
+    // own purge had already removed.
+    match api.trash_folder(&fixture.folder_id) {
+        Ok(()) => match api.purge(&fixture.folder_id) {
+            Ok(()) => removed += 1 + fixture.inner.len(),
+            Err(err) => errors.push(format!("folder {}: {}", fixture.folder_id, err.message)),
+        },
+        Err(err) => errors.push(format!("folder {}: {}", fixture.folder_id, err.message)),
+    }
+    for id in &fixture.live {
+        if let Err(err) = api.trash_file(id) {
+            errors.push(format!("file {id}: {}", err.message));
+            continue;
+        }
+        match api.purge(id) {
+            Ok(()) => removed += 1,
+            Err(err) => errors.push(format!("file {id}: {}", err.message)),
+        }
+    }
+    let _ = std::fs::remove_dir_all(&fixture.temp);
+    if errors.is_empty() {
+        Ok(removed)
+    } else {
+        Err(errors.join("; "))
+    }
+}
+
 fn probe_folder_name() -> String {
     let millis = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -5190,6 +5328,10 @@ fn rect_problems(
 }
 
 #[cfg(debug_assertions)]
+// Eight parameters: the three channels the app reports through (rects, flicks, pages),
+// the two capture settings, the window, the context and the fixture switch. Bundling them
+// into a struct would rename every use inside a 550-line function for no gain.
+#[allow(clippy::too_many_arguments)]
 fn capture(
     ui: &AppWindow,
     ctx: &Arc<Ctx>,
@@ -5198,12 +5340,35 @@ fn capture(
     flicks: std::rc::Rc<std::cell::RefCell<Vec<String>>>,
     pages: Pages,
     scroll: f32,
+    audit_fixture: bool,
 ) {
     let _ = std::fs::create_dir_all(&dir);
     // Controls reported themselves while the window was still at its first size, and
     // those rects are stale the moment the window is resized. Start from empty: a
     // control that never reports again shows up as a low count on the screen's line.
     rects.borrow_mut().clear();
+    // The rows the audit measures, made before the first screen is drawn and removed after
+    // the last one, so the floors are measured against the same data on every machine.
+    let fixture: std::rc::Rc<std::cell::RefCell<Option<AuditFixture>>> =
+        std::rc::Rc::new(std::cell::RefCell::new(None));
+    if audit_fixture {
+        match audit_fixture_make(&ctx.api) {
+            Ok(made) => {
+                eprintln!(
+                    "audit fixture: made {} files, {} links and {} in the trash",
+                    made.live.len(),
+                    made.shares.len(),
+                    made.trashed.len()
+                );
+                *fixture.borrow_mut() = Some(made);
+            }
+            Err(err) => {
+                eprintln!("AUDIT FIXTURE FAILED to build: {err}");
+                std::process::exit(1);
+            }
+        }
+    }
+    let fixture_end = fixture.clone();
     // Said once, not once per screen.
     let floors_noted = std::cell::Cell::new(false);
     let views = [
@@ -5722,13 +5887,25 @@ fn capture(
                     if let Ok(path) = std::env::var("KFILES_FLICK_DUMP") {
                         let _ = std::fs::write(path, flicks.borrow().join("\n"));
                     }
+                    // What this run made goes before the verdict: a run that could not
+                    // clean up must not read as a clean run, whatever the audit said.
+                    let mut teardown_failed = false;
+                    if let Some(made) = fixture_end.borrow_mut().take() {
+                        match audit_fixture_drop(&ctx.api, made) {
+                            Ok(n) => eprintln!("audit fixture: removed {n} of the items it made"),
+                            Err(err) => {
+                                eprintln!("AUDIT FIXTURE TEARDOWN FAILED: {err}");
+                                teardown_failed = true;
+                            }
+                        }
+                    }
                     // A layout problem that is not on the known list fails the run.
                     eprintln!(
                         "layout check: {} unexplained problem(s); {} known entr(ies) listed above",
                         counter.get(),
                         KNOWN_LAYOUT.len()
                     );
-                    if counter.get() > 0 {
+                    if counter.get() > 0 || teardown_failed {
                         std::process::exit(1);
                     }
                     let _ = slint::quit_event_loop();
