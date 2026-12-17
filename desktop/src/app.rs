@@ -2123,6 +2123,109 @@ fn empty_folder_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
 /// Walks the webhooks page the way a person would - create a token, open its log, create an
 /// endpoint, open its log, send a test event - and after every step asks the server what it
 /// has. A row is only worth marking seen if the server agrees with the window.
+/// What the frame shows where the log sheet belongs, measured from the pixels rather than
+/// from the state that asked for the sheet.
+///
+/// The defect this replaces went unseen because the probe read `logs-open` and the row
+/// count, and the handler sets both whether or not anything is drawn. The card is the only
+/// solid white block in this window (the toast is a sixth of its width), and the title is
+/// drawn above the scrim, so it is the darkest ink in the frame.
+struct DrawnSheet {
+    area: u64,
+    x: u32,
+    y: u32,
+    width: u32,
+    height: u32,
+    title_ink: usize,
+}
+
+impl DrawnSheet {
+    fn nothing() -> Self {
+        DrawnSheet {
+            area: 0,
+            x: 0,
+            y: 0,
+            width: 0,
+            height: 0,
+            title_ink: 0,
+        }
+    }
+
+    fn measured(frame: &image::RgbaImage) -> Self {
+        let (w, h) = frame.dimensions();
+        let lum = |x: u32, y: u32| -> u32 {
+            let p = frame.get_pixel(x, y);
+            (u32::from(p[0]) + u32::from(p[1]) + u32::from(p[2])) / 3
+        };
+        let white = |x: u32, y: u32| lum(x, y) >= 254;
+        // The widest run of solid white on any row, then how tall that white column is: a
+        // card is the only solid white block here, the toast is far narrower.
+        let mut best = (0u32, 0u32, 0u32); // run width, row, x of the run's first pixel
+        for y in 0..h {
+            let mut start = 0u32;
+            let mut run = 0u32;
+            for x in 0..w {
+                if white(x, y) {
+                    if run == 0 {
+                        start = x;
+                    }
+                    run += 1;
+                    if run > best.0 {
+                        best = (run, y, start);
+                    }
+                } else {
+                    run = 0;
+                }
+            }
+        }
+        let (width, row, x) = best;
+        if width == 0 {
+            return DrawnSheet::nothing();
+        }
+        let probe_x = (x + 2).min(w - 1);
+        let mut top = row;
+        while top > 0 && white(probe_x, top - 1) {
+            top -= 1;
+        }
+        let mut bottom = row;
+        while bottom + 1 < h && white(probe_x, bottom + 1) {
+            bottom += 1;
+        }
+        let height = bottom - top + 1;
+        // Ink in the card's top-left band. The title is drawn above the scrim, so page ink
+        // cannot be this dark while the sheet is open.
+        let mut title_ink = 0usize;
+        let band_right = (x + width * 2 / 5).min(w);
+        let band_bottom = (top + 56).min(top + height);
+        for y in (top + 6)..band_bottom {
+            for x in (x + 6)..band_right {
+                if lum(x, y) < 120 {
+                    title_ink += 1;
+                }
+            }
+        }
+        DrawnSheet {
+            area: u64::from(width) * u64::from(height),
+            x,
+            y: top,
+            width,
+            height,
+            title_ink,
+        }
+    }
+
+    fn is_log_sheet(&self) -> bool {
+        self.area >= 100_000 && self.title_ink >= 30
+    }
+
+    fn describe(&self) -> String {
+        format!(
+            "card {}x{} at {},{} = {} px, {} px of title ink",
+            self.width, self.height, self.x, self.y, self.area, self.title_ink
+        )
+    }
+}
+
 fn webhooks_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
@@ -2130,20 +2233,23 @@ fn webhooks_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
     let step = std::cell::Cell::new(0usize);
     let lines: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
     let before: Arc<Mutex<(usize, usize)>> = Arc::new(Mutex::new((0, 0)));
+    // What the server says the log holds, so the window can be held to it rather than to
+    // "something happened".
+    let hits: Arc<Mutex<usize>> = Arc::new(Mutex::new(0));
+    let endpoint_hits: Arc<Mutex<usize>> = Arc::new(Mutex::new(0));
     let timer = std::rc::Rc::new(slint::Timer::default());
     let stopper = timer.clone();
     // The directory is cloned into each capture: a closure that borrows it cannot outlive
     // the timer that owns it.
-    let shot = |ui: &AppWindow, dir: &std::path::Path, name: &str| {
-        if let Ok(buffer) = ui.window().take_snapshot() {
-            if let Some(image) = image::RgbaImage::from_raw(
-                buffer.width(),
-                buffer.height(),
-                buffer.as_bytes().to_vec(),
-            ) {
-                let _ = image.save(dir.join(name));
-            }
-        }
+    let shot = |ui: &AppWindow, dir: &std::path::Path, name: &str| -> Option<image::RgbaImage> {
+        let buffer = ui.window().take_snapshot().ok()?;
+        let image = image::RgbaImage::from_raw(
+            buffer.width(),
+            buffer.height(),
+            buffer.as_bytes().to_vec(),
+        )?;
+        let _ = image.save(dir.join(name));
+        Some(image)
     };
     let shot_dir = dir.clone();
     let token_name = "probe-token";
@@ -2203,6 +2309,7 @@ fn webhooks_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                     let api = ctx.api.clone();
                     let lines = lines.clone();
                     let before = before.clone();
+                    let hits = hits.clone();
                     let ui2 = ui.as_weak();
                     std::thread::spawn(move || {
                         let tokens = api.tokens().unwrap_or_default();
@@ -2224,6 +2331,10 @@ fn webhooks_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                                 ", the new one is not there"
                             }
                         ));
+                        if let Some(token) = tokens.iter().find(|t| t.name == token_name) {
+                            let n = api.token_log(&token.id).map(|v| v.len()).unwrap_or(0);
+                            *hits.lock().expect("state") = n;
+                        }
                         let _ = slint::invoke_from_event_loop(move || {
                             if let Some(ui) = ui2.upgrade() {
                                 ui.global::<Logic>().invoke_token_log(0);
@@ -2232,8 +2343,29 @@ fn webhooks_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                     });
                 }
                 4 => {
-                    shot(&ui, &shot_dir, "webhooks-token-log.png");
-                    ui.global::<Logic>().invoke_sheet_close();
+                    // The assertion the frame caught by accident: after the click the window
+                    // has to have changed, and its row count has to be the server's. A
+                    // handler wired to nothing passes any check that only asks whether the
+                    // request went out, so this one measures the card in the frame.
+                    let open = ui.global::<State>().get_logs_open();
+                    let shown = ui.global::<State>().get_logs().row_count();
+                    let expected = *hits.lock().expect("state");
+                    let drawn = shot(&ui, &shot_dir, "webhooks-token-log.png")
+                        .map(|frame| DrawnSheet::measured(&frame))
+                        .unwrap_or_else(DrawnSheet::nothing);
+                    lines.lock().expect("state").push(format!(
+                        "{} token log sheet drawn after the click: state {}, {} row(s) against the server's {}, {}",
+                        if open && shown == expected && drawn.is_log_sheet() {
+                            "ok"
+                        } else {
+                            "FAIL"
+                        },
+                        open,
+                        shown,
+                        expected,
+                        drawn.describe()
+                    ));
+                    ui.global::<Logic>().invoke_close_log();
                 }
                 5 => {
                     ui.global::<Logic>().invoke_new_endpoint();
@@ -2270,7 +2402,6 @@ fn webhooks_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                     let api = ctx.api.clone();
                     let lines = lines.clone();
                     let before = before.clone();
-                    let ui2 = ui.as_weak();
                     std::thread::spawn(move || {
                         let endpoints = api.endpoints().unwrap_or_default();
                         let found = endpoints.iter().any(|e| e.name == endpoint_name);
@@ -2291,6 +2422,25 @@ fn webhooks_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                                 ", the new one is not there"
                             }
                         ));
+                    });
+                }
+                8 => {
+                    // A test event first, so the endpoint's log has a row in it: a sheet held
+                    // to a count of zero is held to nothing. The server records the delivery
+                    // before it answers, so the row is there by the time this step returns.
+                    ui.global::<Logic>().invoke_test_endpoint(0);
+                }
+                9 => {
+                    let api = ctx.api.clone();
+                    let endpoint_hits = endpoint_hits.clone();
+                    let ui2 = ui.as_weak();
+                    std::thread::spawn(move || {
+                        let endpoints = api.endpoints().unwrap_or_default();
+                        if let Some(endpoint) = endpoints.iter().find(|e| e.name == endpoint_name)
+                        {
+                            let n = api.endpoint_log(&endpoint.id).map(|v| v.len()).unwrap_or(0);
+                            *endpoint_hits.lock().expect("state") = n;
+                        }
                         let _ = slint::invoke_from_event_loop(move || {
                             if let Some(ui) = ui2.upgrade() {
                                 ui.global::<Logic>().invoke_endpoint_log(0);
@@ -2298,17 +2448,31 @@ fn webhooks_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                         });
                     });
                 }
-                8 => {
-                    shot(&ui, &shot_dir, "webhooks-endpoint-log.png");
-                    ui.global::<Logic>().invoke_sheet_close();
-                }
-                9 => {
-                    ui.global::<Logic>().invoke_test_endpoint(0);
-                }
                 10 => {
-                    shot(&ui, &shot_dir, "webhooks-test-event.png");
+                    let open = ui.global::<State>().get_logs_open();
+                    let shown = ui.global::<State>().get_logs().row_count();
+                    let expected = *endpoint_hits.lock().expect("state");
+                    let drawn = shot(&ui, &shot_dir, "webhooks-endpoint-log.png")
+                        .map(|frame| DrawnSheet::measured(&frame))
+                        .unwrap_or_else(DrawnSheet::nothing);
+                    lines.lock().expect("state").push(format!(
+                        "{} endpoint log sheet drawn after the click: state {}, {} row(s) against the server's {}, {}",
+                        if open && shown == expected && expected > 0 && drawn.is_log_sheet() {
+                            "ok"
+                        } else {
+                            "FAIL"
+                        },
+                        open,
+                        shown,
+                        expected,
+                        drawn.describe()
+                    ));
+                    ui.global::<Logic>().invoke_close_log();
                 }
                 11 => {
+                    let _ = shot(&ui, &shot_dir, "webhooks-test-event.png");
+                }
+                12 => {
                     // Cleanup, and the last read-back: both rows gone again, so the probe
                     // leaves the page as it found it.
                     let api = ctx.api.clone();
