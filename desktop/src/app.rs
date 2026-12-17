@@ -15,9 +15,11 @@ use crate::slint_generatedAppWindow::{AppWindow, DesignItem, FileItem, Logic, St
 
 pub struct Options {
     pub server: String,
+    #[cfg(debug_assertions)]
     pub screenshot: Option<PathBuf>,
     /// Scroll the page this far before the shot, so a tall page can be photographed at
     /// its bottom and the controls down there can be checked.
+    #[cfg(debug_assertions)]
     pub scroll: Option<f32>,
     /// The window size a screenshot is taken at. Most layout defects only show up
     /// when the window is narrow, so the audit runs at two sizes.
@@ -51,6 +53,7 @@ pub struct Options {
     pub login_probe: Option<PathBuf>,
     /// `--zip-shot DIR FOLDER`: photograph the window while a folder zip downloads, so
     /// the progress card is seen rather than described.
+    #[cfg(debug_assertions)]
     pub zip_shot: Option<(PathBuf, String)>,
     /// `--nav-probe DIR`: open the destinations menu and photograph it, so the six
     /// destinations are seen rather than claimed.
@@ -585,6 +588,7 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
                 .into(),
         );
     }
+    #[cfg(debug_assertions)]
     let scroll = opts.scroll.unwrap_or(0.0);
     if let Some((w, h)) = opts.size {
         // The window's size is a Slint property, so the capture is drawn at the size
@@ -592,6 +596,7 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
         ui.set_win_w(w);
         ui.set_win_h(h);
     }
+    #[cfg(debug_assertions)]
     if opts.screenshot.is_some() {
         ui.set_capture(true);
     }
@@ -685,6 +690,7 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     wire_rest(&ui, &ctx);
     initial_load(&ui, &ctx);
 
+    #[cfg(debug_assertions)]
     if let Some(dir) = opts.screenshot.clone() {
         capture(
             &ui,
@@ -724,6 +730,7 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     if let Some(dir) = opts.login_probe.clone() {
         login_probe(&ui, dir);
     }
+    #[cfg(debug_assertions)]
     if let Some((dir, folder)) = opts.zip_shot.clone() {
         zip_shot(&ui, &ctx, dir, folder);
     }
@@ -1229,6 +1236,7 @@ fn move_probe_path(ui: &AppWindow, value: &str) {
         }])));
 }
 
+#[cfg(debug_assertions)]
 #[cfg(debug_assertions)]
 fn shot(ui: &AppWindow, dir: &std::path::Path, name: &str) {
     if let Ok(buffer) = ui.window().take_snapshot() {
@@ -1779,6 +1787,7 @@ fn options_probe(ui: &AppWindow, dir: PathBuf, rects: Rects, flip: bool) {
 
 /// Ask every control where it is, then take the picture; the check runs on a later tick so
 /// it reads the laid-out truth rather than the previous frame's.
+#[cfg(debug_assertions)]
 #[cfg(debug_assertions)]
 fn shoot_list(ui: &AppWindow, dir: &std::path::Path, name: &str) {
     let probe = ui.global::<crate::slint_generatedAppWindow::Probe>();
@@ -3661,6 +3670,7 @@ fn nav_probe(ui: &AppWindow, dir: PathBuf) {
 /// normal launch reaches it. A 400 MB folder crosses localhost in about a second, so the
 /// window is photographed every 150 ms and every frame is kept: the one that matters is
 /// the frame where the card is on screen with bytes counted and the transfer still going.
+#[cfg(debug_assertions)]
 fn zip_shot(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf, folder: String) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
@@ -3992,6 +4002,7 @@ fn dialog_probe(ui: &AppWindow, dir: PathBuf) {
 }
 
 #[cfg(debug_assertions)]
+#[cfg(debug_assertions)]
 fn stop_name(n: usize) -> &'static str {
     match n {
         0 => "no-focus",
@@ -4020,12 +4031,14 @@ fn stop_name(n: usize) -> &'static str {
 /// screen name alone silenced every problem on that screen, so the Files entry written
 /// for one checkbox overlap was also hiding fourteen real "runs past the window"
 /// problems at 320. A known entry has to describe the problem it covers.
+#[cfg(debug_assertions)]
 const KNOWN_LAYOUT: &[(&str, &str, &str)] = &[];
 
 /// How many controls each screen must report at the narrow window. A screen that
 /// reports fewer than its floor is a screen the check is not really looking at, and a
 /// reporting regression has to fail here rather than read as a clean page. The numbers
 /// are today's counts with a small margin, so they can only be raised deliberately.
+#[cfg(debug_assertions)]
 const COVERAGE_FLOOR: &[(&str, usize)] = &[
     // 23 at the narrow widths: the per-row Download button is folded into the row menu
     // there, as the web folds its row actions, so each row reports one control fewer.
@@ -4078,6 +4091,7 @@ type Pages = std::rc::Rc<std::cell::RefCell<Vec<PageRect>>>;
 /// The body's box is only an excuse while the body actually scrolls. Content taller than the
 /// viewport is reachable by scrolling; content that already fits is not excused at all, or a
 /// row past the edge of a body with nothing to scroll would be excused and really be cut off.
+#[cfg(debug_assertions)]
 fn scrollable_body(
     body: Option<(f32, f32, f32, f32)>,
     viewport: Option<(f32, f32, f32, f32)>,
@@ -4088,6 +4102,7 @@ fn scrollable_body(
     }
 }
 
+#[cfg(debug_assertions)]
 fn clipped_problems(
     rects: &[Rect],
     container: (f32, f32, f32, f32),
@@ -4143,6 +4158,7 @@ fn clipped_problems(
 /// the tick is glued to the first number by a colon, and reading the list from the start
 /// without dropping it shifted every measurement by one, so the overflow check compared the
 /// content with the layout's own preference and never with the viewport it sits in.
+#[cfg(debug_assertions)]
 fn flick_numbers(rest: &str) -> Vec<f32> {
     let body = match rest.split_once(':') {
         Some((_, after)) => after,
@@ -4158,6 +4174,7 @@ fn flick_numbers(rest: &str) -> Vec<f32> {
 /// a test that compared two NaNs, and a probe that asked for a rect no control reports.
 /// Silence from the app is not a pass, so the sheet has to say where it is before its
 /// heights are believed.
+#[cfg(debug_assertions)]
 fn missing_report_problems(rects: &[Rect], flicks: &[String]) -> Vec<String> {
     let mut out = Vec::new();
     let sheet_is_up = rects.iter().any(|r| r.1 && r.3 == "SheetPanel");
@@ -4197,6 +4214,7 @@ fn missing_report_problems(rects: &[Rect], flicks: &[String]) -> Vec<String> {
     out
 }
 
+#[cfg(debug_assertions)]
 fn overflow_problems(flicks: &[String], rects: &[Rect]) -> Vec<String> {
     let mut out = Vec::new();
     for line in flicks {
@@ -4230,6 +4248,7 @@ fn overflow_problems(flicks: &[String], rects: &[Rect]) -> Vec<String> {
 // control that cries wolf is one people learn to ignore, so the sheet's own number is held
 // against what was drawn and a gap is a problem. The arithmetic gets fixed; it is never
 // padded at runtime.
+#[cfg(debug_assertions)]
 fn sheet_size_problems(rects: &[Rect], flicks: &[String]) -> Vec<String> {
     let mut out = Vec::new();
     let drawn = flicks.iter().find_map(|line| {
@@ -4262,6 +4281,7 @@ fn sheet_size_problems(rects: &[Rect], flicks: &[String]) -> Vec<String> {
     out
 }
 
+#[cfg(debug_assertions)]
 fn rect_problems(
     rects: &[Rect],
     win_w: f32,
@@ -4522,6 +4542,7 @@ fn rect_problems(
     out
 }
 
+#[cfg(debug_assertions)]
 fn capture(
     ui: &AppWindow,
     ctx: &Arc<Ctx>,
@@ -4609,8 +4630,18 @@ fn capture(
                         buffer.as_bytes().to_vec(),
                     ) {
                         let path = dir.join(format!("{}.png", name));
-                        let _ = image.save(&path);
-                        eprintln!("wrote {}", path.display());
+                        // A review run writes into the directory it was given, and the same
+                        // name twice would quietly replace the frame someone kept as
+                        // evidence. It refuses instead, and says which file it left alone.
+                        if path.exists() {
+                            eprintln!(
+                                "kfiles-desktop: {} is already there, not writing over it",
+                                path.display()
+                            );
+                        } else {
+                            let _ = image.save(&path);
+                            eprintln!("wrote {}", path.display());
+                        }
                         // A sheet is photographed over the page it was opened from,
                         // because that is what the window draws. It is measured with the
                         // page gone: a modal is the only thing a person can reach, and

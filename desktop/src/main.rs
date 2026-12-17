@@ -16,6 +16,7 @@ mod app;
 mod format;
 mod theme;
 
+#[cfg(debug_assertions)]
 use std::path::PathBuf;
 
 slint::include_modules!();
@@ -42,6 +43,7 @@ fn main() {
     attach_parent_console();
 
     let mut server = String::new();
+    #[cfg(debug_assertions)]
     let mut screenshot: Option<PathBuf> = None;
     #[cfg(debug_assertions)]
     let mut upload: Option<PathBuf> = None;
@@ -60,6 +62,7 @@ fn main() {
     let mut preview_probe: Option<PathBuf> = None;
     #[cfg(debug_assertions)]
     let mut login_probe: Option<PathBuf> = None;
+    #[cfg(debug_assertions)]
     let mut zip_shot: Option<(PathBuf, String)> = None;
     #[cfg(debug_assertions)]
     let mut nav_probe: Option<PathBuf> = None;
@@ -102,6 +105,7 @@ fn main() {
     let mut zip_probe: Option<(PathBuf, String)> = None;
     #[cfg(debug_assertions)]
     let mut downloads_probe: Option<PathBuf> = None;
+    #[cfg(debug_assertions)]
     let mut scroll: Option<f32> = None;
     #[cfg(debug_assertions)]
     let mut remote = String::from("/");
@@ -115,6 +119,7 @@ fn main() {
         }
         match arg.as_str() {
             "--server" => server = args.next().unwrap_or_default(),
+            #[cfg(debug_assertions)]
             "--screenshot" => screenshot = args.next().map(PathBuf::from),
             #[cfg(debug_assertions)]
             "--upload" => upload = args.next().map(PathBuf::from),
@@ -182,6 +187,7 @@ fn main() {
             // Review tool: sign in from the login form and list a file, for a packaged build.
             #[cfg(debug_assertions)]
             "--install-probe" => install_probe = args.next().map(PathBuf::from),
+            #[cfg(debug_assertions)]
             "--zip-shot" => {
                 let dir = args.next().map(PathBuf::from);
                 let folder = args.next();
@@ -207,6 +213,7 @@ fn main() {
             // The window a screenshot is taken at: most layout defects only show up
             // when the window is narrow, so the audit runs at two sizes.
             // Review tool: scroll the page before the shot, for the bottom of a tall page.
+            #[cfg(debug_assertions)]
             "--scroll" => scroll = args.next().and_then(|v| v.parse::<f32>().ok()),
             "--size" => {
                 if let Some(value) = args.next() {
@@ -284,7 +291,9 @@ fn main() {
 
     if let Err(err) = app::run(app::Options {
         server,
+        #[cfg(debug_assertions)]
         screenshot,
+        #[cfg(debug_assertions)]
         scroll,
         size,
         #[cfg(debug_assertions)]
@@ -301,6 +310,7 @@ fn main() {
         preview_probe,
         #[cfg(debug_assertions)]
         login_probe,
+        #[cfg(debug_assertions)]
         zip_shot,
         #[cfg(debug_assertions)]
         nav_probe,
