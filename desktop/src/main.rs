@@ -106,6 +106,8 @@ fn main() {
     #[cfg(debug_assertions)]
     let mut gone_probe: Option<PathBuf> = None;
     #[cfg(debug_assertions)]
+    let mut expired_probe: Option<PathBuf> = None;
+    #[cfg(debug_assertions)]
     let mut revoke_probe: Option<PathBuf> = None;
     #[cfg(debug_assertions)]
     let mut refuse_probe: Option<PathBuf> = None;
@@ -201,6 +203,8 @@ fn main() {
             "--error-probe" => error_probe = args.next().map(PathBuf::from),
             #[cfg(debug_assertions)]
             "--gone-probe" => gone_probe = args.next().map(PathBuf::from),
+            #[cfg(debug_assertions)]
+            "--expired-probe" => expired_probe = args.next().map(PathBuf::from),
             #[cfg(debug_assertions)]
             "--revoke-probe" => revoke_probe = args.next().map(PathBuf::from),
             // Review tool: open the expiry list and photograph it.
@@ -380,6 +384,8 @@ fn main() {
         error_probe,
         #[cfg(debug_assertions)]
         gone_probe,
+        #[cfg(debug_assertions)]
+        expired_probe,
         #[cfg(debug_assertions)]
         revoke_probe,
         #[cfg(debug_assertions)]

@@ -630,6 +630,21 @@ impl Api {
         Ok(self.json_post::<Resp>("/api/shares", &body)?.share)
     }
 
+    /// A share that is already expired, for the parity row about the expired badge.
+    ///
+    /// The server takes `expires_hours` as a number and multiplies it by 3600; a tiny
+    /// positive value rounds to zero, so the share is past its expiry the moment it exists.
+    /// The typed `create_share` only takes whole hours, which cannot produce that.
+    #[cfg(debug_assertions)]
+    pub fn create_expired_share(&self, file_id: &str) -> Result<Share> {
+        let body = serde_json::json!({ "file_id": file_id, "expires_hours": 0.0001 });
+        #[derive(Deserialize)]
+        struct Resp {
+            share: Share,
+        }
+        Ok(self.json_post::<Resp>("/api/shares", &body)?.share)
+    }
+
     pub fn revoke_share(&self, id: &str) -> Result<()> {
         self.delete(&format!("/api/shares/{}", encode(id)))?;
         Ok(())

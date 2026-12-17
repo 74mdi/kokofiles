@@ -56,6 +56,10 @@ pub struct Options {
     /// has to read "some" rather than "none".
     #[cfg(debug_assertions)]
     pub select_probe: Option<PathBuf>,
+    /// `--expired-probe DIR`: make a share that is already expired, open Shares, and
+    /// photograph the row that says so.
+    #[cfg(debug_assertions)]
+    pub expired_probe: Option<PathBuf>,
     /// `--gone-probe DIR`: upload a file, delete its stored bytes behind the server's back,
     /// press that row's Download, and photograph what the page says.
     #[cfg(debug_assertions)]
@@ -854,6 +858,10 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     #[cfg(debug_assertions)]
     if let Some(dir) = opts.gone_probe.clone() {
         gone_probe(&ui, &ctx, dir);
+    }
+    #[cfg(debug_assertions)]
+    if let Some(dir) = opts.expired_probe.clone() {
+        expired_probe(&ui, &ctx, dir);
     }
     #[cfg(debug_assertions)]
     if let Some(dir) = opts.revoke_probe.clone() {
@@ -2306,6 +2314,135 @@ fn gone_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                     let _ = std::fs::write(dir.join("gone-probe.txt"), format!("{all}\n"));
                     for line in lines.borrow().iter() {
                         eprintln!("gone probe: {line}");
+                    }
+                    stopper.stop();
+                    if failed {
+                        std::process::exit(1);
+                    }
+                }
+            }
+        },
+    );
+}
+
+/// `--expired-probe DIR`: a share that is already past its expiry, and the row that says so.
+///
+/// The client's own words for a share whose time is up are the row's `expires` text, which
+/// is the same string the badge draws, so the probe checks the string and photographs the
+/// page it is drawn on.
+#[cfg(debug_assertions)]
+fn expired_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
+    let _ = std::fs::create_dir_all(&dir);
+    let ctx = ctx.clone();
+    let weak = ui.as_weak();
+    let step = std::cell::Cell::new(0usize);
+    let ticks = std::cell::Cell::new(0usize);
+    let lines: std::rc::Rc<std::cell::RefCell<Vec<String>>> =
+        std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let made: Arc<Mutex<String>> = Arc::new(Mutex::new(String::new()));
+    let timer = std::rc::Rc::new(slint::Timer::default());
+    let stopper = timer.clone();
+    let shot_dir = dir.clone();
+    timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(800),
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let state = ui.global::<State>();
+            match step.get() {
+                0 => {
+                    // A file of the fixture's, by the id the row carries.
+                    let rows = state.get_rows();
+                    let file = (0..rows.row_count()).find_map(|i| {
+                        rows.row_data(i).filter(|r| !r.is_folder).map(|r| r.id.to_string())
+                    });
+                    match file {
+                        Some(id) => match ctx.api.create_expired_share(&id) {
+                            Ok(share) => {
+                                *made.lock().expect("state") = share.id.clone();
+                                lines.borrow_mut().push(format!(
+                                    "ok the server took a share that is already expired: {} (expires_at {:?})",
+                                    share.id, share.expires_at
+                                ));
+                                ui.global::<Logic>()
+                                    .invoke_navigate(crate::slint_generatedAppWindow::View::Shares);
+                                step.set(1);
+                                ticks.set(0);
+                            }
+                            Err(err) => {
+                                lines.borrow_mut().push(format!(
+                                    "FAIL the server would not take an expired share: {}",
+                                    err.message
+                                ));
+                                step.set(9);
+                            }
+                        },
+                        None => {
+                            ticks.set(ticks.get() + 1);
+                            if ticks.get() > 20 {
+                                lines.borrow_mut().push(
+                                    "FAIL no file to share, so no expired link could be made"
+                                        .to_string(),
+                                );
+                                step.set(9);
+                            }
+                        }
+                    }
+                }
+                1 => {
+                    ticks.set(ticks.get() + 1);
+                    let id = made.lock().expect("state").clone();
+                    let shares = state.get_shares();
+                    let ours = (0..shares.row_count())
+                        .filter_map(|i| shares.row_data(i))
+                        .find(|row| row.id == id.as_str());
+                    match ours {
+                        Some(row) => {
+                            let said = row.expires.to_string();
+                            if let Ok(buffer) = ui.window().take_snapshot() {
+                                if let Some(image) = image::RgbaImage::from_raw(
+                                    buffer.width(),
+                                    buffer.height(),
+                                    buffer.as_bytes().to_vec(),
+                                ) {
+                                    let _ = image.save(shot_dir.join("expired.png"));
+                                }
+                            }
+                            lines.borrow_mut().push(format!(
+                                "{} the row for a share past its expiry says {:?}",
+                                if said == "expired" { "ok" } else { "FAIL" },
+                                said
+                            ));
+                            step.set(2);
+                        }
+                        None => {
+                            if ticks.get() > 20 {
+                                lines.borrow_mut().push(
+                                    "FAIL the expired share never appeared in the list".to_string(),
+                                );
+                                step.set(2);
+                            }
+                        }
+                    }
+                }
+                2 => {
+                    let id = made.lock().expect("state").clone();
+                    if !id.is_empty() {
+                        let gone = ctx.api.revoke_share(&id).is_ok();
+                        lines.borrow_mut().push(format!(
+                            "{} cleanup: the share the probe made is revoked: {}",
+                            if gone { "ok" } else { "FAIL" },
+                            gone
+                        ));
+                    }
+                    step.set(9);
+                }
+                _ => {
+                    let all = lines.borrow().join("\n");
+                    let failed = all.contains("FAIL");
+                    let _ = std::fs::write(dir.join("expired-probe.txt"), format!("{all}\n"));
+                    for line in lines.borrow().iter() {
+                        eprintln!("expired probe: {line}");
                     }
                     stopper.stop();
                     if failed {
