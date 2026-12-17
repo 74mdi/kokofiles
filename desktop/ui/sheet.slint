@@ -176,11 +176,17 @@ export component SheetOverlay inherits Rectangle {
             60px,
             root.height - 32px - head.preferred-height - actions.preferred-height - 60px
         );
-        property <length> body-height: Math.min(self.body-content, self.body-cap);
+        // What the body actually needs: the arithmetic above is an estimate, and the
+        // layout knows the rest (a sentence wraps to two lines at 320 px, and the
+        // new-folder sheet's body came out 14 px short of the form it held). Sizing the
+        // viewport from the estimate alone clipped that 14 px with nothing to say it
+        // scrolled.
+        property <length> body-needed: Math.max(self.body-content, body.preferred-height);
+        property <length> body-height: Math.min(self.body-needed, self.body-cap);
         // The height this sheet worked out for itself, reported next to what was drawn:
         // a bar for 2 px of disagreement is a false alarm, and a sheet that is 2 px short
         // of its content is a defect. The audit compares the two and fails on the gap.
-        out property <string> size-at: "\{Probe.tick}:\{self.visible ? 1 : 0}:\{State.view-tag}:\{self.body-content / 1px},\{self.body-height / 1px},0,0";
+        out property <string> size-at: "\{Probe.tick}:\{self.visible ? 1 : 0}:\{State.view-tag}:\{self.body-needed / 1px},\{self.body-height / 1px},0,0";
         changed size-at => { Probe.node("SheetBodySize|" + self.size-at); }
         // A list opened by a field has to stay inside this panel, so the panel says where
         // it is whenever it is laid out. Publishing on open would be too late and too
@@ -229,15 +235,15 @@ export component SheetOverlay inherits Rectangle {
         // the last 4 px of every field's border - a control drawn over another control's
         // edge reads as a rendering fault, and on a monochrome design there is nothing
         // else to blame it on.
-        if (panel.body-content > panel.body-height + 1px) : Rectangle {
+        if (panel.body-needed > panel.body-height + 1px) : Rectangle {
             out property <string> at: "\{Probe.tick}:\{self.visible ? 1 : 0}:\{State.view-tag}:\{self.absolute-position.x / 1px},\{self.absolute-position.y / 1px},\{self.width / 1px},\{self.height / 1px}";
             changed at => { Probe.node("SheetScroll|" + self.at); }
             x: panel.width - 15px;
             width: 4px;
-            height: max(28px, panel.body-height * panel.body-height / panel.body-content);
+            height: max(28px, panel.body-height * panel.body-height / panel.body-needed);
             y: flick.absolute-position.y - panel.absolute-position.y
                 + max(0px, min(panel.body-height - self.height,
-                    (-flick.content-y / max(1px, panel.body-content - panel.body-height))
+                    (-flick.content-y / max(1px, panel.body-needed - panel.body-height))
                         * (panel.body-height - self.height)));
             border-radius: 2px;
             background: Theme.muted.with-alpha(0.4);
@@ -305,13 +311,13 @@ export component SheetOverlay inherits Rectangle {
                     // screen of blank, which is what the first frame showed. Positive is
                     // above the top, so the range is minus the overflow up to zero.
                     content-y: Math.min(0px, Math.max(State.sheet-scroll,
-                        -(panel.body-content - panel.body-height)));
+                        -(panel.body-needed - panel.body-height)));
                     // At least the layout's own preference: the arithmetic above is a
                     // good estimate of a form's height and the layout knows the real one,
                     // which can be a few pixels more. Taking the larger means the body is
                     // never asked to hold less than it has, and when the real content is
                     // taller than the viewport the scrollbar appears.
-                    content-height: Math.max(panel.body-content, body.preferred-height);
+                    content-height: panel.body-needed;
                     body := VerticalLayout {
                         spacing: 10px;
                         // Children keep their own heights and the layout reports their sum.
