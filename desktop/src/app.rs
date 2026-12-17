@@ -791,6 +791,7 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     if let Some(dir) = opts.refuse_probe.clone() {
         refuse_probe(&ui, dir);
     }
+    #[cfg(debug_assertions)]
     if let Some((dir, file)) = opts.upload_probe.clone() {
         upload_probe(&ui, &ctx, dir, file);
     }
@@ -2871,21 +2872,25 @@ fn confirm_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                         }
                         let t = api.trash().unwrap_or_default();
                         let left = t.folders.len() + t.files.len();
-                        let tokens = api.tokens().unwrap_or_default();
+                        // The probe's own token, not the server's token count: on a server
+                        // that holds someone else's token, "no tokens at all" is a false
+                        // failure, and a false failure teaches people to ignore the line.
+                        let mine = made.lock().expect("state").2.clone();
+                        let token_gone = !api.tokens().unwrap_or_default().iter().any(|t| t.id == mine);
                         let root = api.list("/", "", "name", "asc").ok();
                         let stray = root
                             .as_ref()
                             .map(|l| l.folders.iter().any(|f| f.id == keep_id))
                             .unwrap_or(true);
                         let text = format!(
-                            "{} cleanup: {} item(s) in the trash, {} token(s), the restored folder gone from the root {}",
-                            if left == 0 && tokens.is_empty() && !stray {
+                            "{} cleanup: {} item(s) in the trash, this probe's token gone {}, the restored folder gone from the root {}",
+                            if left == 0 && token_gone && !stray {
                                 "ok"
                             } else {
                                 "FAIL"
                             },
                             left,
-                            tokens.len(),
+                            token_gone,
                             !stray
                         );
                         lines.lock().expect("state").push(text);

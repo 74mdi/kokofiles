@@ -227,6 +227,7 @@ fn main() {
         }
     }
 
+    #[cfg(debug_assertions)]
     if let Some(local) = upload {
         match app::upload_once(&server, &local, &remote) {
             Ok(()) => return,
@@ -237,6 +238,7 @@ fn main() {
         }
     }
 
+    #[cfg(debug_assertions)]
     if let Some(dir) = downloads_probe {
         match app::downloads_probe(&server, &dir) {
             Ok(log) => {
@@ -250,6 +252,7 @@ fn main() {
         }
     }
 
+    #[cfg(debug_assertions)]
     if let Some((dir, folder)) = zip_probe {
         match app::zip_probe(&server, &dir, &folder) {
             Ok(log) => {
@@ -263,6 +266,7 @@ fn main() {
         }
     }
 
+    #[cfg(debug_assertions)]
     if let Some(dir) = resume_probe {
         match app::resume_probe(&server, &dir) {
             Ok(log) => {
