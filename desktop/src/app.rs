@@ -845,7 +845,7 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     }
     #[cfg(debug_assertions)]
     if let Some(dir) = opts.error_probe.clone() {
-        error_probe(&ui, dir);
+        error_probe(&ui, &ctx, dir);
     }
     #[cfg(debug_assertions)]
     if let Some(dir) = opts.revoke_probe.clone() {
@@ -1966,14 +1966,17 @@ fn revoke_probe(ui: &AppWindow, dir: PathBuf) {
 /// to change, so the probe watches for the loading flag or for the error clearing between
 /// the press and the next failure.
 #[cfg(debug_assertions)]
-fn error_probe(ui: &AppWindow, dir: PathBuf) {
+fn error_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
+    // The closure outlives this call, so it holds its own handle on the client.
+    let ctx = ctx.clone();
     let weak = ui.as_weak();
     let step = std::cell::Cell::new(0usize);
     let ticks = std::cell::Cell::new(0usize);
     let saw_attempt = std::cell::Cell::new(false);
     let opened = std::cell::Cell::new(false);
     let before = std::cell::Cell::new(0u64);
+    let folder_name = format!("no-such-folder-{}", std::process::id());
     let first_error = std::cell::RefCell::new(String::new());
     let lines: Vec<String> = Vec::new();
     let lines = std::rc::Rc::new(std::cell::RefCell::new(lines));
@@ -1996,8 +1999,8 @@ fn error_probe(ui: &AppWindow, dir: PathBuf) {
                     // then loads the view again.
                     if !opened.get() {
                         opened.set(true);
-                        let missing = format!("/no-such-folder-{}", std::process::id());
-                        ui.global::<Logic>().invoke_open_folder(missing.into());
+                        ui.global::<Logic>()
+                            .invoke_open_folder(format!("/{folder_name}").into());
                     }
                     step.set(3);
                 }
@@ -2060,7 +2063,48 @@ fn error_probe(ui: &AppWindow, dir: PathBuf) {
                         saw_attempt.get(),
                         !err.is_empty()
                     ));
-                    step.set(9);
+                    // Now make the folder exist, so the next Retry has something to find:
+                    // the page coming back is what "the retry reloaded the page" looks like.
+                    let api = ctx.api.clone();
+                    let made = api.new_folder("/", &folder_name);
+                    lines.borrow_mut().push(format!(
+                        "{} the folder the page was missing now exists: {}",
+                        if made.is_ok() { "ok" } else { "FAIL" },
+                        match &made {
+                            Ok(id) => format!("created {id}"),
+                            Err(err) => format!("could not create it: {}", err.message),
+                        }
+                    ));
+                    step.set(6);
+                }
+                6 => {
+                    before.set(LOAD_VIEW_CALLS.load(std::sync::atomic::Ordering::Relaxed));
+                    ui.global::<Logic>().invoke_refresh();
+                    step.set(7);
+                    ticks.set(0);
+                }
+                7 => {
+                    let err = state.get_load_error().to_string();
+                    let rows = state.get_rows().row_count();
+                    ticks.set(ticks.get() + 1);
+                    if (err.is_empty() && rows > 0) || ticks.get() > 20 {
+                        if let Ok(buffer) = ui.window().take_snapshot() {
+                            if let Some(image) = image::RgbaImage::from_raw(
+                                buffer.width(),
+                                buffer.height(),
+                                buffer.as_bytes().to_vec(),
+                            ) {
+                                let _ = image.save(shot_dir.join("recovered.png"));
+                            }
+                        }
+                        lines.borrow_mut().push(format!(
+                            "{} pressing Retry on a page that can load now left the error state {} and drew {} row(s)",
+                            if err.is_empty() && rows > 0 { "ok" } else { "FAIL" },
+                            err.is_empty(),
+                            rows
+                        ));
+                        step.set(9);
+                    }
                 }
                 _ => {
                     let all = lines.borrow().join("\n");
