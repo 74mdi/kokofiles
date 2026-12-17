@@ -88,8 +88,8 @@ debug-only, so none of it reaches a release binary.
 | Move to the trash | `api.trashFile`, `api.trashFolder` | same, asks first | seen (`--dialog-probe`) |
 | Select rows, select all | checkbox | same | seen (`--select-probe`) |
 | Upload one or more files, chunked | `api.upload` | same, picker sheet | seen (`--upload-probe`) |
-| Resume an interrupted upload | chunk offsets | same call | never exercised: `--resume-probe` stops with an OS error in this sandbox, so the resume path has not been watched even once. Not "documented", not "covered": untested |
-| Download a file | `api.downloadUrl` | saved to Downloads, name made safe, no overwrite | never exercised: `--downloads-probe` stops with an OS error in this sandbox, so no file has been watched landing in Downloads. The naming has two unit tests and no frame |
+| Resume an interrupted upload | chunk offsets | same call | seen (`--resume-probe` on a 20 MiB file: 5 chunks of 4 MiB, cut after 2, the second init came back `resumed true` holding chunks [0,1], the second run sent 3 and skipped 2, and the server's copy has the local sha256. It used to stop with an OS error, which was the disk being full rather than the sandbox; with room on the disk it runs end to end) |
+| Download a file | `api.downloadUrl` | saved to Downloads, name made safe, no overwrite | never exercised, and the earlier reason given here was wrong: `--downloads-probe` downloads the export and backup zips, not a file row, so it never covered this path. Nothing has watched a single file land in Downloads. The naming has two unit tests and no frame. What would close it: a probe that uploads a file of its own, presses that row's download, and checks the file in Downloads and that a second press does not overwrite it |
 | Download a folder as a zip, with progress | `api.folderZipUrl` | same, card with a bar and a byte count | seen (`--zip-probe` on `/zipdemo`: 3 files, 5900424 bytes written, zip header true, 5 progress reports; `--zip-shot` for the card while it runs) |
 | Copy a share link as a link | `copyAndSay(location.origin + api.downloadUrl(id))` | same, absolute URL, read back from the clipboard | seen (`--copy-probe`; unit test for the URL) |
 | Row menu on a phone width | folded into the row menu | same | seen (`files` at 360x400) |
@@ -113,9 +113,9 @@ debug-only, so none of it reaches a release binary.
 
 | Action or state | Web | Desktop | Mark |
 | --- | --- | --- | --- |
-| List what is in the trash | `api.trash` | same | seen (`trash` frame; the frame came from `--destroy-probe`, which is gone, so the evidence is the picture rather than a probe that can be run again) |
+| List what is in the trash | `api.trash` | same | seen (`--fixture-probe` opens the trash holding six items, five of them left by earlier runs, and the probe's own folder is found among them by id) |
 | Restore one item | `api.restore` | same call | seen (`--confirm-probe`: the row it presses is checked to be its own fixture first, then the folder leaves the trash and is back in the root listing while the other fixture stays trashed) |
-| Delete one item for good, after confirming | `api.purge` | same, confirmed, server read back | not exercised: the probe that covered this was `--destroy-probe`, and it could only act on the first row of the list it found, so it was deleted rather than put behind a debug guard. A fixture the probe owns, made through the API and deleted by its own id, is what would bring this row back |
+| Delete one item for good, after confirming | `api.purge` | same, confirmed, server read back | seen (`--fixture-probe`: it trashes a folder it made, finds that folder's row by the id the server returned, checks the confirm is open with the title "Delete forever" and that the item is still in the trash, then submits and reads the server's trash back with the item gone; with the title changed to "Delete for good" that line fails and the probe presses nothing) |
 | Empty the trash, after confirming | `api.emptyTrash` | same | seen (`--confirm-probe`: the confirm is checked open with the title "Empty trash" before Submit, then the trash reads 0 and the fixture is gone; with the handler changed to empty without asking, that line fails) |
 
 ## Webhooks
@@ -124,7 +124,7 @@ debug-only, so none of it reaches a release binary.
 | --- | --- | --- | --- |
 | List endpoints | `api.endpoints` | same | seen (`webhooks` frame) |
 | Create an endpoint | `api.createEndpoint` | same | seen (`--webhooks-probe`: the server has one more, and the row appears) |
-| Delete an endpoint, after confirming | `api.deleteEndpoint` | same, server read back | not exercised: the probe that covered this was `--destroy-probe`, and it could only act on the first row of the list it found, so it was deleted rather than put behind a debug guard. A fixture the probe owns, made through the API and deleted by its own id, is what would bring this row back |
+| Delete an endpoint, after confirming | `api.deleteEndpoint` | same, server read back | seen (`--fixture-probe`: it creates an endpoint of its own, finds its row by id, checks the confirm is open with the title "Delete endpoint" and the endpoint still listed, then submits and reads the server's endpoint list back without it; with the title changed to "Delete webhook" that line fails and the probe presses nothing) |
 | Send a test event | `api.testEndpoint` | same call | seen (`--webhooks-probe`: toast "Test event sent") |
 | Endpoint log | `api.endpointLog` | same call | seen (`--webhooks-probe`: after a test event the sheet draws with the log title and 1 row against the server's 1, card 558x436 at 361,212 with 559 px of title ink; the same probe fails when the sheet is unmounted) |
 | Tokens: list, create, enable or disable, delete | `api.webhookTokens` and the rest | same calls | create, list, enable and disable seen (`--webhooks-probe`: after pressing Pause the server says enabled is false, after pressing again true, and it reads the list's first row before it presses); delete seen (`--confirm-probe`: the row is checked to be the probe's token, the confirm is checked open with the title "Delete token", then the server has no token with that id) |
@@ -138,7 +138,7 @@ debug-only, so none of it reaches a release binary.
 | New code | same call | same | seen (`--account-probe`: the page showed a code first, the press replaced it with a different ten-character upper-case hex code). The code itself is not compared with the server's, because the server mints a new one on every ask, so there is nothing to read back: the shape, the change and the clipboard are what the row rests on |
 | Copy the code | button | same | seen (`--account-probe`: the clipboard holds the code the page shows, read back with the same clipboard call the row's button uses) |
 | Refresh the device list | `api.devices` | same | seen (`--account-probe`: 1 row against the server's 1 on the dev server; on a server with none paired the line says so rather than counting a matching zero as proof) |
-| Revoke a device, after confirming, naming it | `api.revokeDevice` | same, server read back | not exercised: the probe that covered this was `--destroy-probe`, and it could only act on the first row of the list it found, so it was deleted rather than put behind a debug guard. A fixture the probe owns, made through the API and deleted by its own id, is what would bring this row back |
+| Revoke a device, after confirming, naming it | `api.revokeDevice` | same, server read back | seen (`--fixture-probe`: it pairs a device by claiming a code it asked the server for, finds that device's row by id, checks the confirm is open with the title "Revoke device" and the device's own name in the message, then submits and reads the server's device list back with the device marked revoked; with the name left out of the message that line fails and the probe presses nothing) |
 | No devices paired | empty state | present | seen (`connect` frame before pairing) |
 
 ## Settings
@@ -179,9 +179,14 @@ here rather than rediscover the difference.
 - **The options list is one control at every width.** The web's expiry field is a native
   `<select>`; this client draws its own list so that it can be one control at every width
   and anchored under its field. Seen: `--options-probe` at 400x360, 900x600, 1280x860.
-- **The empty state is reachable in one step.** The web's files view has no empty folder in
-  its own fixtures; this client's `--empty-probe` makes one through the API and opens it, so
-  the line is seen rather than assumed. Seen: `--empty-probe`.
+
+The empty folder state is not one of them, though it was listed here once: the web's own
+fixtures never held an empty folder, so nobody had looked at that state. `--empty-probe`
+makes one through the API and opens it, so the line is checked rather than assumed. That is
+a difference in what was proved, not in what the window does.
+
+Both of the two above stay, and the next build's release notes carry one line each saying
+they are deliberate and why.
 
 ## The picker's rows at 400x360 were the check's fault, not the list's
 
@@ -213,11 +218,12 @@ reports 0 unexplained and 0 known.
   error toasts are compile-only.
 - **Long sessions**: no row was checked after hours of use, a resume from sleep, or a
   server restart while the window is open.
-- **Two probes that do not run here**: `--downloads-probe` and `--resume-probe` both stop
-  with an OS error in this sandbox, so the download path and the upload resume path were
-  never exercised at all: no download was watched landing in Downloads, no resumed upload
-  was watched continuing from an offset. The two rows say "never exercised" for that
-  reason, and it is a gap in the evidence, not in the client.
+- **Two probes that did not run here, and the reason**: `--downloads-probe` and
+  `--resume-probe` both stopped with an OS error, which was the disk being full, not
+  something the sandbox forbids. With room they both run: the resume probe is now in the
+  table with its offsets, and the downloads probe writes the export and backup zips. What
+  is still missing is a probe for a single file's download, which is a gap in the
+  evidence, not in the client.
 - **Accessibility**: no screen reader was run against this client.
 - **The coverage floor no longer separates the webhooks page's two states.** With no token
   and no endpoint the page draws two empty states and reports 9 controls where the
