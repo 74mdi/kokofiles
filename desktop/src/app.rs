@@ -17,6 +17,10 @@ pub struct Options {
     pub server: String,
     #[cfg(debug_assertions)]
     pub screenshot: Option<PathBuf>,
+    /// `--trash-notice-probe DIR`: make a file with a live link, try to delete it for good,
+    /// and photograph what the trash page says about it.
+    #[cfg(debug_assertions)]
+    pub trash_notice_probe: Option<PathBuf>,
     /// `--audit-fixture`: make the rows the layout audit measures, before the capture,
     /// and remove exactly those afterwards. Off by default: a review shot should not
     /// write anything to the server.
@@ -768,6 +772,10 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     #[cfg(debug_assertions)]
     if let Some(dir) = opts.fixture_probe.clone() {
         fixture_probe(&ui, &ctx, dir);
+    }
+    #[cfg(debug_assertions)]
+    if let Some(dir) = opts.trash_notice_probe.clone() {
+        trash_notice_probe(&ui, &ctx, dir);
     }
     #[cfg(debug_assertions)]
     if let Some(dir) = opts.save_probe.clone() {
@@ -2868,6 +2876,238 @@ fn webhooks_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
 /// class of probe has. The fixtures are made through the API with names that cannot
 /// collide, and everything is removed again by the id the server returned.
 #[cfg(debug_assertions)]
+/// `--trash-notice-probe DIR`: the server's reason, drawn on the trash page.
+///
+/// A file with a live link cannot be deleted for good, and the server says so in a
+/// sentence. The sentence is worth nothing if the client turns it into "something went
+/// wrong", so this makes one file with a live link and one without, tries both paths - a
+/// single delete and emptying the trash - and photographs the page after each.
+#[cfg(debug_assertions)]
+fn trash_notice_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
+    let _ = std::fs::create_dir_all(&dir);
+    let weak = ui.as_weak();
+    let ctx = ctx.clone();
+    let step = std::cell::Cell::new(0usize);
+    let lines: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    let live_name = format!("trash-notice-live-{stamp}.txt");
+    let free_name = format!("trash-notice-free-{stamp}.txt");
+    // (live file id, free file id, share id)
+    let made: Arc<Mutex<(String, String, String)>> =
+        Arc::new(Mutex::new((String::new(), String::new(), String::new())));
+    let shots = dir.clone();
+    let timer = std::rc::Rc::new(slint::Timer::default());
+    timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(900),
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let logic = ui.global::<Logic>();
+            let state = ui.global::<State>();
+            let n = step.get();
+            match n {
+                0 => {
+                    let api = ctx.api.clone();
+                    let made = made.clone();
+                    let lines = lines.clone();
+                    let live_name = live_name.clone();
+                    let free_name = free_name.clone();
+                    let weak2 = weak.clone();
+                    std::thread::spawn(move || {
+                        let temp = std::env::temp_dir().join(format!("trash-notice-{stamp}"));
+                        let _ = std::fs::create_dir_all(&temp);
+                        let upload = |name: &str| -> String {
+                            let local = temp.join(name);
+                            let _ = std::fs::write(&local, format!("{name}\n"));
+                            api.upload_file(&local, "/", &mut |_| {})
+                                .map(|r| r.id)
+                                .unwrap_or_default()
+                        };
+                        let live = upload(&live_name);
+                        let free = upload(&free_name);
+                        let share = if live.is_empty() {
+                            String::new()
+                        } else {
+                            api.create_share(&live, None, "")
+                                .map(|s| s.id)
+                                .unwrap_or_default()
+                        };
+                        if !live.is_empty() {
+                            let _ = api.trash_file(&live);
+                        }
+                        if !free.is_empty() {
+                            let _ = api.trash_file(&free);
+                        }
+                        *made.lock().expect("state") = (live.clone(), free.clone(), share.clone());
+                        lines.lock().expect("state").push(format!(
+                            "{} fixtures: two trashed files, one with a live link ({})",
+                            if !live.is_empty() && !free.is_empty() && !share.is_empty() {
+                                "ok"
+                            } else {
+                                "FAIL"
+                            },
+                            live_name
+                        ));
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if let Some(ui) = weak2.upgrade() {
+                                ui.global::<Logic>()
+                                    .invoke_navigate(crate::slint_generatedAppWindow::View::Trash);
+                                ui.global::<Logic>().invoke_refresh();
+                            }
+                        });
+                    });
+                }
+                2 => {
+                    let live = made.lock().expect("state").0.clone();
+                    let items: Vec<crate::TrashItem> = state.get_trash().iter().collect();
+                    let found = items.iter().position(|i| i.id.as_str() == live.as_str());
+                    match found {
+                        Some(index) => logic.invoke_purge_item(index as i32),
+                        None => {
+                            lines.lock().expect("state").push(format!(
+                                "FAIL the file this probe made is not in the trash list ({} rows)",
+                                items.len()
+                            ));
+                            step.set(90);
+                        }
+                    }
+                }
+                3 => {
+                    let open = state.get_sheet() == crate::SheetKind::Confirm;
+                    lines.lock().expect("state").push(format!(
+                        "{} the delete-forever confirm is open: {}",
+                        if open { "ok" } else { "FAIL" },
+                        open
+                    ));
+                    if let Ok(buffer) = ui.window().take_snapshot() {
+                        if let Some(image) = image::RgbaImage::from_raw(
+                            buffer.width(),
+                            buffer.height(),
+                            buffer.as_bytes().to_vec(),
+                        ) {
+                            let _ = image.save(shots.join("trash-notice-purge-confirm.png"));
+                        }
+                    }
+                    logic.invoke_sheet_submit();
+                }
+                5 => {
+                    let notice = state.get_trash_notice().to_string();
+                    lines.lock().expect("state").push(format!(
+                        "{} a refused delete says why on the trash page: \"{}\"",
+                        if notice.contains("live link") {
+                            "ok"
+                        } else {
+                            "FAIL"
+                        },
+                        notice
+                    ));
+                    if let Ok(buffer) = ui.window().take_snapshot() {
+                        if let Some(image) = image::RgbaImage::from_raw(
+                            buffer.width(),
+                            buffer.height(),
+                            buffer.as_bytes().to_vec(),
+                        ) {
+                            let _ = image.save(shots.join("trash-notice-purge.png"));
+                        }
+                    }
+                    logic.invoke_empty_trash();
+                }
+                6 => {
+                    let open = state.get_sheet() == crate::SheetKind::Confirm;
+                    lines.lock().expect("state").push(format!(
+                        "{} the empty-trash confirm is open: {}",
+                        if open { "ok" } else { "FAIL" },
+                        open
+                    ));
+                    logic.invoke_sheet_submit();
+                }
+                8 => {
+                    let notice = state.get_trash_notice().to_string();
+                    // The server names this file, or counts the blocked ones and names the
+                    // first - which may be somebody else's file on a server that has one.
+                    // What has to be true is that the page says why, in those words.
+                    let says_why = notice.contains("live link") && notice.contains("Revoke");
+                    let names_it = notice.contains(&live_name) || notice.contains("files have");
+                    lines.lock().expect("state").push(format!(
+                        "{} emptying the trash says what it kept: \"{}\"",
+                        if says_why && names_it { "ok" } else { "FAIL" },
+                        notice
+                    ));
+                    if let Ok(buffer) = ui.window().take_snapshot() {
+                        if let Some(image) = image::RgbaImage::from_raw(
+                            buffer.width(),
+                            buffer.height(),
+                            buffer.as_bytes().to_vec(),
+                        ) {
+                            let _ = image.save(shots.join("trash-notice-empty.png"));
+                        }
+                    }
+                }
+                10 => {
+                    // Cleanup by the ids this run was given: revoke the link, then the file
+                    // goes out of the trash for good.
+                    let api = ctx.api.clone();
+                    let made = made.clone();
+                    let lines = lines.clone();
+                    std::thread::spawn(move || {
+                        let (live, free, share) = made.lock().expect("state").clone();
+                        if !share.is_empty() {
+                            let _ = api.revoke_share(&share);
+                        }
+                        for id in [live, free] {
+                            if id.is_empty() {
+                                continue;
+                            }
+                            let _ = api.trash_file(&id);
+                            if let Err(err) = api.purge(&id) {
+                                // "Nothing in the trash with that id" means the empty
+                                // trash already took it, which is the cleanup working, not
+                                // failing.
+                                if err.status != 404 {
+                                    lines.lock().expect("state").push(format!(
+                                        "FAIL cleanup left {id} behind: {}",
+                                        err.message
+                                    ));
+                                }
+                            }
+                        }
+                        let left = api
+                            .trash()
+                            .map(|t| t.files.len() + t.folders.len())
+                            .unwrap_or(0);
+                        lines.lock().expect("state").push(format!(
+                            "trash-notice probe: {} row(s) left in the trash",
+                            left
+                        ));
+                        // Printed here, from the thread that has them, and the process
+                        // leaves with the verdict: a probe that prints nothing passes by
+                        // silence, which is how this one passed its first run.
+                        let failed = {
+                            let all = lines.lock().expect("state");
+                            for line in all.iter() {
+                                eprintln!("{line}");
+                            }
+                            all.iter().any(|l| l.starts_with("FAIL"))
+                        };
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if failed {
+                                std::process::exit(1);
+                            }
+                            slint::quit_event_loop().ok();
+                        });
+                    });
+                }
+                _ => {}
+            }
+            step.set(n + 1);
+        },
+    );
+    std::mem::forget(timer);
+}
+
 fn confirm_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
