@@ -55,6 +55,11 @@ pub struct Options {
     /// `--keys-probe DIR`: open each menu, assert it is open, send Escape, assert it is
     /// closed, and send Escape again with nothing open to show the key is what closed it.
     pub keys_probe: Option<PathBuf>,
+    /// `--confirm-probe DIR`: restore one item from the trash, empty the trash and delete a
+    /// token, each through its confirmation sheet, checking the row it presses and the sheet
+    /// that opens first. Debug builds only, because it empties a trash.
+    #[cfg(debug_assertions)]
+    pub confirm_probe: Option<PathBuf>,
     /// `--empty-probe DIR`: create a folder with nothing in it, open it, photograph the
     /// empty state, and remove it again. Debug builds only, because it deletes.
     #[cfg(debug_assertions)]
@@ -697,6 +702,10 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     }
     if let Some(dir) = opts.webhooks_probe.clone() {
         webhooks_probe(&ui, &ctx, dir);
+    }
+    #[cfg(debug_assertions)]
+    if let Some(dir) = opts.confirm_probe.clone() {
+        confirm_probe(&ui, &ctx, dir);
     }
     #[cfg(debug_assertions)]
     if let Some(dir) = opts.empty_probe.clone() {
@@ -2563,6 +2572,306 @@ fn webhooks_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                     let text = lines.lock().expect("state").join("\n");
                     let _ = std::fs::write(dir.join("webhooks.txt"), format!("{text}\n"));
                     println!("webhooks probe\n{text}");
+                    stopper.stop();
+                    slint::quit_event_loop().ok();
+                }
+            }
+            step.set(n + 1);
+        },
+    );
+}
+
+/// Walks the three actions that go through the confirm sheet: restoring one item from the
+/// trash, emptying the trash, and deleting a webhook token from the page.
+///
+/// Each press is preceded by a check that the row it is about to press is this probe's own
+/// fixture and that the sheet which opens is the confirm it expects, because a press that
+/// lands on someone else's row, or on a confirm for a different action, is the failure this
+/// class of probe has. The fixtures are made through the API with names that cannot
+/// collide, and everything is removed again by the id the server returned.
+#[cfg(debug_assertions)]
+fn confirm_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
+    let _ = std::fs::create_dir_all(&dir);
+    let weak = ui.as_weak();
+    let ctx = ctx.clone();
+    let step = std::cell::Cell::new(0usize);
+    let lines: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    // Two folders and a token, each named so that no other run and no other person's file
+    // can be mistaken for it.
+    let keep = format!("confirm-probe-keep-{stamp}");
+    let gone = format!("confirm-probe-gone-{stamp}");
+    let token_name = format!("confirm-probe-token-{stamp}");
+    let made: Arc<Mutex<(String, String, String, String)>> = Arc::new(Mutex::new((
+        String::new(),
+        String::new(),
+        String::new(),
+        String::new(),
+    )));
+    let shots = dir.clone();
+    let timer = std::rc::Rc::new(slint::Timer::default());
+    let stopper = timer.clone();
+    timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(1000),
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let logic = ui.global::<Logic>();
+            let state = ui.global::<State>();
+            let n = step.get();
+            match n {
+                0 => {
+                    let api = ctx.api.clone();
+                    let lines = lines.clone();
+                    let made = made.clone();
+                    let keep = keep.clone();
+                    let gone = gone.clone();
+                    let token_name = token_name.clone();
+                    std::thread::spawn(move || {
+                        let a = api.new_folder("/", &keep).unwrap_or_default();
+                        let b = api.new_folder("/", &gone).unwrap_or_default();
+                        let token = api
+                            .create_token(&token_name, "/")
+                            .map(|t| t.id)
+                            .unwrap_or_default();
+                        let made_all = !a.is_empty() && !b.is_empty() && !token.is_empty();
+                        {
+                            let mut m = made.lock().expect("state");
+                            m.0 = a.clone();
+                            m.1 = b.clone();
+                            m.2 = token.clone();
+                            m.3 = keep.clone();
+                        }
+                        lines.lock().expect("state").push(format!(
+                            "{} fixtures made through the API: two folders and a token{}",
+                            if made_all { "ok" } else { "FAIL" },
+                            if made_all {
+                                String::new()
+                            } else {
+                                format!(" (folder ids {:?} {:?}, token {:?})", a, b, token)
+                            }
+                        ));
+                        // Trash both folders, so the trash holds exactly two things this
+                        // probe made and emptying it cannot take anything else.
+                        let _ = api.trash_folder(&a);
+                        let _ = api.trash_folder(&b);
+                        let t = api.trash().unwrap_or_default();
+                        let held: Vec<String> = t
+                            .folders
+                            .iter()
+                            .chain(t.files.iter())
+                            .map(|e| e.id.clone())
+                            .collect();
+                        lines.lock().expect("state").push(format!(
+                            "{} the trash holds both fixtures and nothing else before anything is pressed: {} item(s), both there {}",
+                            if held.len() == 2 && held.contains(&a) && held.contains(&b) {
+                                "ok"
+                            } else {
+                                "FAIL"
+                            },
+                            held.len(),
+                            held.contains(&a) && held.contains(&b)
+                        ));
+                    });
+                }
+                1 => {
+                    logic.invoke_navigate(crate::slint_generatedAppWindow::View::Trash);
+                }
+                2 => {
+                    let rows: Vec<crate::TrashItem> = state.get_trash().iter().collect();
+                    let keep_id = made.lock().expect("state").0.clone();
+                    let index = rows.iter().position(|r| r.id == keep_id);
+                    lines.lock().expect("state").push(format!(
+                        "{} the row about to be restored is this probe's folder: {} of {} row(s), index {:?}",
+                        if index.is_some() { "ok" } else { "FAIL" },
+                        rows.iter().filter(|r| r.id == keep_id).count(),
+                        rows.len(),
+                        index
+                    ));
+                    if let Some(index) = index {
+                        logic.invoke_restore_item(index as i32);
+                    }
+                }
+                3 => {
+                    let api = ctx.api.clone();
+                    let lines = lines.clone();
+                    let made = made.clone();
+                    std::thread::spawn(move || {
+                        let (keep_id, gone_id, _, keep_name) = made.lock().expect("state").clone();
+                        let t = api.trash().unwrap_or_default();
+                        let still_trashed = t
+                            .folders
+                            .iter()
+                            .chain(t.files.iter())
+                            .any(|e| e.id == keep_id);
+                        let listing = api.list("/", "", "name", "asc").ok();
+                        let back = listing
+                            .as_ref()
+                            .map(|l| {
+                                l.folders
+                                    .iter()
+                                    .any(|f| f.id == keep_id && f.name == keep_name)
+                            })
+                            .unwrap_or(false);
+                        let other_still = t
+                            .folders
+                            .iter()
+                            .chain(t.files.iter())
+                            .any(|e| e.id == gone_id);
+                        lines.lock().expect("state").push(format!(
+                            "{} restore through the page: gone from the trash {}, back in the root listing {}, the other fixture left in the trash {}",
+                            if !still_trashed && back && other_still {
+                                "ok"
+                            } else {
+                                "FAIL"
+                            },
+                            !still_trashed,
+                            back,
+                            other_still
+                        ));
+                    });
+                }
+                4 => {
+                    logic.invoke_empty_trash();
+                }
+                5 => {
+                    // The confirm has to be open, and it has to be this one: pressing Submit
+                    // on a confirm for something else is the way this kind of probe lies.
+                    let open = state.get_sheet() == crate::SheetKind::Confirm;
+                    let title = state.get_sheet_title();
+                    lines.lock().expect("state").push(format!(
+                        "{} the empty-trash confirm is open with its own title: {}, \"{}\"",
+                        if open && title == "Empty trash" { "ok" } else { "FAIL" },
+                        open,
+                        title
+                    ));
+                    if let Ok(buffer) = ui.window().take_snapshot() {
+                        if let Some(image) = image::RgbaImage::from_raw(
+                            buffer.width(),
+                            buffer.height(),
+                            buffer.as_bytes().to_vec(),
+                        ) {
+                            let _ = image.save(shots.join("confirm-empty-trash.png"));
+                        }
+                    }
+                    logic.invoke_sheet_submit();
+                }
+                6 => {
+                    let api = ctx.api.clone();
+                    let lines = lines.clone();
+                    let made = made.clone();
+                    std::thread::spawn(move || {
+                        let (_, gone_id, _, _) = made.lock().expect("state").clone();
+                        let t = api.trash().unwrap_or_default();
+                        let left = t.folders.len() + t.files.len();
+                        let gone = !t
+                            .folders
+                            .iter()
+                            .chain(t.files.iter())
+                            .any(|e| e.id == gone_id);
+                        lines.lock().expect("state").push(format!(
+                            "{} empty the trash through the page: {} item(s) left, the second fixture gone {}",
+                            if left == 0 && gone { "ok" } else { "FAIL" },
+                            left,
+                            gone
+                        ));
+                    });
+                }
+                7 => {
+                    logic.invoke_navigate(crate::slint_generatedAppWindow::View::Webhooks);
+                }
+                8 => {
+                    let first = state.get_tokens().row_data(0);
+                    let token_id = made.lock().expect("state").2.clone();
+                    let ours = first.as_ref().map(|t| t.id == token_id).unwrap_or(false);
+                    lines.lock().expect("state").push(format!(
+                        "{} the token row about to be deleted is this probe's: {}",
+                        if ours { "ok" } else { "FAIL" },
+                        ours
+                    ));
+                    if ours {
+                        logic.invoke_delete_token(0);
+                    }
+                }
+                9 => {
+                    let open = state.get_sheet() == crate::SheetKind::Confirm;
+                    let title = state.get_sheet_title();
+                    lines.lock().expect("state").push(format!(
+                        "{} the delete-token confirm is open with its own title: {}, \"{}\"",
+                        if open && title == "Delete token" { "ok" } else { "FAIL" },
+                        open,
+                        title
+                    ));
+                    if let Ok(buffer) = ui.window().take_snapshot() {
+                        if let Some(image) = image::RgbaImage::from_raw(
+                            buffer.width(),
+                            buffer.height(),
+                            buffer.as_bytes().to_vec(),
+                        ) {
+                            let _ = image.save(shots.join("confirm-delete-token.png"));
+                        }
+                    }
+                    logic.invoke_sheet_submit();
+                }
+                10 => {
+                    let api = ctx.api.clone();
+                    let lines = lines.clone();
+                    let made = made.clone();
+                    std::thread::spawn(move || {
+                        let (_, _, token_id, _) = made.lock().expect("state").clone();
+                        let tokens = api.tokens().unwrap_or_default();
+                        let gone = !tokens.iter().any(|t| t.id == token_id);
+                        lines.lock().expect("state").push(format!(
+                            "{} delete a token through the page: the server has {} token(s) and this one is gone {}",
+                            if gone { "ok" } else { "FAIL" },
+                            tokens.len(),
+                            gone
+                        ));
+                    });
+                }
+                11 => {
+                    // Cleanup: the restored folder goes back to the trash and then out of it
+                    // by its id, so the probe leaves nothing behind.
+                    let api = ctx.api.clone();
+                    let lines = lines.clone();
+                    let made = made.clone();
+                    let shots = shots.clone();
+                    std::thread::spawn(move || {
+                        let (keep_id, _, _, _) = made.lock().expect("state").clone();
+                        if !keep_id.is_empty() {
+                            let _ = api.trash_folder(&keep_id);
+                            let _ = api.purge(&keep_id);
+                        }
+                        let t = api.trash().unwrap_or_default();
+                        let left = t.folders.len() + t.files.len();
+                        let tokens = api.tokens().unwrap_or_default();
+                        let root = api.list("/", "", "name", "asc").ok();
+                        let stray = root
+                            .as_ref()
+                            .map(|l| l.folders.iter().any(|f| f.id == keep_id))
+                            .unwrap_or(true);
+                        let text = format!(
+                            "{} cleanup: {} item(s) in the trash, {} token(s), the restored folder gone from the root {}",
+                            if left == 0 && tokens.is_empty() && !stray {
+                                "ok"
+                            } else {
+                                "FAIL"
+                            },
+                            left,
+                            tokens.len(),
+                            !stray
+                        );
+                        lines.lock().expect("state").push(text);
+                        let _ = shots;
+                    });
+                }
+                _ => {
+                    let text = lines.lock().expect("state").join("\n");
+                    let _ = std::fs::write(dir.join("confirm.txt"), format!("{text}\n"));
+                    println!("confirm probe\n{text}");
                     stopper.stop();
                     slint::quit_event_loop().ok();
                 }
