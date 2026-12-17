@@ -5247,7 +5247,13 @@ fn clipped_problems(
 /// scrolling and is not cut off, so a card with a scroll area in it excuses the content that
 /// scroll area holds - the same rule the sheet's body gets.
 #[cfg(debug_assertions)]
-fn card_clip_problems(rects: &[Rect], flicks: &[String]) -> Vec<String> {
+fn card_clip_problems(rects: &[Rect], flicks: &[String], screen: &str) -> Vec<String> {
+    // The sheets have their own rule, which knows that the body scrolls; judging their rects
+    // again here would report a row the sheet's list can scroll to. Their rects carry the
+    // view underneath them, not the sheet's name, so the caller names the screen.
+    if screen.starts_with("sheet-") {
+        return Vec::new();
+    }
     const EXEMPT: [&str; 6] = [
         "Card",
         "Page",
@@ -5286,11 +5292,6 @@ fn card_clip_problems(rects: &[Rect], flicks: &[String]) -> Vec<String> {
     let mut out = Vec::new();
     for r in rects {
         if !r.1 || r.6 <= 0.0 || r.7 <= 0.0 || EXEMPT.iter().any(|n| r.3 == *n) {
-            continue;
-        }
-        // The sheets have their own rule, which knows that the body scrolls; judging their
-        // rects again here would report a row the sheet's list can scroll to.
-        if r.2.starts_with("sheet-") {
             continue;
         }
         let rect = (r.4, r.5, r.6, r.7);
@@ -6000,7 +6001,7 @@ fn capture(
                                 body,
                             ));
                         }
-                        problems.extend(card_clip_problems(&collected, &flicks.borrow()));
+                        problems.extend(card_clip_problems(&collected, &flicks.borrow(), &name));
                         problems.extend(overflow_problems(&flicks.borrow(), &collected));
                         problems.extend(sheet_size_problems(&collected, &flicks.borrow()));
                         problems.extend(missing_report_problems(&collected, &flicks.borrow()));
@@ -9149,7 +9150,7 @@ mod clipped_text_tests {
                 17.0,
             ),
         ];
-        assert!(card_clip_problems(&rects, &[]).is_empty());
+        assert!(card_clip_problems(&rects, &[], "files").is_empty());
     }
 
     #[test]
@@ -9177,7 +9178,7 @@ mod clipped_text_tests {
                 34.0,
             ),
         ];
-        let problems = card_clip_problems(&rects, &[]);
+        let problems = card_clip_problems(&rects, &[], "files");
         assert_eq!(problems.len(), 1, "{problems:?}");
         assert!(problems[0].contains("Btn[Share]"), "{problems:?}");
         assert!(problems[0].contains("cut by the card"), "{problems:?}");
@@ -9209,7 +9210,10 @@ mod clipped_text_tests {
                 30.0,
             ),
         ];
-        assert!(card_clip_problems(&rects, &[]).is_empty());
+        assert!(card_clip_problems(&rects, &[], "sheet-picker").is_empty());
+        // The same rects on a page are reported, so the skip is the screen's name and not
+        // the rects themselves.
+        assert_eq!(card_clip_problems(&rects, &[], "files").len(), 1);
     }
 
     #[test]
@@ -9236,7 +9240,7 @@ mod clipped_text_tests {
                 401.0,
             ),
         ];
-        assert!(card_clip_problems(&rects, &[]).is_empty());
+        assert!(card_clip_problems(&rects, &[], "files").is_empty());
     }
 
     #[test]
@@ -9265,8 +9269,8 @@ mod clipped_text_tests {
         ];
         // A scroll area inside the card that holds the row and can reveal it.
         let flicks = vec!["files|1:200,400,400,110,110,380,190".to_string()];
-        assert!(card_clip_problems(&rects, &flicks).is_empty());
+        assert!(card_clip_problems(&rects, &flicks, "files").is_empty());
         // The same control with nothing to scroll: reported.
-        assert_eq!(card_clip_problems(&rects, &[]).len(), 1);
+        assert_eq!(card_clip_problems(&rects, &[], "files").len(), 1);
     }
 }
