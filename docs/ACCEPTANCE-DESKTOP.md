@@ -166,3 +166,22 @@ are unproven states and missing probes, and they are the next batch's work.
   from the release page prints `kfiles-desktop 0.1.9` and answers `--card-clip-probe` with
   `unknown argument: --card-clip-probe`, as it does for `--screenshot`, so the probe is not in
   a release build.
+
+## A server that answers slowly
+
+The client's own timing on a slow link is a screen a person can be stuck on, so it is checked
+with a server that accepts the connection and answers three seconds late
+(`/downloads/slow_server.py`, a proxy in front of a disposable dev server; the run is written
+up in `docs/RUNBOOK.md`).
+
+- **A saved session opens the app, not a sign-in form.** Before `2cbd285` the window drew the
+  sign-in page for as long as the first request took, and again whenever that request failed
+  for a network reason: a signed-in person was asked for a password that was never the problem.
+  The search probe run through the proxy at 1.8 s into a 3 s request showed the sign-in card;
+  after the change the same probe shows the files page with its skeleton rows and the typed
+  query in the box.
+- **A first request that cannot be answered is an error on the app, not a sign-out.** The same
+  build keeps the files page open, names the failure and offers the reload every failed load
+  has.
+- **What is still wrong:** while that first request hangs, the sidebar storage line reads
+  "Storage unavailable". It says what it knows, but it reads as a failure rather than a wait.

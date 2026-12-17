@@ -482,3 +482,16 @@ Two rules that came from real mistakes, and the reason the guard exists:
   second commit of a two-commit branch put Kotlin on main that could not compile.
 - Check the tree before the push, not after it.
 
+## Running against a server that answers slowly
+
+A slow answer is its own screen: what the window shows while a request is in flight is not
+visible in any of the fast-server frames. `/downloads/slow_server.py <seconds>` is a proxy that
+accepts the connection and sleeps that long before every response, forwarding to the dev server
+on 8787. Point the client at it and use any probe:
+
+    (python3 /downloads/slow_server.py 3 &) ; sleep 2
+    HOME=/tmp/kfhome-slow xvfb-run -a kfiles-desktop --server http://127.0.0.1:8799 --search-probe /tmp/stall
+
+The session file is per server, so copy the signed-in `~/.config/kfiles/session.json` into the
+`HOME` you run with and change its `server` field to the proxy's address; otherwise the client
+correctly shows its sign-in page and the probe measures nothing.
