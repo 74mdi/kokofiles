@@ -48,6 +48,10 @@ pub struct Options {
     /// `--nav-probe DIR`: open the destinations menu and photograph it, so the six
     /// destinations are seen rather than claimed.
     pub nav_probe: Option<PathBuf>,
+    /// `--webhooks-probe DIR`: create a token and an endpoint through the page's own
+    /// callbacks, open both logs, send a test event, and read the server back after each
+    /// step, so the rows the audit marks compile-only can be marked seen.
+    pub webhooks_probe: Option<PathBuf>,
     /// `--keys-probe DIR`: open each menu, assert it is open, send Escape, assert it is
     /// closed, and send Escape again with nothing open to show the key is what closed it.
     pub keys_probe: Option<PathBuf>,
@@ -690,6 +694,9 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     }
     if let Some(dir) = opts.keys_probe.clone() {
         keys_probe(&ui, dir);
+    }
+    if let Some(dir) = opts.webhooks_probe.clone() {
+        webhooks_probe(&ui, &ctx, dir);
     }
     #[cfg(debug_assertions)]
     if let Some(dir) = opts.empty_probe.clone() {
@@ -2107,6 +2114,237 @@ fn empty_folder_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                         slint::quit_event_loop().ok();
                     });
                 });
+            }
+            step.set(n + 1);
+        },
+    );
+}
+
+/// Walks the webhooks page the way a person would - create a token, open its log, create an
+/// endpoint, open its log, send a test event - and after every step asks the server what it
+/// has. A row is only worth marking seen if the server agrees with the window.
+fn webhooks_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
+    let _ = std::fs::create_dir_all(&dir);
+    let weak = ui.as_weak();
+    let ctx = ctx.clone();
+    let step = std::cell::Cell::new(0usize);
+    let lines: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+    let before: Arc<Mutex<(usize, usize)>> = Arc::new(Mutex::new((0, 0)));
+    let timer = std::rc::Rc::new(slint::Timer::default());
+    let stopper = timer.clone();
+    // The directory is cloned into each capture: a closure that borrows it cannot outlive
+    // the timer that owns it.
+    let shot = |ui: &AppWindow, dir: &std::path::Path, name: &str| {
+        if let Ok(buffer) = ui.window().take_snapshot() {
+            if let Some(image) = image::RgbaImage::from_raw(
+                buffer.width(),
+                buffer.height(),
+                buffer.as_bytes().to_vec(),
+            ) {
+                let _ = image.save(dir.join(name));
+            }
+        }
+    };
+    let shot_dir = dir.clone();
+    let token_name = "probe-token";
+    let endpoint_name = "probe-endpoint";
+    timer.start(
+        slint::TimerMode::Repeated,
+        // Long enough for a log sheet to open: it fetches its rows first, and a capture
+        // 450 ms after the click caught the page instead of the sheet.
+        std::time::Duration::from_millis(1000),
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let n = step.get();
+            match n {
+                0 => {
+                    ui.global::<Logic>()
+                        .invoke_navigate(crate::slint_generatedAppWindow::View::Webhooks);
+                }
+                1 => {
+                    let api = ctx.api.clone();
+                    let before = before.clone();
+                    std::thread::spawn(move || {
+                        let t = api.tokens().map(|v| v.len()).unwrap_or(0);
+                        let e = api.endpoints().map(|v| v.len()).unwrap_or(0);
+                        *before.lock().expect("state") = (t, e);
+                    });
+                    ui.global::<Logic>().invoke_new_token();
+                }
+                2 => {
+                    ui.global::<State>()
+                        .set_fields(ModelRc::new(VecModel::from(vec![
+                            crate::FormField {
+                                key: "name".into(),
+                                label: "NAME".into(),
+                                value: token_name.into(),
+                                placeholder: "Camera".into(),
+                                kind: "text".into(),
+                                options: ModelRc::new(VecModel::from(
+                                    Vec::<slint::SharedString>::new(),
+                                )),
+                                error: "".into(),
+                            },
+                            crate::FormField {
+                                key: "path".into(),
+                                label: "FOLDER".into(),
+                                value: "/".into(),
+                                placeholder: "/backups".into(),
+                                kind: "text".into(),
+                                options: ModelRc::new(VecModel::from(
+                                    Vec::<slint::SharedString>::new(),
+                                )),
+                                error: "".into(),
+                            },
+                        ])));
+                    ui.global::<Logic>().invoke_sheet_submit();
+                }
+                3 => {
+                    let api = ctx.api.clone();
+                    let lines = lines.clone();
+                    let before = before.clone();
+                    let ui2 = ui.as_weak();
+                    std::thread::spawn(move || {
+                        let tokens = api.tokens().unwrap_or_default();
+                        let found = tokens.iter().any(|t| t.name == token_name);
+                        let count = tokens.len();
+                        let base = before.lock().expect("state").0;
+                        lines.lock().expect("state").push(format!(
+                            "{} token created through the page: server has {} (was {}){}",
+                            if found && count == base + 1 {
+                                "ok"
+                            } else {
+                                "FAIL"
+                            },
+                            count,
+                            base,
+                            if found {
+                                ""
+                            } else {
+                                ", the new one is not there"
+                            }
+                        ));
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if let Some(ui) = ui2.upgrade() {
+                                ui.global::<Logic>().invoke_token_log(0);
+                            }
+                        });
+                    });
+                }
+                4 => {
+                    shot(&ui, &shot_dir, "webhooks-token-log.png");
+                    ui.global::<Logic>().invoke_sheet_close();
+                }
+                5 => {
+                    ui.global::<Logic>().invoke_new_endpoint();
+                }
+                6 => {
+                    ui.global::<State>()
+                        .set_fields(ModelRc::new(VecModel::from(vec![
+                            crate::FormField {
+                                key: "name".into(),
+                                label: "NAME".into(),
+                                value: endpoint_name.into(),
+                                placeholder: "Laptop".into(),
+                                kind: "text".into(),
+                                options: ModelRc::new(VecModel::from(
+                                    Vec::<slint::SharedString>::new(),
+                                )),
+                                error: "".into(),
+                            },
+                            crate::FormField {
+                                key: "url".into(),
+                                label: "URL".into(),
+                                value: "https://example.com/hook-probe".into(),
+                                placeholder: "https://example.com/hook".into(),
+                                kind: "text".into(),
+                                options: ModelRc::new(VecModel::from(
+                                    Vec::<slint::SharedString>::new(),
+                                )),
+                                error: "".into(),
+                            },
+                        ])));
+                    ui.global::<Logic>().invoke_sheet_submit();
+                }
+                7 => {
+                    let api = ctx.api.clone();
+                    let lines = lines.clone();
+                    let before = before.clone();
+                    let ui2 = ui.as_weak();
+                    std::thread::spawn(move || {
+                        let endpoints = api.endpoints().unwrap_or_default();
+                        let found = endpoints.iter().any(|e| e.name == endpoint_name);
+                        let count = endpoints.len();
+                        let base = before.lock().expect("state").1;
+                        lines.lock().expect("state").push(format!(
+                            "{} endpoint created through the page: server has {} (was {}){}",
+                            if found && count == base + 1 {
+                                "ok"
+                            } else {
+                                "FAIL"
+                            },
+                            count,
+                            base,
+                            if found {
+                                ""
+                            } else {
+                                ", the new one is not there"
+                            }
+                        ));
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if let Some(ui) = ui2.upgrade() {
+                                ui.global::<Logic>().invoke_endpoint_log(0);
+                            }
+                        });
+                    });
+                }
+                8 => {
+                    shot(&ui, &shot_dir, "webhooks-endpoint-log.png");
+                    ui.global::<Logic>().invoke_sheet_close();
+                }
+                9 => {
+                    ui.global::<Logic>().invoke_test_endpoint(0);
+                }
+                10 => {
+                    shot(&ui, &shot_dir, "webhooks-test-event.png");
+                }
+                11 => {
+                    // Cleanup, and the last read-back: both rows gone again, so the probe
+                    // leaves the page as it found it.
+                    let api = ctx.api.clone();
+                    let lines = lines.clone();
+                    let before = before.clone();
+                    std::thread::spawn(move || {
+                        for token in api.tokens().unwrap_or_default() {
+                            if token.name == token_name {
+                                let _ = api.delete_token(&token.id);
+                            }
+                        }
+                        for endpoint in api.endpoints().unwrap_or_default() {
+                            if endpoint.name == endpoint_name {
+                                let _ = api.delete_endpoint(&endpoint.id);
+                            }
+                        }
+                        let t = api.tokens().map(|v| v.len()).unwrap_or(99);
+                        let e = api.endpoints().map(|v| v.len()).unwrap_or(99);
+                        let (bt, be) = *before.lock().expect("state");
+                        lines.lock().expect("state").push(format!(
+                            "{} cleanup: tokens {} back to {}, endpoints {} back to {}",
+                            if t == bt && e == be { "ok" } else { "FAIL" },
+                            t,
+                            bt,
+                            e,
+                            be
+                        ));
+                    });
+                }
+                _ => {
+                    let text = lines.lock().expect("state").join("\n");
+                    let _ = std::fs::write(dir.join("webhooks.txt"), format!("{text}\n"));
+                    println!("webhooks probe\n{text}");
+                    stopper.stop();
+                    slint::quit_event_loop().ok();
+                }
             }
             step.set(n + 1);
         },

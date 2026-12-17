@@ -106,12 +106,12 @@ its floor. It also fails when a check's own input never arrived.
 | Action or state | Web | Desktop | Mark |
 | --- | --- | --- | --- |
 | List endpoints | `api.endpoints` | same | seen (`webhooks` frame) |
-| Create an endpoint | `api.createEndpoint` | same | compile-only |
+| Create an endpoint | `api.createEndpoint` | same | seen (`--webhooks-probe`: the server has one more, and the row appears) |
 | Delete an endpoint, after confirming | `api.deleteEndpoint` | same, server read back | seen (`--destroy-probe`: 1 to 0, `/api/webhooks/endpoints` empty) |
-| Send a test event | `api.testEndpoint` | same call | compile-only |
-| Endpoint log | `api.endpointLog` | same call | compile-only |
-| Tokens: list, create, enable or disable, delete | `api.webhookTokens` and the rest | same calls | compile-only |
-| Token log | `api.webhookTokenLog` | same call | compile-only |
+| Send a test event | `api.testEndpoint` | same call | seen (`--webhooks-probe`: toast "Test event sent") |
+| Endpoint log | `api.endpointLog` | **nothing is drawn** | broken: the Log button fetches the rows and sets `logs-open`, and no component reads it (`--webhooks-probe`) |
+| Tokens: list, create, enable or disable, delete | `api.webhookTokens` and the rest | same calls | create and list seen (`--webhooks-probe`: the server has one more); enable, disable and delete compile-only |
+| Token log | `api.webhookTokenLog` | **nothing is drawn** | broken, same reason as the endpoint log (`--webhooks-probe`) |
 
 ## Connect phone
 
