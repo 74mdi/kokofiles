@@ -43,18 +43,29 @@ fn main() {
 
     let mut server = String::new();
     let mut screenshot: Option<PathBuf> = None;
+    #[cfg(debug_assertions)]
     let mut upload: Option<PathBuf> = None;
     let mut size: Option<(f32, f32)> = None;
+    #[cfg(debug_assertions)]
     let mut tab_probe: Option<PathBuf> = None;
+    #[cfg(debug_assertions)]
     let mut dialog_probe: Option<PathBuf> = None;
+    #[cfg(debug_assertions)]
     let mut menu_probe: Option<PathBuf> = None;
+    #[cfg(debug_assertions)]
     let mut search_probe: Option<PathBuf> = None;
+    #[cfg(debug_assertions)]
     let mut select_probe: Option<PathBuf> = None;
+    #[cfg(debug_assertions)]
     let mut preview_probe: Option<PathBuf> = None;
+    #[cfg(debug_assertions)]
     let mut login_probe: Option<PathBuf> = None;
     let mut zip_shot: Option<(PathBuf, String)> = None;
+    #[cfg(debug_assertions)]
     let mut nav_probe: Option<PathBuf> = None;
+    #[cfg(debug_assertions)]
     let mut keys_probe: Option<PathBuf> = None;
+    #[cfg(debug_assertions)]
     let mut webhooks_probe: Option<PathBuf> = None;
     #[cfg(debug_assertions)]
     let mut confirm_probe: Option<PathBuf> = None;
@@ -64,19 +75,32 @@ fn main() {
     let mut settings_probe: Option<PathBuf> = None;
     #[cfg(debug_assertions)]
     let mut empty_probe: Option<PathBuf> = None;
+    #[cfg(debug_assertions)]
     let mut options_probe: Option<PathBuf> = None;
+    #[cfg(debug_assertions)]
     let mut options_flip_probe: Option<PathBuf> = None;
+    #[cfg(debug_assertions)]
     let mut sheet_scroll_probe: Option<PathBuf> = None;
-    let mut destroy_probe: Option<PathBuf> = None;
+    #[cfg(debug_assertions)]
+    #[cfg(debug_assertions)]
     let mut install_probe: Option<PathBuf> = None;
+    #[cfg(debug_assertions)]
     let mut sort_probe: Option<PathBuf> = None;
+    #[cfg(debug_assertions)]
     let mut copy_probe: Option<PathBuf> = None;
+    #[cfg(debug_assertions)]
     let mut revoke_probe: Option<PathBuf> = None;
+    #[cfg(debug_assertions)]
     let mut refuse_probe: Option<PathBuf> = None;
+    #[cfg(debug_assertions)]
     let mut move_probe: Option<PathBuf> = None;
+    #[cfg(debug_assertions)]
     let mut upload_probe: Option<(PathBuf, PathBuf)> = None;
+    #[cfg(debug_assertions)]
     let mut resume_probe: Option<PathBuf> = None;
+    #[cfg(debug_assertions)]
     let mut zip_probe: Option<(PathBuf, String)> = None;
+    #[cfg(debug_assertions)]
     let mut downloads_probe: Option<PathBuf> = None;
     let mut scroll: Option<f32> = None;
     let mut remote = String::from("/");
@@ -91,10 +115,13 @@ fn main() {
         match arg.as_str() {
             "--server" => server = args.next().unwrap_or_default(),
             "--screenshot" => screenshot = args.next().map(PathBuf::from),
+            #[cfg(debug_assertions)]
             "--upload" => upload = args.next().map(PathBuf::from),
             // Review tool: prove a continued upload skips the chunks the server holds.
+            #[cfg(debug_assertions)]
             "--resume-probe" => resume_probe = args.next().map(PathBuf::from),
             // Review tool: download a folder as a zip and print what came back.
+            #[cfg(debug_assertions)]
             "--zip-probe" => {
                 let dir = args.next().map(PathBuf::from);
                 let folder = args.next();
@@ -103,19 +130,30 @@ fn main() {
                 }
             }
             // Review tool: what Export all and Backup all really return.
+            #[cfg(debug_assertions)]
             "--downloads-probe" => downloads_probe = args.next().map(PathBuf::from),
             // Review tool: walk the focus chain and capture every stop.
+            #[cfg(debug_assertions)]
             "--tab-probe" => tab_probe = args.next().map(PathBuf::from),
+            #[cfg(debug_assertions)]
             "--dialog-probe" => dialog_probe = args.next().map(PathBuf::from),
+            #[cfg(debug_assertions)]
             "--menu-probe" => menu_probe = args.next().map(PathBuf::from),
+            #[cfg(debug_assertions)]
             "--search-probe" => search_probe = args.next().map(PathBuf::from),
+            #[cfg(debug_assertions)]
             "--select-probe" => select_probe = args.next().map(PathBuf::from),
+            #[cfg(debug_assertions)]
             "--preview-probe" => preview_probe = args.next().map(PathBuf::from),
+            #[cfg(debug_assertions)]
             "--login-probe" => login_probe = args.next().map(PathBuf::from),
             // Review tool: photograph the window while a folder zip downloads.
             // Review tool: open the destinations menu and photograph it.
+            #[cfg(debug_assertions)]
             "--nav-probe" => nav_probe = args.next().map(PathBuf::from),
+            #[cfg(debug_assertions)]
             "--keys-probe" => keys_probe = args.next().map(PathBuf::from),
+            #[cfg(debug_assertions)]
             "--webhooks-probe" => webhooks_probe = args.next().map(PathBuf::from),
             #[cfg(debug_assertions)]
             "--confirm-probe" => confirm_probe = args.next().map(PathBuf::from),
@@ -125,17 +163,23 @@ fn main() {
             "--settings-probe" => settings_probe = args.next().map(PathBuf::from),
             #[cfg(debug_assertions)]
             "--empty-probe" => empty_probe = args.next().map(PathBuf::from),
+            #[cfg(debug_assertions)]
             "--sort-probe" => sort_probe = args.next().map(PathBuf::from),
+            #[cfg(debug_assertions)]
             "--copy-probe" => copy_probe = args.next().map(PathBuf::from),
+            #[cfg(debug_assertions)]
             "--revoke-probe" => revoke_probe = args.next().map(PathBuf::from),
             // Review tool: open the expiry list and photograph it.
+            #[cfg(debug_assertions)]
             "--options-probe" => options_probe = args.next().map(PathBuf::from),
+            #[cfg(debug_assertions)]
             "--options-flip-probe" => options_flip_probe = args.next().map(PathBuf::from),
             // Review tool: scroll the sheet body and photograph the field that was below the fold.
+            #[cfg(debug_assertions)]
             "--sheet-scroll-probe" => sheet_scroll_probe = args.next().map(PathBuf::from),
             // Review tool: the three destructive actions, each confirmed and photographed.
-            "--destroy-probe" => destroy_probe = args.next().map(PathBuf::from),
             // Review tool: sign in from the login form and list a file, for a packaged build.
+            #[cfg(debug_assertions)]
             "--install-probe" => install_probe = args.next().map(PathBuf::from),
             "--zip-shot" => {
                 let dir = args.next().map(PathBuf::from);
@@ -144,9 +188,12 @@ fn main() {
                     zip_shot = Some((dir, folder));
                 }
             }
+            #[cfg(debug_assertions)]
             "--refuse-probe" => refuse_probe = args.next().map(PathBuf::from),
+            #[cfg(debug_assertions)]
             "--move-probe" => move_probe = args.next().map(PathBuf::from),
             // Review tool: upload a file and capture the window while it runs.
+            #[cfg(debug_assertions)]
             "--upload-probe" => {
                 let dir = args.next().map(PathBuf::from);
                 let file = args.next().map(PathBuf::from);
@@ -234,15 +281,24 @@ fn main() {
         screenshot,
         scroll,
         size,
+        #[cfg(debug_assertions)]
         tab_probe,
+        #[cfg(debug_assertions)]
         dialog_probe,
+        #[cfg(debug_assertions)]
         menu_probe,
+        #[cfg(debug_assertions)]
         search_probe,
+        #[cfg(debug_assertions)]
         select_probe,
+        #[cfg(debug_assertions)]
         preview_probe,
+        #[cfg(debug_assertions)]
         login_probe,
         zip_shot,
+        #[cfg(debug_assertions)]
         nav_probe,
+        #[cfg(debug_assertions)]
         keys_probe,
         #[cfg(debug_assertions)]
         confirm_probe,
@@ -250,19 +306,29 @@ fn main() {
         account_probe,
         #[cfg(debug_assertions)]
         settings_probe,
+        #[cfg(debug_assertions)]
         webhooks_probe,
         #[cfg(debug_assertions)]
         empty_probe,
+        #[cfg(debug_assertions)]
         options_probe,
+        #[cfg(debug_assertions)]
         options_flip_probe,
+        #[cfg(debug_assertions)]
         sheet_scroll_probe,
-        destroy_probe,
+        #[cfg(debug_assertions)]
         install_probe,
+        #[cfg(debug_assertions)]
         sort_probe,
+        #[cfg(debug_assertions)]
         copy_probe,
+        #[cfg(debug_assertions)]
         revoke_probe,
+        #[cfg(debug_assertions)]
         refuse_probe,
+        #[cfg(debug_assertions)]
         move_probe,
+        #[cfg(debug_assertions)]
         upload_probe,
     }) {
         eprintln!("kfiles-desktop: {}", err);

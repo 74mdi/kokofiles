@@ -25,35 +25,45 @@ pub struct Options {
     /// Walk the keyboard focus and capture a frame at every stop. A review tool, not
     /// a feature: it exists so "there is a tab order" can be looked at instead of
     /// believed.
+    #[cfg(debug_assertions)]
     pub tab_probe: Option<PathBuf>,
+    #[cfg(debug_assertions)]
     pub dialog_probe: Option<PathBuf>,
     /// `--menu-probe DIR`: open the sort menu, photograph it, close it with Escape,
     /// photograph that. Behind a flag no normal launch reaches, like the other probes.
+    #[cfg(debug_assertions)]
     pub menu_probe: Option<PathBuf>,
     /// `--search-probe DIR`: run a search that matches nothing and photograph what the
     /// page says, then photograph the cleared result.
+    #[cfg(debug_assertions)]
     pub search_probe: Option<PathBuf>,
     /// `--select-probe DIR`: select one row and photograph the header checkbox, which
     /// has to read "some" rather than "none".
+    #[cfg(debug_assertions)]
     pub select_probe: Option<PathBuf>,
     /// `--preview-probe DIR`: open the preview sheet on the first file and photograph it.
+    #[cfg(debug_assertions)]
     pub preview_probe: Option<PathBuf>,
     /// `--login-probe DIR`: show the sign-in screen and photograph it. Without this the
     /// login page was only ever checked when a sandbox happened to have no saved
     /// session, which is how a 360 px card ran off a 320 px window unnoticed.
+    #[cfg(debug_assertions)]
     pub login_probe: Option<PathBuf>,
     /// `--zip-shot DIR FOLDER`: photograph the window while a folder zip downloads, so
     /// the progress card is seen rather than described.
     pub zip_shot: Option<(PathBuf, String)>,
     /// `--nav-probe DIR`: open the destinations menu and photograph it, so the six
     /// destinations are seen rather than claimed.
+    #[cfg(debug_assertions)]
     pub nav_probe: Option<PathBuf>,
     /// `--webhooks-probe DIR`: create a token and an endpoint through the page's own
     /// callbacks, open both logs, send a test event, and read the server back after each
     /// step, so the rows the audit marks compile-only can be marked seen.
+    #[cfg(debug_assertions)]
     pub webhooks_probe: Option<PathBuf>,
     /// `--keys-probe DIR`: open each menu, assert it is open, send Escape, assert it is
     /// closed, and send Escape again with nothing open to show the key is what closed it.
+    #[cfg(debug_assertions)]
     pub keys_probe: Option<PathBuf>,
     /// `--confirm-probe DIR`: restore one item from the trash, empty the trash and delete a
     /// token, each through its confirmation sheet, checking the row it presses and the sheet
@@ -75,36 +85,43 @@ pub struct Options {
     pub empty_probe: Option<PathBuf>,
     /// `--options-probe DIR`: open the share sheet and its expiry list, and photograph
     /// the list, so the control is seen open and not only closed.
+    #[cfg(debug_assertions)]
     pub options_probe: Option<PathBuf>,
     /// The same list, opened from the last field of a taller sheet, where there is no room
     /// below it and it has to go upward.
+    #[cfg(debug_assertions)]
     pub options_flip_probe: Option<PathBuf>,
     /// `--install-probe DIR`: sign in from the login form and list a file, so a packaged
     /// build is proven by the same path a person takes rather than by a session file.
+    #[cfg(debug_assertions)]
     pub install_probe: Option<PathBuf>,
-    /// `--destroy-probe DIR`: delete a file for good, delete a webhook endpoint and revoke a
-    /// device, each through its confirmation sheet, photographing before and after.
-    pub destroy_probe: Option<PathBuf>,
     /// `--sheet-scroll-probe DIR`: open a sheet taller than its body, scroll the body to
     /// the bottom and photograph it, so a field below the fold is seen where a person can
     /// reach it rather than argued about.
+    #[cfg(debug_assertions)]
     pub sheet_scroll_probe: Option<PathBuf>,
     /// The sort menu, photographed open, and checked against the button it hangs from.
+    #[cfg(debug_assertions)]
     pub sort_probe: Option<PathBuf>,
     /// Copies a share link the way the row's button does, then reads the clipboard back.
+    #[cfg(debug_assertions)]
     pub copy_probe: Option<PathBuf>,
     /// Presses Revoke on the first share and checks nothing happens until it is confirmed.
+    #[cfg(debug_assertions)]
     pub revoke_probe: Option<PathBuf>,
     /// `--refuse-probe DIR`: open New folder, submit it with nothing typed, and
     /// photograph what the sheet says. The button is disabled, but Enter in the field
     /// reaches submit, so the refusal has to be visible rather than silent.
+    #[cfg(debug_assertions)]
     pub refuse_probe: Option<PathBuf>,
     /// `--move-probe DIR`: type a folder that does not exist into the move sheet and
     /// photograph the refusal, then move the file into one that does and photograph
     /// that. The sheet used to submit whatever was typed.
+    #[cfg(debug_assertions)]
     pub move_probe: Option<PathBuf>,
     /// Start a real upload and capture the window while it runs, so the progress the
     /// code computes can be seen rather than assumed.
+    #[cfg(debug_assertions)]
     pub upload_probe: Option<(PathBuf, PathBuf)>,
 }
 
@@ -679,36 +696,46 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
             scroll,
         );
     }
+    #[cfg(debug_assertions)]
     if let Some(dir) = opts.tab_probe.clone() {
         tab_probe(&ui, dir);
     }
+    #[cfg(debug_assertions)]
     if let Some(dir) = opts.dialog_probe.clone() {
         dialog_probe(&ui, dir);
     }
+    #[cfg(debug_assertions)]
     if let Some(dir) = opts.menu_probe.clone() {
         menu_probe(&ui, dir);
     }
+    #[cfg(debug_assertions)]
     if let Some(dir) = opts.search_probe.clone() {
         search_probe(&ui, dir);
     }
+    #[cfg(debug_assertions)]
     if let Some(dir) = opts.select_probe.clone() {
         select_probe(&ui, dir);
     }
+    #[cfg(debug_assertions)]
     if let Some(dir) = opts.preview_probe.clone() {
         preview_probe(&ui, dir);
     }
+    #[cfg(debug_assertions)]
     if let Some(dir) = opts.login_probe.clone() {
         login_probe(&ui, dir);
     }
     if let Some((dir, folder)) = opts.zip_shot.clone() {
         zip_shot(&ui, &ctx, dir, folder);
     }
+    #[cfg(debug_assertions)]
     if let Some(dir) = opts.nav_probe.clone() {
         nav_probe(&ui, dir);
     }
+    #[cfg(debug_assertions)]
     if let Some(dir) = opts.keys_probe.clone() {
         keys_probe(&ui, dir);
     }
+    #[cfg(debug_assertions)]
     if let Some(dir) = opts.webhooks_probe.clone() {
         webhooks_probe(&ui, &ctx, dir);
     }
@@ -728,33 +755,39 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     if let Some(dir) = opts.empty_probe.clone() {
         empty_folder_probe(&ui, &ctx, dir);
     }
+    #[cfg(debug_assertions)]
     if let Some(dir) = opts.options_probe.clone() {
         options_probe(&ui, dir, rects.clone(), false);
     }
+    #[cfg(debug_assertions)]
     if let Some(dir) = opts.options_flip_probe.clone() {
         options_probe(&ui, dir, rects.clone(), true);
     }
+    #[cfg(debug_assertions)]
     if let Some(dir) = opts.sheet_scroll_probe.clone() {
         sheet_scroll_probe(&ui, dir, rects.clone());
     }
-    if let Some(dir) = opts.destroy_probe.clone() {
-        destroy_probe(&ui, dir);
-    }
+    #[cfg(debug_assertions)]
     if let Some(dir) = opts.install_probe.clone() {
         install_probe(&ui, dir);
     }
+    #[cfg(debug_assertions)]
     if let Some(dir) = opts.sort_probe.clone() {
         sort_menu_probe(&ui, dir, rects.clone());
     }
+    #[cfg(debug_assertions)]
     if let Some(dir) = opts.copy_probe.clone() {
         copy_probe(&ui, dir);
     }
+    #[cfg(debug_assertions)]
     if let Some(dir) = opts.revoke_probe.clone() {
         revoke_probe(&ui, dir);
     }
+    #[cfg(debug_assertions)]
     if let Some(dir) = opts.move_probe.clone() {
         move_probe(&ui, dir);
     }
+    #[cfg(debug_assertions)]
     if let Some(dir) = opts.refuse_probe.clone() {
         refuse_probe(&ui, dir);
     }
@@ -1030,6 +1063,7 @@ fn initial_load(ui: &AppWindow, ctx: &Arc<Ctx>) {
 /// Upload one file through the same code the picker uses, capturing the window every
 /// 400 ms while it runs. This is the proof for the upload strip: real bytes, real
 /// progress, the window's own pixels.
+#[cfg(debug_assertions)]
 fn upload_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf, file: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
@@ -1070,6 +1104,7 @@ fn upload_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf, file: PathBuf) {
 /// Escape on the last two so the capture shows what those keys do. Every frame is
 /// the window's own pixels (`take_snapshot`), the same path `--screenshot` uses, so
 /// the proof does not depend on anything outside the app.
+#[cfg(debug_assertions)]
 fn refuse_probe(ui: &AppWindow, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
@@ -1125,6 +1160,7 @@ fn refuse_probe(ui: &AppWindow, dir: PathBuf) {
 /// Type a folder that does not exist into the move sheet and photograph the refusal,
 /// then move the file into a folder that does exist and photograph that. The sheet used
 /// to submit whatever was typed, so this is the check and its other half.
+#[cfg(debug_assertions)]
 fn move_probe(ui: &AppWindow, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
@@ -1178,6 +1214,7 @@ fn move_probe(ui: &AppWindow, dir: PathBuf) {
     );
 }
 
+#[cfg(debug_assertions)]
 fn move_probe_path(ui: &AppWindow, value: &str) {
     ui.global::<State>()
         .set_fields(ModelRc::new(VecModel::from(vec![crate::FormField {
@@ -1206,6 +1243,7 @@ fn shot(ui: &AppWindow, dir: &std::path::Path, name: &str) {
 /// Show the sign-in screen and photograph it. It does not sign anything out: the view is
 /// set directly, so a probe run leaves the saved session alone and the other screens keep
 /// their session.
+#[cfg(debug_assertions)]
 fn login_probe(ui: &AppWindow, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
@@ -1340,6 +1378,7 @@ fn list_placement_problem(rects: &[Rect], want: &str) -> Option<String> {
 /// photographs it. A packaged build that can only be started with a session file already
 /// in place has not been installed by anyone, so the probe types into the same two fields
 /// and presses the same button.
+#[cfg(debug_assertions)]
 fn install_probe(ui: &AppWindow, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
@@ -1387,84 +1426,12 @@ fn install_probe(ui: &AppWindow, dir: PathBuf) {
     );
 }
 
-/// The three destructive actions, each through the confirmation sheet a person would see.
-/// The picture after each one is the state that is left; the server's own answer is read
-/// back outside the app, because a window that says a thing is gone proves only that the
-/// window believes it.
-fn destroy_probe(ui: &AppWindow, dir: PathBuf) {
-    let _ = std::fs::create_dir_all(&dir);
-    let weak = ui.as_weak();
-    let step = std::cell::Cell::new(0usize);
-    let timer = std::rc::Rc::new(slint::Timer::default());
-    let stopper = timer.clone();
-    let out = dir.clone();
-    timer.start(
-        slint::TimerMode::Repeated,
-        std::time::Duration::from_millis(900),
-        move || {
-            let Some(ui) = weak.upgrade() else { return };
-            let logic = ui.global::<Logic>();
-            let state = ui.global::<State>();
-            let say = |what: &str, n: i32| eprintln!("destroy probe: {what} {n} row(s)");
-            match step.get() {
-                0 => logic.invoke_navigate(crate::slint_generatedAppWindow::View::Trash),
-                1 => {
-                    shoot_list(&ui, &out, "trash-before.png");
-                    say("trash", state.get_trash().row_count() as i32);
-                }
-                2 => logic.invoke_purge_item(0),
-                3 => shoot_list(&ui, &out, "purge-confirm.png"),
-                4 => logic.invoke_sheet_submit(),
-                5 => {
-                    shoot_list(&ui, &out, "trash-after.png");
-                    say("trash", state.get_trash().row_count() as i32);
-                }
-                6 => logic.invoke_navigate(crate::slint_generatedAppWindow::View::Webhooks),
-                7 => {
-                    shoot_list(&ui, &out, "webhooks-before.png");
-                    say(
-                        "webhook endpoints",
-                        state.get_endpoints().row_count() as i32,
-                    );
-                }
-                8 => logic.invoke_delete_endpoint(0),
-                9 => shoot_list(&ui, &out, "endpoint-confirm.png"),
-                10 => logic.invoke_sheet_submit(),
-                11 => {
-                    shoot_list(&ui, &out, "webhooks-after.png");
-                    say(
-                        "webhook endpoints",
-                        state.get_endpoints().row_count() as i32,
-                    );
-                }
-                // The paired devices live on Connect, not Settings: the list is filled when
-                // that view loads, and asking Settings for it read 0 while the server held 1.
-                12 => logic.invoke_navigate(crate::slint_generatedAppWindow::View::Connect),
-                13 => {
-                    shoot_list(&ui, &out, "devices-before.png");
-                    say("devices", state.get_devices().row_count() as i32);
-                }
-                14 => logic.invoke_revoke_device(0),
-                15 => shoot_list(&ui, &out, "device-confirm.png"),
-                16 => logic.invoke_sheet_submit(),
-                17 => {
-                    shoot_list(&ui, &out, "devices-after.png");
-                    say("devices", state.get_devices().row_count() as i32);
-                    stopper.stop();
-                    slint::quit_event_loop().ok();
-                }
-                _ => {}
-            }
-            step.set(step.get() + 1);
-        },
-    );
-}
-
 /// Photographs a sheet whose body is taller than its viewport, at both ends of its scroll,
 /// and asserts what the pictures should show. Three things, each of which would have caught
 /// the frame that passed while it was plainly wrong: the last field ends inside the
 /// viewport, the content moves up when the body is scrolled down, and asking for more than
 /// there is leaves the content at its own top rather than a screen of blank.
+#[cfg(debug_assertions)]
 fn sheet_scroll_probe(ui: &AppWindow, dir: PathBuf, rects: Rects) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
@@ -1635,6 +1602,7 @@ fn sheet_scroll_probe(ui: &AppWindow, dir: PathBuf, rects: Rects) {
     );
 }
 
+#[cfg(debug_assertions)]
 fn options_probe(ui: &AppWindow, dir: PathBuf, rects: Rects, flip: bool) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
@@ -1823,6 +1791,7 @@ fn shoot_list(ui: &AppWindow, dir: &std::path::Path, name: &str) {
 /// Presses Revoke on the first share, then checks two things a destructive button has to
 /// get right: nothing is revoked before the confirmation, and the confirmation is the
 /// thing that revokes.
+#[cfg(debug_assertions)]
 fn revoke_probe(ui: &AppWindow, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
@@ -1911,6 +1880,7 @@ fn revoke_probe(ui: &AppWindow, dir: PathBuf) {
 /// Copies the first share's link the way its row button does, then reads the clipboard
 /// back. The API hands back a path, so what lands on the clipboard is the thing to check:
 /// "/s/abc" pastes into a message as nothing a person can open.
+#[cfg(debug_assertions)]
 fn copy_probe(ui: &AppWindow, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
@@ -1980,6 +1950,7 @@ fn copy_probe(ui: &AppWindow, dir: PathBuf) {
 /// The sort menu belongs to the sort button and lives on the page, so the same two rules
 /// apply as in a dialog: it stays on the page, and it sits under its button or, when the
 /// page has no room below, above it.
+#[cfg(debug_assertions)]
 fn sort_menu_probe(ui: &AppWindow, dir: PathBuf, rects: Rects) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
@@ -2257,6 +2228,7 @@ impl DrawnSheet {
     }
 }
 
+#[cfg(debug_assertions)]
 fn webhooks_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
@@ -2488,9 +2460,13 @@ fn webhooks_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                     let api = ctx.api.clone();
                     let lines = lines.clone();
                     let before = before.clone();
+                    let made_endpoint = made_endpoint.clone();
                     std::thread::spawn(move || {
                         let endpoints = api.endpoints().unwrap_or_default();
                         let found = endpoints.iter().any(|e| e.name == endpoint_name);
+                        if let Some(mine) = endpoints.iter().find(|e| e.name == endpoint_name) {
+                            *made_endpoint.lock().expect("state") = mine.id.clone();
+                        }
                         let count = endpoints.len();
                         let base = before.lock().expect("state").1;
                         lines.lock().expect("state").push(format!(
@@ -2514,12 +2490,23 @@ fn webhooks_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                     // A test event first, so the endpoint's log has a row in it: a sheet held
                     // to a count of zero is held to nothing. The server records the delivery
                     // before it answers, so the row is there by the time this step returns.
-                    ui.global::<Logic>().invoke_test_endpoint(0);
+                    // The press is held to the probe's own endpoint first: a test event sent
+                    // to a stranger's endpoint is a request made in the owner's name.
+                    let first = ui.global::<State>().get_endpoints().row_data(0);
+                    let mine = made_endpoint.lock().expect("state").clone();
+                    let ours = first.map(|e| e.id == mine).unwrap_or(false);
+                    lines.lock().expect("state").push(format!(
+                        "{} the endpoint about to be sent a test event is this probe's: {}",
+                        if ours { "ok" } else { "FAIL" },
+                        ours
+                    ));
+                    if ours {
+                        ui.global::<Logic>().invoke_test_endpoint(0);
+                    }
                 }
                 13 => {
                     let api = ctx.api.clone();
                     let endpoint_hits = endpoint_hits.clone();
-                    let made_endpoint = made_endpoint.clone();
                     let ui2 = ui.as_weak();
                     std::thread::spawn(move || {
                         let endpoints = api.endpoints().unwrap_or_default();
@@ -2527,7 +2514,6 @@ fn webhooks_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                         {
                             let n = api.endpoint_log(&endpoint.id).map(|v| v.len()).unwrap_or(0);
                             *endpoint_hits.lock().expect("state") = n;
-                            *made_endpoint.lock().expect("state") = endpoint.id.clone();
                         }
                         let _ = slint::invoke_from_event_loop(move || {
                             if let Some(ui) = ui2.upgrade() {
@@ -2627,6 +2613,11 @@ fn confirm_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
     let keep = format!("confirm-probe-keep-{stamp}");
     let gone = format!("confirm-probe-gone-{stamp}");
     let token_name = format!("confirm-probe-token-{stamp}");
+    // Set when a precondition is not exactly what this probe made. The probe then prints
+    // what it saw and presses nothing: a warning that carries on pressing is how a probe
+    // destroys a stranger's row and reports a FAIL nobody reads.
+    let refused: Arc<Mutex<bool>> = Arc::new(Mutex::new(false));
+
     let made: Arc<Mutex<(String, String, String, String)>> = Arc::new(Mutex::new((
         String::new(),
         String::new(),
@@ -2644,11 +2635,17 @@ fn confirm_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
             let logic = ui.global::<Logic>();
             let state = ui.global::<State>();
             let n = step.get();
+            // A refused precondition jumps straight to the report: nothing is pressed.
+            if *refused.lock().expect("state") && n < 90 {
+                step.set(90);
+                return;
+            }
             match n {
                 0 => {
                     let api = ctx.api.clone();
                     let lines = lines.clone();
                     let made = made.clone();
+                    let refused = refused.clone();
                     let keep = keep.clone();
                     let gone = gone.clone();
                     let token_name = token_name.clone();
@@ -2687,16 +2684,21 @@ fn confirm_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                             .chain(t.files.iter())
                             .map(|e| e.id.clone())
                             .collect();
+                        let exact = held.len() == 2 && held.contains(&a) && held.contains(&b);
                         lines.lock().expect("state").push(format!(
-                            "{} the trash holds both fixtures and nothing else before anything is pressed: {} item(s), both there {}",
-                            if held.len() == 2 && held.contains(&a) && held.contains(&b) {
-                                "ok"
-                            } else {
-                                "FAIL"
-                            },
+                            "{} the trash holds both fixtures and nothing else before anything is pressed: {} item(s), both there {}{}",
+                            if exact { "ok" } else { "FAIL" },
                             held.len(),
-                            held.contains(&a) && held.contains(&b)
+                            held.contains(&a) && held.contains(&b),
+                            if exact {
+                                ""
+                            } else {
+                                " - refusing to press anything: emptying a trash that holds something this probe did not make would destroy it"
+                            }
                         ));
+                        if !exact {
+                            *refused.lock().expect("state") = true;
+                        }
                     });
                 }
                 1 => {
@@ -3172,6 +3174,7 @@ fn settings_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
     let estimate: Arc<Mutex<(f64, i64)>> = Arc::new(Mutex::new((0.0, 0)));
     let landed: Arc<Mutex<Option<BackupFile>>> = Arc::new(Mutex::new(None));
     let exported: Arc<Mutex<Option<BackupFile>>> = Arc::new(Mutex::new(None));
+    let design_before: Arc<Mutex<String>> = Arc::new(Mutex::new(String::new()));
     let shots = dir.clone();
     let fixture_dir = dir.join("fixtures");
     let timer = std::rc::Rc::new(slint::Timer::default());
@@ -3429,6 +3432,52 @@ fn settings_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                         left
                     ));
                 }
+                14 => {
+                    // The design switch is the one Settings row whose save was still
+                    // unwatched: the frame showed the choice, nothing showed it reached the
+                    // server. Press it, read the server back, put it back.
+                    let api = ctx.api.clone();
+                    let design_before = design_before.clone();
+                    std::thread::spawn(move || {
+                        let before = api.me().map(|m| m.settings.design).unwrap_or_default();
+                        *design_before.lock().expect("state") = before;
+                    });
+                }
+                15 => {
+                    let before = design_before.lock().expect("state").clone();
+                    let next = if before == "trove" { "ink" } else { "trove" };
+                    lines.lock().expect("state").push(format!(
+                        "{} the server's design before the press is \"{}\"",
+                        if !before.is_empty() { "ok" } else { "FAIL" },
+                        before
+                    ));
+                    logic.invoke_set_design(next.into());
+                }
+                16 => {
+                    let api = ctx.api.clone();
+                    let lines = lines.clone();
+                    let design_before = design_before.clone();
+                    std::thread::spawn(move || {
+                        let before = design_before.lock().expect("state").clone();
+                        let next = if before == "trove" { "ink" } else { "trove" };
+                        let after = api.me().map(|m| m.settings.design).unwrap_or_default();
+                        lines.lock().expect("state").push(format!(
+                            "{} the design switch reached the server: it says \"{}\" after pressing \"{}\"",
+                            if after == next { "ok" } else { "FAIL" },
+                            after,
+                            next
+                        ));
+                        // Put it back, and read that back too: a probe that leaves the
+                        // owner's design changed has moved something it was only reading.
+                        let _ = api.save_settings(&serde_json::json!({ "design": before }));
+                        let restored = api.me().map(|m| m.settings.design).unwrap_or_default();
+                        lines.lock().expect("state").push(format!(
+                            "{} the design is back where it was: server says \"{}\"",
+                            if restored == before { "ok" } else { "FAIL" },
+                            restored
+                        ));
+                    });
+                }
                 _ => {
                     let text = lines.lock().expect("state").join("\n");
                     let _ = std::fs::write(dir.join("settings.txt"), format!("{text}\n"));
@@ -3448,6 +3497,7 @@ fn settings_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
 /// before it presses, so "it is gone afterwards" cannot pass on a menu that never opened;
 /// and it sends the same key with nothing open, so the key press is shown to be the cause
 /// rather than something else that happened between the two reads.
+#[cfg(debug_assertions)]
 fn keys_probe(ui: &AppWindow, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
@@ -3559,6 +3609,7 @@ fn keys_probe(ui: &AppWindow, dir: PathBuf) {
 
 /// Opens the destinations menu and photographs it. Behind --nav-probe; the menu only
 /// exists below 700, so the caller runs this at a narrow size.
+#[cfg(debug_assertions)]
 fn nav_probe(ui: &AppWindow, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
@@ -3654,6 +3705,7 @@ fn zip_shot(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf, folder: String) {
 
 /// Open the preview sheet on the first file and photograph it. Behind a flag no normal
 /// launch reaches, like the other probes: the sheet has to be looked at, not described.
+#[cfg(debug_assertions)]
 fn preview_probe(ui: &AppWindow, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
@@ -3698,6 +3750,7 @@ fn preview_probe(ui: &AppWindow, dir: PathBuf) {
     );
 }
 
+#[cfg(debug_assertions)]
 fn select_probe(ui: &AppWindow, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
@@ -3732,6 +3785,7 @@ fn select_probe(ui: &AppWindow, dir: PathBuf) {
 
 /// Run a search that matches nothing and photograph the answer, then clear it and
 /// photograph the cleared field. `State.query` is set the way the field sets it.
+#[cfg(debug_assertions)]
 fn search_probe(ui: &AppWindow, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
@@ -3775,6 +3829,7 @@ fn search_probe(ui: &AppWindow, dir: PathBuf) {
 /// Open the sort menu, photograph it, then press Escape and photograph the result.
 /// The menu is drawn over the page, so a screenshot of it has to come from the app
 /// that drew it: a copy of the source would not prove the position or the check mark.
+#[cfg(debug_assertions)]
 fn menu_probe(ui: &AppWindow, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
@@ -3825,6 +3880,7 @@ fn menu_probe(ui: &AppWindow, dir: PathBuf) {
     );
 }
 
+#[cfg(debug_assertions)]
 fn tab_probe(ui: &AppWindow, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
@@ -3879,6 +3935,7 @@ fn tab_probe(ui: &AppWindow, dir: PathBuf) {
 /// Opens one sheet, then asks for a second while the first is open, and records what
 /// the app did about it. "One dialog at a time" is a rule about state, and the only
 /// honest way to check it is to break it on purpose: two sheets requested in a row.
+#[cfg(debug_assertions)]
 fn dialog_probe(ui: &AppWindow, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
