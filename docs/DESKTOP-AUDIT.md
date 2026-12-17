@@ -23,6 +23,7 @@ is a promise, not evidence.
     ./target/debug/kfiles-desktop --sheet-scroll-probe DIR --size 360x400
     ./target/debug/kfiles-desktop --options-probe DIR                # the share sheet's expiry list
     ./target/debug/kfiles-desktop --empty-probe DIR                  # an empty folder, made and opened
+    ./target/debug/kfiles-desktop --webhooks-probe DIR               # both webhook logs, held to the pixels
     ./target/debug/kfiles-desktop --copy-probe DIR                   # a share link copied and read back
     ./target/debug/kfiles-desktop --revoke-probe DIR
     ./target/debug/kfiles-desktop --tab-probe DIR                    # tab order, one frame per stop
@@ -46,6 +47,14 @@ off by its own panel, a sheet body whose arithmetic disagrees with what was draw
 that overflows with no scroll bar, text past the window's bottom or side, text past the
 card it sits in, one text drawn over another, and a screen that reports fewer controls than
 its floor. It also fails when a check's own input never arrived.
+
+Two numbers in `--webhooks-probe` come from its own mistakes, and both are load-bearing.
+It waits a second before it reads a sheet, because the first version captured 450 ms after
+the click and the frame showed the page instead of the sheet: a capture that fires too
+early reads as a broken feature. Its endpoint posts to `https://example.com/hook-probe`
+rather than to `127.0.0.1`, because the server's SSRF guard refuses loopback targets, which
+is the server working; a fixture that cannot be reached is not a delivery, so the log
+would have stayed empty and a row count of zero would have matched a server saying zero.
 
 ## Login
 
@@ -109,9 +118,9 @@ its floor. It also fails when a check's own input never arrived.
 | Create an endpoint | `api.createEndpoint` | same | seen (`--webhooks-probe`: the server has one more, and the row appears) |
 | Delete an endpoint, after confirming | `api.deleteEndpoint` | same, server read back | seen (`--destroy-probe`: 1 to 0, `/api/webhooks/endpoints` empty) |
 | Send a test event | `api.testEndpoint` | same call | seen (`--webhooks-probe`: toast "Test event sent") |
-| Endpoint log | `api.endpointLog` | **nothing is drawn** | broken: the Log button fetches the rows and sets `logs-open`, and no component reads it (`--webhooks-probe`) |
+| Endpoint log | `api.endpointLog` | same call | seen (`--webhooks-probe`: after a test event the sheet draws with the log title and 1 row against the server's 1, card 558x436 at 361,212 with 559 px of title ink; the same probe fails when the sheet is unmounted) |
 | Tokens: list, create, enable or disable, delete | `api.webhookTokens` and the rest | same calls | create and list seen (`--webhooks-probe`: the server has one more); enable, disable and delete compile-only |
-| Token log | `api.webhookTokenLog` | **nothing is drawn** | broken, same reason as the endpoint log (`--webhooks-probe`) |
+| Token log | `api.webhookTokenLog` | same call | seen (`--webhooks-probe`: the sheet draws the title and the empty-state sentence against a server with no hits, card 558x436 at 361,212 with 443 px of title ink; the same probe fails when the sheet is unmounted) |
 
 ## Connect phone
 
