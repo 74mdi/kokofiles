@@ -1219,6 +1219,12 @@ fn initial_load(ui: &AppWindow, ctx: &Arc<Ctx>, resume_from_disk: bool) {
                 Some((me, listing)) => {
                     let state = ui.global::<State>();
                     state.set_view(View::Files);
+                    // The window opened on the files page with its loading state, so the
+                    // answer has to end it. Without this the skeleton stayed under the
+                    // first listing until the person navigated somewhere and came back -
+                    // a screen that never stops loading, from the fix that was meant to
+                    // stop it saying the wrong thing while it waited.
+                    state.set_list_loading(false);
                     apply_me(ui, &ctx, &me);
                     if let Some(listing) = listing {
                         apply_listing(ui, &ctx, &listing);
