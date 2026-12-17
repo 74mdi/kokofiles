@@ -15,6 +15,32 @@ Evidence kinds, in descending order of worth:
   900x600, 1280x860, all 0 unexplained and 0 known).
 - `nothing` - unproven. This is the list.
 
+## Every screen, and what backs it
+
+The list, for anyone who wants to know where the desktop stands without reading the tables
+below. Evidence is the same vocabulary the rest of this file uses.
+
+| Screen | Web | Desktop | Backed by | Open |
+| --- | --- | --- | --- | --- |
+| Sign in | `/login` | `login` view | `probe:--login-probe`, frames at 900x600 and 320x400, `audit` | sign-out and the server-refuses error are compile-only |
+| Files, list | `/files`, `/files/*` | `files` view | `probe:--nav-probe`, `--search-probe`, `--sort-probe`, `--select-probe`, `--upload-probe`, `--zip-probe`, `--move-probe`, `--copy-probe`, `--save-probe`, `--resume-probe`, `--refuse-probe`, `--dialog-probe`, `audit` | pagination past one page, a 410, a load error with a retry |
+| Files, grid | `/files` in grid mode | `files-grid` view | `probe:--grid`, `audit`, coverage floor 26, `probe:--card-clip-probe` on the tiles | - |
+| File sheets | the web's dialogs | six sheets | `probe:--screenshot` with `--audit-fixture`, the clip check on the panel | - |
+| Previews | preview modal: text, PDF, video | preview sheet, server thumbnails | `probe:--preview-probe` | PDF and video are not built; text in the window is not built |
+| Shares | `/shares` | `shares` view | `probe:--copy-probe`, `--options-probe`, `--revoke-probe`, frames | a link past its expiry is unproven |
+| Trash | `/trash` | `trash` view | `probe:--confirm-probe`, `--fixture-probe`, `--trash-notice-probe` | - |
+| Webhooks | `/webhooks` | `webhooks` view | `probe:--webhooks-probe`, `--fixture-probe`, `--confirm-probe` | the sheet's Copy button is unproven |
+| Connect phone | `/connect` | `connect` view | `probe:--account-probe`, `--fixture-probe` | - |
+| Settings | `/settings` | `settings` view | `probe:--settings-probe`, `--account-probe`, `--empty-probe` | motion and accent colour are unproven |
+| Window and keyboard | the browser's own | - | `probe:--tab-probe`, `--nav-probe`, `--refuse-probe` | - |
+| A visitor's share page | `/s/:slug` | none, by design | - | not a gap: a page for someone with a link and no app, and the desktop opens one in the browser from the share sheet |
+| Dropping a file on the list | works | cannot | - | his call: `docs/DESKTOP-DRAG-AND-DROP.md` (the winit backend forwards no OS drop) |
+| Windows | - | the same source | CI builds and tests it | nobody has opened the window on Windows |
+
+Nine rows below still read `nothing`. Of those, three are his call rather than work: the
+drop, PDF and video (a rendering stack the client does not have), and Windows. The other six
+are unproven states and missing probes, and they are the next batch's work.
+
 ## Shell
 
 | Web behaviour | Desktop | Evidence |
