@@ -106,8 +106,27 @@ jobs:
           test -x /usr/bin/kfiles-desktop
           test -f /usr/share/applications/kfiles-desktop.desktop
           test -f /usr/share/icons/hicolor/256x256/apps/kfiles-desktop.png
-          xvfb-run -a kfiles-desktop --screenshot /tmp/installed-shots
-          ls /tmp/installed-shots | wc -l
+          # The review flags are compiled out of this build, so opening the window is
+          # proved without one: start it on a dead server, let it live a few seconds, and
+          # expect the timeout to be what ends it. A binary that exited early on its own
+          # would give a code other than 124 and fail here, which is the point.
+          set +e
+          timeout 8 xvfb-run -a kfiles-desktop --server http://127.0.0.1:9 --size 900x600
+          code=$?
+          set -e
+          if [ "$code" -ne 124 ]; then
+            echo "the installed binary did not stay open (exit $code)" >&2
+            exit 1
+          fi
+          echo "the installed binary opened and stayed open for eight seconds"
+          # And the flag this step used to run is refused, which is the proof the review
+          # tools are out of the package rather than merely unused.
+          if xvfb-run -a kfiles-desktop --screenshot /tmp/installed-shots 2>&1 | grep -q 'unknown argument'; then
+            echo "a review flag is refused by the installed binary"
+          else
+            echo "a review flag was accepted by the installed binary" >&2
+            exit 1
+          fi
           sudo dpkg -r kfiles-desktop
 
       - uses: actions/upload-artifact@v4
