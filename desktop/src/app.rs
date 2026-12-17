@@ -913,7 +913,10 @@ fn wire(ui: &AppWindow, ctx: &Arc<Ctx>) {
         let ui = ui.clone_strong();
         let ctx = ctx.clone();
         logic.on_refresh(move || {
-            refresh_files(&ui, &ctx);
+            // This is the page error's Retry, on every screen that has one. It used to
+            // call the files list's refresh, which cannot clear a page error and, on
+            // Shares, Trash or Webhooks, listed files instead of reloading the page.
+            load_view(&ui, &ctx);
         });
     }
 
@@ -1975,14 +1978,29 @@ fn error_probe(ui: &AppWindow, dir: PathBuf) {
             match step.get() {
                 0 => {
                     // A dead port puts the client on the sign-in page, not on a failed
-                    // load: the session check fails first. A folder that cannot exist is a
-                    // load failure with a live session, which is the state the page's own
-                    // error and its Retry are for.
+                    // load: the session check fails first. A missing folder reached through
+                    // `open_folder` only raises a toast, because that path refreshes the
+                    // list rather than loading the view. The page's own error is a view
+                    // load, so the probe points the view at a folder that cannot exist and
+                    // then loads the view again.
                     if !opened.get() {
                         opened.set(true);
                         let missing = format!("/no-such-folder-{}", std::process::id());
                         ui.global::<Logic>().invoke_open_folder(missing.into());
                     }
+                    step.set(3);
+                }
+                3 => {
+                    ui.global::<Logic>()
+                        .invoke_navigate(crate::slint_generatedAppWindow::View::Trash);
+                    step.set(4);
+                }
+                4 => {
+                    ui.global::<Logic>()
+                        .invoke_navigate(crate::slint_generatedAppWindow::View::Files);
+                    step.set(5);
+                }
+                5 => {
                     let err = state.get_load_error().to_string();
                     if !err.is_empty() {
                         *first_error.borrow_mut() = err.clone();
