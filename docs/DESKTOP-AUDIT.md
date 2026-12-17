@@ -19,7 +19,6 @@ is a promise, not evidence.
     cd desktop
     ./target/debug/kfiles-desktop --screenshot DIR --size 900x600    # nine screens + layout audit
     ./target/debug/kfiles-desktop --screenshot DIR --size 360x400    # the same at a narrow window
-    ./target/debug/kfiles-desktop --destroy-probe DIR                # the three destructive actions
     ./target/debug/kfiles-desktop --sheet-scroll-probe DIR --size 360x400
     ./target/debug/kfiles-desktop --options-probe DIR                # the share sheet's expiry list
     ./target/debug/kfiles-desktop --empty-probe DIR                  # an empty folder, made and opened
@@ -114,9 +113,9 @@ debug-only, so none of it reaches a release binary.
 
 | Action or state | Web | Desktop | Mark |
 | --- | --- | --- | --- |
-| List what is in the trash | `api.trash` | same | seen (`--destroy-probe`, `trash-before.png`) |
+| List what is in the trash | `api.trash` | same | seen (`trash` frame; the frame came from `--destroy-probe`, which is gone, so the evidence is the picture rather than a probe that can be run again) |
 | Restore one item | `api.restore` | same call | seen (`--confirm-probe`: the row it presses is checked to be its own fixture first, then the folder leaves the trash and is back in the root listing while the other fixture stays trashed) |
-| Delete one item for good, after confirming | `api.purge` | same, confirmed, server read back | seen (`--destroy-probe`: 35 to 34 in the window, `/api/trash` 34) |
+| Delete one item for good, after confirming | `api.purge` | same, confirmed, server read back | not exercised: the probe that covered this was `--destroy-probe`, and it could only act on the first row of the list it found, so it was deleted rather than put behind a debug guard. A fixture the probe owns, made through the API and deleted by its own id, is what would bring this row back |
 | Empty the trash, after confirming | `api.emptyTrash` | same | seen (`--confirm-probe`: the confirm is checked open with the title "Empty trash" before Submit, then the trash reads 0 and the fixture is gone; with the handler changed to empty without asking, that line fails) |
 
 ## Webhooks
@@ -125,7 +124,7 @@ debug-only, so none of it reaches a release binary.
 | --- | --- | --- | --- |
 | List endpoints | `api.endpoints` | same | seen (`webhooks` frame) |
 | Create an endpoint | `api.createEndpoint` | same | seen (`--webhooks-probe`: the server has one more, and the row appears) |
-| Delete an endpoint, after confirming | `api.deleteEndpoint` | same, server read back | seen (`--destroy-probe`: 1 to 0, `/api/webhooks/endpoints` empty) |
+| Delete an endpoint, after confirming | `api.deleteEndpoint` | same, server read back | not exercised: the probe that covered this was `--destroy-probe`, and it could only act on the first row of the list it found, so it was deleted rather than put behind a debug guard. A fixture the probe owns, made through the API and deleted by its own id, is what would bring this row back |
 | Send a test event | `api.testEndpoint` | same call | seen (`--webhooks-probe`: toast "Test event sent") |
 | Endpoint log | `api.endpointLog` | same call | seen (`--webhooks-probe`: after a test event the sheet draws with the log title and 1 row against the server's 1, card 558x436 at 361,212 with 559 px of title ink; the same probe fails when the sheet is unmounted) |
 | Tokens: list, create, enable or disable, delete | `api.webhookTokens` and the rest | same calls | create, list, enable and disable seen (`--webhooks-probe`: after pressing Pause the server says enabled is false, after pressing again true, and it reads the list's first row before it presses); delete seen (`--confirm-probe`: the row is checked to be the probe's token, the confirm is checked open with the title "Delete token", then the server has no token with that id) |
@@ -139,7 +138,7 @@ debug-only, so none of it reaches a release binary.
 | New code | same call | same | seen (`--account-probe`: the page showed a code first, the press replaced it with a different ten-character upper-case hex code). The code itself is not compared with the server's, because the server mints a new one on every ask, so there is nothing to read back: the shape, the change and the clipboard are what the row rests on |
 | Copy the code | button | same | seen (`--account-probe`: the clipboard holds the code the page shows, read back with the same clipboard call the row's button uses) |
 | Refresh the device list | `api.devices` | same | seen (`--account-probe`: 1 row against the server's 1 on the dev server; on a server with none paired the line says so rather than counting a matching zero as proof) |
-| Revoke a device, after confirming, naming it | `api.revokeDevice` | same, server read back | seen (`--destroy-probe`: the row stays with `revoked_at` set and reads revoked, which is what the web does) |
+| Revoke a device, after confirming, naming it | `api.revokeDevice` | same, server read back | not exercised: the probe that covered this was `--destroy-probe`, and it could only act on the first row of the list it found, so it was deleted rather than put behind a debug guard. A fixture the probe owns, made through the API and deleted by its own id, is what would bring this row back |
 | No devices paired | empty state | present | seen (`connect` frame before pairing) |
 
 ## Settings
