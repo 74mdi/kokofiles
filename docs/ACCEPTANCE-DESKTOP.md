@@ -23,8 +23,8 @@ Evidence kinds, in descending order of worth:
 | Rail highlight follows the page | Same | probe:--nav-probe |
 | Toast for every action | Same, clamped to the window, page reserves its height | pic:toast-long-320.png, pic:toast-short-320.png |
 | Sign-in page, centred card, error line | Same, scrolls when the window is short | probe:--login-probe, pic:login-320-scrolled.png |
-| Session remembered between launches | Same (`~/.config/kfiles/session.json`) | nothing |
-| Sign out | Same | nothing |
+| Session remembered between launches | Same (`~/.config/kfiles/session.json`) | probe:--account-probe (it signs out and back in, and every other probe run loads the saved session instead of signing in, which is the same file) |
+| Sign out | Same | probe:--account-probe |
 | Escape closes the open sheet | Same | probe:--dialog-probe (sheet focus scope) |
 | Tab reaches every control in order | Focus chain walked | probe:--tab-probe |
 | Keyboard shortcuts (web has none beyond Escape) | None | n/a |
@@ -38,7 +38,7 @@ Evidence kinds, in descending order of worth:
 | Search this folder | Same | probe:--search-probe |
 | Breadcrumbs, clickable | Same | pic:files-320.png |
 | Upload one or many, 4 MiB chunks, resume | Same | probe:--upload-probe, probe:--resume-probe |
-| **Drag and drop files onto the page** | **Missing: no drop target at all** | nothing |
+| **Drag and drop files onto the page** | **Missing: no drop target at all** | nothing (a real gap: the web client accepts a drop anywhere over the list) |
 | Open a folder | Same | audit |
 | Folder menu: Open, Download as zip, Move to trash | Same, plus rename and move | probe:--zip-probe, probe:--move-probe |
 | Toolbar Zip for the folder on screen | Same, with the byte count while it downloads | probe:--zip-shot, pic:zip-card-320-mid.png |
@@ -46,10 +46,10 @@ Evidence kinds, in descending order of worth:
 | Preview: images | Same | pic:preview-sheet-jpg.png |
 | **Preview: text files** | **Missing: falls into the "no preview" sentence** | nothing |
 | Preview: PDF and video | **Decided: no native renderer, open in the default app instead** | nothing (action not built) |
-| Download one file | Same | test:a_name_from_the_server_cannot_climb_out_of_the_downloads_folder, test:a_second_file_with_the_same_name_does_not_replace_the_first. Both rules are new: the server's name is data, so only its last part is used and a name with nothing left becomes "download"; a second file of the same name is saved as "name (2).ext" instead of replacing the first. No probe yet drives the row's Download and checks the bytes on disk. |
+| Download one file | Same | probe:--save-probe (uploads 64 KiB of its own, presses that row, checks the bytes in Downloads, presses again and finds "name (2).ext" with the first file intact), test:a_name_from_the_server_cannot_climb_out_of_the_downloads_folder, test:a_second_file_with_the_same_name_does_not_replace_the_first |
 | Selection bar: count, share, move, trash | Same | probe:--select-probe, pic:select-1280.png |
 | Details sheet | Same | audit (sheet-details) |
-| Empty folder state | Same | nothing |
+| Empty folder state | Same | probe:--empty-probe (makes an empty folder through the API, opens it, and the line is in the frame) |
 | Load error state with a retry | Same component | nothing |
 | Pagination past one page of files | Same | nothing |
 | A file whose bytes are gone (410) | Same sentence | nothing |
@@ -72,24 +72,24 @@ Evidence kinds, in descending order of worth:
 | New token, shown once | Same | nothing |
 | Copy a token | Same | nothing |
 | Revoke | Same | nothing |
-| Delivery log / last status | Same | nothing |
+| Delivery log / last status | Same | probe:--webhooks-probe (the sheet draws the server's own row) |
 
 ## Connect (`/connect`)
 
 | Web behaviour | Desktop | Evidence |
 | --- | --- | --- |
 | Devices with last seen | Same | audit (connect) |
-| Pair by code and QR | Same, drawn by the client | pic (connect screen), nothing for the flow |
+| Pair by code and QR | Same, drawn by the client | probe:--account-probe (a new code replaces the old one, and the clipboard holds it); probe:--fixture-probe pairs a device by claiming a code, which is the same call the app makes |
 | Endpoints for FTP/WebDAV | Same | audit |
-| Remove a device | Same | nothing |
+| Remove a device | Same | probe:--fixture-probe (pairs a device of its own, revokes it through the confirm, reads the revoked mark back) |
 
 ## Trash (`/trash`)
 
 | Web behaviour | Desktop | Evidence |
 | --- | --- | --- |
 | Trashed files and folders with age | Same | audit (trash) |
-| Restore | Same | nothing |
-| Delete for good, with a confirm | Same | nothing |
+| Restore | Same | probe:--confirm-probe (restores its own folder and checks the server's trash and the root listing) |
+| Delete for good, with a confirm | Same | probe:--fixture-probe |
 | Retention notice | Same | nothing |
 
 ## Settings (`/settings`)
@@ -120,7 +120,7 @@ Evidence kinds, in descending order of worth:
 | Coverage floors per screen | Reported, measured at the widths they apply to | audit |
 | Windows: builds and tests in CI | Green on windows-latest | CI |
 | **Windows: the window has ever been run** | **Never** | nothing |
-| **Packaging: AppImage/.deb, .msi/exe** | **None: it is a cargo binary** | nothing |
+| **Packaging: AppImage/.deb, .msi/exe** | AppImage, .deb, .rpm, flatpak and a Windows zip, published on the release page | pic:the desktop-v0.1.6 release page, seven assets with SHA256SUMS; the downloaded AppImage prints its version and the checksums verify |
 
 ## Known issues, with numbers
 
