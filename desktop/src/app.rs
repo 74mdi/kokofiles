@@ -3386,6 +3386,9 @@ fn save_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                             target.display(),
                             same
                         ));
+                        // A frame while the toast is up: the row it was pressed from, and
+                        // the path the file went to, in the client's own pixels.
+                        shoot_list(&ui, &shots, "save-downloaded.png");
                         // Press again: that name is now taken, so a save that overwrites
                         // would replace the file the first press wrote.
                         let rows: Vec<crate::FileItem> = state.get_rows().iter().collect();
@@ -4307,15 +4310,44 @@ fn preview_probe(ui: &AppWindow, dir: PathBuf) {
                 ui.global::<Logic>()
                     .invoke_navigate(crate::slint_generatedAppWindow::View::Files);
             } else if n == 1 {
-                // The first row whose name ends in .jpg or .png, so the picture case is
-                // the one photographed: the sentence case is already proven.
+                // A picture first, so the picture case is photographed when there is one,
+                // and a text file when there is not: the text case used to be photographed
+                // by nothing at all, which is how it stayed on the "no preview" sentence.
                 let rows = ui.global::<State>().get_rows();
                 let index = rows
                     .iter()
                     .position(|r| r.name.ends_with(".jpg") || r.name.ends_with(".png"))
-                    .unwrap_or(1) as i32;
+                    .or_else(|| {
+                        rows.iter().position(|r| {
+                            r.mime.starts_with("text/") || r.mime == "application/json"
+                        })
+                    })
+                    .unwrap_or(0) as i32;
                 ui.global::<Logic>().invoke_open_preview(index);
             } else if n >= 3 {
+                // What the sheet holds, printed so the run says which case it proved
+                // rather than leaving it to whoever looks at the frame.
+                let state = ui.global::<State>();
+                let kind = state.get_preview_kind().to_string();
+                let text = state.get_preview_text().to_string();
+                let picture = state.get_preview_image().size();
+                let open = state.get_sheet() == crate::SheetKind::Preview;
+                let holds = match kind.as_str() {
+                    "image" => picture.width > 0 && picture.height > 0,
+                    "text" => !text.is_empty() && text != "Loading…",
+                    _ => false,
+                };
+                let first = text.lines().next().unwrap_or("").to_string();
+                println!(
+                    "{} the preview sheet is open with {} in it: kind \"{}\", {} character(s) of text, first line {:?}, picture {}x{}",
+                    if open && holds { "ok" } else { "FAIL" },
+                    if kind == "text" { "the file's text" } else { "a picture" },
+                    kind,
+                    text.chars().count(),
+                    first,
+                    picture.width,
+                    picture.height
+                );
                 if let Ok(buffer) = ui.window().take_snapshot() {
                     if let Some(image) = image::RgbaImage::from_raw(
                         buffer.width(),
@@ -7482,21 +7514,53 @@ fn wire_rest(ui: &AppWindow, ctx: &Arc<Ctx>) {
                 false,
                 Vec::new(),
             );
-            // The picture is the same 320 px thumbnail the grid already asks for, so a
-            // type the server cannot make a preview of simply keeps the sentence.
-            let api = ctx.api.clone();
-            let id = row.id.to_string();
-            spawn(
-                &ui,
-                move || api.thumb(&id).ok().and_then(|bytes| decode_preview(&bytes)),
-                move |ui, result| {
-                    if let Some(pixels) = result {
+            // The web previews text in the sheet (files.ts:455-467): a mono block of the
+            // first 200,000 characters, "Loading..." until it arrives, and a sentence with
+            // the server's reason when it cannot be read. The desktop used to leave every
+            // text file on the "no preview for this type" line.
+            let is_text = row.mime.starts_with("text/") || row.mime == "application/json";
+            if is_text {
+                {
+                    let state = ui.global::<State>();
+                    state.set_preview_kind("text".into());
+                    state.set_preview_text("Loading…".into());
+                }
+                let api = ctx.api.clone();
+                let id = row.id.to_string();
+                spawn(
+                    &ui,
+                    move || api.download(&id),
+                    move |ui, result| {
                         let state = ui.global::<State>();
-                        state.set_preview_kind("image".into());
-                        state.set_preview_image(preview_image(&pixels));
-                    }
-                },
-            );
+                        match result {
+                            Ok(bytes) => {
+                                let text = String::from_utf8_lossy(&bytes);
+                                let shown: String = text.chars().take(200_000).collect();
+                                state.set_preview_text(shown.into());
+                            }
+                            Err(err) => state.set_preview_text(
+                                format!("This file could not be read. {}", err.message).into(),
+                            ),
+                        }
+                    },
+                );
+            } else {
+                // The picture is the same 320 px thumbnail the grid already asks for, so a
+                // type the server cannot make a preview of simply keeps the sentence.
+                let api = ctx.api.clone();
+                let id = row.id.to_string();
+                spawn(
+                    &ui,
+                    move || api.thumb(&id).ok().and_then(|bytes| decode_preview(&bytes)),
+                    move |ui, result| {
+                        if let Some(pixels) = result {
+                            let state = ui.global::<State>();
+                            state.set_preview_kind("image".into());
+                            state.set_preview_image(preview_image(&pixels));
+                        }
+                    },
+                );
+            }
         });
     }
 

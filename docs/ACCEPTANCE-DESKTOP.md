@@ -44,7 +44,7 @@ Evidence kinds, in descending order of worth:
 | Toolbar Zip for the folder on screen | Same, with the byte count while it downloads | probe:--zip-shot, pic:zip-card-320-mid.png |
 | File menu: preview, download, rename, move, trash | Same | probe:--preview-probe, audit (sheets) |
 | Preview: images | Same | pic:preview-sheet-jpg.png |
-| **Preview: text files** | **Missing: falls into the "no preview" sentence** | nothing |
+| Preview: text files | Same: a mono block of the first 200,000 characters on the second surface, "Loading…" until it arrives, and the server's reason when it cannot be read | probe:--preview-probe (kind "text", 110 characters, first line "Shopping list", frame preview.png; with the text branch made unreachable the same run prints FAIL with kind "none") |
 | Preview: PDF and video | **Decided: no native renderer, open in the default app instead** | nothing (action not built) |
 | Download one file | Same | probe:--save-probe (uploads 64 KiB of its own, presses that row, checks the bytes in Downloads, presses again and finds "name (2).ext" with the first file intact), test:a_name_from_the_server_cannot_climb_out_of_the_downloads_folder, test:a_second_file_with_the_same_name_does_not_replace_the_first |
 | Selection bar: count, share, move, trash | Same | probe:--select-probe, pic:select-1280.png |

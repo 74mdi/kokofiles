@@ -398,7 +398,32 @@ export component SheetOverlay inherits Rectangle {
                         height: 260px;
                         image-fit: contain;
                     }
-                    if (State.preview-kind != "image") : Text {
+                    // Text is the one type the web previews by reading it: a mono block
+                    // on the second surface, capped so the sheet's buttons stay where they
+                    // are. It scrolls rather than growing the sheet to the size of the file.
+                    if (State.preview-kind == "text") : Rectangle {
+                        background: Theme.surface2;
+                        border-radius: Theme.radius;
+                        height: 320px;
+                        clip: true;
+                        Flickable {
+                            width: 100%;
+                            height: 100%;
+                            content-width: self.width;
+                            content-height: block.preferred-height + 24px;
+                            block := VerticalLayout {
+                                padding: 12px;
+                                MonoText {
+                                    text: State.preview-text;
+                                    font-size: 12px;
+                                    vertical-alignment: top;
+                                    horizontal-alignment: left;
+                                    wrap: no-wrap;
+                                }
+                            }
+                        }
+                    }
+                    if (State.preview-kind != "image" && State.preview-kind != "text") : Text {
                         text: "No preview for this type. Download it instead.";
                         font-family: Theme.font-ui;
                         font-size: 13px;
