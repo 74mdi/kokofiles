@@ -485,11 +485,11 @@ Two rules that came from real mistakes, and the reason the guard exists:
 ## Running against a server that answers slowly
 
 A slow answer is its own screen: what the window shows while a request is in flight is not
-visible in any of the fast-server frames. `/downloads/slow_server.py <seconds>` is a proxy that
+visible in any of the fast-server frames. `scripts/slow-server.py <seconds>` is a proxy that
 accepts the connection and sleeps that long before every response, forwarding to the dev server
 on 8787. Point the client at it and use any probe:
 
-    (python3 /downloads/slow_server.py 3 &) ; sleep 2
+    (python3 scripts/slow-server.py 3 &) ; sleep 2
     HOME=/tmp/kfhome-slow xvfb-run -a kfiles-desktop --server http://127.0.0.1:8799 --search-probe /tmp/stall
 
 The session file is per server, so copy the signed-in `~/.config/kfiles/session.json` into the

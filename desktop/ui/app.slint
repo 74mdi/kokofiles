@@ -130,7 +130,11 @@ component Rail inherits Rectangle {
                     // failed" without saying it. The rail says it once, quietly.
                     if (!Theme.compact-rail) : Label { text: "STORAGE"; }
                     if (!Theme.compact-rail && State.storage-summary != "") : MonoText { text: State.storage-summary; font-size: 12px; color: Theme.fg; }
-                    if (!Theme.compact-rail && State.storage-summary == "") : MonoText { text: "Storage unavailable"; font-size: 11px; }
+                    // An empty line under "STORAGE" is not the same fact as a failed
+                    // one. While the first request is still in flight the rail says it is
+                    // waiting; "unavailable" is kept for an answer that came back wrong.
+                    if (!Theme.compact-rail && State.storage-summary == "" && !State.storage-failed && (State.list-loading || State.load-error == "")) : MonoText { text: "Waiting for the server"; font-size: 11px; }
+                    if (!Theme.compact-rail && State.storage-summary == "" && (State.storage-failed || (!State.list-loading && State.load-error != ""))) : MonoText { text: "Storage unavailable"; font-size: 11px; }
                     if (!Theme.compact-rail && State.dedup-saved != "") : MonoText { text: State.dedup-saved; font-size: 11px; }
                     if (Theme.trove) : Progress { pct: State.stored-pct; }
                     if (Theme.trove && !Theme.compact-rail) : MonoText { text: State.storage-detail; font-size: 10px; }

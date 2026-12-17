@@ -171,8 +171,8 @@ are unproven states and missing probes, and they are the next batch's work.
 
 The client's own timing on a slow link is a screen a person can be stuck on, so it is checked
 with a server that accepts the connection and answers three seconds late
-(`/downloads/slow_server.py`, a proxy in front of a disposable dev server; the run is written
-up in `docs/RUNBOOK.md`).
+(`scripts/slow-server.py`, a proxy in front of a disposable dev server; the run is written up
+in `docs/RUNBOOK.md`).
 
 - **A saved session opens the app, not a sign-in form.** Before `2cbd285` the window drew the
   sign-in page for as long as the first request took, and again whenever that request failed
