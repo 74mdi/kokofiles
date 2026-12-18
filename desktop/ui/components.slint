@@ -596,7 +596,11 @@ export component LoadError inherits Rectangle {
     // font, and there is nothing to toggle. A detail that is a server's own words stays
     // behind the toggle. The files view's second line is the web's own sentence, and the
     // web does not hide it.
-    in property <bool> detail-behind-toggle: true;
+    // Inline by default. Files flipped this to false with a comment saying why - the line
+    // the toggle hid is the one that says what to do - and left every other view hiding
+    // it behind a "Details" button, so the same failure showed one line on Files and a
+    // button on Shares.
+    in property <bool> detail-behind-toggle: false;
     in-out property <bool> show-detail: false;
     // The web draws this state as a plain centred block: a 16 px title, a 13 px line under
     // it, one button, and no card around it. The card shape stays for the views that show a
