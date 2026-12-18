@@ -341,3 +341,13 @@ In this order, and each one is a check rather than a memory:
 - **A headline in English with library output under it is half a fix.** "HTTP 403 - Request
   failed (403)" under "The server didn't accept this session" says 403 twice and tells nobody
   anything; the detail line either names what the server said or is not there.
+- **The settings page takes the window's width, capped at the web's measure.** It was as
+  wide as its widest row - about 365 px - at every window size: ink stopped at x=616 of
+  1280, 452 of 900, 163 of 450, with two thirds of the window empty. Now the page takes the
+  page's width and stops at 880 px, the web's own `.kf-page-measure`: ink reaches 1157, 867
+  and 417 at those widths (`e4d7eda`, `0a08f3d`). His rule is his own words: "i dont want
+  emepty spaces in pages".
+- **One action, one button.** The wide actions row was in `settings.slint` twice, so every
+  button it draws appeared twice and the Sign out row's label sat between the two copies -
+  two Sign out buttons on one page (`3aacf6a`). The 450 width draws the narrow column, which
+  was never doubled: its frame has the same hash on both builds.
