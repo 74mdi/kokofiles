@@ -1002,6 +1002,7 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     if let Some(dir) = opts.download_probe.clone() {
         download_probe(&ui, &ctx, dir);
     }
+    #[cfg(debug_assertions)]
     if let Some((dir, file)) = opts.upload_probe.clone() {
         upload_probe(&ui, &ctx, dir, file);
     }
