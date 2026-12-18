@@ -231,3 +231,15 @@ in `docs/RUNBOOK.md`).
   saying the right thing. All thirteen toast sites and the move failure now go through the same
   sentence as the load error; the server's own words are untouched when it answered at all
   (`b97d706`, `a7acddd`). Before and after frames: `up6/80.png` and `up7/77.png`.
+- **A download says what it is doing, and the bar moves.** Pressing Download used to grey
+  out every button and say nothing until the file was done; the bytes also went through
+  memory as one body. The row now streams to disk and carries a line: "waiting / 0%" while
+  the request is out, then the percentage and the size, then "done", and a failed row keeps
+  its sentence. Walked through a proxy that delays a second and trickles the body -
+  `--download-probe DIR`, which uploads a 6 MB file of its own and presses Download on it:
+  13%, 25%, 38%, 50%, 63%, 75%, 88% "of 6.0 MB", then done. Frames: `dl4/68.png` at 63%.
+- **The Zip button says "Zipping..." only while it is zipping.** Its label was driven by the
+  shared busy flag every file action sets, so a download, an upload or a move made the
+  button claim an archive nobody asked for. It reads its own flag now; the disabling still
+  comes from the shared one. Before and after, same probe: `dl3/68.png` (a download at 50%,
+  the button reading "Zipping...") and `dl4/68.png` (63%, the button reading "Zip").
