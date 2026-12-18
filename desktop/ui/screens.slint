@@ -373,7 +373,9 @@ export component WebhooksPage inherits Rectangle {
                     Rectangle { y: parent.height - 1px; height: 1px; width: 100%; background: Theme.line; }
                 }
             }
-            HorizontalLayout {
+            // The error card above already says the page could not be loaded; a heading and
+            // a button with nothing under them said it a second time, silently.
+            if (State.load-error == "") : HorizontalLayout {
                 spacing: 8px;
                 Label { text: "OUTBOUND ENDPOINTS"; height: Theme.btn-height; horizontal-stretch: 1; }
                 Btn { text: "New endpoint"; clicked => { Logic.new-endpoint(); } }
@@ -526,7 +528,9 @@ component PairHelp inherits VerticalLayout {
     // Grouped, not elided: the whole point of this line is that a person reads it out and
     // compares it against the phone, so it wraps at spaces between the groups instead of
     // setting the page's minimum width and running off the edge. The digits are unchanged.
-    MonoText { text: "server fingerprint \{State.fingerprint-display}"; font-size: 11px; wrap: word-wrap; }
+    // A label with no value under it is the page saying "there is a fingerprint" and then
+    // showing nothing. With no fingerprint from the server there is no line at all.
+    if (State.fingerprint-display != "") : MonoText { text: "server fingerprint \{State.fingerprint-display}"; font-size: 11px; wrap: word-wrap; }
     if (!Theme.compact-table) : HorizontalLayout {
         spacing: 8px;
         alignment: start;
