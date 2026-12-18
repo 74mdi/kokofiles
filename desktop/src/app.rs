@@ -286,18 +286,6 @@ where
 /// What to say when something fails, and the detail to keep behind it. The runtime's
 /// own string ("io: Connection refused (os error 111)") is not a sentence to put in
 /// front of a person; it is evidence, and it goes behind a deliberate step.
-/// What a toast says. A connection failure keeps the short sentence ("The connection
-/// failed.", "The server did not answer in time."); a server that answered gets its own
-/// sentence from `explain`, because "Request failed (403)" is the library's phrasing and
-/// tells a person nothing about what to do.
-fn toast_text(err: &crate::api::ApiError) -> String {
-    if err.status == 0 {
-        human_detail(err)
-    } else {
-        explain(err).0
-    }
-}
-
 /// The detail line for a failure, in words rather than the HTTP library's settings.
 pub fn human_detail(err: &crate::api::ApiError) -> String {
     if err.status != 0 {
