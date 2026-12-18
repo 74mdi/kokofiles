@@ -4793,13 +4793,13 @@ fn drop_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                     before.set(state.get_uploads().row_count());
                     let mut transfer = slint::DataTransfer::default();
                     transfer.set_file_paths([file.clone()]);
-                    let accepted = logic.invoke_can_drop(&transfer);
+                    let accepted = logic.invoke_can_drop(transfer.clone());
                     lines.lock().expect("state").push(format!(
                         "{} a dropped file is accepted: {}",
                         if accepted { "ok" } else { "FAIL" },
                         accepted
                     ));
-                    logic.invoke_dropped_files(&transfer);
+                    logic.invoke_dropped_files(transfer);
                 }
                 1 => {
                     let rows: Vec<crate::UploadRow> = state.get_uploads().iter().collect();
@@ -4814,8 +4814,8 @@ fn drop_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                     ));
                     let mut transfer = slint::DataTransfer::default();
                     transfer.set_file_paths([folder.clone()]);
-                    let accepted = logic.invoke_can_drop(&transfer);
-                    logic.invoke_dropped_files(&transfer);
+                    let accepted = logic.invoke_can_drop(transfer.clone());
+                    logic.invoke_dropped_files(transfer);
                     let after: Vec<crate::UploadRow> = state.get_uploads().iter().collect();
                     lines.lock().expect("state").push(format!(
                         "{} a dropped folder is not uploaded: it was accepted {} and the strip is {} rows",
