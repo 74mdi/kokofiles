@@ -936,7 +936,7 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
         // KF_KEYS_LISTEN=1 makes it listen instead of pressing: real input then comes from
         // xdotool, so a key that never arrives can be blamed on the right thing.
         match std::env::var("KF_KEYS_LISTEN") {
-            Ok(v) if v == "1" => keys_listen(&ui, 25),
+            Ok(v) if v == "1" => keys_listen(&ui, dir, 25),
             _ => keys_probe(&ui, dir),
         }
     }
@@ -5663,7 +5663,9 @@ fn settings_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
 /// nothing itself. Real input comes from outside (xdotool), which is the only way to tell a
 /// broken app from a probe whose own dispatch never reaches the focused item.
 #[cfg(probes)]
-fn keys_listen(ui: &AppWindow, seconds: u64) {
+fn keys_listen(ui: &AppWindow, dir: PathBuf, seconds: u64) {
+    let _ = std::fs::create_dir_all(&dir);
+    let start = ui.global::<State>().get_grid();
     {
         let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::<String>::new()));
         let events = seen.clone();
@@ -5683,14 +5685,22 @@ fn keys_listen(ui: &AppWindow, seconds: u64) {
     let weak = ui.as_weak();
     let timer = std::rc::Rc::new(slint::Timer::default());
     let stopper = timer.clone();
+    let shot = std::rc::Rc::new(std::cell::Cell::new(false));
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(seconds);
     timer.start(
         slint::TimerMode::Repeated,
         std::time::Duration::from_millis(400),
         move || {
             let Some(ui) = weak.upgrade() else { return };
+            let now = ui.global::<State>().get_grid();
+            // A picture the moment the view changes. The log line says a key arrived; this
+            // says what it did, which is the part a key log cannot show.
+            if now != start && !shot.replace(true) {
+                shoot_list(&ui, &dir, "keys-grid.png");
+                println!("grid changed to: {}", now);
+            }
             if std::time::Instant::now() >= deadline {
-                println!("grid at the end: {}", ui.global::<State>().get_grid());
+                println!("grid at the end: {}", now);
                 stopper.stop();
                 slint::quit_event_loop().ok();
             }
@@ -5698,7 +5708,6 @@ fn keys_listen(ui: &AppWindow, seconds: u64) {
     );
 }
 
-#[cfg(probes)]
 fn keys_probe(ui: &AppWindow, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
