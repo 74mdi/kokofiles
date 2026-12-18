@@ -19,6 +19,11 @@ How long the window waits before it admits a server is not answering.
   behind it waited thirty more to learn the same thing. A design fetch that fails on the network
   now ends the attempt there.
 
+- **The line under the message is a sentence now.** A failure caused by the network used to
+  print the HTTP library's own setting name - "timeout: global" - directly under a sentence that
+  had already said what happened. It now says "The server did not answer in time." or "The
+  connection failed."
+
 ## How this was checked
 
 - With a server that accepts the connection and never answers (`scripts/slow-server.py -1`), and
