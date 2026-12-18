@@ -272,8 +272,20 @@ in `docs/RUNBOOK.md`).
   against `dead4/webhooks.png`.
 - **One page, one answer about whether the server is there.** With the load failed, Webhooks
   hid "New endpoint" while keeping "New token", and Shares kept "New link": the same page
-  disagreeing with itself. The rule is now the retry and nothing else that needs the server
-  (`d0877c4`). Frames: `dead4/webhooks.png` against `dead5/webhooks.png`.
+  disagreeing with itself (`d0877c4`). Frames: `dead4/webhooks.png` against
+  `dead5/webhooks.png`.
+
+  The rule, so the next page gets it the same way:
+
+  > Controls belonging to a part that loaded stay. Controls belonging to the part that failed
+  > go. A retry is not a control - it is the offer.
+
+  Two consequences worth naming. A page-level action whose only possible outcome is the
+  sentence already on screen is a second way of saying the same thing, so it goes with the
+  part that failed rather than staying to fail on press. And a composite page - Connect, with
+  its pairing card above and its device list below - is judged part by part: the card loaded,
+  so its "New code" stays; the list did not, so what belongs to it goes, and "Refresh devices"
+  stays because it is the retry under another name.
 - **While a request is out, the Files page is already honest**: skeleton rows, "Waiting for
   the server" in the rail, and no empty state claiming the folder is empty. Frame:
   `slow1/files.png` through the three-second proxy. No change made.
