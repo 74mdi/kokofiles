@@ -103,7 +103,7 @@ component Rail inherits Rectangle {
 
         VerticalLayout {
             spacing: 2px;
-            RailLink { text: "Files"; icon: @image-url("../assets/icons/files.svg"); current: State.view == View.files; clicked => { Logic.navigate(View.files); } }
+            RailLink { text: "Files"; icon: @image-url("../assets/icons/files.svg"); current: State.view == View.files; clicked => { Logic.files-root(); } }
             RailLink { text: "Shares"; icon: @image-url("../assets/icons/share.svg"); current: State.view == View.shares; clicked => { Logic.navigate(View.shares); } }
             RailLink { text: "Webhooks"; icon: @image-url("../assets/icons/webhook.svg"); current: State.view == View.webhooks; clicked => { Logic.navigate(View.webhooks); } }
             RailLink { text: "Connect phone"; icon: @image-url("../assets/icons/phone.svg"); current: State.view == View.connect; clicked => { Logic.navigate(View.connect); } }

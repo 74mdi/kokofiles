@@ -350,6 +350,10 @@ export global State {
 
 export global Logic {
     callback navigate(View);
+    // The rail's Files item. It goes to the files root, as the web's own link does: a
+    // failed folder used to stay on screen whatever the rail said, so the only way out of
+    // the error was a retry that could not succeed.
+    callback files-root();
     callback sign-in();
     callback sign-out();
     callback refresh();

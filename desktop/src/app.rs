@@ -1312,6 +1312,25 @@ fn wire(ui: &AppWindow, ctx: &Arc<Ctx>) {
     {
         let ui = ui.clone_strong();
         let ctx = ctx.clone();
+        logic.on_files_root(move || {
+            // The rail's Files is the way out of a folder that will not load: it goes to the
+            // root, clears the search, and loads, so the screen cannot trap a person on a
+            // folder that no longer exists.
+            *ctx.path.lock().expect("state") = "/".to_string();
+            *ctx.sel.lock().expect("state") = HashSet::new();
+            *ctx.query.lock().expect("state") = String::new();
+            {
+                let state = ui.global::<State>();
+                state.set_query("".into());
+                state.set_view(crate::slint_generatedAppWindow::View::Files);
+            }
+            load_view(&ui, &ctx);
+        });
+    }
+
+    {
+        let ui = ui.clone_strong();
+        let ctx = ctx.clone();
         logic.on_sign_out(move || {
             let api = ctx.api.clone();
             let ctx2 = ctx.clone();
@@ -2411,9 +2430,13 @@ fn error_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                             summary.is_empty(),
                             summary
                         ));
-                        before.set(LOAD_VIEW_CALLS.load(std::sync::atomic::Ordering::Relaxed));
-                        ui.global::<Logic>().invoke_refresh();
-                        step.set(1);
+                        // Before the retry: the rail has to be a way out of this screen.
+                        // With the toolbar and the header's actions gone, Files in the rail
+                        // is the only other thing to press, and a folder that is really
+                        // deleted would make a retry fail forever.
+                        ui.global::<Logic>().invoke_files_root();
+                        step.set(10);
+                        ticks.set(0);
                     } else if ticks.get() > 40 {
                         lines.borrow_mut().push(format!(
                             "FAIL no load error appeared against a server that is not there ({} ticks)",
@@ -2422,6 +2445,41 @@ fn error_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                         step.set(9);
                     }
                     ticks.set(ticks.get() + 1);
+                }
+                10 => {
+                    ticks.set(ticks.get() + 1);
+                    let err = state.get_load_error().to_string();
+                    let path = state.get_path().to_string();
+                    if (err.is_empty() && path == "/") || ticks.get() > 20 {
+                        lines.borrow_mut().push(format!(
+                            "{} Files in the rail leaves the failed folder for the root: error {:?}, path {:?}",
+                            if err.is_empty() && path == "/" { "ok" } else { "FAIL" },
+                            err,
+                            path
+                        ));
+                        // Back to the failed folder, so the retry steps below still test
+                        // what they were written for.
+                        ui.global::<Logic>()
+                            .invoke_open_folder(format!("/{folder_name}").into());
+                        step.set(11);
+                        ticks.set(0);
+                    }
+                }
+                11 => {
+                    ui.global::<Logic>()
+                        .invoke_navigate(crate::slint_generatedAppWindow::View::Trash);
+                    ui.global::<Logic>()
+                        .invoke_navigate(crate::slint_generatedAppWindow::View::Files);
+                    ticks.set(0);
+                    step.set(12);
+                }
+                12 => {
+                    ticks.set(ticks.get() + 1);
+                    if !state.get_load_error().to_string().is_empty() || ticks.get() > 20 {
+                        before.set(LOAD_VIEW_CALLS.load(std::sync::atomic::Ordering::Relaxed));
+                        ui.global::<Logic>().invoke_refresh();
+                        step.set(1);
+                    }
                 }
                 1 => {
                     // A 404 comes back faster than this timer, so the loading flag can rise
