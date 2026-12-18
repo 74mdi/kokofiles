@@ -321,3 +321,13 @@ In this order, and each one is a check rather than a memory:
   field was the one being drawn). Shares, Trash, Webhooks and the share sheet look right at
   450; the rect check's single "problem" on those views there is a coverage complaint from
   the lists still being skeletons, not a layout fault.
+- **A server that refuses is not a missing folder.** With a stub answering 403 to everything
+  (`KF_STUB_STATUS`), the Files page read "This folder could not be loaded" with "HTTP 403 -
+  Request failed (403)" under it and the toast read "Request failed (403)". Only 404 keeps
+  the folder sentence now; every other failure uses its own, and toasts take that sentence
+  rather than the HTTP library's phrasing, while a connection failure keeps the short one
+  (`7b9f8a7`). Frames: `r403/files.png` against `r403b/files.png`.
+- **A probe does not fail a step it never tried.** `--account-probe` signs back in with
+  `KFILES_PROBE_PASSWORD`; run without it, it reported FAIL for a step it could not attempt.
+  It says it skipped the step (`b997175`). Sign out itself is now marked **seen** in
+  `docs/DESKTOP-AUDIT.md` on the strength of the two lines that probe prints (`8469c70`).
