@@ -5669,6 +5669,7 @@ fn keys_probe(ui: &AppWindow, dir: PathBuf) {
     let lines: std::rc::Rc<std::cell::RefCell<Vec<String>>> =
         std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
     let failures = std::rc::Rc::new(std::cell::Cell::new(0usize));
+    let grid_before = std::cell::Cell::new(false);
     let timer = std::rc::Rc::new(slint::Timer::default());
     let stopper = timer.clone();
     let escape = |ui: &AppWindow| {
@@ -5823,6 +5824,57 @@ fn keys_probe(ui: &AppWindow, dir: PathBuf) {
                     lines
                         .borrow_mut()
                         .push(format!("order: {}", order.join(" -> ")));
+                }
+                10 => {
+                    // Press Enter on a control that changes something visible. The grid
+                    // toggle is the one control whose effect is readable from state without
+                    // a server, so the key press is proven rather than assumed.
+                    grid_before.set(state.get_grid());
+                    let target = "Show as a grid".to_string();
+                    let mut found = false;
+                    for _ in 0..16 {
+                        ui.window()
+                            .dispatch_event(slint::platform::WindowEvent::KeyPressed {
+                                text: "\t".into(),
+                            });
+                        let last = focused.borrow().last().cloned().unwrap_or_default();
+                        if last == target || last == "Show as a list" {
+                            found = true;
+                            break;
+                        }
+                    }
+                    record(found, format!("tab reached the grid toggle: {}", found));
+                    ui.window()
+                        .dispatch_event(slint::platform::WindowEvent::KeyPressed {
+                            text: "\u{000a}".into(),
+                        });
+                }
+                11 => {
+                    let after = state.get_grid();
+                    record(
+                        after != grid_before.get(),
+                        format!(
+                            "Enter on the grid toggle changed it: {} -> {}",
+                            grid_before.get(),
+                            after
+                        ),
+                    );
+                    grid_before.set(after);
+                    ui.window()
+                        .dispatch_event(slint::platform::WindowEvent::KeyPressed {
+                            text: " ".into(),
+                        });
+                }
+                12 => {
+                    let after = state.get_grid();
+                    record(
+                        after != grid_before.get(),
+                        format!(
+                            "Space on the grid toggle changed it back: {} -> {}",
+                            grid_before.get(),
+                            after
+                        ),
+                    );
                 }
                 _ => {
                     let mut text = lines.borrow().join("\n");
