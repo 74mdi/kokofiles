@@ -286,6 +286,18 @@ where
 /// What to say when something fails, and the detail to keep behind it. The runtime's
 /// own string ("io: Connection refused (os error 111)") is not a sentence to put in
 /// front of a person; it is evidence, and it goes behind a deliberate step.
+/// What a toast says. A connection failure keeps the short sentence ("The connection
+/// failed.", "The server did not answer in time."); a server that answered gets its own
+/// sentence from `explain`, because "Request failed (403)" is the library's phrasing and
+/// tells a person nothing about what to do.
+fn toast_text(err: &crate::api::ApiError) -> String {
+    if err.status == 0 {
+        human_detail(err)
+    } else {
+        explain(err).0
+    }
+}
+
 /// The detail line for a failure, in words rather than the HTTP library's settings.
 pub fn human_detail(err: &crate::api::ApiError) -> String {
     if err.status != 0 {
@@ -659,7 +671,7 @@ fn refresh_files(ui: &AppWindow, ctx: &Arc<Ctx>) {
                     apply_me(ui, &ctx, &me);
                     apply_listing(ui, &ctx, &listing);
                 }
-                Err(err) => toast(ui, &ctx, &human_detail(&err), true),
+                Err(err) => toast(ui, &ctx, &toast_text(&err), true),
             }
         },
     );
@@ -8333,19 +8345,12 @@ fn load_view(ui: &AppWindow, ctx: &Arc<Ctx>) {
                                 "That folder is not there".to_string(),
                                 "It may have been moved or deleted.".to_string(),
                             )
-                        } else if err.status == 0 {
-                            // Nothing answered. The page used to say "This folder could not
-                            // be loaded", which blames the folder for a dead server - and
-                            // the toast underneath it was already saying the truth.
-                            explain(&err)
                         } else {
-                            // "Could not load this folder" under "This folder could not be
-                            // loaded" told a person the same thing twice; the second line
-                            // is where the server's own answer belongs.
-                            (
-                                "This folder could not be loaded".to_string(),
-                                explain(&err).1,
-                            )
+                            // Everything else - a dead server, a refused session, a server
+                            // that broke - has a sentence of its own, and "This folder
+                            // could not be loaded" was overriding all of them: a 403 read
+                            // as a missing folder with "HTTP 403" under it.
+                            explain(&err)
                         }
                     } else {
                         explain(&err)
