@@ -243,3 +243,10 @@ in `docs/RUNBOOK.md`).
   button claim an archive nobody asked for. It reads its own flag now; the disabling still
   comes from the shared one. Before and after, same probe: `dl3/68.png` (a download at 50%,
   the button reading "Zipping...") and `dl4/68.png` (63%, the button reading "Zip").
+- **A search says it is still out.** Typing starts a listing request a quarter-second after
+  the last key, and until it answers the list still shows the rows for the older query.
+  The toolbar reads "Searching…" beside the field while one is in flight and drops it when
+  the answer lands (`372267d`). Frame: `sp1/search-no-results.png`, the probe through the
+  three-second proxy. Two gaps, both real: below 400 px the toolbar splits and there is no
+  room for the label, and a search that fails leaves the older rows in place with a toast
+  rather than marking the rows as belonging to a previous query.
