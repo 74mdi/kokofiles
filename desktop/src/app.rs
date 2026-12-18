@@ -9641,19 +9641,29 @@ fn wire_rest(ui: &AppWindow, ctx: &Arc<Ctx>) {
         let ui = ui.clone_strong();
         let ctx = ctx.clone();
         logic.on_new_pair_code(move || {
+            // Counted through a slow server: two presses made two pairing codes, and the
+            // second is the one on screen, so the first was a code nobody ever saw. One at
+            // a time, with the same in-flight flag the files page uses.
+            if ui.global::<State>().get_file_busy() {
+                return;
+            }
+            ui.global::<State>().set_file_busy(true);
             let api = ctx.api.clone();
             let ctx2 = ctx.clone();
             spawn(
                 &ui,
                 move || api.pair_qr(),
-                move |ui, result| match result {
-                    Ok(qr) => {
-                        let fingerprint = ui.global::<State>().get_fingerprint().to_string();
-                        let devices: Vec<Device> = Vec::new();
-                        apply_connect(ui, &qr, &devices, &fingerprint);
-                        load_view(ui, &ctx2);
+                move |ui, result| {
+                    ui.global::<State>().set_file_busy(false);
+                    match result {
+                        Ok(qr) => {
+                            let fingerprint = ui.global::<State>().get_fingerprint().to_string();
+                            let devices: Vec<Device> = Vec::new();
+                            apply_connect(ui, &qr, &devices, &fingerprint);
+                            load_view(ui, &ctx2);
+                        }
+                        Err(err) => toast(ui, &ctx2, &err.message, true),
                     }
-                    Err(err) => toast(ui, &ctx2, &err.message, true),
                 },
             );
         });
