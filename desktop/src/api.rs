@@ -915,6 +915,19 @@ impl Api {
         self.get_whole_file(&format!("/api/files/{}", encode(id)))
     }
 
+    /// One file's bytes written straight to disk, reporting how much has landed. The
+    /// whole-file `download` above reads the body into memory and says nothing until it
+    /// is done, which for a large file over a slow link is a greyed button and a window
+    /// that looks stuck; this is the same stream the zip download already uses.
+    pub fn download_file_to_file(
+        &self,
+        id: &str,
+        target: &std::path::Path,
+        progress: &mut dyn FnMut(u64, Option<u64>),
+    ) -> Result<u64> {
+        self.download_path_to_file(&format!("/api/files/{}", encode(id)), target, progress)
+    }
+
     /// A download whose address is the endpoint itself, not a file id. Export all and
     /// Backup all used `download()`, which builds `/api/files/{id}`, so they were
     /// asking for `/api/files/%2Fapi%2Fsettings%2Fexport-all` and getting a 404.

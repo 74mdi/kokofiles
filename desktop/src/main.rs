@@ -130,6 +130,8 @@ fn main() {
     #[cfg(debug_assertions)]
     let mut upload_probe: Option<(PathBuf, PathBuf)> = None;
     #[cfg(debug_assertions)]
+    let mut download_probe: Option<PathBuf> = None;
+    #[cfg(debug_assertions)]
     let mut resume_probe: Option<PathBuf> = None;
     #[cfg(debug_assertions)]
     let mut zip_probe: Option<(PathBuf, String)> = None;
@@ -274,6 +276,10 @@ fn main() {
                     upload_probe = Some((dir, file));
                 }
             }
+            // Review tool: upload a file of its own, download it, and capture the strip
+            // while the bytes are moving.
+            #[cfg(debug_assertions)]
+            "--download-probe" => download_probe = args.next().map(PathBuf::from),
             #[cfg(debug_assertions)]
             "--path" => remote = args.next().unwrap_or_else(|| "/".into()),
             // The window a screenshot is taken at: most layout defects only show up
@@ -442,6 +448,8 @@ fn main() {
         move_probe,
         #[cfg(debug_assertions)]
         upload_probe,
+        #[cfg(debug_assertions)]
+        download_probe,
     }) {
         eprintln!("kfiles-desktop: {}", err);
         std::process::exit(1);

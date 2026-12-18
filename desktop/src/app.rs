@@ -189,6 +189,11 @@ pub struct Options {
     /// code computes can be seen rather than assumed.
     #[cfg(debug_assertions)]
     pub upload_probe: Option<(PathBuf, PathBuf)>,
+    /// Upload a file this probe makes, then download it through the client's own path and
+    /// capture the strip while the bytes are moving: a download used to grey out every
+    /// button and say nothing at all until it was over.
+    #[cfg(debug_assertions)]
+    pub download_probe: Option<PathBuf>,
 }
 
 struct Ctx {
@@ -986,6 +991,9 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
         refuse_probe(&ui, dir);
     }
     #[cfg(debug_assertions)]
+    if let Some(dir) = opts.download_probe.clone() {
+        download_probe(&ui, &ctx, dir);
+    }
     if let Some((dir, file)) = opts.upload_probe.clone() {
         upload_probe(&ui, &ctx, dir, file);
     }
@@ -1308,6 +1316,93 @@ fn initial_load(ui: &AppWindow, ctx: &Arc<Ctx>, resume_from_disk: bool) {
 /// 400 ms while it runs. This is the proof for the upload strip: real bytes, real
 /// progress, the window's own pixels.
 #[cfg(debug_assertions)]
+/// Uploads a file of its own, then downloads it through the client's own path and
+/// photographs the strip while the bytes move, printing the row at every shot. Before
+/// this the download path read the whole body into memory and said nothing until it was
+/// over: every button greyed out and the window looked stuck.
+#[cfg(debug_assertions)]
+fn download_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
+    let _ = std::fs::create_dir_all(&dir);
+    let weak = ui.as_weak();
+    let ctx = ctx.clone();
+    let step = std::cell::Cell::new(0usize);
+    let started = std::cell::Cell::new(false);
+    let pressed = std::cell::Cell::new(false);
+    let made: Arc<Mutex<(String, String)>> = Arc::new(Mutex::new((String::new(), String::new())));
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    let name = format!("download-probe-{stamp}.bin");
+    let shots = dir.clone();
+    let timer = std::rc::Rc::new(slint::Timer::default());
+    let stopper = timer.clone();
+    timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(400),
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let n = step.get();
+            if !started.get() {
+                started.set(true);
+                let api = ctx.api.clone();
+                let made = made.clone();
+                let local = shots.join(&name);
+                let remote = name.clone();
+                std::thread::spawn(move || {
+                    // 6 MiB with a shape, so the transfer lasts long enough to be seen and
+                    // a truncated download cannot pass by matching a short file.
+                    let bytes: Vec<u8> =
+                        (0..6 * 1024 * 1024usize).map(|i| (i % 241) as u8).collect();
+                    if std::fs::write(&local, &bytes).is_err() {
+                        return;
+                    }
+                    let mut tick = |_f: f64| {};
+                    if let Ok(report) = api.upload_file(&local, "/", &mut tick) {
+                        let mut m = made.lock().expect("state");
+                        m.0 = report.id.clone();
+                        m.1 = remote;
+                    }
+                });
+            }
+            let (id, remote) = {
+                let m = made.lock().expect("state");
+                (m.0.clone(), m.1.clone())
+            };
+            if !id.is_empty() && !pressed.get() {
+                pressed.set(true);
+                save_download(&ui, &ctx, &id, &remote);
+            }
+            if let Ok(buffer) = ui.window().take_snapshot() {
+                if let Some(image) = image::RgbaImage::from_raw(
+                    buffer.width(),
+                    buffer.height(),
+                    buffer.as_bytes().to_vec(),
+                ) {
+                    let _ = image.save(dir.join(format!("{:02}.png", n)));
+                }
+            }
+            let rows = ui.global::<State>().get_uploads();
+            if let Some(row) = rows.row_data(rows.row_count().saturating_sub(1)) {
+                eprintln!(
+                    "download probe: {:>5.1}s {} / {} / {}%",
+                    (n as f64) * 0.4,
+                    row.name,
+                    row.detail,
+                    row.pct
+                );
+            }
+            step.set(n + 1);
+            // Sixteen seconds: long enough for the whole file to land through the slow
+            // proxy and for the row to go, not only long enough to see it start.
+            if n + 1 >= 40 {
+                stopper.stop();
+                slint::quit_event_loop().ok();
+            }
+        },
+    );
+}
+
 fn upload_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf, file: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
@@ -8697,37 +8792,133 @@ fn zip_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: String, name: String) {
     });
 }
 
+/// Takes a finished row out of the transfer strip a moment after it is done, the way a
+/// finished upload goes: the strip is for work in flight, and a row that stays at "done"
+/// for the rest of the session is clutter. A row that failed stays, so its sentence can
+/// be read.
+fn clear_strip_later(ui: &AppWindow, index: usize) {
+    let weak = ui.as_weak();
+    let timer = std::rc::Rc::new(slint::Timer::default());
+    let stopper = timer.clone();
+    timer.start(
+        slint::TimerMode::SingleShot,
+        std::time::Duration::from_millis(1200),
+        move || {
+            stopper.stop();
+            if let Some(ui) = weak.upgrade() {
+                let state = ui.global::<State>();
+                let rows: Vec<crate::UploadRow> = state
+                    .get_uploads()
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, row)| *i != index || row.state.as_str() != "done")
+                    .map(|(_, row)| row)
+                    .collect();
+                state.set_uploads(ModelRc::new(VecModel::from(rows)));
+            }
+        },
+    );
+    std::mem::forget(timer);
+}
+
 fn save_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: &str, name: &str) {
     if ui.global::<State>().get_file_busy() {
         return;
     }
-    ui.global::<State>().set_file_busy(true);
+    let state = ui.global::<State>();
+    state.set_file_busy(true);
+    // A download is bytes on the wire, the same as an upload, so it gets a line in the
+    // same strip: a greyed button and a silent window is the client knowing something
+    // and not saying it. The row is appended rather than replacing the strip, so a
+    // download started under a finished upload does not wipe that upload's line.
+    let mut rows: Vec<crate::UploadRow> = state.get_uploads().iter().collect();
+    let index = rows.len();
+    rows.push(crate::UploadRow {
+        name: name.into(),
+        detail: "waiting".into(),
+        pct: 0,
+        state: "sending".into(),
+    });
+    state.set_uploads(ModelRc::new(VecModel::from(rows)));
+
     let api = ctx.api.clone();
     let ctx = ctx.clone();
     let id = id.to_string();
-    let name = name.to_string();
-    spawn(
-        ui,
-        move || {
-            let bytes = api.download(&id)?;
-            let dir = downloads_dir();
-            let _ = std::fs::create_dir_all(&dir);
-            let target = free_path(&dir, &safe_file_name(&name));
-            std::fs::write(&target, bytes).map_err(|err| crate::api::ApiError {
-                status: 0,
-                code: "write".into(),
-                message: err.to_string(),
-            })?;
-            Ok::<_, crate::api::ApiError>(target)
-        },
-        move |ui, result| {
-            ui.global::<State>().set_file_busy(false);
-            match result {
-                Ok(path) => toast(ui, &ctx, &format!("Saved to {}", path.display()), false),
-                Err(err) => toast(ui, &ctx, &human_detail(&err), true),
+    let display = name.to_string();
+    let weak = ui.as_weak();
+    std::thread::spawn(move || {
+        let dir = downloads_dir();
+        let target = free_path(&dir, &safe_file_name(&display));
+        let weak_progress = weak.clone();
+        let mut progress = move |done: u64, total: Option<u64>| {
+            let _ = slint::invoke_from_event_loop({
+                let weak = weak_progress.clone();
+                move || {
+                    if let Some(ui) = weak.upgrade() {
+                        let state = ui.global::<State>();
+                        let mut rows: Vec<crate::UploadRow> = state.get_uploads().iter().collect();
+                        if let Some(row) = rows.get_mut(index) {
+                            row.state = "sending".into();
+                            match total {
+                                Some(total) if total > 0 => {
+                                    let pct = (done as f64 / total as f64 * 100.0).min(100.0);
+                                    row.pct = pct.round() as i32;
+                                    row.detail = format!(
+                                        "{}% of {}",
+                                        pct.round() as i64,
+                                        format_bytes(total as f64)
+                                    )
+                                    .into();
+                                }
+                                // No length from the server: say how much has landed
+                                // rather than draw a bar stuck at zero.
+                                _ => {
+                                    row.pct = -1;
+                                    row.detail =
+                                        format!("{} so far", format_bytes(done as f64)).into();
+                                }
+                            }
+                        }
+                        state.set_uploads(ModelRc::new(VecModel::from(rows)));
+                    }
+                }
+            });
+        };
+        let result = api.download_file_to_file(&id, &target, &mut progress);
+        let _ = slint::invoke_from_event_loop({
+            let weak = weak.clone();
+            let ctx = ctx.clone();
+            move || {
+                if let Some(ui) = weak.upgrade() {
+                    let state = ui.global::<State>();
+                    state.set_file_busy(false);
+                    let mut rows: Vec<crate::UploadRow> = state.get_uploads().iter().collect();
+                    if let Some(row) = rows.get_mut(index) {
+                        match &result {
+                            Ok(_) => {
+                                row.state = "done".into();
+                                row.detail = "done".into();
+                                row.pct = 100;
+                            }
+                            Err(err) => {
+                                row.state = "error".into();
+                                row.pct = -1;
+                                row.detail = human_detail(err).into();
+                            }
+                        }
+                    }
+                    state.set_uploads(ModelRc::new(VecModel::from(rows)));
+                    match result {
+                        Ok(_) => {
+                            toast(&ui, &ctx, &format!("Saved to {}", target.display()), false);
+                            clear_strip_later(&ui, index);
+                        }
+                        Err(err) => toast(&ui, &ctx, &human_detail(&err), true),
+                    }
+                }
             }
-        },
-    );
+        });
+    });
 }
 
 fn row_at(ui: &AppWindow, index: i32) -> Option<crate::FileItem> {
