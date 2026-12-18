@@ -677,7 +677,18 @@ fn refresh_files(ui: &AppWindow, ctx: &Arc<Ctx>) {
                     apply_me(ui, &ctx, &me);
                     apply_listing(ui, &ctx, &listing);
                 }
-                Err(err) => toast(ui, &ctx, &toast_text(&err), true),
+                Err(err) => {
+                    // A failure that lands on the page does not also need a toast: the
+                    // same sentence twice on one screen is the same news twice. The page
+                    // carries it, and Try again is what the person reaches for.
+                    if ui.global::<State>().get_load_error().is_empty() {
+                        let (sentence, detail) = explain(&err);
+                        let state = ui.global::<State>();
+                        state.set_load_error(sentence.into());
+                        state.set_load_error_detail(detail.into());
+                        state.set_list_loading(false);
+                    }
+                }
             }
         },
     );
