@@ -5836,13 +5836,13 @@ fn keys_probe(ui: &AppWindow, dir: PathBuf) {
                                 text: "\t".into(),
                             });
                         tabs.set(tabs.get() + 1);
-                        // The events carry a prefix: a blur is not a control reached.
-                        let last = focused
-                            .borrow()
-                            .last()
-                            .and_then(|line| line.strip_prefix("focus:").map(|n| n.to_string()))
-                            .unwrap_or_default();
-                        if last == "Show as a grid" || last == "Show as a list" {
+                        // Any control focused since the search began, not the newest event:
+                        // a blur arrives after the focus it follows, so the last line is
+                        // often a blur.
+                        let reached = focused.borrow().iter().any(|line| {
+                            line == "focus:Show as a grid" || line == "focus:Show as a list"
+                        });
+                        if reached {
                             found_toggle.set(true);
                         } else if tabs.get() >= 20 {
                             record(
