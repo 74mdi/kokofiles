@@ -646,7 +646,7 @@ fn refresh_files(ui: &AppWindow, ctx: &Arc<Ctx>) {
                     apply_me(ui, &ctx, &me);
                     apply_listing(ui, &ctx, &listing);
                 }
-                Err(err) => toast(ui, &ctx, &err.message, true),
+                Err(err) => toast(ui, &ctx, &human_detail(&err), true),
             }
         },
     );
@@ -1195,7 +1195,7 @@ fn wire(ui: &AppWindow, ctx: &Arc<Ctx>) {
                 move || api.save_settings(&serde_json::json!({ "design": design.to_string() })),
                 move |ui, result| match result {
                     Ok(()) => refresh_files(ui, &ctx2),
-                    Err(err) => toast(ui, &ctx2, &err.message, true),
+                    Err(err) => toast(ui, &ctx2, &human_detail(&err), true),
                 },
             );
         });
@@ -8689,7 +8689,7 @@ fn zip_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: String, name: String) {
                     }
                     Err(err) => {
                         state.set_uploads(done(err.message.clone(), -1, "error"));
-                        toast(&ui, &ctx, &err.message, true);
+                        toast(&ui, &ctx, &human_detail(&err), true);
                     }
                 }
             }
@@ -8724,7 +8724,7 @@ fn save_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: &str, name: &str) {
             ui.global::<State>().set_file_busy(false);
             match result {
                 Ok(path) => toast(ui, &ctx, &format!("Saved to {}", path.display()), false),
-                Err(err) => toast(ui, &ctx, &err.message, true),
+                Err(err) => toast(ui, &ctx, &human_detail(&err), true),
             }
         },
     );
@@ -8782,7 +8782,7 @@ fn save_setting(ui: &AppWindow, ctx: &Arc<Ctx>, key: &str, value: String) {
         move || api.save_settings(&serde_json::json!({ key: value })),
         move |ui, result| match result {
             Ok(()) => load_view(ui, &ctx),
-            Err(err) => toast(ui, &ctx, &err.message, true),
+            Err(err) => toast(ui, &ctx, &human_detail(&err), true),
         },
     );
 }
@@ -9043,7 +9043,7 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
                 ui.global::<State>()
                     .set_trash_notice(err.message.clone().into());
             } else {
-                toast(ui, &ctx, &err.message, true);
+                toast(ui, &ctx, &human_detail(&err), true);
             }
         }
     });
@@ -9533,7 +9533,7 @@ fn wire_actions(ui: &AppWindow, ctx: &Arc<Ctx>) {
                 move || api.set_token_enabled(&id, enabled),
                 move |ui, result| match result {
                     Ok(()) => load_view(ui, &ctx2),
-                    Err(err) => toast(ui, &ctx2, &err.message, true),
+                    Err(err) => toast(ui, &ctx2, &human_detail(&err), true),
                 },
             );
         });
@@ -9602,7 +9602,7 @@ fn wire_actions(ui: &AppWindow, ctx: &Arc<Ctx>) {
                         state.set_logs(ModelRc::new(VecModel::from(rows)));
                         state.set_logs_open(true);
                     }
-                    Err(err) => toast(ui, &ctx2, &err.message, true),
+                    Err(err) => toast(ui, &ctx2, &human_detail(&err), true),
                 },
             );
         });
@@ -9648,7 +9648,7 @@ fn wire_actions(ui: &AppWindow, ctx: &Arc<Ctx>) {
                 move || api.test_endpoint(&id),
                 move |ui, result| match result {
                     Ok(()) => toast(ui, &ctx2, "Test event sent", false),
-                    Err(err) => toast(ui, &ctx2, &err.message, true),
+                    Err(err) => toast(ui, &ctx2, &human_detail(&err), true),
                 },
             );
         });
@@ -9715,7 +9715,7 @@ fn wire_actions(ui: &AppWindow, ctx: &Arc<Ctx>) {
                         state.set_logs(ModelRc::new(VecModel::from(rows)));
                         state.set_logs_open(true);
                     }
-                    Err(err) => toast(ui, &ctx2, &err.message, true),
+                    Err(err) => toast(ui, &ctx2, &human_detail(&err), true),
                 },
             );
         });
@@ -9756,7 +9756,7 @@ fn wire_rest(ui: &AppWindow, ctx: &Arc<Ctx>) {
                             apply_connect(ui, &qr, &devices, &fingerprint);
                             load_view(ui, &ctx2);
                         }
-                        Err(err) => toast(ui, &ctx2, &err.message, true),
+                        Err(err) => toast(ui, &ctx2, &human_detail(&err), true),
                     }
                 },
             );
@@ -9817,7 +9817,7 @@ fn wire_rest(ui: &AppWindow, ctx: &Arc<Ctx>) {
                             toast(ui, &ctx2, "Restored", false);
                             load_view(ui, &ctx2);
                         }
-                        Err(err) => toast(ui, &ctx2, &err.message, true),
+                        Err(err) => toast(ui, &ctx2, &human_detail(&err), true),
                     }
                 },
             );
@@ -10013,7 +10013,7 @@ fn wire_rest(ui: &AppWindow, ctx: &Arc<Ctx>) {
                         }
                         Err(err) => toast(ui, &ctx2, &err, true),
                     },
-                    Err(err) => toast(ui, &ctx2, &err.message, true),
+                    Err(err) => toast(ui, &ctx2, &human_detail(&err), true),
                 },
             );
         });
