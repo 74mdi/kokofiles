@@ -8663,6 +8663,7 @@ impl Drop for FileBusy {
         let _ = slint::invoke_from_event_loop(move || {
             if let Some(ui) = weak.upgrade() {
                 ui.global::<State>().set_file_busy(false);
+                ui.global::<State>().set_zip_busy(false);
             }
         });
     }
@@ -8675,6 +8676,7 @@ fn zip_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: String, name: String) {
         return;
     }
     ui.global::<State>().set_file_busy(true);
+    ui.global::<State>().set_zip_busy(true);
     let file = if name.is_empty() {
         "files.zip".to_string()
     } else {

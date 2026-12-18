@@ -396,7 +396,7 @@ component FilesPage inherits Rectangle {
                 // Below 400 the words go, like Folder and Upload: sort's 132 plus the two
                 // square buttons is 216 in a 232 px column, and a labelled Zip pushed both
                 // it and the view toggle past the window edge.
-                text: State.win-w <= 400px ? "" : (State.file-busy ? "Zipping..." : "Zip");
+                text: State.win-w <= 400px ? "" : (State.zip-busy ? "Zipping..." : "Zip");
                 accessible-name: "Download this folder as a zip";
                 square: State.win-w <= 400px;
                 icon: @image-url("../assets/icons/download.svg");
@@ -439,7 +439,7 @@ component FilesPage inherits Rectangle {
                     // Below 400 the words go, like Folder and Upload: sort's 132 plus the
                     // two square buttons is 216 in a 232 px column, and a labelled Zip
                     // pushed both it and the view toggle 40 px past the window edge.
-                    text: State.win-w <= 400px ? "" : (State.file-busy ? "Zipping..." : "Zip");
+                    text: State.win-w <= 400px ? "" : (State.zip-busy ? "Zipping..." : "Zip");
                     accessible-name: "Download this folder as a zip";
                     square: State.win-w <= 400px;
                     icon: @image-url("../assets/icons/download.svg");

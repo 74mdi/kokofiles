@@ -4,6 +4,7 @@ Listens on 8799 and forwards every request to the real server on 8787, but waits
 sending each response, so the window can be photographed while a request is in flight.
 """
 import http.server
+import os
 import socketserver
 import time
 import urllib.request
@@ -14,6 +15,10 @@ DELAY = float(sys.argv[1]) if len(sys.argv) > 1 else 3.0
 # A negative delay means "accept the connection and never answer", which is the server a
 # person actually meets when a host is up but its process is wedged.
 HANG = DELAY < 0
+# Seconds to pause between pieces of a response body. Zero sends it in one go, which on
+# loopback means the whole file lands inside a single 400 ms probe tick and no bar is ever
+# seen moving; a body trickled over a few seconds is what a person on a bad line meets.
+BODY = float(os.environ.get("KF_SLOW_BODY", "0"))
 
 
 class Slow(http.server.BaseHTTPRequestHandler):
@@ -53,7 +58,15 @@ class Slow(http.server.BaseHTTPRequestHandler):
             self.send_header(k, v)
         self.send_header("content-length", str(len(payload)))
         self.end_headers()
-        self.wfile.write(payload)
+        if BODY > 0 and payload:
+            step = max(1, len(payload) // 8)
+            for i in range(0, len(payload), step):
+                self.wfile.write(payload[i : i + step])
+                self.wfile.flush()
+                if i + step < len(payload):
+                    time.sleep(BODY)
+        else:
+            self.wfile.write(payload)
 
     def do_GET(self):
         self._forward("GET")

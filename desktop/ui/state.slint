@@ -177,6 +177,10 @@ export global State {
     // A download or a zip is on the wire. The buttons that start one say so and refuse a
     // second press: on a slow link the first press looks like nothing happened.
     in-out property <bool> file-busy: false;
+    // Whether the zip is the thing that is running. The Zip button used to say "Zipping..."
+    // whenever anything was busy - an upload, a move, a plain download - which is a label
+    // describing an archive nobody asked for.
+    in-out property <bool> zip-busy: false;
     // Set when a list load fails, so the screen can say so and offer a retry instead of
     // showing an empty list and a toast that disappears.
     in-out property <string> load-error: "";
