@@ -202,6 +202,10 @@ export component SharesPage inherits Rectangle {
     // this the rows past the fold were laid out below the bottom edge with no way
     // to reach them: at 320x400 Trash ran to y 2956 in a 400 px window.
     Flickable {
+        // The scroll area takes the window's width. The body inside it takes it too, but a
+        // Flickable left to the layout is as wide as its content, so the body had nothing
+        // to be as wide as: at 450 these four pages were a 120 px strip.
+        width: parent.width;
         content-width: self.width;
         content-height: max(self.height, body.preferred-height);
         // Reports itself so the check can fail on a scroll area that cannot scroll.
@@ -307,6 +311,10 @@ export component WebhooksPage inherits Rectangle {
     // this the rows past the fold were laid out below the bottom edge with no way
     // to reach them: at 320x400 Trash ran to y 2956 in a 400 px window.
     Flickable {
+        // The scroll area takes the window's width. The body inside it takes it too, but a
+        // Flickable left to the layout is as wide as its content, so the body had nothing
+        // to be as wide as: at 450 these four pages were a 120 px strip.
+        width: parent.width;
         content-width: self.width;
         content-height: max(self.height, body.preferred-height);
         // Reports itself so the check can fail on a scroll area that cannot scroll.
@@ -590,6 +598,10 @@ export component ConnectPage inherits Rectangle {
     // this the rows past the fold were laid out below the bottom edge with no way
     // to reach them: at 320x400 Trash ran to y 2956 in a 400 px window.
     Flickable {
+        // The scroll area takes the window's width. The body inside it takes it too, but a
+        // Flickable left to the layout is as wide as its content, so the body had nothing
+        // to be as wide as: at 450 these four pages were a 120 px strip.
+        width: parent.width;
         content-width: self.width;
         content-height: max(self.height, body.preferred-height);
         // Reports itself so the check can fail on a scroll area that cannot scroll.
@@ -686,6 +698,10 @@ export component TrashPage inherits Rectangle {
     // this the rows past the fold were laid out below the bottom edge with no way
     // to reach them: at 320x400 Trash ran to y 2956 in a 400 px window.
     Flickable {
+        // The scroll area takes the window's width. The body inside it takes it too, but a
+        // Flickable left to the layout is as wide as its content, so the body had nothing
+        // to be as wide as: at 450 these four pages were a 120 px strip.
+        width: parent.width;
         content-width: self.width;
         content-height: max(self.height, body.preferred-height);
         // Reports itself so the check can fail on a scroll area that cannot scroll.
