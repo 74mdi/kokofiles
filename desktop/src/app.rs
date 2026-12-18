@@ -144,6 +144,10 @@ pub struct Options {
     /// was handed. Debug builds only, because it uploads.
     #[cfg(probes)]
     pub open_probe: Option<PathBuf>,
+    /// `--login-refused-probe DIR`: sign in with a password the server will refuse, and read
+    /// what the page says. Debug builds only, because it signs in.
+    #[cfg(probes)]
+    pub login_refused_probe: Option<PathBuf>,
     /// `--account-probe DIR`: a new pairing code, copying it, refreshing the device list, and
     /// signing out and back in. Debug builds only, because it signs the window out.
     #[cfg(probes)]
@@ -1011,6 +1015,10 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     #[cfg(probes)]
     if let Some(dir) = opts.open_probe.clone() {
         open_probe(&ui, &ctx, dir);
+    }
+    #[cfg(probes)]
+    if let Some(dir) = opts.login_refused_probe.clone() {
+        login_refused_probe(&ui, dir);
     }
     #[cfg(probes)]
     if let Some(dir) = opts.save_probe.clone() {
@@ -2887,6 +2895,95 @@ fn open_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                     let _ = std::fs::write(dir.join("open-probe.txt"), format!("{all}\n"));
                     for line in lines.borrow().iter() {
                         eprintln!("open probe: {line}");
+                    }
+                    stopper.stop();
+                    if failed {
+                        std::process::exit(1);
+                    }
+                }
+            }
+        },
+    );
+}
+
+/// `--login-refused-probe DIR`: the sign-in the server refuses. The window has to say what
+/// the server said, stay on the sign-in page, and write no session file - a refused password
+/// that quietly leaves a session behind is the failure this exists for. Run it with a HOME
+/// that has no session in it; the probe signs in with a password that is not the server's.
+#[cfg(probes)]
+fn login_refused_probe(ui: &AppWindow, dir: PathBuf) {
+    let _ = std::fs::create_dir_all(&dir);
+    let weak = ui.as_weak();
+    let step = std::cell::Cell::new(0usize);
+    let ticks = std::cell::Cell::new(0usize);
+    let lines: std::rc::Rc<std::cell::RefCell<Vec<String>>> =
+        std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let shot_dir = dir.clone();
+    let timer = std::rc::Rc::new(slint::Timer::default());
+    let stopper = timer.clone();
+    timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(700),
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let state = ui.global::<State>();
+            match step.get() {
+                0 => {
+                    let on_login = state.get_view() == crate::slint_generatedAppWindow::View::Login;
+                    lines.borrow_mut().push(format!(
+                        "{} the window starts on the sign-in page with no session: {}",
+                        if on_login { "ok" } else { "FAIL" },
+                        on_login
+                    ));
+                    state.set_username("owner".into());
+                    state.set_password("not-the-password".into());
+                    ui.global::<Logic>().invoke_sign_in();
+                    step.set(1);
+                    ticks.set(0);
+                }
+                1 => {
+                    ticks.set(ticks.get() + 1);
+                    let said = state.get_error().to_string();
+                    let busy = state.get_busy();
+                    if (!said.is_empty() && !busy) || ticks.get() > 30 {
+                        lines.borrow_mut().push(format!(
+                            "{} the server's refusal is on the page: {} ({:?})",
+                            if !said.is_empty() { "ok" } else { "FAIL" },
+                            !said.is_empty(),
+                            said
+                        ));
+                        let still = state.get_view() == crate::slint_generatedAppWindow::View::Login;
+                        lines.borrow_mut().push(format!(
+                            "{} a refused password leaves the window on the sign-in page: {}",
+                            if still { "ok" } else { "FAIL" },
+                            still
+                        ));
+                        let written = std::path::Path::new(&std::env::var("HOME").unwrap_or_default())
+                            .join(".config/kfiles/session.json")
+                            .exists();
+                        lines.borrow_mut().push(format!(
+                            "{} a refused password writes no session file: {}",
+                            if written { "FAIL" } else { "ok" },
+                            !written
+                        ));
+                        if let Ok(buffer) = ui.window().take_snapshot() {
+                            if let Some(image) = image::RgbaImage::from_raw(
+                                buffer.width(),
+                                buffer.height(),
+                                buffer.as_bytes().to_vec(),
+                            ) {
+                                let _ = image.save(shot_dir.join("login-refused.png"));
+                            }
+                        }
+                        step.set(2);
+                    }
+                }
+                _ => {
+                    let all = lines.borrow().join("\n");
+                    let failed = all.contains("FAIL");
+                    let _ = std::fs::write(dir.join("login-refused.txt"), format!("{all}\n"));
+                    for line in lines.borrow().iter() {
+                        eprintln!("login refused probe: {line}");
                     }
                     stopper.stop();
                     if failed {
