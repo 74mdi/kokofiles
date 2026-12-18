@@ -313,3 +313,11 @@ In this order, and each one is a check rather than a memory:
    overlap and overflow and nothing else: at 450 px it said "0 problems" on a Settings page
    whose labels were a finger wide and whose sentences ran to six lines. A frame at 450 px,
    read before sending, is what catches that.
+- **The narrow widths walked with eyes, 320 and 450.** Settings: the rows stack and the
+  actions are a column (`9eb59e4`, `57071fa`); the wide layout is byte-identical before and
+  after (`a7193aef2e1a203ace1fb422485ff671` both). Files: the search placeholder read
+  "Search this fold" at 450 - cut mid-word - and says "Search" below 640 px (`7753703`;
+  the first attempt at it edited the narrow row's field, and the frame showed the toolbar's
+  field was the one being drawn). Shares, Trash, Webhooks and the share sheet look right at
+  450; the rect check's single "problem" on those views there is a coverage complaint from
+  the lists still being skeletons, not a layout fault.
