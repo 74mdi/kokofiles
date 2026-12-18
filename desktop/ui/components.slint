@@ -221,11 +221,14 @@ export component Btn inherits Rectangle {
             }
             return reject;
         }
-    }
-    touch := TouchArea {
-        enabled: root.enabled;
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); focus.focus(); }
+        // The pointer surface lives inside the scope. Beside it, the TouchArea was the
+        // element with focus and the key event bubbled to the button's parent instead of
+        // to the scope: the scope reported focus and no key reached its handler.
+        touch := TouchArea {
+            enabled: root.enabled;
+            mouse-cursor: pointer;
+            clicked => { root.clicked(); focus.focus(); }
+        }
     }
 }
 
