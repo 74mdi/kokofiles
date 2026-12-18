@@ -26,7 +26,7 @@ below. Evidence is the same vocabulary the rest of this file uses.
 | Files, list | `/files`, `/files/*` | `files` view | `probe:--nav-probe`, `--search-probe`, `--sort-probe`, `--select-probe`, `--upload-probe`, `--zip-probe`, `--move-probe`, `--copy-probe`, `--save-probe`, `--resume-probe`, `--refuse-probe`, `--dialog-probe`, `audit` | pagination past one page, a 410, a load error with a retry |
 | Files, grid | `/files` in grid mode | `files-grid` view | `probe:--grid`, `audit`, coverage floor 26, `probe:--card-clip-probe` on the tiles | - |
 | File sheets | the web's dialogs | six sheets | `probe:--screenshot` with `--audit-fixture`, the clip check on the panel | - |
-| Previews | preview modal: text, PDF, video | preview sheet, server thumbnails | `probe:--preview-probe` | PDF and video are not built; text in the window is not built |
+| Previews | preview modal: text, PDF, video | preview sheet, server thumbnails; a PDF or a video opens in the desktop's own application | `probe:--preview-probe`, `probe:--open-probe`, `pic:open-sheet.png` | - |
 | Shares | `/shares` | `shares` view | `probe:--copy-probe`, `--options-probe`, `--revoke-probe`, frames | a link past its expiry is unproven |
 | Trash | `/trash` | `trash` view | `probe:--confirm-probe`, `--fixture-probe`, `--trash-notice-probe` | - |
 | Webhooks | `/webhooks` | `webhooks` view | `probe:--webhooks-probe`, `--fixture-probe`, `--confirm-probe` | the sheet's Copy button is unproven |
@@ -37,10 +37,10 @@ below. Evidence is the same vocabulary the rest of this file uses.
 | Dropping a file on the list | works | takes a dropped file and uploads it; a dropped folder is not uploaded | `probe:--drop-probe` | the OS gesture: the winit backend forwards no drop, so a real drag is unproven (`docs/DESKTOP-DRAG-AND-DROP.md`, option D) |
 | Windows | - | the same source | CI builds and tests it | nobody has opened the window on Windows |
 
-Eight rows below still read `nothing`. Of those, two are his call rather than work: PDF and
-video (a rendering stack the client does not have, so those files open in the default app
-instead - the action itself is not built yet), and Windows, which nobody has opened. The
-other six are unproven states and missing probes, and they are the next batch's work.
+Seven rows below still read `nothing`, and two of them are his call rather than work: the
+native PDF and video renderer (those files open in the default app instead, which is built
+and probed) and Windows, which nobody has opened. The rest are unproven states and missing
+probes, and they are the next batch's work.
 
 ## Shell
 
@@ -72,7 +72,7 @@ other six are unproven states and missing probes, and they are the next batch's 
 | File menu: preview, download, rename, move, trash | Same | probe:--preview-probe, audit (sheets) |
 | Preview: images | Same | pic:preview-sheet-jpg.png |
 | Preview: text files | Same: a mono block of the first 200,000 characters on the second surface, "Loading…" until it arrives, and the server's reason when it cannot be read | probe:--preview-probe (kind "text", 110 characters, first line "Shopping list", frame preview.png; with the text branch made unreachable the same run prints FAIL with kind "none") |
-| Preview: PDF and video | **Decided: no native renderer, open in the default app instead** | nothing (action not built) |
+| Preview: PDF and video | **No native renderer, by decision: Preview saves the file under the client's own temp directory and hands it to the desktop** (xdg-open, open, start) | probe:--open-probe uploads a PDF of its own, presses Preview through the row's own callback, and reads back what the opener was handed - the bytes are the bytes it uploaded - and the sheet's sentence; frame open-sheet.png. `KF_OPEN_RECORD` is how a headless run sees the handover without a desktop |
 | Download one file | Same | probe:--save-probe (uploads 64 KiB of its own, presses that row, checks the bytes in Downloads, presses again and finds "name (2).ext" with the first file intact), test:a_name_from_the_server_cannot_climb_out_of_the_downloads_folder, test:a_second_file_with_the_same_name_does_not_replace_the_first |
 | Selection bar: count, share, move, trash | Same | probe:--select-probe, pic:select-1280.png |
 | Details sheet | Same | audit (sheet-details) |
