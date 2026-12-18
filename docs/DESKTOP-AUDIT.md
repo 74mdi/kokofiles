@@ -71,7 +71,7 @@ debug-only, so none of it reaches a release binary.
 | Sign in with a password | `api.login` | same call, `Login` view | seen (`--login-probe`, `--screenshot` at 900x600) |
 | Wrong password | inline refusal | inline refusal, field marked | seen (`--screenshot`, `login` screen) |
 | Hint under the form | present | present | seen (`--screenshot`; it was cut at 320 before the text check existed) |
-| Sign out | `api.logout` | same call, Settings row | compile-only |
+| Sign out | `api.logout` | same call, Settings row | seen (`--account-probe`: pressing it puts the window on the login page and the server then says signed in is `false`; the probe's sign-back-in step is skipped unless `KFILES_PROBE_PASSWORD` is set, and says so rather than failing a step it never tried) |
 
 ## Files
 
