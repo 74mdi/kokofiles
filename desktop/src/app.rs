@@ -10669,7 +10669,8 @@ fn wire_rest(ui: &AppWindow, ctx: &Arc<Ctx>) {
                                             format!("Opened in your default app: {}", name).into(),
                                         ),
                                         Err(err) => state.set_preview_text(
-                                            format!("This file could not be opened. {}", err).into(),
+                                            format!("This file could not be opened. {}", err)
+                                                .into(),
                                         ),
                                     },
                                     Err(err) => state.set_preview_text(
