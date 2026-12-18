@@ -22,12 +22,23 @@ BODY = float(os.environ.get("KF_SLOW_BODY", "0"))
 # Delay only requests whose path contains this text, so a probe can load the folder at full
 # speed and then be watched waiting on one particular request.
 ONLY = os.environ.get("KF_SLOW_ONLY", "")
+# Answer every request with this status and a small body, to see what the window says when
+# the server refuses. Zero forwards normally.
+STUB = int(os.environ.get("KF_STUB_STATUS", "0"))
 
 
 class Slow(http.server.BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
     def _forward(self, method):
+        if STUB:
+            body = b'{"error":"the stub server refused this"}'
+            self.send_response(STUB)
+            self.send_header("content-type", "application/json")
+            self.send_header("content-length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         length = int(self.headers.get("content-length") or 0)
         body = self.rfile.read(length) if length else None
         req = urllib.request.Request(
