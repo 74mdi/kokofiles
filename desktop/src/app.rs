@@ -933,7 +933,12 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     }
     #[cfg(debug_assertions)]
     if let Some(dir) = opts.keys_probe.clone() {
-        keys_probe(&ui, dir);
+        // KF_KEYS_LISTEN=1 makes it listen instead of pressing: real input then comes from
+        // xdotool, so a key that never arrives can be blamed on the right thing.
+        match std::env::var("KF_KEYS_LISTEN") {
+            Ok(v) if v == "1" => keys_listen(&ui, 25),
+            _ => keys_probe(&ui, dir),
+        }
     }
     #[cfg(debug_assertions)]
     if let Some(dir) = opts.webhooks_probe.clone() {
@@ -5653,6 +5658,45 @@ fn settings_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
 /// and it sends the same key with nothing open, so the key press is shown to be the cause
 /// rather than something else that happened between the two reads.
 #[cfg(debug_assertions)]
+/// Listen-only mode: reports every key and focus change the controls publish, and presses
+/// nothing itself. Real input comes from outside (xdotool), which is the only way to tell a
+/// broken app from a probe whose own dispatch never reaches the focused item.
+#[cfg(debug_assertions)]
+fn keys_listen(ui: &AppWindow, seconds: u64) {
+    {
+        let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::<String>::new()));
+        let events = seen.clone();
+        ui.global::<crate::slint_generatedAppWindow::Probe>()
+            .on_focus(move |name| {
+                let line = format!("focus {}", name);
+                println!("{line}");
+                events.borrow_mut().push(line);
+            });
+        ui.global::<crate::slint_generatedAppWindow::Probe>()
+            .on_key(move |text| {
+                let line = format!("key {:?}", text);
+                println!("{line}");
+                seen.borrow_mut().push(line);
+            });
+    }
+    let weak = ui.as_weak();
+    let timer = std::rc::Rc::new(slint::Timer::default());
+    let stopper = timer.clone();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(seconds);
+    timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(400),
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            if std::time::Instant::now() >= deadline {
+                println!("grid at the end: {}", ui.global::<State>().get_grid());
+                stopper.stop();
+                slint::quit_event_loop().ok();
+            }
+        },
+    );
+}
+
 fn keys_probe(ui: &AppWindow, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
