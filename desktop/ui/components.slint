@@ -113,6 +113,12 @@ export component Btn inherits Rectangle {
     changed at => { Probe.node((self.in-scroll ? "ScrollBtn[" : "Btn[") + self.text + "]|" + self.at); }
 
     in property <string> text;
+    // What a screen reader says for this control. The visible text is the name unless a
+    // caller gives a longer one - "Download this folder as a zip" for a button that says
+    // "Zip", and the only name a square button has at all.
+    accessible-role: button;
+    accessible-label: root.accessible-name != "" ? root.accessible-name : root.text;
+    accessible-enabled: root.enabled;
     in property <bool> primary: false;
     in property <bool> quiet: false;
     in property <bool> danger: false;
@@ -368,6 +374,9 @@ export component Check inherits Rectangle {
     // Some rows, not all: a toggle that reads unchecked for a partial selection says
     // nothing was selected when things were.
     in property <bool> mixed: false;
+    accessible-role: checkbox;
+    accessible-label: root.label;
+    accessible-checked: root.checked;
     callback toggled(bool);
     width: 24px;
     // No fixed height: a layout pins a fixed-height child to the top of the row, which
@@ -730,6 +739,9 @@ export component IconButton inherits Rectangle {
     // A square button draws no text, so this is the only name it has: for the
     // screen reader, and for the tooltip a person gets on hover.
     in property <string> label: "";
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
     in property <bool> quiet: true;
     in property <bool> enabled: true;
     callback clicked;
