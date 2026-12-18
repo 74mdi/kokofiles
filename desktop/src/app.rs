@@ -2952,15 +2952,17 @@ fn login_refused_probe(ui: &AppWindow, dir: PathBuf) {
                             !said.is_empty(),
                             said
                         ));
-                        let still = state.get_view() == crate::slint_generatedAppWindow::View::Login;
+                        let still =
+                            state.get_view() == crate::slint_generatedAppWindow::View::Login;
                         lines.borrow_mut().push(format!(
                             "{} a refused password leaves the window on the sign-in page: {}",
                             if still { "ok" } else { "FAIL" },
                             still
                         ));
-                        let written = std::path::Path::new(&std::env::var("HOME").unwrap_or_default())
-                            .join(".config/kfiles/session.json")
-                            .exists();
+                        let written =
+                            std::path::Path::new(&std::env::var("HOME").unwrap_or_default())
+                                .join(".config/kfiles/session.json")
+                                .exists();
                         lines.borrow_mut().push(format!(
                             "{} a refused password writes no session file: {}",
                             if written { "FAIL" } else { "ok" },
