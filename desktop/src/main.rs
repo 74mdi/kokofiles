@@ -118,6 +118,8 @@ fn main() {
     #[cfg(debug_assertions)]
     let mut zip_stop_probe: Option<PathBuf> = None;
     #[cfg(debug_assertions)]
+    let mut press_audit_probe: Option<PathBuf> = None;
+    #[cfg(debug_assertions)]
     let mut revoke_probe: Option<PathBuf> = None;
     #[cfg(debug_assertions)]
     let mut refuse_probe: Option<PathBuf> = None;
@@ -229,6 +231,9 @@ fn main() {
             // Review tool: kill the zip worker and watch the button come back.
             #[cfg(debug_assertions)]
             "--zip-stop-probe" => zip_stop_probe = args.next().map(PathBuf::from),
+            // Review tool: the double-press count on the actions that change something.
+            #[cfg(debug_assertions)]
+            "--press-audit-probe" => press_audit_probe = args.next().map(PathBuf::from),
             #[cfg(debug_assertions)]
             "--revoke-probe" => revoke_probe = args.next().map(PathBuf::from),
             // Review tool: open the expiry list and photograph it.
@@ -420,6 +425,8 @@ fn main() {
         press_double_probe,
         #[cfg(debug_assertions)]
         zip_stop_probe,
+        #[cfg(debug_assertions)]
+        press_audit_probe,
         #[cfg(debug_assertions)]
         revoke_probe,
         #[cfg(debug_assertions)]

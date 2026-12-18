@@ -105,6 +105,10 @@ pub struct Options {
     /// before and after, so a stuck button cannot hide behind a passing test.
     #[cfg(debug_assertions)]
     pub zip_stop_probe: Option<PathBuf>,
+    /// `--press-audit-probe DIR`: the double-press count on the actions that change
+    /// something - rename, move, revoke a share, delete a webhook endpoint.
+    #[cfg(debug_assertions)]
+    pub press_audit_probe: Option<PathBuf>,
     /// `--webhooks-probe DIR`: create a token and an endpoint through the page's own
     /// callbacks, open both logs, send a test event, and read the server back after each
     /// step, so the rows the audit marks compile-only can be marked seen.
@@ -864,6 +868,10 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     #[cfg(debug_assertions)]
     if let Some(dir) = opts.zip_stop_probe.clone() {
         zip_stop_probe(&ui, dir);
+    }
+    #[cfg(debug_assertions)]
+    if let Some(dir) = opts.press_audit_probe.clone() {
+        press_audit_probe(&ui, &ctx, dir);
     }
     #[cfg(debug_assertions)]
     if let Some(dir) = opts.keys_probe.clone() {
@@ -6137,6 +6145,124 @@ fn zip_stop_probe(ui: &AppWindow, dir: PathBuf) {
                     shot("zip-stop-after.png");
                 }
                 15 => {
+                    stopper.stop();
+                    slint::quit_event_loop().ok();
+                }
+                _ => {}
+            }
+            step.set(n + 1);
+        },
+    );
+}
+
+/// The same double-press count as `--press-double-probe`, on the actions that change
+/// something: rename, move, revoke a share, delete a webhook endpoint. Each pair of presses
+/// is followed by the list of requests that actually went out, because "the sheet closed" is
+/// not evidence that the second press did nothing. Disposable server only: every one of these
+/// changes what the server holds.
+#[cfg(debug_assertions)]
+fn press_audit_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
+    let _ = std::fs::create_dir_all(&dir);
+    let weak = ui.as_weak();
+    let ctx = ctx.clone();
+    let step = std::cell::Cell::new(0usize);
+    let audit_mark: Arc<Mutex<usize>> = Arc::new(Mutex::new(0));
+    let timer = std::rc::Rc::new(slint::Timer::default());
+    let stopper = timer.clone();
+    let out = dir.clone();
+    timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(500),
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let state = ui.global::<State>();
+            let n = step.get();
+            let since = |from: usize| -> String {
+                let log = crate::api::SENT
+                    .lock()
+                    .map(|l| l.clone())
+                    .unwrap_or_default();
+                log.iter()
+                    .skip(from)
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            };
+            let seen = || crate::api::SENT.lock().map(|l| l.len()).unwrap_or(0);
+            match n {
+                0 => {
+                    if state.get_list_loading() {
+                        return;
+                    }
+                    *audit_mark.lock().expect("state") = seen();
+                    ui.global::<Logic>().invoke_rename_row(0);
+                }
+                1 => ui
+                    .global::<Logic>()
+                    .invoke_field_typed("name".into(), "renamed-by-probe".into()),
+                2 => {
+                    ui.global::<Logic>().invoke_sheet_submit();
+                    ui.global::<Logic>().invoke_sheet_submit();
+                }
+                10 => {
+                    let from = *audit_mark.lock().expect("state");
+                    eprintln!("press audit: rename pressed twice sent: {}", since(from));
+                    *audit_mark.lock().expect("state") = seen();
+                    ui.global::<Logic>().invoke_toggle_row(0);
+                    ui.global::<Logic>().invoke_move_selection();
+                }
+                11 => {
+                    ui.global::<Logic>().invoke_sheet_submit();
+                    ui.global::<Logic>().invoke_sheet_submit();
+                }
+                20 => {
+                    let from = *audit_mark.lock().expect("state");
+                    eprintln!("press audit: move pressed twice sent: {}", since(from));
+                    *audit_mark.lock().expect("state") = seen();
+                    ui.global::<Logic>().invoke_navigate(View::Shares);
+                }
+                26 => {
+                    *audit_mark.lock().expect("state") = seen();
+                    ui.global::<Logic>().invoke_revoke_share(0);
+                }
+                27 => {
+                    ui.global::<Logic>().invoke_sheet_submit();
+                    ui.global::<Logic>().invoke_sheet_submit();
+                }
+                35 => {
+                    let from = *audit_mark.lock().expect("state");
+                    eprintln!(
+                        "press audit: revoke share pressed twice sent: {}",
+                        since(from)
+                    );
+                    *audit_mark.lock().expect("state") = seen();
+                    ui.global::<Logic>().invoke_navigate(View::Webhooks);
+                }
+                41 => {
+                    *audit_mark.lock().expect("state") = seen();
+                    ui.global::<Logic>().invoke_delete_endpoint(0);
+                }
+                42 => {
+                    ui.global::<Logic>().invoke_sheet_submit();
+                    ui.global::<Logic>().invoke_sheet_submit();
+                }
+                50 => {
+                    let from = *audit_mark.lock().expect("state");
+                    eprintln!(
+                        "press audit: delete endpoint pressed twice sent: {}",
+                        since(from)
+                    );
+                    if let Ok(buffer) = ui.window().take_snapshot() {
+                        if let Some(image) = image::RgbaImage::from_raw(
+                            buffer.width(),
+                            buffer.height(),
+                            buffer.as_bytes().to_vec(),
+                        ) {
+                            let _ = image.save(out.join("press-audit.png"));
+                        }
+                    }
+                }
+                51 => {
                     stopper.stop();
                     slint::quit_event_loop().ok();
                 }
