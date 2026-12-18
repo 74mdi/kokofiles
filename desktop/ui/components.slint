@@ -132,8 +132,11 @@ export component Btn inherits Rectangle {
     accessible-label: root.accessible-name != "" ? root.accessible-name : root.text;
     // What the keyboard probe reads. `has-focus` is only visible inside the component, so
     // the control publishes the name it would be announced under when it takes focus.
+    // The word is a property, not a string inside the interpolation: Slint's parser reads
+    // a quote inside `{...}` as the end of the string.
+    property <string> focus-word: focus.has-focus ? "focus" : "blur";
     changed focus.has-focus => {
-        Probe.focus("\{focus.has-focus ? "focus" : "blur"}:\{root.accessible-label}");
+        Probe.focus(root.focus-word + ":" + root.accessible-label);
     }
 
     height: Theme.btn-height;
