@@ -83,6 +83,8 @@ fn main() {
     #[cfg(debug_assertions)]
     let mut save_probe: Option<PathBuf> = None;
     #[cfg(debug_assertions)]
+    let mut drop_probe: Option<PathBuf> = None;
+    #[cfg(debug_assertions)]
     let mut account_probe: Option<PathBuf> = None;
     #[cfg(debug_assertions)]
     let mut settings_probe: Option<PathBuf> = None;
@@ -205,6 +207,8 @@ fn main() {
             "--fixture-probe" => fixture_probe = args.next().map(PathBuf::from),
             #[cfg(debug_assertions)]
             "--save-probe" => save_probe = args.next().map(PathBuf::from),
+            #[cfg(debug_assertions)]
+            "--drop-probe" => drop_probe = args.next().map(PathBuf::from),
             #[cfg(debug_assertions)]
             "--account-probe" => account_probe = args.next().map(PathBuf::from),
             #[cfg(debug_assertions)]
@@ -400,6 +404,7 @@ fn main() {
         fixture_probe,
         #[cfg(debug_assertions)]
         save_probe,
+        drop_probe,
         #[cfg(debug_assertions)]
         account_probe,
         #[cfg(debug_assertions)]

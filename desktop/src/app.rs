@@ -136,6 +136,10 @@ pub struct Options {
     /// what lands in Downloads. Debug builds only, because it uploads and deletes.
     #[cfg(debug_assertions)]
     pub save_probe: Option<PathBuf>,
+    /// `--drop-probe DIR`: hand the window a dropped file and a dropped folder, and read what
+    /// it did with each. Debug builds only, because it uploads.
+    #[cfg(debug_assertions)]
+    pub drop_probe: Option<PathBuf>,
     /// `--account-probe DIR`: a new pairing code, copying it, refreshing the device list, and
     /// signing out and back in. Debug builds only, because it signs the window out.
     #[cfg(debug_assertions)]
@@ -946,6 +950,11 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     #[cfg(debug_assertions)]
     if let Some(dir) = opts.trash_notice_probe.clone() {
         trash_notice_probe(&ui, &ctx, dir);
+    }
+    #[cfg(debug_assertions)]
+    #[cfg(debug_assertions)]
+    if let Some(dir) = opts.drop_probe.clone() {
+        drop_probe(&ui, &ctx, dir);
     }
     #[cfg(debug_assertions)]
     if let Some(dir) = opts.save_probe.clone() {
@@ -4749,6 +4758,85 @@ fn fixture_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
 /// bytes in Downloads against the bytes it uploaded, presses again, and checks that the
 /// second download did not replace the first.
 #[cfg(debug_assertions)]
+/// Hands the window a drop carrying one file, then one carrying a folder, and reads what
+/// the window did with each. The OS drag gesture itself cannot be made by a headless run;
+/// everything behind it can, and this is that part.
+#[cfg(debug_assertions)]
+fn drop_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
+    let _ = std::fs::create_dir_all(&dir);
+    let weak = ui.as_weak();
+    let _ctx = ctx.clone();
+    let step = std::cell::Cell::new(0usize);
+    let lines: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    let name = format!("drop-probe-{stamp}.txt");
+    let file = dir.join(&name);
+    let _ = std::fs::write(&file, b"dropped by the probe\n");
+    let folder = dir.join(format!("drop-probe-{stamp}-folder"));
+    let _ = std::fs::create_dir_all(&folder);
+    let before = std::cell::Cell::new(0usize);
+    let timer = std::rc::Rc::new(slint::Timer::default());
+    let stopper = timer.clone();
+    timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(700),
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let logic = ui.global::<Logic>();
+            let state = ui.global::<State>();
+            let n = step.get();
+            match n {
+                0 => {
+                    before.set(state.get_uploads().row_count());
+                    let mut transfer = slint::DataTransfer::default();
+                    transfer.set_file_paths([file.clone()]);
+                    let accepted = logic.invoke_can_drop(&transfer);
+                    lines.lock().expect("state").push(format!(
+                        "{} a dropped file is accepted: {}",
+                        if accepted { "ok" } else { "FAIL" },
+                        accepted
+                    ));
+                    logic.invoke_dropped_files(&transfer);
+                }
+                1 => {
+                    let rows: Vec<crate::UploadRow> = state.get_uploads().iter().collect();
+                    let grew = rows.len() > before.get();
+                    let named = rows.iter().any(|r| r.name.contains("drop-probe"));
+                    lines.lock().expect("state").push(format!(
+                        "{} the drop started an upload: rows {} -> {}, one of them named for the file: {}",
+                        if grew && named { "ok" } else { "FAIL" },
+                        before.get(),
+                        rows.len(),
+                        named
+                    ));
+                    let mut transfer = slint::DataTransfer::default();
+                    transfer.set_file_paths([folder.clone()]);
+                    let accepted = logic.invoke_can_drop(&transfer);
+                    logic.invoke_dropped_files(&transfer);
+                    let after: Vec<crate::UploadRow> = state.get_uploads().iter().collect();
+                    lines.lock().expect("state").push(format!(
+                        "{} a dropped folder is not uploaded: it was accepted {} and the strip is {} rows",
+                        if after.len() == rows.len() { "ok" } else { "FAIL" },
+                        accepted,
+                        after.len()
+                    ));
+                }
+                _ => {
+                    let text = lines.lock().expect("state").join("\n");
+                    let _ = std::fs::write(dir.join("drop.txt"), format!("{text}\n"));
+                    println!("drop probe\n{text}");
+                    stopper.stop();
+                    slint::quit_event_loop().ok();
+                }
+            }
+            step.set(n + 1);
+        },
+    );
+}
+
 fn save_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
