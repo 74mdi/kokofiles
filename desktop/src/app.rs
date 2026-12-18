@@ -10684,7 +10684,6 @@ fn wire_rest(ui: &AppWindow, ctx: &Arc<Ctx>) {
                     },
                 );
             } else if is_text {
-            if is_text {
                 {
                     let state = ui.global::<State>();
                     state.set_preview_kind("text".into());
