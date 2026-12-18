@@ -331,3 +331,13 @@ In this order, and each one is a check rather than a memory:
   `KFILES_PROBE_PASSWORD`; run without it, it reported FAIL for a step it could not attempt.
   It says it skipped the step (`b997175`). Sign out itself is now marked **seen** in
   `docs/DESKTOP-AUDIT.md` on the strength of the two lines that probe prints (`8469c70`).
+
+## Working rules that cost something to learn
+
+- **Never commit in the same command as an edit that can fail.** An edit script that asserts
+  before writing is good, but the commit beside it runs whatever the assertion decided: one
+  commit went in describing a change its edit had not made. Commit in its own command, after
+  the edit's own output says it applied.
+- **A headline in English with library output under it is half a fix.** "HTTP 403 - Request
+  failed (403)" under "The server didn't accept this session" says 403 twice and tells nobody
+  anything; the detail line either names what the server said or is not there.
