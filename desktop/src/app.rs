@@ -9628,6 +9628,38 @@ fn wire_more(ui: &AppWindow, ctx: &Arc<Ctx>) {
     {
         let ui = ui.clone_strong();
         let ctx = ctx.clone();
+        logic.on_can_drop(|data| data.has_file_paths());
+        logic.on_dropped_files(move |data| {
+            let paths: Vec<PathBuf> = match data.file_paths() {
+                Ok(paths) => paths.map(|p| p.to_path_buf()).collect(),
+                Err(_) => Vec::new(),
+            };
+            // Files only. A folder dropped on the window is not a folder upload - the web
+            // does not do one either - and saying so is better than uploading nothing.
+            let files: Vec<PathBuf> = paths.into_iter().filter(|p| p.is_file()).collect();
+            if files.is_empty() {
+                toast(
+                    &ui,
+                    &ctx,
+                    "Drop files to upload them. A folder is not uploaded this way.",
+                    true,
+                );
+                return;
+            }
+            let busy = ui.global::<State>().get_uploads().iter().any(|row| {
+                let state = row.state.as_str();
+                state == "queued" || state == "sending" || state == "starting"
+            });
+            if busy {
+                toast(&ui, &ctx, "An upload is already running.", true);
+                return;
+            }
+            start_uploads(&ui, &ctx, files);
+        });
+    }
+    {
+        let ui = ui.clone_strong();
+        let ctx = ctx.clone();
         logic.on_copy_link(move |path| {
             let base = ui.global::<State>().get_server().to_string();
             let full = crate::format::absolute_url(&base, &path);

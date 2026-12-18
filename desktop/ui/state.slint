@@ -376,6 +376,11 @@ export global Logic {
     callback open-preview(int);
     callback clear-uploads();
     callback upload-paths();
+    // A drop from the file manager: the web client accepts one over the whole content
+    // area and continues a broken transfer when the same file is dropped again. The
+    // payload is opaque in Slint, so the host reads the paths out of it.
+    callback can-drop(data: data-transfer) -> bool;
+    callback dropped-files(data: data-transfer);
 
     // Shares
     callback new-share();

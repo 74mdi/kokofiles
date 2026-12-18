@@ -255,6 +255,18 @@ component LoginPage inherits Rectangle {
 
 component FilesPage inherits Rectangle {
     background: Theme.bg;
+    // The web takes a drop over the whole content area (web/src/views/files.ts:380) and
+    // says so in a dashed box. Here the area is the page, and the box is the page's own
+    // border while a drag is over it.
+    drop-area := DropArea {
+        can-drop(event) => { Logic.can-drop(event.data) ? DragAction.copy : DragAction.none }
+        dropped(event) => { Logic.dropped-files(event.data); return event.proposed-action; }
+    }
+    if (drop-area.has-drag) : Rectangle {
+        border-width: 2px;
+        border-color: Theme.fg;
+        border-radius: Theme.radius-lg;
+    }
     // The web's grid is `grid-cols-2 sm:grid-cols-3 lg:grid-cols-4`: the breakpoints are
     // on the window and this page starts at the rail's edge.
     property <length> page-width: State.win-w - (Theme.hidden-rail ? 0px : Theme.compact-rail ? 56px : Theme.rail-width);
