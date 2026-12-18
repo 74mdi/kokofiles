@@ -871,7 +871,7 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     }
     #[cfg(debug_assertions)]
     if let Some(dir) = opts.press_audit_probe.clone() {
-        press_audit_probe(&ui, dir);
+        press_audit_probe(&ui, &ctx, dir);
     }
     #[cfg(debug_assertions)]
     if let Some(dir) = opts.keys_probe.clone() {
@@ -6156,16 +6156,23 @@ fn zip_stop_probe(ui: &AppWindow, dir: PathBuf) {
 }
 
 /// The same double-press count as `--press-double-probe`, on the actions that change
-/// something: rename, move, revoke a share, delete a webhook endpoint. Each pair of presses
-/// is followed by the list of requests that actually went out, because "the sheet closed" is
-/// not evidence that the second press did nothing. Disposable server only: every one of these
-/// changes what the server holds.
+/// something: rename, move, revoke a share, delete a webhook endpoint. Disposable server only:
+/// every one of these changes what the server holds.
+///
+/// It refuses rather than reporting a number when the sheet it is about to press is not open.
+/// A probe that measures nothing and prints zero is indistinguishable from a button that sends
+/// nothing, which is how two of these read the first time: the server had no shares and no
+/// endpoints, the confirm sheets never opened, and the count was reported anyway. Now a missing
+/// sheet is a failure with a non-zero exit.
 #[cfg(debug_assertions)]
-fn press_audit_probe(ui: &AppWindow, dir: PathBuf) {
+fn press_audit_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
+    let ctx = ctx.clone();
     let step = std::cell::Cell::new(0usize);
-    let audit_mark: Arc<Mutex<usize>> = Arc::new(Mutex::new(0));
+    let mark: Arc<Mutex<usize>> = Arc::new(Mutex::new(0));
+    let made_share: Arc<Mutex<String>> = Arc::new(Mutex::new(String::new()));
+    let made_endpoint: Arc<Mutex<String>> = Arc::new(Mutex::new(String::new()));
     let timer = std::rc::Rc::new(slint::Timer::default());
     let stopper = timer.clone();
     let out = dir.clone();
@@ -6177,80 +6184,109 @@ fn press_audit_probe(ui: &AppWindow, dir: PathBuf) {
             let state = ui.global::<State>();
             let n = step.get();
             let since = |from: usize| -> String {
-                let log = crate::api::SENT
-                    .lock()
-                    .map(|l| l.clone())
-                    .unwrap_or_default();
-                log.iter()
-                    .skip(from)
-                    .cloned()
-                    .collect::<Vec<_>>()
-                    .join(", ")
+                let log = crate::api::SENT.lock().map(|l| l.clone()).unwrap_or_default();
+                log.iter().skip(from).cloned().collect::<Vec<_>>().join(", ")
             };
             let seen = || crate::api::SENT.lock().map(|l| l.len()).unwrap_or(0);
+            // The sheet has to be there before a press means anything.
+            let require = |want: crate::SheetKind, what: &str| {
+                if state.get_sheet() != want {
+                    eprintln!(
+                        "press audit: FAIL the {} sheet never opened, so nothing was pressed - no count is reported",
+                        what
+                    );
+                    std::process::exit(1);
+                }
+            };
             match n {
                 0 => {
                     if state.get_list_loading() {
                         return;
                     }
-                    *audit_mark.lock().expect("state") = seen();
+                    // Seed what the two confirm sheets need to exist, so their buttons have
+                    // something to act on.
+                    if let Ok(listing) = ctx.api.list("/", "", "name", "asc") {
+                        if let Some(file) = listing.files.first() {
+                            if let Ok(share) = ctx.api.create_share(&file.id, None, "") {
+                                *made_share.lock().expect("state") = share.id.clone();
+                            }
+                        }
+                    }
+                    if let Ok(endpoint) =
+                        ctx.api.create_endpoint("probe endpoint", "https://example.com/probe")
+                    {
+                        *made_endpoint.lock().expect("state") = endpoint.id.clone();
+                    }
+                    *mark.lock().expect("state") = seen();
                     ui.global::<Logic>().invoke_rename_row(0);
                 }
-                1 => ui
-                    .global::<Logic>()
-                    .invoke_field_typed("name".into(), "renamed-by-probe".into()),
+                1 => {
+                    require(crate::SheetKind::Rename, "rename");
+                    ui.global::<Logic>()
+                        .invoke_field_typed("name".into(), "renamed-by-probe".into());
+                }
                 2 => {
                     ui.global::<Logic>().invoke_sheet_submit();
                     ui.global::<Logic>().invoke_sheet_submit();
                 }
                 10 => {
-                    let from = *audit_mark.lock().expect("state");
+                    let from = *mark.lock().expect("state");
                     eprintln!("press audit: rename pressed twice sent: {}", since(from));
-                    *audit_mark.lock().expect("state") = seen();
+                    *mark.lock().expect("state") = seen();
                     ui.global::<Logic>().invoke_toggle_row(0);
                     ui.global::<Logic>().invoke_move_selection();
                 }
                 11 => {
+                    require(crate::SheetKind::Move, "move");
                     ui.global::<Logic>().invoke_sheet_submit();
                     ui.global::<Logic>().invoke_sheet_submit();
                 }
                 20 => {
-                    let from = *audit_mark.lock().expect("state");
+                    let from = *mark.lock().expect("state");
                     eprintln!("press audit: move pressed twice sent: {}", since(from));
-                    *audit_mark.lock().expect("state") = seen();
+                    *mark.lock().expect("state") = seen();
                     ui.global::<Logic>().invoke_navigate(View::Shares);
                 }
                 26 => {
-                    *audit_mark.lock().expect("state") = seen();
+                    *mark.lock().expect("state") = seen();
                     ui.global::<Logic>().invoke_revoke_share(0);
                 }
                 27 => {
+                    require(crate::SheetKind::Confirm, "revoke share");
                     ui.global::<Logic>().invoke_sheet_submit();
                     ui.global::<Logic>().invoke_sheet_submit();
                 }
                 35 => {
-                    let from = *audit_mark.lock().expect("state");
-                    eprintln!(
-                        "press audit: revoke share pressed twice sent: {}",
-                        since(from)
-                    );
-                    *audit_mark.lock().expect("state") = seen();
+                    let from = *mark.lock().expect("state");
+                    eprintln!("press audit: revoke share pressed twice sent: {}", since(from));
+                    *mark.lock().expect("state") = seen();
                     ui.global::<Logic>().invoke_navigate(View::Webhooks);
                 }
                 41 => {
-                    *audit_mark.lock().expect("state") = seen();
+                    *mark.lock().expect("state") = seen();
                     ui.global::<Logic>().invoke_delete_endpoint(0);
                 }
                 42 => {
+                    require(crate::SheetKind::Confirm, "delete endpoint");
                     ui.global::<Logic>().invoke_sheet_submit();
                     ui.global::<Logic>().invoke_sheet_submit();
                 }
                 50 => {
-                    let from = *audit_mark.lock().expect("state");
+                    let from = *mark.lock().expect("state");
                     eprintln!(
                         "press audit: delete endpoint pressed twice sent: {}",
                         since(from)
                     );
+                    // Anything the probe seeded and the actions did not consume goes now, by
+                    // the ids the server returned.
+                    let share = made_share.lock().expect("state").clone();
+                    if !share.is_empty() {
+                        let _ = ctx.api.revoke_share(&share);
+                    }
+                    let endpoint = made_endpoint.lock().expect("state").clone();
+                    if !endpoint.is_empty() {
+                        let _ = ctx.api.delete_endpoint(&endpoint);
+                    }
                     if let Ok(buffer) = ui.window().take_snapshot() {
                         if let Some(image) = image::RgbaImage::from_raw(
                             buffer.width(),
