@@ -367,7 +367,10 @@ component FilesPage inherits Rectangle {
         // is more than a 320 px window's column has; below 400 the search keeps its own
         // line and the two buttons share the next, so nothing is dropped.
         HorizontalLayout {
-            visible: State.win-w > 400px;
+            // A load error means there is no listing: search, sort, the view toggle and Zip
+            // all act on a folder that is not there. The page's one offer is Try again, so
+            // the toolbar goes with the listing it belongs to.
+            visible: State.win-w > 400px && State.load-error == "";
             spacing: 8px;
             height: 34px;
             Field {
@@ -433,7 +436,7 @@ component FilesPage inherits Rectangle {
                 clicked => { Logic.zip-folder(); }
             }
         }
-        if (State.win-w <= 400px) : VerticalLayout {
+        if (State.win-w <= 400px && State.load-error == "") : VerticalLayout {
             spacing: 8px;
             alignment: start;
             // Hug its two rows. This was the bug behind the table sitting low on the

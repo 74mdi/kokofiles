@@ -723,6 +723,10 @@ fn refresh_files(ui: &AppWindow, ctx: &Arc<Ctx>) {
                         state.set_load_error(sentence.into());
                         state.set_load_error_detail(detail.into());
                         state.set_list_loading(false);
+                        // Same reason as the view's own error: a count of a fetch that
+                        // failed is not a count.
+                        state.set_storage_summary("".into());
+                        state.set_storage_detail("".into());
                     }
                 }
             }
@@ -2397,6 +2401,16 @@ fn error_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                             "ok the page says the load failed: {:?}",
                             err
                         ));
+                        // A count beside "that folder is not there" reads as that folder's,
+                        // and 0 files is what an empty folder says. The footer has to say it
+                        // does not know rather than show a number.
+                        let summary = state.get_storage_summary().to_string();
+                        lines.borrow_mut().push(format!(
+                            "{} the footer does not put a count beside the error: {} ({:?})",
+                            if summary.is_empty() { "ok" } else { "FAIL" },
+                            summary.is_empty(),
+                            summary
+                        ));
                         before.set(LOAD_VIEW_CALLS.load(std::sync::atomic::Ordering::Relaxed));
                         ui.global::<Logic>().invoke_refresh();
                         step.set(1);
@@ -2472,6 +2486,13 @@ fn error_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                             if err.is_empty() { "ok" } else { "FAIL" },
                             err.is_empty(),
                             rows
+                        ));
+                        let summary = state.get_storage_summary().to_string();
+                        lines.borrow_mut().push(format!(
+                            "{} the footer's count comes back with the page: {} ({:?})",
+                            if !summary.is_empty() { "ok" } else { "FAIL" },
+                            !summary.is_empty(),
+                            summary
                         ));
                         step.set(9);
                     }
@@ -8810,6 +8831,14 @@ fn load_view(ui: &AppWindow, ctx: &Arc<Ctx>) {
                     // why they are missing, and the panel does not have to guess.
                     if view == crate::slint_generatedAppWindow::View::Settings {
                         state.set_storage_failed(true);
+                    }
+                    if view == crate::slint_generatedAppWindow::View::Files {
+                        // The figures are the account's, but on a page that says the folder
+                        // is not there, a count reads as that folder's - and "0 files" is
+                        // what an empty folder says. They came from the fetch that failed,
+                        // so they are unknown here, and the footer says that instead.
+                        state.set_storage_summary("".into());
+                        state.set_storage_detail("".into());
                     }
                     clear_list(&state, view);
                 }
