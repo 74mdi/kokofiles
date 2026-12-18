@@ -365,6 +365,11 @@ component FilesPage inherits Rectangle {
                 edited(t) => { State.query = t; }
                 accepted => { Logic.search(State.query); }
             }
+            if (State.searching) : MonoText {
+                text: "Searching…";
+                font-size: 11px;
+                vertical-alignment: center;
+            }
             // The key is named and the menu lists the rest: the cycle this replaced
             // changed its own label under the cursor and hid two of the four keys.
             // The web's sort is `<select style="width:132px;flex:0 0 132px">`: a fixed

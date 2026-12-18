@@ -181,6 +181,11 @@ export global State {
     // whenever anything was busy - an upload, a move, a plain download - which is a label
     // describing an archive nobody asked for.
     in-out property <bool> zip-busy: false;
+    // A search the window is waiting on. Typing starts a request a quarter-second after
+    // the last key, and until it answers the list still shows the rows for the older
+    // query - rows that do not match what is in the box, with nothing on screen saying
+    // so. This is what says so.
+    in-out property <bool> searching: false;
     // Set when a list load fails, so the screen can say so and offer a retry instead of
     // showing an empty list and a toast that disappears.
     in-out property <string> load-error: "";

@@ -632,6 +632,9 @@ fn refresh_files(ui: &AppWindow, ctx: &Arc<Ctx>) {
         move || !is_stale(seq, ctx.list_seq.load(std::sync::atomic::Ordering::SeqCst))
     };
     ui.global::<State>().set_applied_query(query.clone().into());
+    // A query that is not empty is a search the window is waiting on; the rows on screen
+    // belong to the previous one until it answers.
+    ui.global::<State>().set_searching(!query.is_empty());
     let (sort, desc) = ctx.sort.lock().expect("state").clone();
     let dir = if desc { "desc" } else { "asc" };
     let ctx = ctx.clone();
@@ -646,6 +649,7 @@ fn refresh_files(ui: &AppWindow, ctx: &Arc<Ctx>) {
             if !current() {
                 return;
             }
+            ui.global::<State>().set_searching(false);
             match result {
                 Ok((listing, me)) => {
                     apply_me(ui, &ctx, &me);
