@@ -32,14 +32,15 @@ below. Evidence is the same vocabulary the rest of this file uses.
 | Webhooks | `/webhooks` | `webhooks` view | `probe:--webhooks-probe`, `--fixture-probe`, `--confirm-probe` | the sheet's Copy button is unproven |
 | Connect phone | `/connect` | `connect` view | `probe:--account-probe`, `--fixture-probe` | - |
 | Settings | `/settings` | `settings` view | `probe:--settings-probe`, `--account-probe`, `--empty-probe` | motion and accent colour are unproven |
-| Window and keyboard | the browser's own | - | `probe:--tab-probe`, `--nav-probe`, `--refuse-probe` | - |
+| Window and keyboard | the browser's own | focus ring, names, and activation | `probe:--tab-probe`, `--nav-probe`, `--refuse-probe`, `scripts/keys-real.sh` (real X input: Tab walks to the grid toggle, a real Return changes the view, the app logs `key "\n"` and `grid changed to: true`), `pic:keys-grid-0123.png` | a synthetic dispatch cannot deliver a key to the focused control; activation is proven by real input only |
 | A visitor's share page | `/s/:slug` | none, by design | - | not a gap: a page for someone with a link and no app, and the desktop opens one in the browser from the share sheet |
-| Dropping a file on the list | works | cannot | - | his call: `docs/DESKTOP-DRAG-AND-DROP.md` (the winit backend forwards no OS drop) |
+| Dropping a file on the list | works | takes a dropped file and uploads it; a dropped folder is not uploaded | `probe:--drop-probe` | the OS gesture: the winit backend forwards no drop, so a real drag is unproven (`docs/DESKTOP-DRAG-AND-DROP.md`, option D) |
 | Windows | - | the same source | CI builds and tests it | nobody has opened the window on Windows |
 
-Nine rows below still read `nothing`. Of those, three are his call rather than work: the
-drop, PDF and video (a rendering stack the client does not have), and Windows. The other six
-are unproven states and missing probes, and they are the next batch's work.
+Eight rows below still read `nothing`. Of those, two are his call rather than work: PDF and
+video (a rendering stack the client does not have, so those files open in the default app
+instead - the action itself is not built yet), and Windows, which nobody has opened. The
+other six are unproven states and missing probes, and they are the next batch's work.
 
 ## Shell
 
@@ -64,7 +65,7 @@ are unproven states and missing probes, and they are the next batch's work.
 | Search this folder | Same | probe:--search-probe |
 | Breadcrumbs, clickable | Same | pic:files-320.png |
 | Upload one or many, 4 MiB chunks, resume | Same | probe:--upload-probe, probe:--resume-probe |
-| **Drag and drop files onto the page** | **Missing: no drop target at all** | nothing, and why: `docs/DESKTOP-DRAG-AND-DROP.md` (the winit backend forwards no OS drop, so a DropArea would compile and never fire; the options and their costs are there) |
+| **Drag and drop files onto the page** | **The window takes a dropped file and uploads it; a dropped folder is accepted and not uploaded** (the web uploads the folder's files) | probe:--drop-probe ("ok a dropped file is accepted: true", "ok the drop started an upload: rows 0 -> 1", "ok a dropped folder is not uploaded: it was accepted true and the strip is 1 rows"). Open: the OS gesture itself - the winit backend forwards no drop, so a real drag from a file manager is unproven, and that is option D in `docs/DESKTOP-DRAG-AND-DROP.md` |
 | Open a folder | Same | audit |
 | Folder menu: Open, Download as zip, Move to trash | Same, plus rename and move | probe:--zip-probe, probe:--move-probe |
 | Toolbar Zip for the folder on screen | Same, with the byte count while it downloads | probe:--zip-shot, pic:zip-card-320-mid.png |
@@ -351,6 +352,16 @@ In this order, and each one is a check rather than a memory:
   button it draws appeared twice and the Sign out row's label sat between the two copies -
   two Sign out buttons on one page (`3aacf6a`). The 450 width draws the narrow column, which
   was never doubled: its frame has the same hash on both builds.
+- **main only takes commits whose jobs are green, and a branch is where that gets found out.**
+  This machine cannot compile the Slint side (no fontconfig dev files), so a commit made here
+  has been compiled by nobody: it goes to a branch, CI reads it there, and only a commit whose
+  Linux and Windows jobs are green is merged. `desktop.yml` builds on every branch for that
+  reason. Three tools pointed at main in one day and each was fixed on its own - a push helper
+  that pushed `HEAD:main` whatever branch was checked out, a Linux job that built debug only
+  while Windows built release (so a release-only compile error sat on main for hours), and a
+  check that read the Linux job and called the commit green. The push helper now refuses main
+  without `KF_PUSH_MAIN_OK=1`, and "green" means every job on the commit or it says which job
+  it read.
 - **A check is only valid if it is read after the thing it judges, and it would fail when that
   thing is wrong.** Three checks in one day broke this and each one passed something it could
   not see: one counted empty lines where it meant empty names, so the unnamed grid toggle went
