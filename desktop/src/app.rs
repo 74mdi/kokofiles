@@ -5089,13 +5089,21 @@ fn account_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                         server
                     ));
                     // Signing back in is part of the check: a probe that left the app
-                    // signed out would hand the next run a broken session.
+                    // signed out would hand the next run a broken session. Without the
+                    // password it cannot be attempted at all, and saying FAIL for a step
+                    // that was never tried is a check reporting a fault that is not there.
+                    let password = std::env::var("KFILES_PROBE_PASSWORD").unwrap_or_default();
+                    if password.is_empty() {
+                        lines.lock().expect("state").push(
+                            "skipped sign back in: KFILES_PROBE_PASSWORD is not set, so the \
+                             sign-in step was not attempted"
+                                .to_string(),
+                        );
+                        step.set(20);
+                        return;
+                    }
                     state.set_username("owner".into());
-                    state.set_password(
-                        std::env::var("KFILES_PROBE_PASSWORD")
-                            .unwrap_or_default()
-                            .into(),
-                    );
+                    state.set_password(password.into());
                     logic.invoke_sign_in();
                 }
                 11 => {
