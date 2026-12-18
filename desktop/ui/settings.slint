@@ -223,26 +223,34 @@ export component SettingsPage inherits Rectangle {
             }
         }
         Rectangle { height: 8px; background: transparent; }
-        Label { text: "EXPORT AND BACKUP"; }
-        SettingRow { title: "Export all"; hint: "A zip of the metadata index: every file record as JSON and CSV."; }
-        SettingRow { title: "Backup all files"; hint: "Every stored file in one streaming zip, saved to your Downloads folder."; }
+        // Export, Backup and Empty trash all need the server, so they go with the part that
+        // failed. Sign out does not: it ends the session on this machine, and hiding it
+        // while the server is down would leave no way out of the page.
+        if (State.load-error == "") : Label { text: "EXPORT AND BACKUP"; }
+        if (State.load-error == "") : SettingRow { title: "Export all"; hint: "A zip of the metadata index: every file record as JSON and CSV."; }
+        if (State.load-error == "") : SettingRow { title: "Backup all files"; hint: "Every stored file in one streaming zip, saved to your Downloads folder."; }
         Rectangle { height: 8px; background: transparent; }
         Label { text: "DANGER ZONE"; }
-        SettingRow { title: "Empty trash"; hint: "Deletes everything in the trash for good."; }
+        if (State.load-error == "") : SettingRow { title: "Empty trash"; hint: "Deletes everything in the trash for good."; }
         SettingRow { title: "Sign out"; hint: "Ends this session. Paired devices keep their own tokens."; }
-        // Four buttons in one line need about 420 px and the page has 330 at 450
-        // logical, so the last one started at x 424 in a 450 px window. Narrow, they
-        // stack, which is what the web does with the same group at 640.
+        // Four buttons in one line need about 420 px and the page has 330 at 450 logical,
+        // so the last one ran off the edge. Below the split they are a column instead: full
+        // width and a normal gap, which cannot overflow. This branch was missing entirely -
+        // under 768 px the page offered none of these four at all.
         if (!root.narrow) : HorizontalLayout {
             spacing: 8px;
-            Btn { text: "Export all"; clicked => { Logic.export-all(); } }
-            Btn { text: "Backup all files"; clicked => { Logic.backup-all(); } }
-            Btn { text: "Empty trash"; danger: true; clicked => { Logic.empty-trash(); } }
+            if (State.load-error == "") : Btn { text: "Export all"; clicked => { Logic.export-all(); } }
+            if (State.load-error == "") : Btn { text: "Backup all files"; clicked => { Logic.backup-all(); } }
+            if (State.load-error == "") : Btn { text: "Empty trash"; danger: true; clicked => { Logic.empty-trash(); } }
             Btn { text: "Sign out"; clicked => { Logic.sign-out(); } }
         }
-        // KNOWN, not fixed: stacking these four for a narrow window drew them 20 px
-        // apart while they are 34 px tall, so the stacked version was worse than the
-        // overflow. The capture's rect check reports the overflow until that is solved.
+        if (root.narrow) : VerticalLayout {
+            spacing: 8px;
+            if (State.load-error == "") : Btn { text: "Export all"; width: 100%; clicked => { Logic.export-all(); } }
+            if (State.load-error == "") : Btn { text: "Backup all files"; width: 100%; clicked => { Logic.backup-all(); } }
+            if (State.load-error == "") : Btn { text: "Empty trash"; width: 100%; danger: true; clicked => { Logic.empty-trash(); } }
+            Btn { text: "Sign out"; width: 100%; clicked => { Logic.sign-out(); } }
+        }
 
         }
     }
