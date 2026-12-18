@@ -5661,9 +5661,9 @@ fn keys_probe(ui: &AppWindow, dir: PathBuf) {
     let focused: std::rc::Rc<std::cell::RefCell<Vec<String>>> =
         std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
     {
-        let focused = focused.clone();
+        let events = focused.clone();
         ui.global::<crate::slint_generatedAppWindow::Probe>()
-            .on_focus(move |name| focused.borrow_mut().push(name.to_string()));
+            .on_focus(move |name| events.borrow_mut().push(name.to_string()));
         let keys = focused.clone();
         ui.global::<crate::slint_generatedAppWindow::Probe>()
             .on_key(move |text| keys.borrow_mut().push(format!("key:{text}")));
