@@ -871,7 +871,7 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     }
     #[cfg(debug_assertions)]
     if let Some(dir) = opts.press_audit_probe.clone() {
-        press_audit_probe(&ui, &ctx, dir);
+        press_audit_probe(&ui, dir);
     }
     #[cfg(debug_assertions)]
     if let Some(dir) = opts.keys_probe.clone() {
@@ -6161,10 +6161,9 @@ fn zip_stop_probe(ui: &AppWindow, dir: PathBuf) {
 /// not evidence that the second press did nothing. Disposable server only: every one of these
 /// changes what the server holds.
 #[cfg(debug_assertions)]
-fn press_audit_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
+fn press_audit_probe(ui: &AppWindow, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
-    let ctx = ctx.clone();
     let step = std::cell::Cell::new(0usize);
     let audit_mark: Arc<Mutex<usize>> = Arc::new(Mutex::new(0));
     let timer = std::rc::Rc::new(slint::Timer::default());
