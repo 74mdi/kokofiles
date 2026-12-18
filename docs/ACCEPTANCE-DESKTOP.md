@@ -351,3 +351,10 @@ In this order, and each one is a check rather than a memory:
   button it draws appeared twice and the Sign out row's label sat between the two copies -
   two Sign out buttons on one page (`3aacf6a`). The 450 width draws the narrow column, which
   was never doubled: its frame has the same hash on both builds.
+- **A check is only valid if it is read after the thing it judges, and it would fail when that
+  thing is wrong.** Three checks in one day broke this and each one passed something it could
+  not see: one counted empty lines where it meant empty names, so the unnamed grid toggle went
+  through; one read the newest focus event and missed the control behind the blur that follows
+  every focus; and one read the key log *before* dispatching the key, then reported that the
+  key never arrived. The fix each time is the same: sample after the event, and ask what the
+  check would say if the thing it is judging were broken.
