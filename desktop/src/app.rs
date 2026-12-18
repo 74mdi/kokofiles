@@ -101,6 +101,10 @@ pub struct Options {
     /// twice and count the requests that actually went out.
     #[cfg(debug_assertions)]
     pub press_double_probe: Option<PathBuf>,
+    /// `--zip-stop-probe DIR`: stop the zip worker on purpose and photograph the button
+    /// before and after, so a stuck button cannot hide behind a passing test.
+    #[cfg(debug_assertions)]
+    pub zip_stop_probe: Option<PathBuf>,
     /// `--webhooks-probe DIR`: create a token and an endpoint through the page's own
     /// callbacks, open both logs, send a test event, and read the server back after each
     /// step, so the rows the audit marks compile-only can be marked seen.
@@ -856,6 +860,10 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     #[cfg(debug_assertions)]
     if let Some(dir) = opts.press_double_probe.clone() {
         press_double_probe(&ui, &ctx, dir);
+    }
+    #[cfg(debug_assertions)]
+    if let Some(dir) = opts.zip_stop_probe.clone() {
+        zip_stop_probe(&ui, dir);
     }
     #[cfg(debug_assertions)]
     if let Some(dir) = opts.keys_probe.clone() {
@@ -6062,6 +6070,83 @@ fn press_double_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
     );
 }
 
+/// Stop the zip worker on purpose and watch the button come back. A button that stays
+/// disabled after a worker dies is a screen a person cannot get out of, and the fix for it
+/// is only worth having if it can be seen working.
+#[cfg(debug_assertions)]
+fn zip_stop_probe(ui: &AppWindow, dir: PathBuf) {
+    let _ = std::fs::create_dir_all(&dir);
+    let weak = ui.as_weak();
+    let step = std::cell::Cell::new(0usize);
+    let timer = std::rc::Rc::new(slint::Timer::default());
+    let stopper = timer.clone();
+    let out = dir.clone();
+    timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(500),
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let state = ui.global::<State>();
+            let n = step.get();
+            let shot = |file: &str| {
+                if let Ok(buffer) = ui.window().take_snapshot() {
+                    if let Some(image) = image::RgbaImage::from_raw(
+                        buffer.width(),
+                        buffer.height(),
+                        buffer.as_bytes().to_vec(),
+                    ) {
+                        let _ = image.save(out.join(file));
+                    }
+                }
+            };
+            match n {
+                0 => {
+                    if state.get_list_loading() {
+                        return;
+                    }
+                    ZIP_STOP_ON_PURPOSE.store(true, std::sync::atomic::Ordering::SeqCst);
+                    ui.global::<Logic>().invoke_zip_folder();
+                }
+                1 => {
+                    eprintln!(
+                        "zip stop probe: while the worker is alive, the button is {}",
+                        if state.get_file_busy() {
+                            "disabled"
+                        } else {
+                            "enabled, so it never claimed the work"
+                        }
+                    );
+                    shot("zip-stop-working.png");
+                }
+                14 => {
+                    ZIP_STOP_ON_PURPOSE.store(false, std::sync::atomic::Ordering::SeqCst);
+                    let rows = state.get_uploads();
+                    let strip = rows
+                        .row_data(0)
+                        .map(|r| format!("{} / {}", r.detail, r.state))
+                        .unwrap_or_else(|| "nothing".to_string());
+                    eprintln!(
+                        "zip stop probe: after the worker died, the button is {} and the strip says {}",
+                        if state.get_file_busy() {
+                            "still disabled (stuck)"
+                        } else {
+                            "enabled again"
+                        },
+                        strip
+                    );
+                    shot("zip-stop-after.png");
+                }
+                15 => {
+                    stopper.stop();
+                    slint::quit_event_loop().ok();
+                }
+                _ => {}
+            }
+            step.set(n + 1);
+        },
+    );
+}
+
 /// Open the sort menu, photograph it, then press Escape and photograph the result.
 /// The menu is drawn over the page, so a screenshot of it has to come from the app
 /// that drew it: a copy of the source would not prove the position or the check mark.
@@ -8093,6 +8178,29 @@ fn start_uploads(ui: &AppWindow, ctx: &Arc<Ctx>, files: Vec<PathBuf>) {
 /// this twice - the toolbar's Zip (files.ts:110) and the folder row's download
 /// (files.ts:273) - and both land here. A download that shows nothing until it finishes
 /// is the version of this that looks broken on a slow link.
+/// Debug-only: makes the zip thread stop on purpose, so the probe can show the button
+/// coming back after a worker dies instead of staying disabled until the window restarts.
+#[cfg(debug_assertions)]
+static ZIP_STOP_ON_PURPOSE: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// Holds the files page's in-flight state for as long as the worker lives. A guard rather
+/// than a line at the end of the thread, because the line at the end does not run when the
+/// thread unwinds: the button then stayed disabled until the window was restarted, which is
+/// a worse thing to hand a person than the double send it was meant to stop.
+struct FileBusy(slint::Weak<AppWindow>);
+
+impl Drop for FileBusy {
+    fn drop(&mut self) {
+        let weak = self.0.clone();
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Some(ui) = weak.upgrade() {
+                ui.global::<State>().set_file_busy(false);
+            }
+        });
+    }
+}
+
 fn zip_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: String, name: String) {
     // One download at a time. The button says it is working and refuses, and this is the
     // guard behind it: a second press on a slow link used to start a second archive.
@@ -8119,6 +8227,7 @@ fn zip_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: String, name: String) {
     let ctx = ctx.clone();
     let weak = ui.as_weak();
     std::thread::spawn(move || {
+        let _busy = FileBusy(weak.clone());
         let weak_progress = weak.clone();
         let file_for_progress = file.clone();
         // A zip arrives in chunks with no length, so the line counts bytes up instead of
@@ -8160,8 +8269,23 @@ fn zip_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: String, name: String) {
             });
         };
         let target = download_target(&file);
-        let result =
-            api.download_path_to_file(&format!("/api/folders/{id}/zip"), &target, &mut progress);
+        // A panic in here used to take the whole thread down before it could say anything.
+        // Caught, it becomes the answer the person needed: the archive failed.
+        let attempt = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            #[cfg(debug_assertions)]
+            if ZIP_STOP_ON_PURPOSE.load(std::sync::atomic::Ordering::SeqCst) {
+                panic!("the zip thread stopped on purpose");
+            }
+            api.download_path_to_file(&format!("/api/folders/{id}/zip"), &target, &mut progress)
+        }));
+        let result = match attempt {
+            Ok(result) => result,
+            Err(_) => Err(crate::api::ApiError {
+                status: 0,
+                code: "worker".into(),
+                message: "The archive failed: the download stopped before it finished.".to_string(),
+            }),
+        };
         let _ = slint::invoke_from_event_loop({
             let weak = weak.clone();
             move || {
