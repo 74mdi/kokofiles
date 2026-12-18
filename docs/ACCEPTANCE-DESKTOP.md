@@ -289,3 +289,10 @@ in `docs/RUNBOOK.md`).
 - **While a request is out, the Files page is already honest**: skeleton rows, "Waiting for
   the server" in the rail, and no empty state claiming the folder is empty. Frame:
   `slow1/files.png` through the three-second proxy. No change made.
+- **The Settings buttons exist below 768 px.** They were drawn only above that width, so a
+  narrow window offered none of Export all, Backup all files, Empty trash or Sign out - no
+  way to sign out at all. Below the split they are a column of full-width buttons, which
+  cannot overflow (`57071fa`). The three that need the server go with the part that failed;
+  Sign out stays whatever the server is doing, because it ends the session on this machine.
+  Frames at 450 px with the server answering and with it dead, and at 1280 dead:
+  `tall2/settings.png`, `tall/settings.png`, `s1/settings.png`.
