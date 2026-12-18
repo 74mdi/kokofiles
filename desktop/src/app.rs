@@ -282,8 +282,16 @@ where
 /// own string ("io: Connection refused (os error 111)") is not a sentence to put in
 /// front of a person; it is evidence, and it goes behind a deliberate step.
 pub fn explain(err: &crate::api::ApiError) -> (String, String) {
+    // The runtime's own words are evidence, not a sentence. "timeout: global" is the name of
+    // a setting inside the HTTP library; a person reading it learns nothing, and it sat
+    // directly under a sentence that had already told them what happened.
     let detail = if err.status == 0 {
-        err.message.clone()
+        let message = err.message.to_lowercase();
+        if message.contains("timeout") || message.contains("timed out") {
+            "The server did not answer in time.".to_string()
+        } else {
+            "The connection failed.".to_string()
+        }
     } else {
         format!("HTTP {} - {}", err.status, err.message)
     };
