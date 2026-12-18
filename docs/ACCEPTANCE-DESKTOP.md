@@ -198,6 +198,17 @@ in `docs/RUNBOOK.md`).
   confirm twice sent `DELETE`, two `GET /api/files` and a `GET /api/auth/me`. After `4514953`:
   one request, one request, and `DELETE` plus one `GET`. The Zip button reads "Zipping..." and
   is disabled while it works, and the row's download button is disabled with it.
-- **Residual, stated rather than hidden:** if the zip thread ever dies without reaching its
-  completion, that button stays disabled until the window restarts. A stuck button instead of a
-  double send, and the same shape as the loading-state bug the probe found.
+- **A dead worker does not leave the button disabled.** The in-flight state used to be cleared on
+  the worker's last line, which does not run when the thread unwinds. A guard owns it now and
+  clears it when dropped, and a panic inside the worker becomes "The archive failed: the download
+  stopped before it finished." Proven by stopping the worker on purpose: disabled while it is
+  alive, enabled again after it dies, with that sentence in the strip.
+- **The other destructive actions send one request per press, counted.** Rename, move, revoke a
+  share and delete a webhook endpoint, each pressed twice half a second apart through the
+  three-second proxy: `PATCH` + reload, `POST /api/files/batch` + reload, `DELETE /api/shares/<id>`
+  + reload, `DELETE /api/webhooks/endpoints/<id>` + reload. Move sent two batch requests before
+  `e8ae3b6`. The probe seeds its own share and endpoint, waits for each list to fill, and exits
+  non-zero with a FAIL line rather than reporting a count when the sheet it is about to press
+  never opened - which is how two of these first read as zero against a server that had neither.
+- **Still unaudited:** upload, restore from trash, empty trash and pair a device are destructive
+  too and nothing counts their double press yet.
