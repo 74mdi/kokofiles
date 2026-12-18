@@ -18,3 +18,8 @@ arboard = "3"
 
 [build-dependencies]
 slint-build = "1.19"
+
+# `probes` is set by build.rs for debug builds only. Declared here so the compiler does
+# not warn about a cfg it has not been told exists - clippy runs with -D warnings.
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(probes)"] }

@@ -41,15 +41,15 @@ pub type Result<T> = std::result::Result<T, ApiError>;
 /// Debug-only: every request this client sends, so a probe can say what a press actually
 /// sent rather than what the code appears to do. A button that looks guarded because its
 /// sheet closed can still put two requests on the wire.
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 pub static REQUESTS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 /// Debug-only: what each request was, in order, so a probe can say which requests a press
 /// sent rather than only how many.
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 pub static SENT: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 fn record(method: &str, path: &str) {
     if let Ok(mut log) = SENT.lock() {
         log.push(format!(
@@ -232,7 +232,7 @@ const JSON_BODY_LIMIT: u64 = 64 * 1024 * 1024;
 /// continued transfer from one that started over, so the counts come back too.
 // Its two fields are read by the upload probe, which is compiled out of release builds,
 // so the struct is allowed to look unused there rather than being split in two.
-#[cfg_attr(not(debug_assertions), allow(dead_code))]
+#[cfg_attr(not(probes), allow(dead_code))]
 #[derive(Debug, Clone)]
 pub struct UploadReport {
     pub sent: usize,
@@ -332,9 +332,9 @@ impl Api {
     }
 
     fn get(&self, path: &str) -> Result<Vec<u8>> {
-        #[cfg(debug_assertions)]
+        #[cfg(probes)]
         record("GET", path);
-        #[cfg(debug_assertions)]
+        #[cfg(probes)]
         REQUESTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let mut req = self.agent.get(&format!("{}{}", self.base, path));
         if let Some(cookie) = self.cookie() {
@@ -350,9 +350,9 @@ impl Api {
     }
 
     fn send_json(&self, method: &str, path: &str, body: &Value) -> Result<Vec<u8>> {
-        #[cfg(debug_assertions)]
+        #[cfg(probes)]
         record(method, path);
-        #[cfg(debug_assertions)]
+        #[cfg(probes)]
         REQUESTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let url = format!("{}{}", self.base, path);
         let mut req = match method {
@@ -373,9 +373,9 @@ impl Api {
     }
 
     fn post_empty(&self, path: &str) -> Result<Vec<u8>> {
-        #[cfg(debug_assertions)]
+        #[cfg(probes)]
         record("POST", path);
-        #[cfg(debug_assertions)]
+        #[cfg(probes)]
         REQUESTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let mut req = self.agent.post(&format!("{}{}", self.base, path));
         if let Some(cookie) = self.cookie() {
@@ -391,9 +391,9 @@ impl Api {
     }
 
     fn delete(&self, path: &str) -> Result<Vec<u8>> {
-        #[cfg(debug_assertions)]
+        #[cfg(probes)]
         record("DELETE", path);
-        #[cfg(debug_assertions)]
+        #[cfg(probes)]
         REQUESTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let mut req = self.agent.delete(&format!("{}{}", self.base, path));
         if let Some(cookie) = self.cookie() {
@@ -687,7 +687,7 @@ impl Api {
     /// The server takes `expires_hours` as a number and multiplies it by 3600; a tiny
     /// positive value rounds to zero, so the share is past its expiry the moment it exists.
     /// The typed `create_share` only takes whole hours, which cannot produce that.
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     pub fn create_expired_share(&self, file_id: &str) -> Result<Share> {
         let body = serde_json::json!({ "file_id": file_id, "expires_hours": 0.0001 });
         #[derive(Deserialize)]
@@ -965,9 +965,9 @@ impl Api {
         target: &std::path::Path,
         progress: &mut dyn FnMut(u64, Option<u64>),
     ) -> Result<u64> {
-        #[cfg(debug_assertions)]
+        #[cfg(probes)]
         record("GET", path);
-        #[cfg(debug_assertions)]
+        #[cfg(probes)]
         REQUESTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let mut req = self.stream_agent.get(&format!("{}{}", self.base, path));
         if let Some(cookie) = self.cookie() {
@@ -1054,9 +1054,9 @@ impl Api {
     /// file failed with "the response body is larger than request limit" and nothing
     /// on screen said why. This reads the body to its end instead.
     fn get_whole_file(&self, path: &str) -> Result<Vec<u8>> {
-        #[cfg(debug_assertions)]
+        #[cfg(probes)]
         record("GET", path);
-        #[cfg(debug_assertions)]
+        #[cfg(probes)]
         REQUESTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let mut req = self.stream_agent.get(&format!("{}{}", self.base, path));
         if let Some(cookie) = self.cookie() {
@@ -1216,7 +1216,7 @@ impl Api {
     /// path and prints how many chunks that second run actually sent, followed by the
     /// server's stored bytes hashed against the local file. Reached only by
     /// --resume-probe, which no normal launch passes.
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     pub fn resume_probe(&self, dir: &std::path::Path) -> Result<String> {
         let mut log = String::new();
         let name = "resume-probe.bin";
@@ -1323,7 +1323,7 @@ impl Api {
 /// The two downloads that are a whole server in a zip. They went through
 /// `download()`, which expects a file id, so they were 404s with a message about a
 /// missing file. This prints what each one actually returns now.
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 pub fn downloads_probe(api: &Api, dir: &std::path::Path) -> Result<String> {
     let mut log = String::new();
     for (path, name) in [
@@ -1349,7 +1349,7 @@ pub fn downloads_probe(api: &Api, dir: &std::path::Path) -> Result<String> {
     Ok(log)
 }
 
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 fn sha_of(bytes: &[u8]) -> String {
     use sha2::{Digest, Sha256};
     let mut h = Sha256::new();

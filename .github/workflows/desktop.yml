@@ -79,10 +79,11 @@ jobs:
         working-directory: desktop
         run: cargo build
 
-      # The debug build cannot see a symbol behind #[cfg(debug_assertions)], so a name
-      # that is debug-only and used without its gate compiles here and fails in release.
-      # That is exactly how the Windows job found save_probe and drop_probe on main, and
-      # it should not be a platform nobody runs here that finds it. Release on both.
+      # The debug build has the probes and the release build does not (build.rs answers
+      # cfg(probes) from the profile), so anything that leans on a probe from code that
+      # ships compiles here and fails in release. That is how the Windows job found
+      # save_probe and drop_probe on main, and it should not be a platform nobody runs
+      # here that finds it. Release on both.
       - name: release build
         working-directory: desktop
         run: cargo build --release

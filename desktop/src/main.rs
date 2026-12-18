@@ -16,7 +16,7 @@ mod app;
 mod format;
 mod theme;
 
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 use std::path::PathBuf;
 
 slint::include_modules!();
@@ -43,105 +43,104 @@ fn main() {
     attach_parent_console();
 
     let mut server = String::new();
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     let mut screenshot: Option<PathBuf> = None;
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     let mut upload: Option<PathBuf> = None;
     let mut size: Option<(f32, f32)> = None;
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     let mut tab_probe: Option<PathBuf> = None;
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     let mut dialog_probe: Option<PathBuf> = None;
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     let mut menu_probe: Option<PathBuf> = None;
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     let mut search_probe: Option<PathBuf> = None;
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     let mut select_probe: Option<PathBuf> = None;
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     let mut preview_probe: Option<PathBuf> = None;
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     let mut login_probe: Option<PathBuf> = None;
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     let mut zip_shot: Option<(PathBuf, String)> = None;
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     let mut nav_probe: Option<PathBuf> = None;
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     let mut keys_probe: Option<PathBuf> = None;
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     let mut webhooks_probe: Option<PathBuf> = None;
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     let mut confirm_probe: Option<PathBuf> = None;
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     let mut audit_fixture = false;
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     let mut trash_notice_probe: Option<PathBuf> = None;
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     let mut card_clip_probe = false;
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     let mut fixture_probe: Option<PathBuf> = None;
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     let mut save_probe: Option<PathBuf> = None;
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     let mut drop_probe: Option<PathBuf> = None;
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     let mut account_probe: Option<PathBuf> = None;
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     let mut settings_probe: Option<PathBuf> = None;
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     let mut empty_probe: Option<PathBuf> = None;
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     let mut options_probe: Option<PathBuf> = None;
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     let mut options_flip_probe: Option<PathBuf> = None;
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     let mut sheet_scroll_probe: Option<PathBuf> = None;
-    #[cfg(debug_assertions)]
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     let mut install_probe: Option<PathBuf> = None;
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     let mut sort_probe: Option<PathBuf> = None;
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     let mut copy_probe: Option<PathBuf> = None;
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     let mut error_probe: Option<PathBuf> = None;
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     let mut gone_probe: Option<PathBuf> = None;
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     let mut expired_probe: Option<PathBuf> = None;
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     let mut design_probe: Option<PathBuf> = None;
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     let mut slow_walk: Option<PathBuf> = None;
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     let mut token_double_probe: Option<PathBuf> = None;
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     let mut press_double_probe: Option<PathBuf> = None;
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     let mut zip_stop_probe: Option<PathBuf> = None;
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     let mut press_audit_probe: Option<PathBuf> = None;
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     let mut hang_probe: Option<PathBuf> = None;
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     let mut revoke_probe: Option<PathBuf> = None;
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     let mut refuse_probe: Option<PathBuf> = None;
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     let mut move_probe: Option<PathBuf> = None;
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     let mut upload_probe: Option<(PathBuf, PathBuf)> = None;
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     let mut download_probe: Option<PathBuf> = None;
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     let mut resume_probe: Option<PathBuf> = None;
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     let mut zip_probe: Option<(PathBuf, String)> = None;
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     let mut downloads_probe: Option<PathBuf> = None;
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     let mut scroll: Option<f32> = None;
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     let mut remote = String::from("/");
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -153,15 +152,15 @@ fn main() {
         }
         match arg.as_str() {
             "--server" => server = args.next().unwrap_or_default(),
-            #[cfg(debug_assertions)]
+            #[cfg(probes)]
             "--screenshot" => screenshot = args.next().map(PathBuf::from),
-            #[cfg(debug_assertions)]
+            #[cfg(probes)]
             "--upload" => upload = args.next().map(PathBuf::from),
             // Review tool: prove a continued upload skips the chunks the server holds.
-            #[cfg(debug_assertions)]
+            #[cfg(probes)]
             "--resume-probe" => resume_probe = args.next().map(PathBuf::from),
             // Review tool: download a folder as a zip and print what came back.
-            #[cfg(debug_assertions)]
+            #[cfg(probes)]
             "--zip-probe" => {
                 let dir = args.next().map(PathBuf::from);
                 let folder = args.next();
@@ -170,96 +169,96 @@ fn main() {
                 }
             }
             // Review tool: what Export all and Backup all really return.
-            #[cfg(debug_assertions)]
+            #[cfg(probes)]
             "--downloads-probe" => downloads_probe = args.next().map(PathBuf::from),
             // Review tool: walk the focus chain and capture every stop.
-            #[cfg(debug_assertions)]
+            #[cfg(probes)]
             "--tab-probe" => tab_probe = args.next().map(PathBuf::from),
-            #[cfg(debug_assertions)]
+            #[cfg(probes)]
             "--dialog-probe" => dialog_probe = args.next().map(PathBuf::from),
-            #[cfg(debug_assertions)]
+            #[cfg(probes)]
             "--menu-probe" => menu_probe = args.next().map(PathBuf::from),
-            #[cfg(debug_assertions)]
+            #[cfg(probes)]
             "--search-probe" => search_probe = args.next().map(PathBuf::from),
-            #[cfg(debug_assertions)]
+            #[cfg(probes)]
             "--select-probe" => select_probe = args.next().map(PathBuf::from),
-            #[cfg(debug_assertions)]
+            #[cfg(probes)]
             "--preview-probe" => preview_probe = args.next().map(PathBuf::from),
-            #[cfg(debug_assertions)]
+            #[cfg(probes)]
             "--login-probe" => login_probe = args.next().map(PathBuf::from),
             // Review tool: photograph the window while a folder zip downloads.
             // Review tool: open the destinations menu and photograph it.
-            #[cfg(debug_assertions)]
+            #[cfg(probes)]
             "--nav-probe" => nav_probe = args.next().map(PathBuf::from),
-            #[cfg(debug_assertions)]
+            #[cfg(probes)]
             "--keys-probe" => keys_probe = args.next().map(PathBuf::from),
-            #[cfg(debug_assertions)]
+            #[cfg(probes)]
             "--webhooks-probe" => webhooks_probe = args.next().map(PathBuf::from),
-            #[cfg(debug_assertions)]
+            #[cfg(probes)]
             "--confirm-probe" => confirm_probe = args.next().map(PathBuf::from),
-            #[cfg(debug_assertions)]
+            #[cfg(probes)]
             "--audit-fixture" => audit_fixture = true,
-            #[cfg(debug_assertions)]
+            #[cfg(probes)]
             "--card-clip-probe" => card_clip_probe = true,
-            #[cfg(debug_assertions)]
+            #[cfg(probes)]
             "--trash-notice-probe" => trash_notice_probe = args.next().map(PathBuf::from),
-            #[cfg(debug_assertions)]
+            #[cfg(probes)]
             "--fixture-probe" => fixture_probe = args.next().map(PathBuf::from),
-            #[cfg(debug_assertions)]
+            #[cfg(probes)]
             "--save-probe" => save_probe = args.next().map(PathBuf::from),
-            #[cfg(debug_assertions)]
+            #[cfg(probes)]
             "--drop-probe" => drop_probe = args.next().map(PathBuf::from),
-            #[cfg(debug_assertions)]
+            #[cfg(probes)]
             "--account-probe" => account_probe = args.next().map(PathBuf::from),
-            #[cfg(debug_assertions)]
+            #[cfg(probes)]
             "--settings-probe" => settings_probe = args.next().map(PathBuf::from),
-            #[cfg(debug_assertions)]
+            #[cfg(probes)]
             "--empty-probe" => empty_probe = args.next().map(PathBuf::from),
-            #[cfg(debug_assertions)]
+            #[cfg(probes)]
             "--sort-probe" => sort_probe = args.next().map(PathBuf::from),
-            #[cfg(debug_assertions)]
+            #[cfg(probes)]
             "--copy-probe" => copy_probe = args.next().map(PathBuf::from),
-            #[cfg(debug_assertions)]
+            #[cfg(probes)]
             "--error-probe" => error_probe = args.next().map(PathBuf::from),
-            #[cfg(debug_assertions)]
+            #[cfg(probes)]
             "--gone-probe" => gone_probe = args.next().map(PathBuf::from),
-            #[cfg(debug_assertions)]
+            #[cfg(probes)]
             "--expired-probe" => expired_probe = args.next().map(PathBuf::from),
-            #[cfg(debug_assertions)]
+            #[cfg(probes)]
             "--design-probe" => design_probe = args.next().map(PathBuf::from),
             // Review tool: every screen twice, while its request is out and after it.
-            #[cfg(debug_assertions)]
+            #[cfg(probes)]
             "--slow-walk" => slow_walk = args.next().map(PathBuf::from),
             // Review tool: press the token button twice and count what the server holds.
-            #[cfg(debug_assertions)]
+            #[cfg(probes)]
             "--token-double-probe" => token_double_probe = args.next().map(PathBuf::from),
             // Review tool: press the Files buttons twice and count what went out.
-            #[cfg(debug_assertions)]
+            #[cfg(probes)]
             "--press-double-probe" => press_double_probe = args.next().map(PathBuf::from),
             // Review tool: kill the zip worker and watch the button come back.
-            #[cfg(debug_assertions)]
+            #[cfg(probes)]
             "--zip-stop-probe" => zip_stop_probe = args.next().map(PathBuf::from),
             // Review tool: the double-press count on the actions that change something.
-            #[cfg(debug_assertions)]
+            #[cfg(probes)]
             "--press-audit-probe" => press_audit_probe = args.next().map(PathBuf::from),
             // Review tool: how long the window waits on a server that never answers.
-            #[cfg(debug_assertions)]
+            #[cfg(probes)]
             "--hang-probe" => hang_probe = args.next().map(PathBuf::from),
-            #[cfg(debug_assertions)]
+            #[cfg(probes)]
             "--revoke-probe" => revoke_probe = args.next().map(PathBuf::from),
             // Review tool: open the expiry list and photograph it.
-            #[cfg(debug_assertions)]
+            #[cfg(probes)]
             "--options-probe" => options_probe = args.next().map(PathBuf::from),
-            #[cfg(debug_assertions)]
+            #[cfg(probes)]
             "--options-flip-probe" => options_flip_probe = args.next().map(PathBuf::from),
             // Review tool: scroll the sheet body and photograph the field that was below the fold.
-            #[cfg(debug_assertions)]
+            #[cfg(probes)]
             "--sheet-scroll-probe" => sheet_scroll_probe = args.next().map(PathBuf::from),
             // Review tool: the three destructive actions, each confirmed and photographed.
             // Review tool: sign in from the login form and list a file, for a packaged build.
-            #[cfg(debug_assertions)]
+            #[cfg(probes)]
             "--install-probe" => install_probe = args.next().map(PathBuf::from),
-            #[cfg(debug_assertions)]
+            #[cfg(probes)]
             "--zip-shot" => {
                 let dir = args.next().map(PathBuf::from);
                 let folder = args.next();
@@ -267,12 +266,12 @@ fn main() {
                     zip_shot = Some((dir, folder));
                 }
             }
-            #[cfg(debug_assertions)]
+            #[cfg(probes)]
             "--refuse-probe" => refuse_probe = args.next().map(PathBuf::from),
-            #[cfg(debug_assertions)]
+            #[cfg(probes)]
             "--move-probe" => move_probe = args.next().map(PathBuf::from),
             // Review tool: upload a file and capture the window while it runs.
-            #[cfg(debug_assertions)]
+            #[cfg(probes)]
             "--upload-probe" => {
                 let dir = args.next().map(PathBuf::from);
                 let file = args.next().map(PathBuf::from);
@@ -282,14 +281,14 @@ fn main() {
             }
             // Review tool: upload a file of its own, download it, and capture the strip
             // while the bytes are moving.
-            #[cfg(debug_assertions)]
+            #[cfg(probes)]
             "--download-probe" => download_probe = args.next().map(PathBuf::from),
-            #[cfg(debug_assertions)]
+            #[cfg(probes)]
             "--path" => remote = args.next().unwrap_or_else(|| "/".into()),
             // The window a screenshot is taken at: most layout defects only show up
             // when the window is narrow, so the audit runs at two sizes.
             // Review tool: scroll the page before the shot, for the bottom of a tall page.
-            #[cfg(debug_assertions)]
+            #[cfg(probes)]
             "--scroll" => scroll = args.next().and_then(|v| v.parse::<f32>().ok()),
             "--size" => {
                 if let Some(value) = args.next() {
@@ -312,7 +311,7 @@ fn main() {
         }
     }
 
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     if let Some(local) = upload {
         match app::upload_once(&server, &local, &remote) {
             Ok(()) => return,
@@ -323,7 +322,7 @@ fn main() {
         }
     }
 
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     if let Some(dir) = downloads_probe {
         match app::downloads_probe(&server, &dir) {
             Ok(log) => {
@@ -337,7 +336,7 @@ fn main() {
         }
     }
 
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     if let Some((dir, folder)) = zip_probe {
         match app::zip_probe(&server, &dir, &folder) {
             Ok(log) => {
@@ -351,7 +350,7 @@ fn main() {
         }
     }
 
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     if let Some(dir) = resume_probe {
         match app::resume_probe(&server, &dir) {
             Ok(log) => {
@@ -367,97 +366,165 @@ fn main() {
 
     if let Err(err) = app::run(app::Options {
         server,
-        #[cfg(debug_assertions)]
+        #[cfg(probes)]
         screenshot,
-        #[cfg(debug_assertions)]
+        #[cfg(probes)]
         scroll,
         size,
-        #[cfg(debug_assertions)]
+        #[cfg(probes)]
         tab_probe,
-        #[cfg(debug_assertions)]
+        #[cfg(probes)]
         dialog_probe,
-        #[cfg(debug_assertions)]
+        #[cfg(probes)]
         menu_probe,
-        #[cfg(debug_assertions)]
+        #[cfg(probes)]
         search_probe,
-        #[cfg(debug_assertions)]
+        #[cfg(probes)]
         select_probe,
-        #[cfg(debug_assertions)]
+        #[cfg(probes)]
         preview_probe,
-        #[cfg(debug_assertions)]
+        #[cfg(probes)]
         login_probe,
-        #[cfg(debug_assertions)]
+        #[cfg(probes)]
         zip_shot,
-        #[cfg(debug_assertions)]
+        #[cfg(probes)]
         nav_probe,
-        #[cfg(debug_assertions)]
+        #[cfg(probes)]
         keys_probe,
-        #[cfg(debug_assertions)]
+        #[cfg(probes)]
         confirm_probe,
-        #[cfg(debug_assertions)]
+        #[cfg(probes)]
         audit_fixture,
-        #[cfg(debug_assertions)]
+        #[cfg(probes)]
         card_clip_probe,
-        #[cfg(debug_assertions)]
+        #[cfg(probes)]
         trash_notice_probe,
-        #[cfg(debug_assertions)]
+        #[cfg(probes)]
         fixture_probe,
-        #[cfg(debug_assertions)]
+        #[cfg(probes)]
         save_probe,
-        #[cfg(debug_assertions)]
+        #[cfg(probes)]
         drop_probe,
-        #[cfg(debug_assertions)]
+        #[cfg(probes)]
         account_probe,
-        #[cfg(debug_assertions)]
+        #[cfg(probes)]
         settings_probe,
-        #[cfg(debug_assertions)]
+        #[cfg(probes)]
         webhooks_probe,
-        #[cfg(debug_assertions)]
+        #[cfg(probes)]
         empty_probe,
-        #[cfg(debug_assertions)]
+        #[cfg(probes)]
         options_probe,
-        #[cfg(debug_assertions)]
+        #[cfg(probes)]
         options_flip_probe,
-        #[cfg(debug_assertions)]
+        #[cfg(probes)]
         sheet_scroll_probe,
-        #[cfg(debug_assertions)]
+        #[cfg(probes)]
         install_probe,
-        #[cfg(debug_assertions)]
+        #[cfg(probes)]
         sort_probe,
-        #[cfg(debug_assertions)]
+        #[cfg(probes)]
         copy_probe,
-        #[cfg(debug_assertions)]
+        #[cfg(probes)]
         error_probe,
-        #[cfg(debug_assertions)]
+        #[cfg(probes)]
         gone_probe,
-        #[cfg(debug_assertions)]
+        #[cfg(probes)]
         expired_probe,
-        #[cfg(debug_assertions)]
+        #[cfg(probes)]
         design_probe,
-        #[cfg(debug_assertions)]
+        #[cfg(probes)]
         slow_walk,
-        #[cfg(debug_assertions)]
+        #[cfg(probes)]
         token_double_probe,
-        #[cfg(debug_assertions)]
+        #[cfg(probes)]
         press_double_probe,
-        #[cfg(debug_assertions)]
+        #[cfg(probes)]
         zip_stop_probe,
-        #[cfg(debug_assertions)]
+        #[cfg(probes)]
         press_audit_probe,
-        #[cfg(debug_assertions)]
+        #[cfg(probes)]
         hang_probe,
-        #[cfg(debug_assertions)]
+        #[cfg(probes)]
         revoke_probe,
-        #[cfg(debug_assertions)]
+        #[cfg(probes)]
         refuse_probe,
-        #[cfg(debug_assertions)]
+        #[cfg(probes)]
         move_probe,
-        #[cfg(debug_assertions)]
+        #[cfg(probes)]
         upload_probe,
-        #[cfg(debug_assertions)]
+        #[cfg(probes)]
         download_probe,
     }) {
         eprintln!("kfiles-desktop: {}", err);
         std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod the_probe_gate {
+    // A probe drives the window and photographs it: review machinery, never shipped. One
+    // question answers it for the whole program - `cfg(probes)`, set in build.rs - so a
+    // probe asks that question instead of each one remembering an attribute. These tests
+    // read the source, because the mistake they exist for is a probe that compiles in
+    // release: three were found in one, and one carried its gate twice while the probe
+    // beside it had none.
+
+    fn sources() -> Vec<(String, String)> {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/src");
+        let mut out = Vec::new();
+        for entry in std::fs::read_dir(dir).expect("src directory") {
+            let path = entry.expect("entry").path();
+            if path.extension().and_then(|e| e.to_str()) == Some("rs") {
+                let text = std::fs::read_to_string(&path).expect("read source");
+                out.push((path.display().to_string(), text));
+            }
+        }
+        assert!(!out.is_empty(), "no sources read from {dir}");
+        out
+    }
+
+    #[test]
+    fn every_probe_asks_the_gate() {
+        let mut ungated = Vec::new();
+        for (path, text) in sources() {
+            let lines: Vec<&str> = text.lines().collect();
+            for (i, line) in lines.iter().enumerate() {
+                if !line.starts_with("fn ") {
+                    continue;
+                }
+                let name = line[3..].split('(').next().unwrap_or("");
+                if !name.contains("probe") {
+                    continue;
+                }
+                let before = lines[..i].iter().rev().find(|l| !l.trim().is_empty());
+                if before.map(|l| l.trim()) != Some("#[cfg(probes)]") {
+                    ungated.push(format!("{}:{} {}", path, i + 1, name));
+                }
+            }
+        }
+        assert!(
+            ungated.is_empty(),
+            "probe functions with no gate:\n{}",
+            ungated.join("\n")
+        );
+    }
+
+    #[test]
+    fn the_old_attribute_decides_nothing() {
+        let needle = ["debug", "_assertions"].concat();
+        let mut left = Vec::new();
+        for (path, text) in sources() {
+            for (i, line) in text.lines().enumerate() {
+                if line.contains(&needle) {
+                    left.push(format!("{}:{} {}", path, i + 1, line.trim()));
+                }
+            }
+        }
+        assert!(
+            left.is_empty(),
+            "the old attribute still decides something:\n{}",
+            left.join("\n")
+        );
     }
 }

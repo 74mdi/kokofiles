@@ -15,24 +15,24 @@ use crate::slint_generatedAppWindow::{AppWindow, DesignItem, FileItem, Logic, St
 
 pub struct Options {
     pub server: String,
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     pub screenshot: Option<PathBuf>,
     /// `--trash-notice-probe DIR`: make a file with a live link, try to delete it for good,
     /// and photograph what the trash page says about it.
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     pub trash_notice_probe: Option<PathBuf>,
     /// `--card-clip-probe`: draw a control past a real card's edge, so the card check can be
     /// seen to catch one. Off by default, and the flag does not exist in a release build.
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     pub card_clip_probe: bool,
     /// `--audit-fixture`: make the rows the layout audit measures, before the capture,
     /// and remove exactly those afterwards. Off by default: a review shot should not
     /// write anything to the server.
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     pub audit_fixture: bool,
     /// Scroll the page this far before the shot, so a tall page can be photographed at
     /// its bottom and the controls down there can be checked.
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     pub scroll: Option<f32>,
     /// The window size a screenshot is taken at. Most layout defects only show up
     /// when the window is narrow, so the audit runs at two sizes.
@@ -40,163 +40,163 @@ pub struct Options {
     /// Walk the keyboard focus and capture a frame at every stop. A review tool, not
     /// a feature: it exists so "there is a tab order" can be looked at instead of
     /// believed.
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     pub tab_probe: Option<PathBuf>,
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     pub dialog_probe: Option<PathBuf>,
     /// `--menu-probe DIR`: open the sort menu, photograph it, close it with Escape,
     /// photograph that. Behind a flag no normal launch reaches, like the other probes.
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     pub menu_probe: Option<PathBuf>,
     /// `--search-probe DIR`: run a search that matches nothing and photograph what the
     /// page says, then photograph the cleared result.
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     pub search_probe: Option<PathBuf>,
     /// `--select-probe DIR`: select one row and photograph the header checkbox, which
     /// has to read "some" rather than "none".
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     pub select_probe: Option<PathBuf>,
     /// `--design-probe DIR`: switch to the other design, read the accent the window is
     /// actually drawing, and hold it against the value the server sent for that design.
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     pub design_probe: Option<PathBuf>,
     /// `--expired-probe DIR`: make a share that is already expired, open Shares, and
     /// photograph the row that says so.
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     pub expired_probe: Option<PathBuf>,
     /// `--gone-probe DIR`: upload a file, delete its stored bytes behind the server's back,
     /// press that row's Download, and photograph what the page says.
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     pub gone_probe: Option<PathBuf>,
     /// `--error-probe DIR`: point the client at a server that is not there, photograph the
     /// load error, press Retry, and check the retry really went out again.
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     pub error_probe: Option<PathBuf>,
     /// `--preview-probe DIR`: open the preview sheet on the first file and photograph it.
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     pub preview_probe: Option<PathBuf>,
     /// `--login-probe DIR`: show the sign-in screen and photograph it. Without this the
     /// login page was only ever checked when a sandbox happened to have no saved
     /// session, which is how a 360 px card ran off a 320 px window unnoticed.
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     pub login_probe: Option<PathBuf>,
     /// `--zip-shot DIR FOLDER`: photograph the window while a folder zip downloads, so
     /// the progress card is seen rather than described.
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     pub zip_shot: Option<(PathBuf, String)>,
     /// `--nav-probe DIR`: open the destinations menu and photograph it, so the six
     /// destinations are seen rather than claimed.
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     pub nav_probe: Option<PathBuf>,
     /// `--slow-walk DIR`: visit every screen and photograph each one twice - while its
     /// request is still out, and after the answer - so a screen that looks dead while it
     /// waits is seen rather than argued about. Meant to be run against a slow server.
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     pub slow_walk: Option<PathBuf>,
     /// `--token-double-probe DIR`: press the token sheet's button twice and count what the
     /// server holds afterwards, so a second press cannot quietly make a second token.
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     pub token_double_probe: Option<PathBuf>,
     /// `--press-double-probe DIR`: press the Files screen's download, zip and trash buttons
     /// twice and count the requests that actually went out.
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     pub press_double_probe: Option<PathBuf>,
     /// `--zip-stop-probe DIR`: stop the zip worker on purpose and photograph the button
     /// before and after, so a stuck button cannot hide behind a passing test.
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     pub zip_stop_probe: Option<PathBuf>,
     /// `--press-audit-probe DIR`: the double-press count on the actions that change
     /// something - rename, move, revoke a share, delete a webhook endpoint.
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     pub press_audit_probe: Option<PathBuf>,
     /// `--hang-probe DIR`: against a server that never answers, report how long the window
     /// waits before it says something, and photograph what it says.
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     pub hang_probe: Option<PathBuf>,
     /// `--webhooks-probe DIR`: create a token and an endpoint through the page's own
     /// callbacks, open both logs, send a test event, and read the server back after each
     /// step, so the rows the audit marks compile-only can be marked seen.
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     pub webhooks_probe: Option<PathBuf>,
     /// `--keys-probe DIR`: open each menu, assert it is open, send Escape, assert it is
     /// closed, and send Escape again with nothing open to show the key is what closed it.
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     pub keys_probe: Option<PathBuf>,
     /// `--confirm-probe DIR`: restore one item from the trash, empty the trash and delete a
     /// token, each through its confirmation sheet, checking the row it presses and the sheet
     /// that opens first. Debug builds only, because it empties a trash.
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     pub confirm_probe: Option<PathBuf>,
     /// `--fixture-probe DIR`: delete a trashed folder for good, delete a webhook endpoint and
     /// revoke a device, each one made by the probe through the API and found by its own id.
     /// Debug builds only, because it destroys things.
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     pub fixture_probe: Option<PathBuf>,
     /// `--save-probe DIR`: upload a file, download it through its own row twice, and read
     /// what lands in Downloads. Debug builds only, because it uploads and deletes.
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     pub save_probe: Option<PathBuf>,
     /// `--drop-probe DIR`: hand the window a dropped file and a dropped folder, and read what
     /// it did with each. Debug builds only, because it uploads.
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     pub drop_probe: Option<PathBuf>,
     /// `--account-probe DIR`: a new pairing code, copying it, refreshing the device list, and
     /// signing out and back in. Debug builds only, because it signs the window out.
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     pub account_probe: Option<PathBuf>,
     /// `--settings-probe DIR`: Backup all files, checked by what lands and what is inside
     /// it, and the danger zone's Empty trash. Debug builds only, because it writes and
     /// deletes in Downloads and in the store.
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     pub settings_probe: Option<PathBuf>,
     /// `--empty-probe DIR`: create a folder with nothing in it, open it, photograph the
     /// empty state, and remove it again. Debug builds only, because it deletes.
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     pub empty_probe: Option<PathBuf>,
     /// `--options-probe DIR`: open the share sheet and its expiry list, and photograph
     /// the list, so the control is seen open and not only closed.
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     pub options_probe: Option<PathBuf>,
     /// The same list, opened from the last field of a taller sheet, where there is no room
     /// below it and it has to go upward.
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     pub options_flip_probe: Option<PathBuf>,
     /// `--install-probe DIR`: sign in from the login form and list a file, so a packaged
     /// build is proven by the same path a person takes rather than by a session file.
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     pub install_probe: Option<PathBuf>,
     /// `--sheet-scroll-probe DIR`: open a sheet taller than its body, scroll the body to
     /// the bottom and photograph it, so a field below the fold is seen where a person can
     /// reach it rather than argued about.
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     pub sheet_scroll_probe: Option<PathBuf>,
     /// The sort menu, photographed open, and checked against the button it hangs from.
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     pub sort_probe: Option<PathBuf>,
     /// Copies a share link the way the row's button does, then reads the clipboard back.
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     pub copy_probe: Option<PathBuf>,
     /// Presses Revoke on the first share and checks nothing happens until it is confirmed.
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     pub revoke_probe: Option<PathBuf>,
     /// `--refuse-probe DIR`: open New folder, submit it with nothing typed, and
     /// photograph what the sheet says. The button is disabled, but Enter in the field
     /// reaches submit, so the refusal has to be visible rather than silent.
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     pub refuse_probe: Option<PathBuf>,
     /// `--move-probe DIR`: type a folder that does not exist into the move sheet and
     /// photograph the refusal, then move the file into one that does and photograph
     /// that. The sheet used to submit whatever was typed.
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     pub move_probe: Option<PathBuf>,
     /// Start a real upload and capture the window while it runs, so the progress the
     /// code computes can be seen rather than assumed.
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     pub upload_probe: Option<(PathBuf, PathBuf)>,
     /// Upload a file this probe makes, then download it through the client's own path and
     /// capture the strip while the bytes are moving: a download used to grey out every
     /// button and say nothing at all until it was over.
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     pub download_probe: Option<PathBuf>,
 }
 
@@ -621,11 +621,11 @@ fn preview_image(preview: &Preview) -> slint::Image {
 
 /// How many listing requests the window has made. The search probe reads it either side of a
 /// typed query: one request per keystroke and one request per search look the same on screen.
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 static LIST_REQUESTS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 fn refresh_files(ui: &AppWindow, ctx: &Arc<Ctx>) {
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     LIST_REQUESTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let api = ctx.api.clone();
     let path = ctx.path.lock().expect("state").clone();
@@ -727,7 +727,7 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     // The card check is only worth having if it can be seen to catch a control that a card
     // really cuts, so this flag draws one past a real card's edge. The flag is compiled out
     // of a release build, which refuses it rather than ignoring it.
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     if opts.card_clip_probe {
         ui.global::<crate::slint_generatedAppWindow::Probe>()
             .set_clip_probe(true);
@@ -749,7 +749,7 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
                 .into(),
         );
     }
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     let scroll = opts.scroll.unwrap_or(0.0);
     if let Some((w, h)) = opts.size {
         // The window's size is a Slint property, so the capture is drawn at the size
@@ -757,7 +757,7 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
         ui.set_win_w(w);
         ui.set_win_h(h);
     }
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     if opts.screenshot.is_some() {
         ui.set_capture(true);
     }
@@ -858,7 +858,7 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     }
     initial_load(&ui, &ctx, resume_from_disk);
 
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     if let Some(dir) = opts.screenshot.clone() {
         capture(
             &ui,
@@ -871,67 +871,67 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
             opts.audit_fixture,
         );
     }
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     if let Some(dir) = opts.tab_probe.clone() {
         tab_probe(&ui, dir);
     }
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     if let Some(dir) = opts.dialog_probe.clone() {
         dialog_probe(&ui, dir);
     }
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     if let Some(dir) = opts.menu_probe.clone() {
         menu_probe(&ui, dir);
     }
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     if let Some(dir) = opts.search_probe.clone() {
         search_probe(&ui, dir);
     }
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     if let Some(dir) = opts.select_probe.clone() {
         select_probe(&ui, dir);
     }
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     if let Some(dir) = opts.preview_probe.clone() {
         preview_probe(&ui, dir);
     }
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     if let Some(dir) = opts.login_probe.clone() {
         login_probe(&ui, dir);
     }
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     if let Some((dir, folder)) = opts.zip_shot.clone() {
         zip_shot(&ui, &ctx, dir, folder);
     }
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     if let Some(dir) = opts.nav_probe.clone() {
         nav_probe(&ui, dir);
     }
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     if let Some(dir) = opts.slow_walk.clone() {
         slow_walk(&ui, dir);
     }
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     if let Some(dir) = opts.token_double_probe.clone() {
         token_double_probe(&ui, &ctx, dir);
     }
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     if let Some(dir) = opts.press_double_probe.clone() {
         press_double_probe(&ui, &ctx, dir);
     }
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     if let Some(dir) = opts.zip_stop_probe.clone() {
         zip_stop_probe(&ui, dir);
     }
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     if let Some(dir) = opts.press_audit_probe.clone() {
         press_audit_probe(&ui, &ctx, dir);
     }
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     if let Some(dir) = opts.hang_probe.clone() {
         hang_probe(&ui, dir);
     }
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     if let Some(dir) = opts.keys_probe.clone() {
         // KF_KEYS_LISTEN=1 makes it listen instead of pressing: real input then comes from
         // xdotool, so a key that never arrives can be blamed on the right thing.
@@ -940,100 +940,99 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
             _ => keys_probe(&ui, dir),
         }
     }
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     if let Some(dir) = opts.webhooks_probe.clone() {
         webhooks_probe(&ui, &ctx, dir);
     }
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     if let Some(dir) = opts.confirm_probe.clone() {
         confirm_probe(&ui, &ctx, dir);
     }
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     if let Some(dir) = opts.fixture_probe.clone() {
         fixture_probe(&ui, &ctx, dir);
     }
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     if let Some(dir) = opts.trash_notice_probe.clone() {
         trash_notice_probe(&ui, &ctx, dir);
     }
-    #[cfg(debug_assertions)]
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     if let Some(dir) = opts.drop_probe.clone() {
         drop_probe(&ui, &ctx, dir);
     }
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     if let Some(dir) = opts.save_probe.clone() {
         save_probe(&ui, &ctx, dir);
     }
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     if let Some(dir) = opts.account_probe.clone() {
         account_probe(&ui, &ctx, dir);
     }
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     if let Some(dir) = opts.settings_probe.clone() {
         settings_probe(&ui, &ctx, dir);
     }
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     if let Some(dir) = opts.empty_probe.clone() {
         empty_folder_probe(&ui, &ctx, dir);
     }
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     if let Some(dir) = opts.options_probe.clone() {
         options_probe(&ui, dir, rects.clone(), false);
     }
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     if let Some(dir) = opts.options_flip_probe.clone() {
         options_probe(&ui, dir, rects.clone(), true);
     }
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     if let Some(dir) = opts.sheet_scroll_probe.clone() {
         sheet_scroll_probe(&ui, dir, rects.clone());
     }
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     if let Some(dir) = opts.install_probe.clone() {
         install_probe(&ui, dir);
     }
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     if let Some(dir) = opts.sort_probe.clone() {
         sort_menu_probe(&ui, dir, rects.clone());
     }
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     if let Some(dir) = opts.copy_probe.clone() {
         copy_probe(&ui, dir);
     }
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     if let Some(dir) = opts.error_probe.clone() {
         error_probe(&ui, &ctx, dir);
     }
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     if let Some(dir) = opts.gone_probe.clone() {
         gone_probe(&ui, &ctx, dir);
     }
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     if let Some(dir) = opts.expired_probe.clone() {
         expired_probe(&ui, &ctx, dir);
     }
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     if let Some(dir) = opts.design_probe.clone() {
         design_probe(&ui, &ctx, dir);
     }
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     if let Some(dir) = opts.revoke_probe.clone() {
         revoke_probe(&ui, dir);
     }
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     if let Some(dir) = opts.move_probe.clone() {
         move_probe(&ui, dir);
     }
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     if let Some(dir) = opts.refuse_probe.clone() {
         refuse_probe(&ui, dir);
     }
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     if let Some(dir) = opts.download_probe.clone() {
         download_probe(&ui, &ctx, dir);
     }
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     if let Some((dir, file)) = opts.upload_probe.clone() {
         upload_probe(&ui, &ctx, dir, file);
     }
@@ -1355,12 +1354,12 @@ fn initial_load(ui: &AppWindow, ctx: &Arc<Ctx>, resume_from_disk: bool) {
 /// Upload one file through the same code the picker uses, capturing the window every
 /// 400 ms while it runs. This is the proof for the upload strip: real bytes, real
 /// progress, the window's own pixels.
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 /// Uploads a file of its own, then downloads it through the client's own path and
 /// photographs the strip while the bytes move, printing the row at every shot. Before
 /// this the download path read the whole body into memory and said nothing until it was
 /// over: every button greyed out and the window looked stuck.
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 fn download_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
@@ -1444,6 +1443,7 @@ fn download_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
     );
 }
 
+#[cfg(probes)]
 fn upload_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf, file: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
@@ -1495,7 +1495,7 @@ fn upload_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf, file: PathBuf) {
 /// Escape on the last two so the capture shows what those keys do. Every frame is
 /// the window's own pixels (`take_snapshot`), the same path `--screenshot` uses, so
 /// the proof does not depend on anything outside the app.
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 fn refuse_probe(ui: &AppWindow, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
@@ -1551,7 +1551,7 @@ fn refuse_probe(ui: &AppWindow, dir: PathBuf) {
 /// Type a folder that does not exist into the move sheet and photograph the refusal,
 /// then move the file into a folder that does exist and photograph that. The sheet used
 /// to submit whatever was typed, so this is the check and its other half.
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 fn move_probe(ui: &AppWindow, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
@@ -1605,7 +1605,7 @@ fn move_probe(ui: &AppWindow, dir: PathBuf) {
     );
 }
 
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 fn move_probe_path(ui: &AppWindow, value: &str) {
     ui.global::<State>()
         .set_fields(ModelRc::new(VecModel::from(vec![crate::FormField {
@@ -1619,8 +1619,7 @@ fn move_probe_path(ui: &AppWindow, value: &str) {
         }])));
 }
 
-#[cfg(debug_assertions)]
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 fn shot(ui: &AppWindow, dir: &std::path::Path, name: &str) {
     if let Ok(buffer) = ui.window().take_snapshot() {
         if let Some(image) =
@@ -1636,7 +1635,7 @@ fn shot(ui: &AppWindow, dir: &std::path::Path, name: &str) {
 /// Show the sign-in screen and photograph it. It does not sign anything out: the view is
 /// set directly, so a probe run leaves the saved session alone and the other screens keep
 /// their session.
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 fn login_probe(ui: &AppWindow, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
@@ -1689,7 +1688,7 @@ fn login_probe(ui: &AppWindow, dir: PathBuf) {
 /// dialog and clear its own field: below the field when there is room, above it when
 /// there is not. Clamping to the window let it spill onto the page behind the sheet at
 /// 400 tall and cover the rest of the form, which reads as a broken sheet.
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 fn list_placement_problem(rects: &[Rect], want: &str) -> Option<String> {
     // The last thing each control said about itself, whatever tick it said it on. Reading
     // only the newest tick made a control that had not moved read as absent, and an absent
@@ -1772,7 +1771,7 @@ fn list_placement_problem(rects: &[Rect], want: &str) -> Option<String> {
 /// photographs it. A packaged build that can only be started with a session file already
 /// in place has not been installed by anyone, so the probe types into the same two fields
 /// and presses the same button.
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 fn install_probe(ui: &AppWindow, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
@@ -1825,7 +1824,7 @@ fn install_probe(ui: &AppWindow, dir: PathBuf) {
 /// the frame that passed while it was plainly wrong: the last field ends inside the
 /// viewport, the content moves up when the body is scrolled down, and asking for more than
 /// there is leaves the content at its own top rather than a screen of blank.
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 fn sheet_scroll_probe(ui: &AppWindow, dir: PathBuf, rects: Rects) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
@@ -1996,7 +1995,7 @@ fn sheet_scroll_probe(ui: &AppWindow, dir: PathBuf, rects: Rects) {
     );
 }
 
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 fn options_probe(ui: &AppWindow, dir: PathBuf, rects: Rects, flip: bool) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
@@ -2170,8 +2169,7 @@ fn options_probe(ui: &AppWindow, dir: PathBuf, rects: Rects, flip: bool) {
 
 /// Ask every control where it is, then take the picture; the check runs on a later tick so
 /// it reads the laid-out truth rather than the previous frame's.
-#[cfg(debug_assertions)]
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 fn shoot_list(ui: &AppWindow, dir: &std::path::Path, name: &str) {
     let probe = ui.global::<crate::slint_generatedAppWindow::Probe>();
     probe.set_tick(probe.get_tick() + 1);
@@ -2187,7 +2185,7 @@ fn shoot_list(ui: &AppWindow, dir: &std::path::Path, name: &str) {
 /// Presses Revoke on the first share, then checks two things a destructive button has to
 /// get right: nothing is revoked before the confirmation, and the confirmation is the
 /// thing that revokes.
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 fn revoke_probe(ui: &AppWindow, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
@@ -2276,7 +2274,7 @@ fn revoke_probe(ui: &AppWindow, dir: PathBuf) {
 /// Copies the first share's link the way its row button does, then reads the clipboard
 /// back. The API hands back a path, so what lands on the clipboard is the thing to check:
 /// "/s/abc" pastes into a message as nothing a person can open.
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 /// `--error-probe DIR`: the load error, and whether Retry actually asks again.
 ///
 /// Run against a live server with a valid session: the probe opens a folder that cannot
@@ -2284,7 +2282,7 @@ fn revoke_probe(ui: &AppWindow, dir: PathBuf) {
 /// Retry has to start another attempt - which is only worth asserting if something is seen
 /// to change, so the probe watches for the loading flag or for the error clearing between
 /// the press and the next failure.
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 fn error_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     // The closure outlives this call, so it holds its own handle on the client.
@@ -2465,7 +2463,7 @@ fn error_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
 /// directory named by `KFILES_DATA_DIR` (the same variable the server is started with), then
 /// presses the row's Download from inside the process, because a synthetic click on a row is
 /// not something a headless run can land.
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 fn gone_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let ctx = ctx.clone();
@@ -2633,7 +2631,7 @@ fn gone_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
 /// The client's own words for a share whose time is up are the row's `expires` text, which
 /// is the same string the badge draws, so the probe checks the string and photographs the
 /// page it is drawn on.
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 fn expired_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let ctx = ctx.clone();
@@ -2763,7 +2761,7 @@ fn expired_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
 /// web client draws from - not from a constant in this client. The check is between what the
 /// window says its accent is and what the server said that design's accent is, so a
 /// screenshot that merely looks different would not pass it.
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 fn design_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let ctx = ctx.clone();
@@ -2890,6 +2888,7 @@ fn design_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
     );
 }
 
+#[cfg(probes)]
 fn copy_probe(ui: &AppWindow, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
@@ -2959,7 +2958,7 @@ fn copy_probe(ui: &AppWindow, dir: PathBuf) {
 /// The sort menu belongs to the sort button and lives on the page, so the same two rules
 /// apply as in a dialog: it stays on the page, and it sits under its button or, when the
 /// page has no room below, above it.
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 fn sort_menu_probe(ui: &AppWindow, dir: PathBuf, rects: Rects) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
@@ -3050,7 +3049,7 @@ fn sort_menu_probe(ui: &AppWindow, dir: PathBuf, rects: Rects) {
 /// The probe's folder: a name nothing else can be using, so the folder it finds is the
 /// folder it made. It is not a fixed name, because a fixed name is how a cleanup ends up
 /// deleting a folder it did not create.
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 /// How many sockets are listening on a port, read from the kernel's own table.
 ///
 /// Two listeners on one port is not a slow server: the kernel hands each new connection to
@@ -3058,7 +3057,7 @@ fn sort_menu_probe(ui: &AppWindow, dir: PathBuf, rects: Rects) {
 /// session cookie that works for one is a 401 for the other. That is what made the audit
 /// report 0 problems in one minute and 5 in the next against "the same data". The audit
 /// refuses to measure when it sees it.
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 fn listeners_on_port(port: u16) -> Result<usize, String> {
     let mut count = 0usize;
     let mut read_any = false;
@@ -3088,7 +3087,7 @@ fn listeners_on_port(port: u16) -> Result<usize, String> {
 }
 
 /// Refuse to measure when more than one process is listening on the server's port.
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 fn audit_port_guard(api: &crate::api::Api) {
     let base = api.base();
     let Some(rest) = base.split("://").nth(1) else {
@@ -3127,7 +3126,7 @@ fn audit_port_guard(api: &crate::api::Api) {
 /// teardown cannot remove somebody else's file. The teardown returns the ids it could not
 /// remove, and the run exits non-zero and says so: a broken run must not leave rows behind
 /// for the next one to measure.
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 struct AuditFixture {
     folder_id: String,
     /// Files this run made at the root that are still there.
@@ -3141,7 +3140,7 @@ struct AuditFixture {
     temp: std::path::PathBuf,
 }
 
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 fn audit_fixture_make(api: &crate::api::Api) -> Result<AuditFixture, String> {
     let millis = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -3201,7 +3200,7 @@ fn audit_fixture_make(api: &crate::api::Api) -> Result<AuditFixture, String> {
 
 /// Remove what `audit_fixture_make` made, by the ids it was given. Answers how many items
 /// went, or every failure in one string.
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 fn audit_fixture_drop(api: &crate::api::Api, fixture: AuditFixture) -> Result<usize, String> {
     let mut errors: Vec<String> = Vec::new();
     let mut removed = 0usize;
@@ -3246,6 +3245,7 @@ fn audit_fixture_drop(api: &crate::api::Api, fixture: AuditFixture) -> Result<us
     }
 }
 
+#[cfg(probes)]
 fn probe_folder_name() -> String {
     let millis = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -3260,7 +3260,7 @@ fn probe_folder_name() -> String {
 ///
 /// Debug builds only: a shipping binary must not carry code that deletes folders, whatever
 /// flag it is behind.
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 fn empty_folder_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
@@ -3336,7 +3336,7 @@ fn empty_folder_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
 /// count, and the handler sets both whether or not anything is drawn. The card is the only
 /// solid white block in this window (the toast is a sixth of its width), and the title is
 /// drawn above the scrim, so it is the darkest ink in the frame.
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 struct DrawnSheet {
     area: u64,
     x: u32,
@@ -3346,7 +3346,7 @@ struct DrawnSheet {
     title_ink: usize,
 }
 
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 impl DrawnSheet {
     fn nothing() -> Self {
         DrawnSheet {
@@ -3434,7 +3434,7 @@ impl DrawnSheet {
     }
 }
 
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 fn webhooks_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
@@ -3868,14 +3868,14 @@ fn webhooks_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
 /// lands on someone else's row, or on a confirm for a different action, is the failure this
 /// class of probe has. The fixtures are made through the API with names that cannot
 /// collide, and everything is removed again by the id the server returned.
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 /// `--trash-notice-probe DIR`: the server's reason, drawn on the trash page.
 ///
 /// A file with a live link cannot be deleted for good, and the server says so in a
 /// sentence. The sentence is worth nothing if the client turns it into "something went
 /// wrong", so this makes one file with a live link and one without, tries both paths - a
 /// single delete and emptying the trash - and photographs the page after each.
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 fn trash_notice_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
@@ -4101,6 +4101,7 @@ fn trash_notice_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
     std::mem::forget(timer);
 }
 
+#[cfg(probes)]
 fn confirm_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
@@ -4438,7 +4439,7 @@ fn confirm_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
 /// paired by claiming a code of its own), the row about to be pressed is checked to be
 /// that fixture, the sheet that opens is checked to be the one for that action by its
 /// title, and the read-back is the server's list, not the window's.
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 fn fixture_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
@@ -4760,7 +4761,7 @@ fn fixture_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
 /// Hands the window a drop carrying one file, then one carrying a folder, and reads what
 /// the window did with each. The OS drag gesture itself cannot be made by a headless run;
 /// everything behind it can, and this is that part.
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 fn drop_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
@@ -4841,7 +4842,7 @@ fn drop_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
 /// file it made, presses that exact row (found by the id the server returned), checks the
 /// bytes in Downloads against the bytes it uploaded, presses again, and checks that the
 /// second download did not replace the first.
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 fn save_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
@@ -5063,7 +5064,7 @@ fn save_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
 /// account is that the page showed a code before the press, that the press replaced it with
 /// a different one in the shape the server mints (ten upper-case hex characters), and that
 /// the clipboard then holds that exact string.
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 fn account_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
@@ -5258,12 +5259,12 @@ fn account_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
 
 /// What a finished backup file turned out to be: how many bytes landed, and the entries
 /// inside it with their uncompressed sizes.
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 type BackupFile = (u64, Vec<(String, u64)>);
 
 /// Reads the entry names and uncompressed sizes out of a zip's central directory. The
 /// backup is a zip, and "a file appeared" says nothing about what is inside it.
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 fn zip_entries(bytes: &[u8]) -> Vec<(String, u64)> {
     let mut out = Vec::new();
     if bytes.len() < 22 {
@@ -5316,7 +5317,7 @@ fn zip_entries(bytes: &[u8]) -> Vec<(String, u64)> {
 /// The backup is proved by what lands and what is inside it: one file, the name the page
 /// promised, and entries that match the files the server holds by name and count. A file
 /// appearing is not a backup.
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 fn settings_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
@@ -5657,11 +5658,11 @@ fn settings_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
 /// before it presses, so "it is gone afterwards" cannot pass on a menu that never opened;
 /// and it sends the same key with nothing open, so the key press is shown to be the cause
 /// rather than something else that happened between the two reads.
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 /// Listen-only mode: reports every key and focus change the controls publish, and presses
 /// nothing itself. Real input comes from outside (xdotool), which is the only way to tell a
 /// broken app from a probe whose own dispatch never reaches the focused item.
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 fn keys_listen(ui: &AppWindow, seconds: u64) {
     {
         let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::<String>::new()));
@@ -5697,6 +5698,7 @@ fn keys_listen(ui: &AppWindow, seconds: u64) {
     );
 }
 
+#[cfg(probes)]
 fn keys_probe(ui: &AppWindow, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
@@ -5904,7 +5906,7 @@ fn keys_probe(ui: &AppWindow, dir: PathBuf) {
 
 /// Opens the destinations menu and photographs it. Behind --nav-probe; the menu only
 /// exists below 700, so the caller runs this at a narrow size.
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 fn nav_probe(ui: &AppWindow, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
@@ -5956,7 +5958,7 @@ fn nav_probe(ui: &AppWindow, dir: PathBuf) {
 /// normal launch reaches it. A 400 MB folder crosses localhost in about a second, so the
 /// window is photographed every 150 ms and every frame is kept: the one that matters is
 /// the frame where the card is on screen with bytes counted and the transfer still going.
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 fn zip_shot(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf, folder: String) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
@@ -6013,7 +6015,7 @@ fn zip_shot(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf, folder: String) {
 
 /// Open the preview sheet on the first file and photograph it. Behind a flag no normal
 /// launch reaches, like the other probes: the sheet has to be looked at, not described.
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 fn preview_probe(ui: &AppWindow, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
@@ -6087,7 +6089,7 @@ fn preview_probe(ui: &AppWindow, dir: PathBuf) {
     );
 }
 
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 fn select_probe(ui: &AppWindow, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
@@ -6122,7 +6124,7 @@ fn select_probe(ui: &AppWindow, dir: PathBuf) {
 
 /// Run a search that matches nothing and photograph the answer, then clear it and
 /// photograph the cleared field. `State.query` is set the way the field sets it.
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 fn search_probe(ui: &AppWindow, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
@@ -6183,7 +6185,7 @@ fn search_probe(ui: &AppWindow, dir: PathBuf) {
 /// to change rather than for a fixed number of seconds: a shot taken on a timer measures
 /// the timer, not the screen, and a frame that claims to show the loaded state has to be
 /// one where the client says it is loaded. Run it against `scripts/slow-server.py`.
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 fn slow_walk(ui: &AppWindow, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
@@ -6273,7 +6275,7 @@ fn slow_walk(ui: &AppWindow, dir: PathBuf) {
 /// happen, and count what the server holds afterwards. The point is the count: a second
 /// press that creates a second token leaves a person with a device they cannot pair.
 /// Only the ids this probe made are deleted, and they are the ids the server returned.
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 fn token_double_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
@@ -6363,7 +6365,7 @@ fn token_double_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
 /// guard; a closed sheet only means there is nothing left to press a second time, and this
 /// probe says whether that is true of each one. Run it against `scripts/slow-server.py`, where
 /// the two presses are 3 seconds inside the same answer.
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 fn press_double_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
@@ -6494,7 +6496,7 @@ fn press_double_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
 /// Stop the zip worker on purpose and watch the button come back. A button that stays
 /// disabled after a worker dies is a screen a person cannot get out of, and the fix for it
 /// is only worth having if it can be seen working.
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 fn zip_stop_probe(ui: &AppWindow, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
@@ -6577,7 +6579,7 @@ fn zip_stop_probe(ui: &AppWindow, dir: PathBuf) {
 /// nothing, which is how two of these read the first time: the server had no shares and no
 /// endpoints, the confirm sheets never opened, and the count was reported anyway. Now a missing
 /// sheet is a failure with a non-zero exit.
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 fn press_audit_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
@@ -6840,7 +6842,7 @@ fn press_audit_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
 /// How long the window waits on a server that accepts the connection and never answers.
 /// The point is the sentence and the wait: a person should not be left on a skeleton for
 /// two minutes, and an archive that is arriving slowly should not be cut off early.
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 fn hang_probe(ui: &AppWindow, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
@@ -6891,7 +6893,7 @@ fn hang_probe(ui: &AppWindow, dir: PathBuf) {
 /// Open the sort menu, photograph it, then press Escape and photograph the result.
 /// The menu is drawn over the page, so a screenshot of it has to come from the app
 /// that drew it: a copy of the source would not prove the position or the check mark.
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 fn menu_probe(ui: &AppWindow, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
@@ -6942,7 +6944,7 @@ fn menu_probe(ui: &AppWindow, dir: PathBuf) {
     );
 }
 
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 fn tab_probe(ui: &AppWindow, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
@@ -6997,7 +6999,7 @@ fn tab_probe(ui: &AppWindow, dir: PathBuf) {
 /// Opens one sheet, then asks for a second while the first is open, and records what
 /// the app did about it. "One dialog at a time" is a rule about state, and the only
 /// honest way to check it is to break it on purpose: two sheets requested in a row.
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 fn dialog_probe(ui: &AppWindow, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
@@ -7041,8 +7043,7 @@ fn dialog_probe(ui: &AppWindow, dir: PathBuf) {
     );
 }
 
-#[cfg(debug_assertions)]
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 fn stop_name(n: usize) -> &'static str {
     match n {
         0 => "no-focus",
@@ -7071,14 +7072,14 @@ fn stop_name(n: usize) -> &'static str {
 /// screen name alone silenced every problem on that screen, so the Files entry written
 /// for one checkbox overlap was also hiding fourteen real "runs past the window"
 /// problems at 320. A known entry has to describe the problem it covers.
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 const KNOWN_LAYOUT: &[(&str, &str, &str)] = &[];
 
 /// How many controls each screen must report at the narrow window. A screen that
 /// reports fewer than its floor is a screen the check is not really looking at, and a
 /// reporting regression has to fail here rather than read as a clean page. The numbers
 /// are today's counts with a small margin, so they can only be raised deliberately.
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 const COVERAGE_FLOOR: &[(&str, usize)] = &[
     // 23 at the narrow widths: the per-row Download button is folded into the row menu
     // there, as the web folds its row actions, so each row reports one control fewer.
@@ -7131,7 +7132,7 @@ type Pages = std::rc::Rc<std::cell::RefCell<Vec<PageRect>>>;
 /// The body's box is only an excuse while the body actually scrolls. Content taller than the
 /// viewport is reachable by scrolling; content that already fits is not excused at all, or a
 /// row past the edge of a body with nothing to scroll would be excused and really be cut off.
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 fn scrollable_body(
     body: Option<(f32, f32, f32, f32)>,
     viewport: Option<(f32, f32, f32, f32)>,
@@ -7142,7 +7143,7 @@ fn scrollable_body(
     }
 }
 
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 fn clipped_problems(
     rects: &[Rect],
     container: (f32, f32, f32, f32),
@@ -7198,7 +7199,7 @@ fn clipped_problems(
 /// had in it. A control that is inside a scroll area inside that card is reachable by
 /// scrolling and is not cut off, so a card with a scroll area in it excuses the content that
 /// scroll area holds - the same rule the sheet's body gets.
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 fn card_clip_problems(rects: &[Rect], flicks: &[String], screen: &str) -> Vec<String> {
     // The sheets have their own rule, which knows that the body scrolls; judging their rects
     // again here would report a row the sheet's list can scroll to. Their rects carry the
@@ -7297,7 +7298,7 @@ fn card_clip_problems(rects: &[Rect], flicks: &[String], screen: &str) -> Vec<St
 /// the tick is glued to the first number by a colon, and reading the list from the start
 /// without dropping it shifted every measurement by one, so the overflow check compared the
 /// content with the layout's own preference and never with the viewport it sits in.
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 fn flick_numbers(rest: &str) -> Vec<f32> {
     let body = match rest.split_once(':') {
         Some((_, after)) => after,
@@ -7313,7 +7314,7 @@ fn flick_numbers(rest: &str) -> Vec<f32> {
 /// a test that compared two NaNs, and a probe that asked for a rect no control reports.
 /// Silence from the app is not a pass, so the sheet has to say where it is before its
 /// heights are believed.
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 fn missing_report_problems(rects: &[Rect], flicks: &[String]) -> Vec<String> {
     let mut out = Vec::new();
     let sheet_is_up = rects.iter().any(|r| r.1 && r.3 == "SheetPanel");
@@ -7353,7 +7354,7 @@ fn missing_report_problems(rects: &[Rect], flicks: &[String]) -> Vec<String> {
     out
 }
 
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 fn overflow_problems(flicks: &[String], rects: &[Rect]) -> Vec<String> {
     let mut out = Vec::new();
     for line in flicks {
@@ -7387,7 +7388,7 @@ fn overflow_problems(flicks: &[String], rects: &[Rect]) -> Vec<String> {
 // control that cries wolf is one people learn to ignore, so the sheet's own number is held
 // against what was drawn and a gap is a problem. The arithmetic gets fixed; it is never
 // padded at runtime.
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 fn sheet_size_problems(rects: &[Rect], flicks: &[String]) -> Vec<String> {
     let mut out = Vec::new();
     let drawn = flicks.iter().find_map(|line| {
@@ -7420,7 +7421,7 @@ fn sheet_size_problems(rects: &[Rect], flicks: &[String]) -> Vec<String> {
     out
 }
 
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 fn rect_problems(
     rects: &[Rect],
     win_w: f32,
@@ -7681,7 +7682,7 @@ fn rect_problems(
     out
 }
 
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 // Eight parameters: the three channels the app reports through (rects, flicks, pages),
 // the two capture settings, the window, the context and the fixture switch. Bundling them
 // into a struct would rename every use inside a 550-line function for no gain.
@@ -8534,11 +8535,11 @@ fn is_stale(seq: u64, current: u64) -> bool {
 /// a 404 comes back faster than the probe's own tick, so watching for the loading flag to
 /// rise catches nothing, and a check that cannot see the attempt would pass a Retry wired to
 /// nothing.
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 static LOAD_VIEW_CALLS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 fn load_view(ui: &AppWindow, ctx: &Arc<Ctx>) {
-    #[cfg(debug_assertions)]
+    #[cfg(probes)]
     LOAD_VIEW_CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let api = ctx.api.clone();
     let ctx = ctx.clone();
@@ -8922,7 +8923,7 @@ fn start_uploads(ui: &AppWindow, ctx: &Arc<Ctx>, files: Vec<PathBuf>) {
 /// is the version of this that looks broken on a slow link.
 /// Debug-only: makes the zip thread stop on purpose, so the probe can show the button
 /// coming back after a worker dies instead of staying disabled until the window restarts.
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 static ZIP_STOP_ON_PURPOSE: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
 
@@ -9016,7 +9017,7 @@ fn zip_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: String, name: String) {
         // A panic in here used to take the whole thread down before it could say anything.
         // Caught, it becomes the answer the person needed: the archive failed.
         let attempt = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            #[cfg(debug_assertions)]
+            #[cfg(probes)]
             if ZIP_STOP_ON_PURPOSE.load(std::sync::atomic::Ordering::SeqCst) {
                 // Long enough that the probe can photograph the button while the worker is
                 // alive: a check that only sees the recovered state would pass even if the
@@ -10620,7 +10621,7 @@ fn write_download(name: &str, bytes: &[u8]) -> Result<PathBuf, String> {
 /// --resume-probe; no normal launch reaches it. The log it returns is meant to be
 /// read: counts and hashes, not a pass mark.
 /// Prints what Export all and Backup all actually return. Behind --downloads-probe.
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 pub fn downloads_probe(server: &str, dir: &std::path::Path) -> Result<String, String> {
     let (saved_server, cookie, _) =
         load_session().ok_or("no saved session; sign in once with the window first")?;
@@ -10639,7 +10640,7 @@ pub fn downloads_probe(server: &str, dir: &std::path::Path) -> Result<String, St
 /// This process's peak resident memory so far, from the kernel's own high-water mark.
 /// A download that streams has to leave it flat; reading /proc is the only way to see
 /// that from inside, and a platform without /proc reports 0 and gets no check.
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 fn peak_rss_kb() -> u64 {
     std::fs::read_to_string("/proc/self/status")
         .ok()
@@ -10653,7 +10654,7 @@ fn peak_rss_kb() -> u64 {
         .unwrap_or(0)
 }
 
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 pub fn zip_probe(server: &str, out_dir: &std::path::Path, folder: &str) -> Result<String, String> {
     let (saved_server, cookie, _) =
         load_session().ok_or("no saved session; sign in once with the window first")?;
@@ -10731,7 +10732,7 @@ pub fn zip_probe(server: &str, out_dir: &std::path::Path, folder: &str) -> Resul
     ))
 }
 
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 pub fn resume_probe(server: &str, dir: &std::path::Path) -> Result<String, String> {
     let (saved_server, cookie, _) =
         load_session().ok_or("no saved session; sign in once with the window first")?;
@@ -10744,7 +10745,7 @@ pub fn resume_probe(server: &str, dir: &std::path::Path) -> Result<String, Strin
     api.resume_probe(dir).map_err(|err| err.message)
 }
 
-#[cfg(debug_assertions)]
+#[cfg(probes)]
 pub fn upload_once(server: &str, local: &std::path::Path, remote: &str) -> Result<(), String> {
     let (saved_server, cookie, _) =
         load_session().ok_or("no saved session; sign in once with the window first")?;
