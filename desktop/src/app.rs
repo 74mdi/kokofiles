@@ -8274,6 +8274,10 @@ fn zip_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: String, name: String) {
         let attempt = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             #[cfg(debug_assertions)]
             if ZIP_STOP_ON_PURPOSE.load(std::sync::atomic::Ordering::SeqCst) {
+                // Long enough that the probe can photograph the button while the worker is
+                // alive: a check that only sees the recovered state would pass even if the
+                // state had never been claimed at all.
+                std::thread::sleep(std::time::Duration::from_millis(1500));
                 panic!("the zip thread stopped on purpose");
             }
             api.download_path_to_file(&format!("/api/folders/{id}/zip"), &target, &mut progress)
