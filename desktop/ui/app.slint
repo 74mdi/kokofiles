@@ -469,6 +469,15 @@ component FilesPage inherits Rectangle {
 
         if (State.cap-notice != "") : MonoText { text: State.cap-notice; font-size: 11px; }
 
+        // The rows on screen were fetched for applied-query. When the box holds something
+        // else - a search still out, or one that failed and left the old rows standing -
+        // they are not the answer to what is typed, so the page says which question they
+        // do answer instead of letting them look like one.
+        if (State.rows.length > 0 && State.applied-query != State.query) : MonoText {
+            text: "Showing results for “" + State.applied-query + "”";
+            font-size: 11px;
+        }
+
         // Grid: the same rows, drawn as cards. Folders and files both, because a
         // folder is the only way into a folder and a files-only grid hid them.
         if (State.grid && State.rows.length > 0) : Flickable {
