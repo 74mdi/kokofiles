@@ -130,8 +130,6 @@ export component Btn inherits Rectangle {
     in property <string> accessible-name: "";
     accessible-role: button;
     accessible-label: root.accessible-name != "" ? root.accessible-name : root.text;
-    // What the keyboard probe reads. `has-focus` is only visible inside the component, so
-    // the control publishes the name it would be announced under when it takes focus.
 
     height: Theme.btn-height;
     // `.kf-btn` pads 12 px a side and the inner layout already carries that padding,
@@ -207,11 +205,6 @@ export component Btn inherits Rectangle {
         visible: focus.has-focus;
     }
     focus := FocusScope {
-        // Reported from inside the scope: `changed` takes a property of the element it is
-        // written on, and `has-focus` belongs to the scope, not to the button around it.
-        changed self.has-focus => {
-            Probe.focus((self.has-focus ? "focus:" : "blur:") + root.accessible-label);
-        }
         key-pressed(event) => {
             if (!root.enabled) { return reject; }
             if (event.text == " " || event.text == "\u{000a}" || event.text == "\u{000d}") {

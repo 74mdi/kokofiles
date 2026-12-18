@@ -442,10 +442,6 @@ export global Probe {
     // the viewport but whose content height is not must be failing to scroll, which
     // makes everything below the fold unreachable.
     callback flick(string);
-    // A control reports that it took or lost keyboard focus, with the name a screen
-    // reader would hear. The keyboard probe collects the order from these: focus is not
-    // readable from the host, so the controls have to say it themselves.
-    callback focus(string);
     // Bumped by the capture just before it takes a picture. It is part of every
     // control's reported string, so bumping it makes every control publish again even
     // if nothing moved. Without this a static page reports almost nothing, which is
