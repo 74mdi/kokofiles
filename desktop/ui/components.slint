@@ -130,6 +130,11 @@ export component Btn inherits Rectangle {
     in property <string> accessible-name: "";
     accessible-role: button;
     accessible-label: root.accessible-name != "" ? root.accessible-name : root.text;
+    // What the keyboard probe reads. `has-focus` is only visible inside the component, so
+    // the control publishes the name it would be announced under when it takes focus.
+    changed has-focus => {
+        Probe.focus("\{root.has-focus ? "focus" : "blur"}:\{root.accessible-label}");
+    }
 
     height: Theme.btn-height;
     // `.kf-btn` pads 12 px a side and the inner layout already carries that padding,
@@ -733,6 +738,9 @@ export component IconButton inherits Rectangle {
     accessible-role: button;
     accessible-label: root.label;
     accessible-enabled: root.enabled;
+    changed has-focus => {
+        Probe.focus("\{root.has-focus ? "focus" : "blur"}:\{root.label}");
+    }
     in property <bool> quiet: true;
     in property <bool> enabled: true;
     callback clicked;
