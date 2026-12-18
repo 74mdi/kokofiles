@@ -210,5 +210,11 @@ in `docs/RUNBOOK.md`).
   `e8ae3b6`. The probe seeds its own share and endpoint, waits for each list to fill, and exits
   non-zero with a FAIL line rather than reporting a count when the sheet it is about to press
   never opened - which is how two of these first read as zero against a server that had neither.
-- **Still unaudited:** upload, restore from trash, empty trash and pair a device are destructive
-  too and nothing counts their double press yet.
+- **The rest of the actions that send something are counted too.** Upload (`POST /api/upload/init`),
+  restore from trash (`POST /api/trash/<id>/restore`), empty trash (`POST /api/trash/empty`) and
+  pairing a device (`POST /api/pair/qr`): one action request per press pair. Upload, restore and
+  pairing each sent two before `253d74d`, `c75daba` and `19d5a83`.
+- **The probe's coverage is a list, not a guarantee.** It presses eight actions today - rename,
+  move, revoke a share, delete a webhook, upload, restore, empty trash, pair a device - and an
+  action added to the desktop later is unaudited until the probe grows a step for it. The release
+  notes say "every action the probe presses" for that reason, not "every destructive action".
