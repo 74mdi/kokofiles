@@ -8655,6 +8655,12 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
     }
 
     if kind == crate::SheetKind::Move {
+        // The move sheet stays open while the destination is checked, so a second press
+        // arrived while the first was still out and moved the selection twice - counted
+        // through a slow server: two batch requests for one press pair.
+        if state.get_sheet_checking() {
+            return;
+        }
         let typed = field_value(ui, "path");
         let from = path.clone();
         let checker = api.clone();
