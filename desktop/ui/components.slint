@@ -204,7 +204,12 @@ export component Btn inherits Rectangle {
         border-radius: Theme.radius + 2px;
         visible: focus.has-focus;
     }
+    // The scope covers the button. With no geometry it took focus - has-focus went true -
+    // and then no key reached it: a zero-sized focus item is focused but has no surface of
+    // its own, and the probe found the press doing nothing.
     focus := FocusScope {
+        width: parent.width;
+        height: parent.height;
         changed has-focus => {
             Probe.focus((self.has-focus ? "focus:" : "blur:") + root.accessible-label);
         }
