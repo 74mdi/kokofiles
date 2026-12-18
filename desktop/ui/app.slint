@@ -425,7 +425,9 @@ component FilesPage inherits Rectangle {
             HorizontalLayout {
                 spacing: 8px;
                 Field {
-                    placeholder: "Search this folder";
+                    // "Search this folder" is cut to "Search this fold" in a narrow row,
+                    // which reads like a typo rather than a shorter word.
+                    placeholder: State.win-w <= 480px ? "Search" : "Search this folder";
                     text: State.query;
                     horizontal-stretch: 1;
                     edited(t) => { State.query = t; }
