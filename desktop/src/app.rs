@@ -9273,6 +9273,17 @@ fn wire_more(ui: &AppWindow, ctx: &Arc<Ctx>) {
         let ui = ui.clone_strong();
         let ctx = ctx.clone();
         logic.on_upload_paths(move || {
+            // Counted through a slow server, pressing upload twice started two sessions for
+            // the same file (two POST /api/upload/init), which is two copies. The strip is
+            // the state: while a row is still sending, another press has nothing to add.
+            let busy = ui
+                .global::<State>()
+                .get_uploads()
+                .iter()
+                .any(|row| row.state.as_str() == "sending");
+            if busy {
+                return;
+            }
             let files = ctx.picker_picks.lock().expect("state").clone();
             ctx.picker_picks.lock().expect("state").clear();
             ui.global::<State>().set_sheet(crate::SheetKind::None);
@@ -9678,22 +9689,32 @@ fn wire_rest(ui: &AppWindow, ctx: &Arc<Ctx>) {
         let ui = ui.clone_strong();
         let ctx = ctx.clone();
         logic.on_restore_item(move |index| {
+            // Counted through a slow server, a double press restored the same item twice:
+            // the trash list does not change until the answer lands, so the row was still
+            // there for the second press.
+            if ui.global::<State>().get_file_busy() {
+                return;
+            }
             let items: Vec<crate::TrashItem> = ui.global::<State>().get_trash().iter().collect();
             let Some(item) = items.get(index.max(0) as usize) else {
                 return;
             };
+            ui.global::<State>().set_file_busy(true);
             let api = ctx.api.clone();
             let ctx2 = ctx.clone();
             let id = item.id.to_string();
             spawn(
                 &ui,
                 move || api.restore(&id),
-                move |ui, result| match result {
-                    Ok(()) => {
-                        toast(ui, &ctx2, "Restored", false);
-                        load_view(ui, &ctx2);
+                move |ui, result| {
+                    ui.global::<State>().set_file_busy(false);
+                    match result {
+                        Ok(()) => {
+                            toast(ui, &ctx2, "Restored", false);
+                            load_view(ui, &ctx2);
+                        }
+                        Err(err) => toast(ui, &ctx2, &err.message, true),
                     }
-                    Err(err) => toast(ui, &ctx2, &err.message, true),
                 },
             );
         });
