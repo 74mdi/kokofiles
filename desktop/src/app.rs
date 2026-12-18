@@ -9276,11 +9276,13 @@ fn wire_more(ui: &AppWindow, ctx: &Arc<Ctx>) {
             // Counted through a slow server, pressing upload twice started two sessions for
             // the same file (two POST /api/upload/init), which is two copies. The strip is
             // the state: while a row is still sending, another press has nothing to add.
-            let busy = ui
-                .global::<State>()
-                .get_uploads()
-                .iter()
-                .any(|row| row.state.as_str() == "sending");
+            // A queued row is already work in hand: the strip is filled before the upload
+            // starts, and the second press of a double press arrives while the first file is
+            // still queued.
+            let busy = ui.global::<State>().get_uploads().iter().any(|row| {
+                let state = row.state.as_str();
+                state == "queued" || state == "sending" || state == "starting"
+            });
             if busy {
                 return;
             }
