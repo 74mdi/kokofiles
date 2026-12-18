@@ -37,10 +37,10 @@ below. Evidence is the same vocabulary the rest of this file uses.
 | Dropping a file on the list | works | takes a dropped file and uploads it; a dropped folder is not uploaded | `probe:--drop-probe` | the OS gesture: the winit backend forwards no drop, so a real drag is unproven (`docs/DESKTOP-DRAG-AND-DROP.md`, option D) |
 | Windows | - | the same source | CI builds and tests it | nobody has opened the window on Windows |
 
-Seven rows below still read `nothing`, and two of them are his call rather than work: the
-native PDF and video renderer (those files open in the default app instead, which is built
-and probed) and Windows, which nobody has opened. The rest are unproven states and missing
-probes, and they are the next batch's work.
+One row below still reads `nothing`: Windows, which nobody has opened. The rest of the gaps
+are named in each row's Open column - unproven states and missing probes, and one that is his
+call rather than work, a native PDF and video renderer (those files open in the default app
+instead, which is built and probed).
 
 ## Shell
 
@@ -77,7 +77,7 @@ probes, and they are the next batch's work.
 | Selection bar: count, share, move, trash | Same | probe:--select-probe, pic:select-1280.png |
 | Details sheet | Same | audit (sheet-details) |
 | Empty folder state | Same | probe:--empty-probe (makes an empty folder through the API, opens it, and the line is in the frame) |
-| Load error state with a retry | Same component | nothing |
+| Load error state with a retry | Same component | probe:--error-probe, run on 8df4861: points the view at a folder that cannot exist, reads the page's own sentence ("That folder is not there"), presses Retry and checks the loader ran again while the page stayed in the error state, then creates the missing folder so the next Retry brings the page back (0 rows, an empty folder); frames load-error.png and recovered.png |
 | Pagination past one page of files | Same | Same sentence, "Showing the first N of M items" | built (app.rs:454); not a divergence - the web is not paged either, both show the cap notice; proof needs a folder over the cap |
 | A file whose bytes are gone (410) | Same sentence | probe:--gone-probe uploads its own file, removes that file's blob, presses the row's Download from inside the process and checks the toast carries the server's own sentence, "The stored bytes for this file are missing."; frame: gone.png |
 
