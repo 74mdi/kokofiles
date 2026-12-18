@@ -5690,8 +5690,20 @@ fn nav_probe(ui: &AppWindow, dir: PathBuf) {
             let Some(ui) = weak.upgrade() else { return };
             let n = step.get();
             if n == 0 {
-                ui.global::<Logic>()
-                    .invoke_navigate(crate::slint_generatedAppWindow::View::Files);
+                // Which page the menu is opened on. Every page draws the button that opens
+                // it at a narrow width now, so the frame that matters is one per page: the
+                // page, its button, and the menu that button opens.
+                use crate::slint_generatedAppWindow::View;
+                let page = std::env::var("KF_NAV_PAGE").unwrap_or_default();
+                let view = match page.as_str() {
+                    "shares" => View::Shares,
+                    "trash" => View::Trash,
+                    "webhooks" => View::Webhooks,
+                    "connect" => View::Connect,
+                    "settings" => View::Settings,
+                    _ => View::Files,
+                };
+                ui.global::<Logic>().invoke_navigate(view);
             } else if n == 1 {
                 ui.global::<State>().set_nav_menu_open(true);
             } else if n >= 3 {
