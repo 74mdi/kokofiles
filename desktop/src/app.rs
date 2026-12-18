@@ -5880,6 +5880,19 @@ fn keys_probe(ui: &AppWindow, dir: PathBuf) {
                         });
                 }
                 11 => {
+                    // Read the key log *after* the press: the line recorded before it
+                    // could only ever show the tabs, so the first version of this check
+                    // "proved" a key never arrived without ever looking after the press.
+                    let keys_after: Vec<String> = focused
+                        .borrow()
+                        .iter()
+                        .filter(|line| line.starts_with("key:"))
+                        .cloned()
+                        .collect();
+                    record(
+                        keys_after.iter().any(|line| line.contains('\r')),
+                        format!("Return reached a handler: {:?}", keys_after),
+                    );
                     let after = state.get_grid();
                     record(
                         after != grid_before.get(),
