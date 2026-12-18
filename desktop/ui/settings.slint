@@ -108,7 +108,11 @@ export component SettingsPage inherits Rectangle {
         out property <string> flick-at: "\{Probe.tick}:\{self.height / 1px},\{self.content-height / 1px},\{body.preferred-height / 1px},\{self.absolute-position.x / 1px},\{self.absolute-position.y / 1px},\{self.width / 1px},\{self.height / 1px}";
         changed flick-at => { Probe.flick("settings|" + self.flick-at); }
         body := VerticalLayout {
-        width: parent.width;
+        // As wide as the page, and no wider than the web's measure for a page that reads
+        // one label and sets one control (`.kf-page-measure`, 880 px). Without the cap the
+        // page filled a 1280 window and read as a table; without the page width it was
+        // 365 px at every size, which is the empty-space complaint he wrote down himself.
+        width: min(parent.width, 880px);
         // The page is a column of rows at their own height, with the window's spare height
         // left at the bottom the way the web leaves it. Without this the layout hands the
         // leftover space to whichever child can take it: in a tall window the design cards
