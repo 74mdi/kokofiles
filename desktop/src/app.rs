@@ -4757,12 +4757,6 @@ fn fixture_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
 /// Downloads one file of its own through its row's download button, twice, and reads what
 /// lands on the disk rather than what the window says.
 ///
-/// The row this covers said "never exercised" for a long time, and the reason it gave named
-/// a probe that downloads the export and backup archives, not a file. This one uploads a
-/// file it made, presses that exact row (found by the id the server returned), checks the
-/// bytes in Downloads against the bytes it uploaded, presses again, and checks that the
-/// second download did not replace the first.
-#[cfg(debug_assertions)]
 /// Hands the window a drop carrying one file, then one carrying a folder, and reads what
 /// the window did with each. The OS drag gesture itself cannot be made by a headless run;
 /// everything behind it can, and this is that part.
@@ -4842,6 +4836,12 @@ fn drop_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
     );
 }
 
+/// The row this covers said "never exercised" for a long time, and the reason it gave named
+/// a probe that downloads the export and backup archives, not a file. This one uploads a
+/// file it made, presses that exact row (found by the id the server returned), checks the
+/// bytes in Downloads against the bytes it uploaded, presses again, and checks that the
+/// second download did not replace the first.
+#[cfg(debug_assertions)]
 fn save_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();

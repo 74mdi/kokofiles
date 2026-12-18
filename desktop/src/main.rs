@@ -404,6 +404,7 @@ fn main() {
         fixture_probe,
         #[cfg(debug_assertions)]
         save_probe,
+        #[cfg(debug_assertions)]
         drop_probe,
         #[cfg(debug_assertions)]
         account_probe,
