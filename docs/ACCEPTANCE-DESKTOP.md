@@ -248,5 +248,13 @@ in `docs/RUNBOOK.md`).
   The toolbar reads "Searching…" beside the field while one is in flight and drops it when
   the answer lands (`372267d`). Frame: `sp1/search-no-results.png`, the probe through the
   three-second proxy. Two gaps, both real: below 400 px the toolbar splits and there is no
-  room for the label, and a search that fails leaves the older rows in place with a toast
-  rather than marking the rows as belonging to a previous query.
+  room for the label (fixed in `b178433`: the field and the line share the row, and at
+  320x700 the frame shows both), and a search that fails leaves the older rows in place.
+- **The rows say which question they answer.** A line under the toolbar names the query the
+  rows were fetched for whenever the box holds a different one: "Showing results for “photo”",
+  or "Showing every file in this folder" when the list is unfiltered (`993e726`). It only
+  works because `applied-query` now means what it says: it was being set when the request
+  went out, so it named the search in flight rather than the rows on screen - the line never
+  appeared, and the empty state could have claimed "no matches" for a query that had not
+  answered (`f49652a`). Frame: `sp4/search-no-results.png`, the probe with the search held
+  by the proxy and the folder already loaded.
