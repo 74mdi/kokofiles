@@ -6248,6 +6248,17 @@ fn press_audit_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                     ui.global::<Logic>().invoke_navigate(View::Shares);
                 }
                 26 => {
+                    // The shares list is a request of its own; pressing a row before it
+                    // arrives would measure nothing, which is what happened the first time.
+                    if state.get_shares().row_count() == 0 {
+                        if n < 34 {
+                            return;
+                        }
+                        eprintln!(
+                            "press audit: FAIL the shares list never filled, so there was no row to revoke"
+                        );
+                        std::process::exit(1);
+                    }
                     *mark.lock().expect("state") = seen();
                     ui.global::<Logic>().invoke_revoke_share(0);
                 }
@@ -6263,6 +6274,15 @@ fn press_audit_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                     ui.global::<Logic>().invoke_navigate(View::Webhooks);
                 }
                 41 => {
+                    if state.get_endpoints().row_count() == 0 {
+                        if n < 49 {
+                            return;
+                        }
+                        eprintln!(
+                            "press audit: FAIL the endpoint list never filled, so there was nothing to delete"
+                        );
+                        std::process::exit(1);
+                    }
                     *mark.lock().expect("state") = seen();
                     ui.global::<Logic>().invoke_delete_endpoint(0);
                 }
