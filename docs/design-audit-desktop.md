@@ -15,6 +15,14 @@ it should look.
 
 Severities: **Critical**, **High**, **Medium**, **Polish**. Nothing else.
 
+**Read this as a claim about a commit, not about the client.** Each finding below names the
+commit it was written against; the tree moves and a finding the tree has outgrown is worse
+than no finding, because the next reader trusts it. Three have been outgrown already:
+**C1**, **C2** and **C3** describe the client before the keyboard, accessibility and upload
+strip work landed, and their own "grep -r accessible returns nothing" is no longer true.
+What is still unproven about C1 and C2 is whether the scaffolding works, not whether it
+exists: that needs the keyboard and accessibility probe, which does not exist yet.
+
 ---
 
 ## 1. Context
@@ -167,12 +175,16 @@ tree at `a0b8714`.
 ### Critical
 
 #### C1. Nothing in the window can be reached with a keyboard
+
+**Status: outgrown by the tree.** `FocusScope` with `key-pressed` now exists on `Btn`, `IconButton`, `RailLink`, `RowAction` and every menu and sheet, and focus rings draw from `has-focus`. Whether Tab reaches them in a sensible order and Enter or Space acts is unproven - the probe that would say so does not exist yet.
 **Where:** `desktop/ui/components.slint:56-113` (`Btn`), `:345-368` (`IconButton`), `desktop/ui/screens.slint:34-61` (`RowAction`), `desktop/ui/app.slint:21-46` (`RailLink`); no `Key.` handler exists in any `.slint` file.
 **What:** Every control is a `Rectangle` plus a `TouchArea`. There is no focusable element other than `TextInput`, no Tab traversal, no focus ring, and no Enter, Space or Escape handling. Tab moves between text fields and nothing else.
 **Why it matters:** A file manager that cannot be driven from the keyboard is a file manager a keyboard user cannot use at all, and it is the fastest way to make a daily-use tool feel like a mock-up. It also means the only way to reach a row action is to hit a 34 px target with a pointer.
 **Direction:** Give `Btn`, `IconButton`, `RowAction`, `Check`, `Segmented` and `RailLink` a `focusable: true` plus a `focus` handler that draws the focus ring from `Theme.focus` (already in `ui/theme.slint:38` and unused). Wire `key-pressed` for Enter/Space on the focused control, Escape to the top sheet, and Tab order by declaring the components in visual order (Slint follows declaration order for focus chains inside a component). The state already exists in `State`; this is presentation, not architecture.
 
 #### C2. No accessible name or role anywhere, so a screen reader gets an empty window
+
+**Status: mostly outgrown.** `accessible-role` and `accessible-label` are set on `Btn`, `Check`, `RailLink` and `RowAction`; the square icon button had none until `7ddaace`, and it is the one that draws no text at all. Still unproven: what a screen reader actually announces.
 **Where:** all of `desktop/ui/`; `grep -r accessible` returns nothing.
 **What:** Not one component sets `accessible-role`, `accessible-label` or `accessible-description`, and there is no accessible action on any custom control.
 **Why it matters:** A client that paints its own pixels is invisible to assistive technology unless it says what it is. As it stands, a blind user cannot tell which screen they are on, what the list contains, or that a button exists.
@@ -180,6 +192,8 @@ tree at `a0b8714`.
 **Could not be verified:** what a screen reader actually says. Slint's accessibility bridge was not exercised here: this box has no AT-SPI session, so the finding is that the properties are absent in source, not a transcript of an announcement.
 
 #### C3. Upload progress is computed and never drawn
+
+**Status: outgrown.** The upload strip exists, one row per file with its percentage, and it has been photographed since 0.1.19 (`/tmp/up5/45.png` in that run's evidence, and the strip is drawn in `ui/app.slint`).
 **Where:** `desktop/src/app.rs:1217-1240` fills `State.uploads` with per-file `pct`, `detail` and `state`. The property is declared at `desktop/ui/state.slint:187` with its `clear-uploads` callback at `:269`, so it does appear in `state.slint`; what is true is that **no screen renders it**: no view in `app.slint`, `screens.slint`, `settings.slint` or `sheet.slint` draws the model.
 **What:** Uploading a file, or a folder of files, shows nothing at all in the window until the toast appears at the end. The chunked, resumable upload machinery is invisible.
 **Why it matters:** A large upload over a slow link looks like a frozen app. The user cannot tell whether to wait, retry or cancel, and the one thing they will do is click Upload again.
