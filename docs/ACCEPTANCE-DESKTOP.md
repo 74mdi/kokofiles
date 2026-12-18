@@ -218,3 +218,16 @@ in `docs/RUNBOOK.md`).
   move, revoke a share, delete a webhook, upload, restore, empty trash, pair a device - and an
   action added to the desktop later is unaudited until the probe grows a step for it. The release
   notes say "every action the probe presses" for that reason, not "every destructive action".
+- **The upload row has three states and reaches all three, walked.** Against a server that accepts
+  the connection and never answers, the row reads "waiting / 0%" from the first frame to 28.8
+  seconds and then **"The server did not answer in time."**, and stays there - an end state, not a
+  wait that never ends. Through the three-second proxy a 40 MB file reads "waiting" for the first
+  6 seconds while the init and the first chunk go, then 10%, 21%, 31%, 42%, 52%, 63%, 73% with
+  the bar filling. A 22-byte file shows nothing between waiting and done because it fits in one
+  chunk: the probe's subject was too small, not the strip. Frames: `up7/77.png` (the sentence,
+  with the toast below it), `up5/45.png` (42%).
+- **Every failure toast says a sentence, not a setting name.** The same walk found a toast under
+  the strip reading `timeout: global` - the HTTP library's own name - while the strip above it was
+  saying the right thing. All thirteen toast sites and the move failure now go through the same
+  sentence as the load error; the server's own words are untouched when it answered at all
+  (`b97d706`, `a7acddd`). Before and after frames: `up6/80.png` and `up7/77.png`.
