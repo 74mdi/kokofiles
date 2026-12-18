@@ -6301,10 +6301,8 @@ fn press_audit_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                     // puts a real file in front of it and presses twice.
                     let probe_file = std::path::PathBuf::from("/tmp/kfiles-press-audit.txt");
                     let _ = std::fs::write(&probe_file, b"press audit\n");
-                    ctx.picker_picks
-                        .lock()
-                        .expect("state")
-                        .push(probe_file.clone());
+                    // One file, not two: two picks in one press is two uploads by design,
+                    // and that is not what a double press is.
                     ctx.picker_picks
                         .lock()
                         .expect("state")
