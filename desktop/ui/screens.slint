@@ -216,7 +216,9 @@ export component SharesPage inherits Rectangle {
                 label: "Links anyone can open, with optional expiry and password";
                 action: "New link";
                 action-icon: @image-url("../assets/icons/plus.svg");
-                has-action: true;
+                // Same rule as Webhooks: a page that could not load offers the retry and
+                // nothing else that needs the server.
+                has-action: State.load-error == "";
                 acted => { Logic.new-share(); }
             }
             if (State.list-loading && State.load-error == "") : ListSkeleton { rows: 2; }
@@ -305,7 +307,10 @@ export component WebhooksPage inherits Rectangle {
                 label: "Bots upload with a token. Every event can notify a bot.";
                 action: "New token";
                 action-icon: @image-url("../assets/icons/plus.svg");
-                has-action: true;
+                // A page that could not load offers one thing: a way to try again. "New
+                // token" stayed while "New endpoint" went, which is the same page disagreeing
+                // with itself about whether the server is there.
+                has-action: State.load-error == "";
                 acted => { Logic.new-token(); }
             }
             Label { text: "INBOUND TOKENS"; }
