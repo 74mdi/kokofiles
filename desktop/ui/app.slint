@@ -407,7 +407,16 @@ component FilesPage inherits Rectangle {
                 width: 0px;
                 height: 0px;
             }
-            Btn { square: true; icon: State.grid ? @image-url("../assets/icons/list.svg") : @image-url("../assets/icons/grid.svg"); has-icon: true; clicked => { Logic.set-grid(!State.grid); } }
+            Btn {
+                square: true;
+                icon: State.grid ? @image-url("../assets/icons/list.svg") : @image-url("../assets/icons/grid.svg");
+                has-icon: true;
+                // It draws an icon and no text, so without a name it is a button a screen
+                // reader announces as nothing - the keyboard probe found it taking focus
+                // with an empty name.
+                accessible-name: State.grid ? "Show as a list" : "Show as a grid";
+                clicked => { Logic.set-grid(!State.grid); }
+            }
             // The web's toolbar ends with a Zip link for the folder on screen
             // (files.ts:110). Same place, same words.
             Btn {
@@ -465,7 +474,16 @@ component FilesPage inherits Rectangle {
                     max-width: 132px;
                     clicked => { State.sort-menu-open = !State.sort-menu-open; }
                 }
-                Btn { square: true; icon: State.grid ? @image-url("../assets/icons/list.svg") : @image-url("../assets/icons/grid.svg"); has-icon: true; clicked => { Logic.set-grid(!State.grid); } }
+                Btn {
+                square: true;
+                icon: State.grid ? @image-url("../assets/icons/list.svg") : @image-url("../assets/icons/grid.svg");
+                has-icon: true;
+                // It draws an icon and no text, so without a name it is a button a screen
+                // reader announces as nothing - the keyboard probe found it taking focus
+                // with an empty name.
+                accessible-name: State.grid ? "Show as a list" : "Show as a grid";
+                clicked => { Logic.set-grid(!State.grid); }
+            }
                 Btn {
                     horizontal-stretch: 0;
                     // Below 400 the words go, like Folder and Upload: sort's 132 plus the
