@@ -396,11 +396,12 @@ component FilesPage inherits Rectangle {
                 // Below 400 the words go, like Folder and Upload: sort's 132 plus the two
                 // square buttons is 216 in a 232 px column, and a labelled Zip pushed both
                 // it and the view toggle past the window edge.
-                text: State.win-w <= 400px ? "" : "Zip";
+                text: State.win-w <= 400px ? "" : (State.file-busy ? "Zipping..." : "Zip");
                 accessible-name: "Download this folder as a zip";
                 square: State.win-w <= 400px;
                 icon: @image-url("../assets/icons/download.svg");
                 has-icon: true;
+                enabled: !State.file-busy;
                 clicked => { Logic.zip-folder(); }
             }
         }
@@ -438,11 +439,12 @@ component FilesPage inherits Rectangle {
                     // Below 400 the words go, like Folder and Upload: sort's 132 plus the
                     // two square buttons is 216 in a 232 px column, and a labelled Zip
                     // pushed both it and the view toggle 40 px past the window edge.
-                    text: State.win-w <= 400px ? "" : "Zip";
+                    text: State.win-w <= 400px ? "" : (State.file-busy ? "Zipping..." : "Zip");
                     accessible-name: "Download this folder as a zip";
                     square: State.win-w <= 400px;
                     icon: @image-url("../assets/icons/download.svg");
                     has-icon: true;
+                    enabled: !State.file-busy;
                     clicked => { Logic.zip-folder(); }
                 }
             }
@@ -789,7 +791,7 @@ component FilesPage inherits Rectangle {
                         // (files.ts:474-477 opens the sheet; the row button is "Preview
                         // <name>"). Folders have nothing to preview.
                         if (!Theme.compact-table && !row.is-folder) : IconButton { label: "Preview " + row.name; icon: @image-url("../assets/icons/play.svg"); clicked => { Logic.open-preview(index); } }
-                        if (!Theme.compact-table) : IconButton { label: "Download"; icon: @image-url("../assets/icons/download.svg"); clicked => { Logic.download-row(index); } }
+                        if (!Theme.compact-table) : IconButton { label: "Download"; icon: @image-url("../assets/icons/download.svg"); enabled: !State.file-busy; clicked => { Logic.download-row(index); } }
                         IconButton { label: "More actions"; icon: @image-url("../assets/icons/more.svg"); clicked => { Logic.open-row(index); } }
                     }
                     touch := TouchArea {

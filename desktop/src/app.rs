@@ -8094,6 +8094,12 @@ fn start_uploads(ui: &AppWindow, ctx: &Arc<Ctx>, files: Vec<PathBuf>) {
 /// (files.ts:273) - and both land here. A download that shows nothing until it finishes
 /// is the version of this that looks broken on a slow link.
 fn zip_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: String, name: String) {
+    // One download at a time. The button says it is working and refuses, and this is the
+    // guard behind it: a second press on a slow link used to start a second archive.
+    if ui.global::<State>().get_file_busy() {
+        return;
+    }
+    ui.global::<State>().set_file_busy(true);
     let file = if name.is_empty() {
         "files.zip".to_string()
     } else {
@@ -8169,6 +8175,7 @@ fn zip_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: String, name: String) {
                         state: state_name.into(),
                     }]))
                 };
+                state.set_file_busy(false);
                 match result {
                     Ok(bytes) => {
                         state.set_uploads(done(
@@ -8192,6 +8199,10 @@ fn zip_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: String, name: String) {
 }
 
 fn save_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: &str, name: &str) {
+    if ui.global::<State>().get_file_busy() {
+        return;
+    }
+    ui.global::<State>().set_file_busy(true);
     let api = ctx.api.clone();
     let ctx = ctx.clone();
     let id = id.to_string();
@@ -8210,9 +8221,12 @@ fn save_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: &str, name: &str) {
             })?;
             Ok::<_, crate::api::ApiError>(target)
         },
-        move |ui, result| match result {
-            Ok(path) => toast(ui, &ctx, &format!("Saved to {}", path.display()), false),
-            Err(err) => toast(ui, &ctx, &err.message, true),
+        move |ui, result| {
+            ui.global::<State>().set_file_busy(false);
+            match result {
+                Ok(path) => toast(ui, &ctx, &format!("Saved to {}", path.display()), false),
+                Err(err) => toast(ui, &ctx, &err.message, true),
+            }
         },
     );
 }
@@ -8286,6 +8300,13 @@ fn hours_for(label: &str) -> Option<i64> {
 
 fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
     let state = ui.global::<State>();
+    // A sheet closes as soon as its request starts, so a second press arrives with no
+    // sheet open. There is nothing to submit, and running the rest of this anyway sent a
+    // pointless reload - and, before the trash arm closed the sheet, would have sent a
+    // second delete.
+    if state.get_sheet() == crate::SheetKind::None {
+        return;
+    }
     // The trash-selection arm needs the rows; its own handle keeps the Arc out of the
     // other arms' closures.
     let rows_ctx = ctx.clone();
