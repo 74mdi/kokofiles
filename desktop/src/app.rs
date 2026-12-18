@@ -5708,6 +5708,7 @@ fn keys_listen(ui: &AppWindow, dir: PathBuf, seconds: u64) {
     );
 }
 
+#[cfg(probes)]
 fn keys_probe(ui: &AppWindow, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
