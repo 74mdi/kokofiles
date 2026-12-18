@@ -209,8 +209,8 @@ export component Btn inherits Rectangle {
     focus := FocusScope {
         // Reported from inside the scope: `changed` takes a property of the element it is
         // written on, and `has-focus` belongs to the scope, not to the button around it.
-        changed has-focus => {
-            Probe.focus((has-focus ? "focus:" : "blur:") + root.accessible-label);
+        changed self.has-focus => {
+            Probe.focus((self.has-focus ? "focus:" : "blur:") + root.accessible-label);
         }
         key-pressed(event) => {
             if (!root.enabled) { return reject; }
