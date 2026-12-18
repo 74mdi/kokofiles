@@ -5836,11 +5836,15 @@ fn keys_probe(ui: &AppWindow, dir: PathBuf) {
                                 text: "\t".into(),
                             });
                         tabs.set(tabs.get() + 1);
-                        let last = focused.borrow().last().cloned().unwrap_or_default();
+                        // The events carry a prefix: a blur is not a control reached.
+                        let last = focused
+                            .borrow()
+                            .last()
+                            .and_then(|line| line.strip_prefix("focus:").map(|n| n.to_string()))
+                            .unwrap_or_default();
                         if last == "Show as a grid" || last == "Show as a list" {
                             found_toggle.set(true);
                         } else if tabs.get() >= 20 {
-                            found_toggle.set(false);
                             record(
                                 false,
                                 "tab never reached the grid toggle in 20 presses".to_string(),
@@ -5848,7 +5852,8 @@ fn keys_probe(ui: &AppWindow, dir: PathBuf) {
                             step.set(90);
                             return;
                         }
-                        step.set(9);
+                        // Stay on this step: returning without advancing keeps the loop
+                        // here instead of re-running the order checks above.
                         return;
                     }
                     record(true, "tab reached the grid toggle".to_string());
