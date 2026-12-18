@@ -1393,9 +1393,10 @@ fn download_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                 );
             }
             step.set(n + 1);
-            // Sixteen seconds: long enough for the whole file to land through the slow
-            // proxy and for the row to go, not only long enough to see it start.
-            if n + 1 >= 40 {
+            // Forty seconds, not sixteen: the probe uploads its file first, and through
+            // the three-second proxy that upload alone takes a dozen seconds, so a shorter
+            // window photographs the wait before the download has started moving.
+            if n + 1 >= 100 {
                 stopper.stop();
                 slint::quit_event_loop().ok();
             }
