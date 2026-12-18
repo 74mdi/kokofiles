@@ -214,6 +214,10 @@ export component Btn inherits Rectangle {
             Probe.focus((self.has-focus ? "focus:" : "blur:") + root.accessible-label);
         }
         key-pressed(event) => {
+            // Says the key arrived, before deciding anything: a probe that only reads the
+            // effect cannot tell "the key never reached the handler" from "the handler ran
+            // and did nothing".
+            Probe.key(event.text);
             if (!root.enabled) { return reject; }
             if (event.text == " " || event.text == "\u{000a}" || event.text == "\u{000d}") {
                 root.clicked();

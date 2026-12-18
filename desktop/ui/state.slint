@@ -446,6 +446,9 @@ export global Probe {
     // reader would hear. The keyboard probe collects the order from these: focus is not
     // readable from the host, so the controls have to say it themselves.
     callback focus(string);
+    // A control says which key reached its handler, so a key that arrives and is ignored
+    // can be told from a key that never arrives.
+    callback key(string);
     // Bumped by the capture just before it takes a picture. It is part of every
     // control's reported string, so bumping it makes every control publish again even
     // if nothing moved. Without this a static page reports almost nothing, which is

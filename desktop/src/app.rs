@@ -5664,6 +5664,9 @@ fn keys_probe(ui: &AppWindow, dir: PathBuf) {
         let focused = focused.clone();
         ui.global::<crate::slint_generatedAppWindow::Probe>()
             .on_focus(move |name| focused.borrow_mut().push(name.to_string()));
+        let keys = focused.clone();
+        ui.global::<crate::slint_generatedAppWindow::Probe>()
+            .on_key(move |text| keys.borrow_mut().push(format!("key:{text}")));
     }
     let step = std::cell::Cell::new(0usize);
     let lines: std::rc::Rc<std::cell::RefCell<Vec<String>>> =
@@ -5857,6 +5860,19 @@ fn keys_probe(ui: &AppWindow, dir: PathBuf) {
                         return;
                     }
                     record(true, "tab reached the grid toggle".to_string());
+                    let keys_seen: Vec<String> = focused
+                        .borrow()
+                        .iter()
+                        .filter(|line| line.starts_with("key:"))
+                        .cloned()
+                        .collect();
+                    record(
+                        !keys_seen.is_empty(),
+                        format!(
+                            "keys that reached a handler before the press: {:?}",
+                            keys_seen
+                        ),
+                    );
                     grid_before.set(state.get_grid());
                     ui.window()
                         .dispatch_event(slint::platform::WindowEvent::KeyPressed {
