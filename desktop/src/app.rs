@@ -317,8 +317,14 @@ pub fn explain(err: &crate::api::ApiError) -> (String, String) {
     // directly under a sentence that had already told them what happened.
     let detail = if err.status == 0 {
         human_detail(err)
+    } else if err.message.is_empty() || err.message.starts_with("Request failed") {
+        // The HTTP library's own text ("Request failed (403)") under a sentence that has
+        // already said what happened told a person nothing, and said 403 twice. Without a
+        // message from the server there is only the status, said plainly.
+        format!("The server answered {}.", err.status)
     } else {
-        format!("HTTP {} - {}", err.status, err.message)
+        // The server's own words are worth keeping: they name which thing it refused.
+        format!("The server answered {}: {}", err.status, err.message)
     };
     let sentence = match err.status {
         0 => "Couldn't reach the server. It may be down, or this machine can't see it.",
