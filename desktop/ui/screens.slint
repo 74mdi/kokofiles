@@ -646,7 +646,12 @@ export component TrashPage inherits Rectangle {
             alignment: start;
             PageHeader {
                 title: "Trash";
-                label: "Deleted files stay \{State.retention}, then the server clears them";
+                // The retention is the server's own number and only arrives with the
+                // trash list. When that list did not load, the sentence had a hole in it:
+                // "Deleted files stay , then the server clears them".
+                label: State.retention == ""
+                    ? "Deleted files stay until the server clears them"
+                    : "Deleted files stay \{State.retention}, then the server clears them";
                 action: "Empty trash";
                 action-icon: @image-url("../assets/icons/trash.svg");
                 has-action: State.trash.length > 0;
