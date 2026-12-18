@@ -1177,9 +1177,12 @@ impl Api {
             .iter()
             .map(|b| format!("{:02x}", b))
             .collect::<String>();
-        let mut req = self
-            .agent
-            .put(&format!("{}/api/upload/{}/{}", self.base, encode(id), n));
+        // A chunk is bytes on the wire, like a download: a large one over a slow link can
+        // take longer than the thirty seconds the quick requests allow, and cutting it off
+        // would fail an upload that was arriving fine.
+        let mut req =
+            self.stream_agent
+                .put(&format!("{}/api/upload/{}/{}", self.base, encode(id), n));
         if let Some(cookie) = self.cookie() {
             req = req.header("cookie", &cookie);
         }
