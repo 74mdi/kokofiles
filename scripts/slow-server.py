@@ -11,6 +11,9 @@ import sys
 
 UPSTREAM = "http://127.0.0.1:8787"
 DELAY = float(sys.argv[1]) if len(sys.argv) > 1 else 3.0
+# A negative delay means "accept the connection and never answer", which is the server a
+# person actually meets when a host is up but its process is wedged.
+HANG = DELAY < 0
 
 
 class Slow(http.server.BaseHTTPRequestHandler):
@@ -39,6 +42,9 @@ class Slow(http.server.BaseHTTPRequestHandler):
             payload = str(err).encode()
             status = 502
             headers = [("content-type", "text/plain")]
+        if HANG:
+            while True:
+                time.sleep(3600)
         time.sleep(DELAY)
         self.send_response(status)
         for k, v in headers:

@@ -109,6 +109,10 @@ pub struct Options {
     /// something - rename, move, revoke a share, delete a webhook endpoint.
     #[cfg(debug_assertions)]
     pub press_audit_probe: Option<PathBuf>,
+    /// `--hang-probe DIR`: against a server that never answers, report how long the window
+    /// waits before it says something, and photograph what it says.
+    #[cfg(debug_assertions)]
+    pub hang_probe: Option<PathBuf>,
     /// `--webhooks-probe DIR`: create a token and an endpoint through the page's own
     /// callbacks, open both logs, send a test event, and read the server back after each
     /// step, so the rows the audit marks compile-only can be marked seen.
@@ -872,6 +876,10 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     #[cfg(debug_assertions)]
     if let Some(dir) = opts.press_audit_probe.clone() {
         press_audit_probe(&ui, &ctx, dir);
+    }
+    #[cfg(debug_assertions)]
+    if let Some(dir) = opts.hang_probe.clone() {
+        hang_probe(&ui, dir);
     }
     #[cfg(debug_assertions)]
     if let Some(dir) = opts.keys_probe.clone() {
@@ -6420,6 +6428,57 @@ fn press_audit_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                 _ => {}
             }
             step.set(n + 1);
+        },
+    );
+}
+
+/// How long the window waits on a server that accepts the connection and never answers.
+/// The point is the sentence and the wait: a person should not be left on a skeleton for
+/// two minutes, and an archive that is arriving slowly should not be cut off early.
+#[cfg(debug_assertions)]
+fn hang_probe(ui: &AppWindow, dir: PathBuf) {
+    let _ = std::fs::create_dir_all(&dir);
+    let weak = ui.as_weak();
+    let start = std::time::Instant::now();
+    let timer = std::rc::Rc::new(slint::Timer::default());
+    let stopper = timer.clone();
+    let out = dir.clone();
+    timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(500),
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let state = ui.global::<State>();
+            let elapsed = start.elapsed().as_secs_f64();
+            let error = state.get_load_error().to_string();
+            let shoot = || {
+                if let Ok(buffer) = ui.window().take_snapshot() {
+                    if let Some(image) = image::RgbaImage::from_raw(
+                        buffer.width(),
+                        buffer.height(),
+                        buffer.as_bytes().to_vec(),
+                    ) {
+                        let _ = image.save(out.join("hang.png"));
+                    }
+                }
+            };
+            if !error.is_empty() {
+                eprintln!(
+                    "hang probe: the window said {:?} after {:.1} seconds",
+                    error, elapsed
+                );
+                shoot();
+                stopper.stop();
+                slint::quit_event_loop().ok();
+            } else if elapsed > 70.0 {
+                eprintln!(
+                    "hang probe: still waiting after {:.0} seconds, no error",
+                    elapsed
+                );
+                shoot();
+                stopper.stop();
+                slint::quit_event_loop().ok();
+            }
         },
     );
 }

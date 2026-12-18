@@ -120,6 +120,8 @@ fn main() {
     #[cfg(debug_assertions)]
     let mut press_audit_probe: Option<PathBuf> = None;
     #[cfg(debug_assertions)]
+    let mut hang_probe: Option<PathBuf> = None;
+    #[cfg(debug_assertions)]
     let mut revoke_probe: Option<PathBuf> = None;
     #[cfg(debug_assertions)]
     let mut refuse_probe: Option<PathBuf> = None;
@@ -234,6 +236,9 @@ fn main() {
             // Review tool: the double-press count on the actions that change something.
             #[cfg(debug_assertions)]
             "--press-audit-probe" => press_audit_probe = args.next().map(PathBuf::from),
+            // Review tool: how long the window waits on a server that never answers.
+            #[cfg(debug_assertions)]
+            "--hang-probe" => hang_probe = args.next().map(PathBuf::from),
             #[cfg(debug_assertions)]
             "--revoke-probe" => revoke_probe = args.next().map(PathBuf::from),
             // Review tool: open the expiry list and photograph it.
@@ -427,6 +432,8 @@ fn main() {
         zip_stop_probe,
         #[cfg(debug_assertions)]
         press_audit_probe,
+        #[cfg(debug_assertions)]
+        hang_probe,
         #[cfg(debug_assertions)]
         revoke_probe,
         #[cfg(debug_assertions)]

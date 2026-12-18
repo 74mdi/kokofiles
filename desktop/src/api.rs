@@ -218,7 +218,10 @@ pub struct Listing {
 pub struct Api {
     base: String,
     cookie: Mutex<Option<String>>,
+    /// The requests that should give up quickly: listings, saves, small reads.
     agent: ureq::Agent,
+    /// The requests that carry bytes: a download, a zip, a whole-file read.
+    stream_agent: ureq::Agent,
 }
 
 /// How much of a JSON answer to read. A listing of 2000 files and a token log are the
@@ -242,14 +245,25 @@ pub struct UploadReport {
 
 impl Api {
     pub fn new(base: &str, cookie: Option<String>) -> Self {
-        let config = ureq::Agent::config_builder()
+        // Two timeouts, because two kinds of request. A listing or a settings save that has
+        // not answered in thirty seconds is a server that is not answering, and the window
+        // should say so while the person is still looking at it. A download or a zip is
+        // bytes on the wire: a large one over a slow link legitimately takes minutes, and
+        // cutting it off at the same thirty seconds would fail an archive that was arriving
+        // perfectly well.
+        let quick = ureq::Agent::config_builder()
             .http_status_as_error(false)
-            .timeout_global(Some(Duration::from_secs(120)))
+            .timeout_global(Some(Duration::from_secs(30)))
+            .build();
+        let stream = ureq::Agent::config_builder()
+            .http_status_as_error(false)
+            .timeout_global(Some(Duration::from_secs(600)))
             .build();
         Api {
             base: base.trim_end_matches('/').to_string(),
             cookie: Mutex::new(cookie),
-            agent: ureq::Agent::new_with_config(config),
+            agent: ureq::Agent::new_with_config(quick),
+            stream_agent: ureq::Agent::new_with_config(stream),
         }
     }
 
@@ -942,7 +956,7 @@ impl Api {
         record("GET", path);
         #[cfg(debug_assertions)]
         REQUESTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let mut req = self.agent.get(&format!("{}{}", self.base, path));
+        let mut req = self.stream_agent.get(&format!("{}{}", self.base, path));
         if let Some(cookie) = self.cookie() {
             req = req.header("cookie", &cookie);
         }
@@ -1031,7 +1045,7 @@ impl Api {
         record("GET", path);
         #[cfg(debug_assertions)]
         REQUESTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let mut req = self.agent.get(&format!("{}{}", self.base, path));
+        let mut req = self.stream_agent.get(&format!("{}{}", self.base, path));
         if let Some(cookie) = self.cookie() {
             req = req.header("cookie", &cookie);
         }
