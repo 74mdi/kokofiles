@@ -322,17 +322,6 @@ export component SettingsPage inherits Rectangle {
         Label { text: "DANGER ZONE"; }
         if (State.load-error == "") : SettingRow { title: "Empty trash"; hint: "Deletes everything in the trash for good."; }
         if (root.narrow) : SettingRowNarrow { title: "Sign out"; hint: "Ends this session. Paired devices keep their own tokens."; }
-        // Four buttons in one line need about 420 px and the page has 330 at 450 logical,
-        // so the last one ran off the edge. Below the split they are a column instead: full
-        // width and a normal gap, which cannot overflow. This branch was missing entirely -
-        // under 768 px the page offered none of these four at all.
-        if (!root.narrow) : HorizontalLayout {
-            spacing: 8px;
-            if (State.load-error == "") : Btn { text: "Export all"; clicked => { Logic.export-all(); } }
-            if (State.load-error == "") : Btn { text: "Backup all files"; clicked => { Logic.backup-all(); } }
-            if (State.load-error == "") : Btn { text: "Empty trash"; danger: true; clicked => { Logic.empty-trash(); } }
-            Btn { text: "Sign out"; clicked => { Logic.sign-out(); } }
-        }
         if (!root.narrow) : SettingRow { title: "Sign out"; hint: "Ends this session. Paired devices keep their own tokens."; }
         // Four buttons in one line need about 420 px and the page has 330 at 450 logical,
         // so the last one ran off the edge. Below the split they are a column instead: full
