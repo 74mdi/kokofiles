@@ -22,7 +22,7 @@ below. Evidence is the same vocabulary the rest of this file uses.
 
 | Screen | Web | Desktop | Backed by | Open |
 | --- | --- | --- | --- | --- |
-| Sign in | `/login` | `login` view | `probe:--login-probe`, frames at 900x600 and 320x400, `audit` | sign-out and the server-refuses error are compile-only |
+| Sign in | `/login` | `login` view | `probe:--login-probe`, frames at 900x600 and 320x400, `audit`, `probe:--login-refused-probe` (a password the server refuses: the page carries the server's own sentence, "That password did not work.", the window stays on the sign-in page, and no session file is written), `pic:login-refused.png`; sign-out and sign-in again are `probe:--account-probe` ("ok sign out: the window is on the login page", "ok sign out reached the server: it says signed in is Some(false)", "ok sign back in") | - |
 | Files, list | `/files`, `/files/*` | `files` view | `probe:--nav-probe`, `--search-probe`, `--sort-probe`, `--select-probe`, `--upload-probe`, `--zip-probe`, `--move-probe`, `--copy-probe`, `--save-probe`, `--resume-probe`, `--refuse-probe`, `--dialog-probe`, `audit` | pagination past one page, a 410, a load error with a retry |
 | Files, grid | `/files` in grid mode | `files-grid` view | `probe:--grid`, `audit`, coverage floor 26, `probe:--card-clip-probe` on the tiles | - |
 | File sheets | the web's dialogs | six sheets | `probe:--screenshot` with `--audit-fixture`, the clip check on the panel | - |
