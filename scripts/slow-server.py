@@ -19,6 +19,9 @@ HANG = DELAY < 0
 # loopback means the whole file lands inside a single 400 ms probe tick and no bar is ever
 # seen moving; a body trickled over a few seconds is what a person on a bad line meets.
 BODY = float(os.environ.get("KF_SLOW_BODY", "0"))
+# Delay only requests whose path contains this text, so a probe can load the folder at full
+# speed and then be watched waiting on one particular request.
+ONLY = os.environ.get("KF_SLOW_ONLY", "")
 
 
 class Slow(http.server.BaseHTTPRequestHandler):
@@ -50,7 +53,8 @@ class Slow(http.server.BaseHTTPRequestHandler):
         if HANG:
             while True:
                 time.sleep(3600)
-        time.sleep(DELAY)
+        if not ONLY or ONLY in self.path:
+            time.sleep(DELAY)
         self.send_response(status)
         for k, v in headers:
             if k.lower() in ("content-length", "transfer-encoding", "connection"):

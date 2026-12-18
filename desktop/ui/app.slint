@@ -474,7 +474,11 @@ component FilesPage inherits Rectangle {
         // they are not the answer to what is typed, so the page says which question they
         // do answer instead of letting them look like one.
         if (State.rows.length > 0 && State.applied-query != State.query) : MonoText {
-            text: "Showing results for “" + State.applied-query + "”";
+            // An empty applied query is the whole folder, not a search: "results for “”"
+            // would be nonsense.
+            text: State.applied-query == ""
+                ? "Showing every file in this folder"
+                : "Showing results for “" + State.applied-query + "”";
             font-size: 11px;
         }
 
