@@ -1221,7 +1221,15 @@ fn initial_load(ui: &AppWindow, ctx: &Arc<Ctx>, resume_from_disk: bool) {
     spawn(
         ui,
         move || {
-            let designs = api.design_json().unwrap_or(Value::Null);
+            // A design fetch that timed out means the server is not answering, and the two
+            // requests behind it will each wait their own thirty seconds to learn the same
+            // thing: the window said nothing for a minute because of that queue. When the
+            // network itself failed, the answer is already known.
+            let designs = match api.design_json() {
+                Ok(value) => value,
+                Err(err) if err.status == 0 => return (Value::Null, None, Some(err)),
+                Err(_) => Value::Null,
+            };
             match api.signed_in() {
                 // The server answered: either there is a session to restore or there is not.
                 Ok(true) => match api.me() {
