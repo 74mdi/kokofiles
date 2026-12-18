@@ -72,7 +72,7 @@ probes, and they are the next batch's work.
 | File menu: preview, download, rename, move, trash | Same | probe:--preview-probe, audit (sheets) |
 | Preview: images | Same | pic:preview-sheet-jpg.png |
 | Preview: text files | Same: a mono block of the first 200,000 characters on the second surface, "Loading…" until it arrives, and the server's reason when it cannot be read | probe:--preview-probe (kind "text", 110 characters, first line "Shopping list", frame preview.png; with the text branch made unreachable the same run prints FAIL with kind "none") |
-| Preview: PDF and video | **No native renderer, by decision: Preview saves the file under the client's own temp directory and hands it to the desktop** (xdg-open, open, start) | probe:--open-probe uploads a PDF of its own, presses Preview through the row's own callback, and reads back what the opener was handed - the bytes are the bytes it uploaded - and the sheet's sentence; frame open-sheet.png. `KF_OPEN_RECORD` is how a headless run sees the handover without a desktop |
+| Preview: PDF and video | **No native renderer, by decision: Preview saves the file under the client's own temp directory and hands it to the desktop** (xdg-open, open, start). The sheet keeps Copy link and Download: it is the file's sheet, and having just opened the file elsewhere does not take the file's own actions away - the sentence adds what happened, it does not replace them | probe:--open-probe uploads a PDF of its own, presses Preview through the row's own callback, and reads back what the opener was handed - the bytes are the bytes it uploaded - and the sheet's sentence; frame open-sheet.png. `KF_OPEN_RECORD` is how a headless run sees the handover without a desktop |
 | Download one file | Same | probe:--save-probe (uploads 64 KiB of its own, presses that row, checks the bytes in Downloads, presses again and finds "name (2).ext" with the first file intact), test:a_name_from_the_server_cannot_climb_out_of_the_downloads_folder, test:a_second_file_with_the_same_name_does_not_replace_the_first |
 | Selection bar: count, share, move, trash | Same | probe:--select-probe, pic:select-1280.png |
 | Details sheet | Same | audit (sheet-details) |
@@ -352,6 +352,12 @@ In this order, and each one is a check rather than a memory:
   button it draws appeared twice and the Sign out row's label sat between the two copies -
   two Sign out buttons on one page (`3aacf6a`). The 450 width draws the narrow column, which
   was never doubled: its frame has the same hash on both builds.
+- **A frame is a screenshot of his app, so the listing in it has to look like a library.**
+  A probe that photographs the window also photographs whatever the probe run before it left
+  behind: one frame of the PDF sheet showed four `download-probe-*.bin`, a `drop-probe` folder
+  and `probe-up3.txt` behind it. Capture against a fresh data directory with a folder or two
+  that belong there, and crop to what the frame is about when the background is beside the
+  point.
 - **main only takes commits whose jobs are green, and a branch is where that gets found out.**
   This machine cannot compile the Slint side (no fontconfig dev files), so a commit made here
   has been compiled by nobody: it goes to a branch, CI reads it there, and only a commit whose
