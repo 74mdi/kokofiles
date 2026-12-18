@@ -296,3 +296,20 @@ in `docs/RUNBOOK.md`).
   Sign out stays whatever the server is doing, because it ends the session on this machine.
   Frames at 450 px with the server answering and with it dead, and at 1280 dead:
   `tall2/settings.png`, `tall/settings.png`, `s1/settings.png`.
+
+## What a release needs
+
+In this order, and each one is a check rather than a memory:
+
+1. The tagged commit's **own** Linux and Windows jobs green before the tag goes up.
+2. `sha256sum -c` against the shipped `SHA256SUMS` on the published AppImage.
+3. `--version` prints the version being released.
+4. A probe flag is refused as an unknown argument, so the published binary has no review
+   tools in it.
+5. The release page patched only after 2-4 pass, then read back from the public URL.
+6. **Every before-and-after pair has its hashes checked before the caption is written.**
+   Two identical hashes is the one failure a pair cannot survive, and it happened once.
+7. **The narrow frame is looked at with eyes, not only measured.** The rect check reports
+   overlap and overflow and nothing else: at 450 px it said "0 problems" on a Settings page
+   whose labels were a finger wide and whose sentences ran to six lines. A frame at 450 px,
+   read before sending, is what catches that.
