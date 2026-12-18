@@ -209,6 +209,16 @@ export component SharesPage inherits Rectangle {
         changed flick-at => { Probe.flick("shares|" + self.flick-at); }
         body := VerticalLayout {
             padding-left: 32px; padding-right: 32px; padding-top: 24px; padding-bottom: State.toast-visible ? 72px : 24px;
+            // The rail is hidden below 700 px, and Files and Settings each draw their own
+            // menu button. These four did not: at a narrow width the rail was gone with
+            // nothing to open it, and the only way to another page was to know that Files
+            // has the button.
+            if (Theme.hidden-rail) : IconButton {
+                icon: @image-url("../assets/icons/menu.svg");
+                label: "Menu";
+                cell-height: Theme.btn-height;
+                clicked => { State.nav-menu-open = !State.nav-menu-open; }
+            }
             spacing: 12px;
             alignment: start;
             PageHeader {
@@ -300,6 +310,16 @@ export component WebhooksPage inherits Rectangle {
         changed flick-at => { Probe.flick("webhooks|" + self.flick-at); }
         body := VerticalLayout {
             padding-left: 32px; padding-right: 32px; padding-top: 24px; padding-bottom: State.toast-visible ? 72px : 24px;
+            // The rail is hidden below 700 px, and Files and Settings each draw their own
+            // menu button. These four did not: at a narrow width the rail was gone with
+            // nothing to open it, and the only way to another page was to know that Files
+            // has the button.
+            if (Theme.hidden-rail) : IconButton {
+                icon: @image-url("../assets/icons/menu.svg");
+                label: "Menu";
+                cell-height: Theme.btn-height;
+                clicked => { State.nav-menu-open = !State.nav-menu-open; }
+            }
             spacing: 10px;
             alignment: start;
             PageHeader {
@@ -569,6 +589,16 @@ export component ConnectPage inherits Rectangle {
         changed flick-at => { Probe.flick("connect|" + self.flick-at); }
         body := VerticalLayout {
             padding-left: 32px; padding-right: 32px; padding-top: 24px; padding-bottom: State.toast-visible ? 72px : 24px;
+            // The rail is hidden below 700 px, and Files and Settings each draw their own
+            // menu button. These four did not: at a narrow width the rail was gone with
+            // nothing to open it, and the only way to another page was to know that Files
+            // has the button.
+            if (Theme.hidden-rail) : IconButton {
+                icon: @image-url("../assets/icons/menu.svg");
+                label: "Menu";
+                cell-height: Theme.btn-height;
+                clicked => { State.nav-menu-open = !State.nav-menu-open; }
+            }
             spacing: 12px;
             alignment: start;
             // The web client keeps both of these under the fingerprint, next to the code
@@ -651,6 +681,16 @@ export component TrashPage inherits Rectangle {
         changed flick-at => { Probe.flick("trash|" + self.flick-at); }
         body := VerticalLayout {
             padding-left: 32px; padding-right: 32px; padding-top: 24px; padding-bottom: State.toast-visible ? 72px : 24px;
+            // The rail is hidden below 700 px, and Files and Settings each draw their own
+            // menu button. These four did not: at a narrow width the rail was gone with
+            // nothing to open it, and the only way to another page was to know that Files
+            // has the button.
+            if (Theme.hidden-rail) : IconButton {
+                icon: @image-url("../assets/icons/menu.svg");
+                label: "Menu";
+                cell-height: Theme.btn-height;
+                clicked => { State.nav-menu-open = !State.nav-menu-open; }
+            }
             spacing: 12px;
             alignment: start;
             PageHeader {
