@@ -10,8 +10,11 @@ name: desktop
 
 on:
   workflow_dispatch:
+  # Every branch, not only main. This box cannot compile the Slint side (no fontconfig
+  # dev files), so CI is the compiler: a change has to be buildable on a branch before it
+  # is merged, and four red commits on main is what happens without that.
   push:
-    branches: [main]
+    branches: ["**"]
     paths:
       - "desktop/**"
       - "scripts/gen-desktop-icons.py"
