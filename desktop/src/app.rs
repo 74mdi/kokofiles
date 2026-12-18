@@ -140,6 +140,10 @@ pub struct Options {
     /// it did with each. Debug builds only, because it uploads.
     #[cfg(probes)]
     pub drop_probe: Option<PathBuf>,
+    /// `--open-probe DIR`: upload a PDF, press Preview on its row, and read what the desktop
+    /// was handed. Debug builds only, because it uploads.
+    #[cfg(probes)]
+    pub open_probe: Option<PathBuf>,
     /// `--account-probe DIR`: a new pairing code, copying it, refreshing the device list, and
     /// signing out and back in. Debug builds only, because it signs the window out.
     #[cfg(probes)]
@@ -234,6 +238,46 @@ struct Ctx {
 /// `${n} file${n === 1 ? "" : "s"}` does.
 fn plural(n: usize, noun: &str) -> String {
     format!("{} {}{}", n, noun, if n == 1 { "" } else { "s" })
+}
+
+/// Hands a file to the desktop's own application. The client has no PDF or video renderer
+/// by decision (docs/ACCEPTANCE-DESKTOP.md), so Preview saves the file and asks the desktop
+/// to open it. `KF_OPEN_WITH` names a program to use instead, which is how a headless run
+/// proves the client handed over the right path rather than merely claiming to.
+fn open_in_default_app(path: &std::path::Path) -> Result<(), String> {
+    // A headless run has no desktop to open anything on. KF_OPEN_RECORD names a directory
+    // the client writes the path and the bytes to instead of starting a program, so a
+    // probe can read back exactly what would have been opened.
+    if let Ok(record) = std::env::var("KF_OPEN_RECORD") {
+        if !record.is_empty() {
+            let record = std::path::PathBuf::from(record);
+            let _ = std::fs::create_dir_all(&record);
+            let _ = std::fs::write(record.join("opened.path"), path.display().to_string());
+            let _ = std::fs::copy(path, record.join("opened.bin"));
+            return Ok(());
+        }
+    }
+    let mut command = match std::env::var("KF_OPEN_WITH") {
+        Ok(program) if !program.is_empty() => std::process::Command::new(program),
+        _ if cfg!(target_os = "windows") => {
+            let mut c = std::process::Command::new("cmd");
+            c.arg("/C").arg("start").arg("");
+            c
+        }
+        _ if cfg!(target_os = "macos") => std::process::Command::new("open"),
+        _ => std::process::Command::new("xdg-open"),
+    };
+    match command.arg(path).spawn() {
+        Ok(_) => Ok(()),
+        Err(err) => Err(err.to_string()),
+    }
+}
+
+/// Where a previewed file is written before the desktop opens it: a directory of the
+/// client's own under the temp directory, and only the file's own name inside it, so a
+/// name from the server cannot walk out of it.
+fn open_target_dir() -> std::path::PathBuf {
+    std::env::temp_dir().join("kfiles-open")
 }
 
 fn session_path() -> PathBuf {
@@ -959,6 +1003,10 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     #[cfg(probes)]
     if let Some(dir) = opts.drop_probe.clone() {
         drop_probe(&ui, &ctx, dir);
+    }
+    #[cfg(probes)]
+    if let Some(dir) = opts.open_probe.clone() {
+        open_probe(&ui, &ctx, dir);
     }
     #[cfg(probes)]
     if let Some(dir) = opts.save_probe.clone() {
@@ -2615,6 +2663,151 @@ fn gone_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                     let _ = std::fs::write(dir.join("gone-probe.txt"), format!("{all}\n"));
                     for line in lines.borrow().iter() {
                         eprintln!("gone probe: {line}");
+                    }
+                    stopper.stop();
+                    if failed {
+                        std::process::exit(1);
+                    }
+                }
+            }
+        },
+    );
+}
+
+/// `--open-probe DIR`: Preview on a PDF or a video hands the file to the desktop's own
+/// application, because this client has no renderer for either - the decision is recorded
+/// in docs/ACCEPTANCE-DESKTOP.md. The probe uploads a PDF of its own, presses Preview on
+/// that row through the same callback the row presses, and reads back what the opener was
+/// given: the bytes have to be the bytes it uploaded. KF_OPEN_RECORD makes the client write
+/// the path down instead of starting a program, so the check is about what the client handed
+/// over rather than about xdg-open.
+#[cfg(probes)]
+fn open_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
+    let _ = std::fs::create_dir_all(&dir);
+    let ctx = ctx.clone();
+    let weak = ui.as_weak();
+    let step = std::cell::Cell::new(0usize);
+    let ticks = std::cell::Cell::new(0usize);
+    let lines: std::rc::Rc<std::cell::RefCell<Vec<String>>> =
+        std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let name = format!("open-probe-{}.pdf", std::process::id());
+    let made: Arc<Mutex<String>> = Arc::new(Mutex::new(String::new()));
+    let shot_dir = dir.clone();
+    let record_dir = dir.clone();
+    let timer = std::rc::Rc::new(slint::Timer::default());
+    let stopper = timer.clone();
+    timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(800),
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let state = ui.global::<State>();
+            match step.get() {
+                0 => {
+                    std::env::set_var("KF_OPEN_RECORD", &record_dir);
+                    let path = std::env::temp_dir().join(&name);
+                    let bytes = b"%PDF-1.4\nopen probe\n".to_vec();
+                    let _ = std::fs::write(&path, &bytes);
+                    let mut progress = |_f: f64| {};
+                    match ctx.api.upload_file(&path, "/", &mut progress) {
+                        Ok(report) => {
+                            *made.lock().expect("state") = report.id.clone();
+                            lines.borrow_mut().push(format!(
+                                "ok the probe's own PDF is on the server: {} ({} bytes)",
+                                report.id,
+                                bytes.len()
+                            ));
+                            ui.global::<Logic>().invoke_refresh();
+                            step.set(1);
+                            ticks.set(0);
+                        }
+                        Err(err) => {
+                            lines.borrow_mut().push(format!(
+                                "FAIL could not upload the probe's PDF: {}",
+                                err.message
+                            ));
+                            step.set(9);
+                        }
+                    }
+                }
+                1 => {
+                    ticks.set(ticks.get() + 1);
+                    let id = made.lock().expect("state").clone();
+                    let rows = state.get_rows();
+                    let mut index = None;
+                    for i in 0..rows.row_count() {
+                        if let Some(row) = rows.row_data(i) {
+                            if row.id == id.as_str() {
+                                index = Some(i);
+                            }
+                        }
+                    }
+                    match index {
+                        Some(i) => {
+                            ui.global::<Logic>().invoke_open_preview(i as i32);
+                            step.set(2);
+                            ticks.set(0);
+                        }
+                        None if ticks.get() < 20 => {}
+                        None => {
+                            lines.borrow_mut().push(
+                                "FAIL the probe's PDF is not in the list, so nothing could be pressed"
+                                    .to_string(),
+                            );
+                            step.set(9);
+                        }
+                    }
+                }
+                2 => {
+                    ticks.set(ticks.get() + 1);
+                    let opened = record_dir.join("opened.bin");
+                    if opened.exists() || ticks.get() > 15 {
+                        let given = std::fs::read(&opened).unwrap_or_default();
+                        let same = given == b"%PDF-1.4\nopen probe\n";
+                        lines.borrow_mut().push(format!(
+                            "{} Preview on a PDF hands the desktop the bytes it downloaded: {} ({} bytes)",
+                            if same { "ok" } else { "FAIL" },
+                            same,
+                            given.len()
+                        ));
+                        let said = state.get_preview_text().to_string();
+                        let told = said.starts_with("Opened in your default app");
+                        lines.borrow_mut().push(format!(
+                            "{} the sheet says what happened: {} ({:?})",
+                            if told { "ok" } else { "FAIL" },
+                            told,
+                            said
+                        ));
+                        if let Ok(buffer) = ui.window().take_snapshot() {
+                            if let Some(image) = image::RgbaImage::from_raw(
+                                buffer.width(),
+                                buffer.height(),
+                                buffer.as_bytes().to_vec(),
+                            ) {
+                                let _ = image.save(shot_dir.join("open-sheet.png"));
+                            }
+                        }
+                        step.set(3);
+                    }
+                }
+                3 => {
+                    let id = made.lock().expect("state").clone();
+                    if !id.is_empty() {
+                        let trashed = ctx.api.trash_file(&id).is_ok();
+                        lines.borrow_mut().push(format!(
+                            "{} cleanup: the probe's PDF is out of the listing: {}",
+                            if trashed { "ok" } else { "FAIL" },
+                            trashed
+                        ));
+                    }
+                    step.set(9);
+                }
+                _ => {
+                    let all = lines.borrow().join("\n");
+                    let failed = all.contains("FAIL");
+                    let _ = std::fs::write(dir.join("open-probe.txt"), format!("{all}\n"));
+                    for line in lines.borrow().iter() {
+                        eprintln!("open probe: {line}");
                     }
                     stopper.stop();
                     if failed {
@@ -10447,6 +10640,50 @@ fn wire_rest(ui: &AppWindow, ctx: &Arc<Ctx>) {
             // the server's reason when it cannot be read. The desktop used to leave every
             // text file on the "no preview for this type" line.
             let is_text = row.mime.starts_with("text/") || row.mime == "application/json";
+            let opens_elsewhere = row.mime == "application/pdf" || row.mime.starts_with("video/");
+            if opens_elsewhere {
+                // The web shows a PDF or a video in a modal. This client has no renderer for
+                // either, so the row's Preview saves the file and hands it to the desktop,
+                // and the sheet says which of the two happened.
+                {
+                    let state = ui.global::<State>();
+                    state.set_preview_kind("opens".into());
+                    state.set_preview_text("Opening in your default app…".into());
+                }
+                let api = ctx.api.clone();
+                let id = row.id.to_string();
+                let name = row.name.to_string();
+                spawn(
+                    &ui,
+                    move || api.download(&id).map(|bytes| (bytes, name)),
+                    move |ui, result| {
+                        let state = ui.global::<State>();
+                        match result {
+                            Ok((bytes, name)) => {
+                                let dir = open_target_dir();
+                                let _ = std::fs::create_dir_all(&dir);
+                                let path = dir.join(safe_file_name(&name));
+                                match std::fs::write(&path, &bytes) {
+                                    Ok(()) => match open_in_default_app(&path) {
+                                        Ok(()) => state.set_preview_text(
+                                            format!("Opened in your default app: {}", name).into(),
+                                        ),
+                                        Err(err) => state.set_preview_text(
+                                            format!("This file could not be opened. {}", err).into(),
+                                        ),
+                                    },
+                                    Err(err) => state.set_preview_text(
+                                        format!("This file could not be saved. {}", err).into(),
+                                    ),
+                                }
+                            }
+                            Err(err) => state.set_preview_text(
+                                format!("This file could not be read. {}", err.message).into(),
+                            ),
+                        }
+                    },
+                );
+            } else if is_text {
             if is_text {
                 {
                     let state = ui.global::<State>();
@@ -10932,7 +11169,7 @@ mod layout_tests {
 
 #[cfg(test)]
 mod download_tests {
-    use super::{free_path, safe_file_name};
+    use super::{free_path, open_target_dir, safe_file_name};
 
     #[test]
     fn a_name_from_the_server_cannot_climb_out_of_the_downloads_folder() {
@@ -10946,6 +11183,16 @@ mod download_tests {
         assert_eq!(safe_file_name("plain.pdf"), "plain.pdf");
         assert_eq!(safe_file_name(""), "download");
         assert_eq!(safe_file_name(".."), "download");
+    }
+
+    #[test]
+    fn a_previewed_file_lands_in_the_clients_own_folder() {
+        // The file a PDF preview hands to the desktop is written by the client, under its
+        // own directory, with only the file's own name - the same guard the download uses.
+        let dir = open_target_dir();
+        let path = dir.join(safe_file_name("../../.ssh/authorized_keys"));
+        assert_eq!(path.parent(), Some(dir.as_path()));
+        assert_eq!(path.file_name().unwrap(), "authorized_keys");
     }
 
     #[test]

@@ -466,7 +466,17 @@ export component SheetOverlay inherits Rectangle {
                             }
                         }
                     }
-                    if (State.preview-kind != "image" && State.preview-kind != "text") : Text {
+                    // A PDF or a video has no renderer here by decision, so Preview hands
+                    // the file to the desktop and the sheet says which of the two happened.
+                    if (State.preview-kind == "opens") : Text {
+                        text: State.preview-text;
+                        font-family: Theme.font-ui;
+                        font-size: 13px;
+                        color: Theme.muted;
+                        wrap: word-wrap;
+                    }
+                    if (State.preview-kind != "image" && State.preview-kind != "text"
+                        && State.preview-kind != "opens") : Text {
                         text: "No preview for this type. Download it instead.";
                         font-family: Theme.font-ui;
                         font-size: 13px;

@@ -85,6 +85,8 @@ fn main() {
     #[cfg(probes)]
     let mut drop_probe: Option<PathBuf> = None;
     #[cfg(probes)]
+    let mut open_probe: Option<PathBuf> = None;
+    #[cfg(probes)]
     let mut account_probe: Option<PathBuf> = None;
     #[cfg(probes)]
     let mut settings_probe: Option<PathBuf> = None;
@@ -208,6 +210,8 @@ fn main() {
             "--save-probe" => save_probe = args.next().map(PathBuf::from),
             #[cfg(probes)]
             "--drop-probe" => drop_probe = args.next().map(PathBuf::from),
+            #[cfg(probes)]
+            "--open-probe" => open_probe = args.next().map(PathBuf::from),
             #[cfg(probes)]
             "--account-probe" => account_probe = args.next().map(PathBuf::from),
             #[cfg(probes)]
@@ -405,6 +409,8 @@ fn main() {
         save_probe,
         #[cfg(probes)]
         drop_probe,
+        #[cfg(probes)]
+        open_probe,
         #[cfg(probes)]
         account_probe,
         #[cfg(probes)]
