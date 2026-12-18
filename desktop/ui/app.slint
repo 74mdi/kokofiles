@@ -341,8 +341,12 @@ component FilesPage inherits Rectangle {
             // a 200 px column, and the whole page - header, toolbar, list and every sheet
             // drawn over it - was measured against that width. Below 400 they keep their
             // icons and accessible labels and drop the words, so both actions stay.
+            // A folder that is not there cannot take a new folder or an upload, and the web
+            // replaces the whole view with its empty state rather than leaving actions over
+            // nothing. These two go with the toolbar.
             Btn {
                 horizontal-stretch: 0;
+                visible: State.load-error == "";
                 text: State.win-w <= 400px ? "" : "Folder";
                 accessible-name: "New folder";
                 square: State.win-w <= 400px;
@@ -352,6 +356,7 @@ component FilesPage inherits Rectangle {
             }
             Btn {
                 horizontal-stretch: 0;
+                visible: State.load-error == "";
                 text: State.win-w <= 400px ? "" : "Upload";
                 accessible-name: "Upload";
                 square: State.win-w <= 400px;
