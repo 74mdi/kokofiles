@@ -1345,7 +1345,9 @@ fn upload_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf, file: PathBuf) {
                 );
             }
             index.set(n + 1);
-            if n + 1 >= 60 {
+            // Forty seconds: long enough for the quick timeout to fire and the strip to say
+            // what happened, not only long enough to see it waiting.
+            if n + 1 >= 100 {
                 stopper.stop();
                 slint::quit_event_loop().ok();
             }
