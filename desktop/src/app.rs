@@ -9069,7 +9069,7 @@ fn finish_move(ui: &AppWindow, ctx: &Arc<Ctx>, dest: String) {
                 *after.sel.lock().expect("state") = HashSet::new();
                 load_view(ui, &after);
             }
-            Err(err) => toast(ui, &after, &err.message, true),
+            Err(err) => toast(ui, &after, &human_detail(&err), true),
         },
     );
 }
