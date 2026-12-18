@@ -5876,7 +5876,7 @@ fn keys_probe(ui: &AppWindow, dir: PathBuf) {
                     grid_before.set(state.get_grid());
                     ui.window()
                         .dispatch_event(slint::platform::WindowEvent::KeyPressed {
-                            text: "\u{000a}".into(),
+                            text: "\u{000d}".into(),
                         });
                 }
                 11 => {
