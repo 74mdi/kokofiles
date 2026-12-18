@@ -8325,10 +8325,18 @@ fn load_view(ui: &AppWindow, ctx: &Arc<Ctx>) {
                                 "That folder is not there".to_string(),
                                 "It may have been moved or deleted.".to_string(),
                             )
+                        } else if err.status == 0 {
+                            // Nothing answered. The page used to say "This folder could not
+                            // be loaded", which blames the folder for a dead server - and
+                            // the toast underneath it was already saying the truth.
+                            explain(&err)
                         } else {
+                            // "Could not load this folder" under "This folder could not be
+                            // loaded" told a person the same thing twice; the second line
+                            // is where the server's own answer belongs.
                             (
                                 "This folder could not be loaded".to_string(),
-                                "Could not load this folder.".to_string(),
+                                explain(&err).1,
                             )
                         }
                     } else {
