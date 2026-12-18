@@ -5656,6 +5656,15 @@ fn settings_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
 fn keys_probe(ui: &AppWindow, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
+    // Every control that takes focus says its name; this is the order a keyboard user
+    // would meet them in.
+    let focused: std::rc::Rc<std::cell::RefCell<Vec<String>>> =
+        std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    {
+        let focused = focused.clone();
+        ui.global::<crate::slint_generatedAppWindow::Probe>()
+            .on_focus(move |name| focused.borrow_mut().push(name.to_string()));
+    }
     let step = std::cell::Cell::new(0usize);
     let lines: std::rc::Rc<std::cell::RefCell<Vec<String>>> =
         std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
@@ -5741,6 +5750,68 @@ fn keys_probe(ui: &AppWindow, dir: PathBuf) {
                         state.get_view() == view_before,
                         "Escape with no menu open left the view alone".to_string(),
                     );
+                }
+                8 => {
+                    focused.borrow_mut().clear();
+                    for _ in 0..16 {
+                        ui.window()
+                            .dispatch_event(slint::platform::WindowEvent::KeyPressed {
+                                text: "\t".into(),
+                            });
+                    }
+                }
+                9 => {
+                    let order = focused.borrow().clone();
+                    record(
+                        order.len() >= 5,
+                        format!("tab reached controls: {} focus events", order.len()),
+                    );
+                    let unnamed = order.iter().filter(|n| n.trim().is_empty()).count();
+                    record(
+                        unnamed == 0,
+                        format!("every control reached has a name: {} unnamed", unnamed),
+                    );
+                    let mut seen: Vec<String> = Vec::new();
+                    let mut twice: Vec<String> = Vec::new();
+                    for name in &order {
+                        if seen.contains(name) {
+                            twice.push(name.clone());
+                        } else {
+                            seen.push(name.clone());
+                        }
+                    }
+                    record(
+                        twice.is_empty(),
+                        format!("no control reached twice: {:?}", twice),
+                    );
+                    // The rail is a block: once the order has left it for the page, it must
+                    // not come back to it.
+                    let rail = [
+                        "Files",
+                        "Shares",
+                        "Webhooks",
+                        "Connect phone",
+                        "Trash",
+                        "Settings",
+                    ];
+                    let mut left_rail = false;
+                    let mut jumped_back = false;
+                    for name in &order {
+                        if rail.contains(&name.as_str()) {
+                            if left_rail {
+                                jumped_back = true;
+                            }
+                        } else {
+                            left_rail = true;
+                        }
+                    }
+                    record(
+                        !jumped_back,
+                        "the order leaves the rail and does not return to it".to_string(),
+                    );
+                    lines
+                        .borrow_mut()
+                        .push(format!("order: {}", order.join(" -> ")));
                 }
                 _ => {
                     let mut text = lines.borrow().join("\n");
