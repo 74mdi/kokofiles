@@ -419,12 +419,23 @@ component FilesPage inherits Rectangle {
             // At 320x700 the card began at y 435 with the toolbar 250 px above it; with
             // the stretch pinned it begins at y 211, right under the toolbar.
             vertical-stretch: 0;
-            Field {
-                placeholder: "Search this folder";
-                text: State.query;
-                width: 100%;
-                edited(t) => { State.query = t; }
-                accepted => { Logic.search(State.query); }
+            // The field and the waiting line share this row: at 320 px the field keeps
+            // most of it and the line takes what it needs, which is better than a narrow
+            // window saying nothing at all while the list is out of date.
+            HorizontalLayout {
+                spacing: 8px;
+                Field {
+                    placeholder: "Search this folder";
+                    text: State.query;
+                    horizontal-stretch: 1;
+                    edited(t) => { State.query = t; }
+                    accepted => { Logic.search(State.query); }
+                }
+                if (State.searching) : MonoText {
+                    text: "Searching…";
+                    font-size: 11px;
+                    vertical-alignment: center;
+                }
             }
             HorizontalLayout {
                 spacing: 8px;
