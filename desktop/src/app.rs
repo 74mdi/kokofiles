@@ -631,13 +631,13 @@ fn refresh_files(ui: &AppWindow, ctx: &Arc<Ctx>) {
         let ctx = ctx.clone();
         move || !is_stale(seq, ctx.list_seq.load(std::sync::atomic::Ordering::SeqCst))
     };
-    ui.global::<State>().set_applied_query(query.clone().into());
     // A query that is not empty is a search the window is waiting on; the rows on screen
     // belong to the previous one until it answers.
     ui.global::<State>().set_searching(!query.is_empty());
     let (sort, desc) = ctx.sort.lock().expect("state").clone();
     let dir = if desc { "desc" } else { "asc" };
     let ctx = ctx.clone();
+    let asked = query.clone();
     spawn(
         ui,
         move || {
@@ -650,6 +650,10 @@ fn refresh_files(ui: &AppWindow, ctx: &Arc<Ctx>) {
                 return;
             }
             ui.global::<State>().set_searching(false);
+            // The rows about to be drawn answer this query, and only now is that true:
+            // setting it when the request went out made the page claim rows belonged to a
+            // query they were fetched before.
+            ui.global::<State>().set_applied_query(asked.clone().into());
             match result {
                 Ok((listing, me)) => {
                     apply_me(ui, &ctx, &me);
