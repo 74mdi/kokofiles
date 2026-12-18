@@ -67,6 +67,14 @@ class Slow(http.server.BaseHTTPRequestHandler):
     def do_PATCH(self):
         self._forward("PATCH")
 
+    def do_PUT(self):
+        # Uploads go out as PUT. Without this the proxy answered 501 and the window said
+        # "Request failed (501)", which is the proxy's fault, not the client's.
+        self._forward("PUT")
+
+    def do_HEAD(self):
+        self._forward("HEAD")
+
     def log_message(self, *_args):
         pass
 
