@@ -322,3 +322,23 @@ not the picture.
   populated page reports 10, so the floor is 9 and a populated page that lost a control
   would not be caught by it. One number for both states is the cost; the alternative is a
   floor that knows which state it is looking at, which the error state already has.
+
+## Two calls that were the user's, decided here
+
+He was asked twice and has not answered, and his standing rule is that routine build
+decisions are the agent's to make. Both are recorded with the reason.
+
+- **A file dropped on the window uploads, as it does on the web.** The web accepts a drop
+  over the whole content area (`web/src/views/files.ts:380`) and continues a broken
+  transfer when the same file is dropped again. The desktop now does the same: a `DropArea`
+  over the Files page, the paths read in the host from Slint's `data-transfer`, and the
+  upload going through the same `start_uploads` the picker uses, which is what makes the
+  resume behave identically. A folder dropped on the window says so instead of uploading
+  nothing. Seen: `--drop-probe` prints `ok a dropped file is accepted: true`, `ok the drop
+  started an upload: rows 0 -> 1`, `ok a dropped folder is not uploaded`.
+- **A PDF or a video opens in the system viewer, not inside the window.** The web renders
+  a PDF in an `<iframe>` (`web/src/views/files.ts:457`), which is the browser's own
+  renderer. The desktop draws every pixel itself and adopts no webview, so the equivalent
+  is the operating system's viewer: the same file, opened by the same double-click a person
+  would use in a file manager. This is the one place the desktop is deliberately not the
+  web, and it is the webview rule that decides it, not a preference.
