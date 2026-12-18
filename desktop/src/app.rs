@@ -136,6 +136,10 @@ pub struct Options {
     /// what lands in Downloads. Debug builds only, because it uploads and deletes.
     #[cfg(debug_assertions)]
     pub save_probe: Option<PathBuf>,
+    /// `--keys-probe DIR`: tab through the page and read the focus order out of the controls
+    /// themselves. Debug builds only.
+    #[cfg(debug_assertions)]
+    pub keys_probe: Option<PathBuf>,
     /// `--drop-probe DIR`: hand the window a dropped file and a dropped folder, and read what
     /// it did with each. Debug builds only, because it uploads.
     #[cfg(debug_assertions)]
@@ -952,6 +956,10 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
         trash_notice_probe(&ui, &ctx, dir);
     }
     #[cfg(debug_assertions)]
+    #[cfg(debug_assertions)]
+    if let Some(dir) = opts.keys_probe.clone() {
+        keys_probe(&ui, dir);
+    }
     #[cfg(debug_assertions)]
     if let Some(dir) = opts.drop_probe.clone() {
         drop_probe(&ui, &ctx, dir);
@@ -4761,6 +4769,76 @@ fn fixture_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
 /// Hands the window a drop carrying one file, then one carrying a folder, and reads what
 /// the window did with each. The OS drag gesture itself cannot be made by a headless run;
 /// everything behind it can, and this is that part.
+/// Tabs through the page and reads the focus order out of the controls.
+///
+/// Focus is not readable from the host, so every control publishes its own name when it
+/// takes or loses focus (`Probe.focus`), and this collects that. It asserts rather than
+/// photographs: a page that reaches nothing, or reaches a control with no name, fails by
+/// name.
+#[cfg(debug_assertions)]
+fn keys_probe(ui: &AppWindow, dir: PathBuf) {
+    let _ = std::fs::create_dir_all(&dir);
+    let weak = ui.as_weak();
+    let seen: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+    {
+        let seen = seen.clone();
+        ui.global::<Probe>().on_focus(move |line| {
+            seen.lock().expect("state").push(line.to_string());
+        });
+    }
+    let step = std::cell::Cell::new(0usize);
+    let lines: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+    let timer = std::rc::Rc::new(slint::Timer::default());
+    let stopper = timer.clone();
+    const TABS: usize = 14;
+    timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(300),
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let n = step.get();
+            if n < TABS {
+                ui.window()
+                    .dispatch_event(slint::platform::WindowEvent::KeyPressed { text: "\t".into() });
+                step.set(n + 1);
+                return;
+            }
+            let events = seen.lock().expect("state").clone();
+            let focused: Vec<String> = events
+                .iter()
+                .filter_map(|line| line.strip_prefix("focus:").map(|s| s.to_string()))
+                .collect();
+            let unnamed = focused.iter().filter(|name| name.trim().is_empty()).count();
+            let mut order: Vec<String> = Vec::new();
+            for name in &focused {
+                if order.last() != Some(name) {
+                    order.push(name.clone());
+                }
+            }
+            lines.lock().expect("state").push(format!(
+                "{} tab reached controls: {} focus events, {} of them distinct",
+                if order.is_empty() { "FAIL" } else { "ok" },
+                focused.len(),
+                order.len()
+            ));
+            lines.lock().expect("state").push(format!(
+                "{} every control reached has a name: {} unnamed",
+                if unnamed == 0 { "ok" } else { "FAIL" },
+                unnamed
+            ));
+            lines
+                .lock()
+                .expect("state")
+                .push(format!("order: {}", order.join(" -> ")));
+            let text = lines.lock().expect("state").join("\n");
+            let _ = std::fs::write(dir.join("keys.txt"), format!("{text}\n"));
+            println!("keys probe\n{text}");
+            stopper.stop();
+            slint::quit_event_loop().ok();
+        },
+    );
+}
+
 #[cfg(debug_assertions)]
 fn drop_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);

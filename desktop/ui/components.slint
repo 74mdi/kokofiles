@@ -205,6 +205,9 @@ export component Btn inherits Rectangle {
         visible: focus.has-focus;
     }
     focus := FocusScope {
+        changed has-focus => {
+            Probe.focus((self.has-focus ? "focus:" : "blur:") + root.accessible-label);
+        }
         key-pressed(event) => {
             if (!root.enabled) { return reject; }
             if (event.text == " " || event.text == "\u{000a}" || event.text == "\u{000d}") {
@@ -736,6 +739,31 @@ export component IconButton inherits Rectangle {
     in property <bool> quiet: true;
     in property <bool> enabled: true;
     callback clicked;
+    // The square buttons had no focus scope, so no keyboard could reach them: the menu
+    // button, the grid toggle, a sheet's close, every row's icon action. Same keys as
+    // Btn, same ring, and the name it now carries.
+    focus := FocusScope {
+        changed has-focus => {
+            Probe.focus((self.has-focus ? "focus:" : "blur:") + root.label);
+        }
+        key-pressed(event) => {
+            if (!root.enabled) { return reject; }
+            if (event.text == " " || event.text == "\u{000a}" || event.text == "\u{000d}") {
+                root.clicked();
+                return accept;
+            }
+            return reject;
+        }
+    }
+    focus-ring := Rectangle {
+        visible: focus.has-focus;
+        x: -2px; y: -2px;
+        width: parent.width + 4px; height: parent.height + 4px;
+        border-width: 1px;
+        border-color: Theme.fg;
+        border-radius: Theme.radius + 2px;
+        background: transparent;
+    }
     // A child of a row layout keeps its own height, so the cell height is stated and
     // the button is placed from it. Text centres itself; a Rectangle does not.
     in property <length> cell-height: Theme.row-height;
