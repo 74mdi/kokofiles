@@ -5670,6 +5670,8 @@ fn keys_probe(ui: &AppWindow, dir: PathBuf) {
         std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
     let failures = std::rc::Rc::new(std::cell::Cell::new(0usize));
     let grid_before = std::cell::Cell::new(false);
+    let found_toggle = std::cell::Cell::new(false);
+    let tabs = std::cell::Cell::new(0usize);
     let timer = std::rc::Rc::new(slint::Timer::default());
     let stopper = timer.clone();
     let escape = |ui: &AppWindow| {
@@ -5826,24 +5828,31 @@ fn keys_probe(ui: &AppWindow, dir: PathBuf) {
                         .push(format!("order: {}", order.join(" -> ")));
                 }
                 10 => {
-                    // Press Enter on a control that changes something visible. The grid
-                    // toggle is the one control whose effect is readable from state without
-                    // a server, so the key press is proven rather than assumed.
-                    grid_before.set(state.get_grid());
-                    let target = "Show as a grid".to_string();
-                    let mut found = false;
-                    for _ in 0..16 {
+                    // One tab per tick: focus changes are applied by the UI, so reading
+                    // the last name in the same tick as the key press reads the old one.
+                    if !found_toggle.get() {
                         ui.window()
                             .dispatch_event(slint::platform::WindowEvent::KeyPressed {
                                 text: "\t".into(),
                             });
+                        tabs.set(tabs.get() + 1);
                         let last = focused.borrow().last().cloned().unwrap_or_default();
-                        if last == target || last == "Show as a list" {
-                            found = true;
-                            break;
+                        if last == "Show as a grid" || last == "Show as a list" {
+                            found_toggle.set(true);
+                        } else if tabs.get() >= 20 {
+                            found_toggle.set(false);
+                            record(
+                                false,
+                                "tab never reached the grid toggle in 20 presses".to_string(),
+                            );
+                            step.set(90);
+                            return;
                         }
+                        step.set(9);
+                        return;
                     }
-                    record(found, format!("tab reached the grid toggle: {}", found));
+                    record(true, "tab reached the grid toggle".to_string());
+                    grid_before.set(state.get_grid());
                     ui.window()
                         .dispatch_event(slint::platform::WindowEvent::KeyPressed {
                             text: "\u{000a}".into(),
