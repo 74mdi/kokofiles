@@ -258,3 +258,22 @@ in `docs/RUNBOOK.md`).
   appeared, and the empty state could have claimed "no matches" for a query that had not
   answered (`f49652a`). Frame: `sp4/search-no-results.png`, the probe with the search held
   by the proxy and the folder already loaded.
+- **A server that is not there at all, walked page by page.** With a saved session and a
+  dead port the window opens as a signed-in person would see it. Shares, Trash and Settings
+  showed the connection card from the start; **Files** said "This folder could not be
+  loaded", which blames the folder for a dead server while the toast underneath said
+  "Couldn't reach the server" (`fa8aa46`). Frames: `dead1/files.png` before,
+  `dead3/files.png` after.
+- **A label is a promise that a value follows.** Trash's subtitle read "Deleted files stay ,
+  then the server clears them" whenever the retention number had not arrived (`60b2a8b`),
+  Connect said "server fingerprint" over nothing, and Webhooks left "OUTBOUND ENDPOINTS" and
+  its button over empty space (`2d22696`). Frames: `dead2/trash.png` against
+  `dead3/trash.png`, `dead3/connect.png` against `dead4/connect.png`, `dead3/webhooks.png`
+  against `dead4/webhooks.png`.
+- **One page, one answer about whether the server is there.** With the load failed, Webhooks
+  hid "New endpoint" while keeping "New token", and Shares kept "New link": the same page
+  disagreeing with itself. The rule is now the retry and nothing else that needs the server
+  (`d0877c4`). Frames: `dead4/webhooks.png` against `dead5/webhooks.png`.
+- **While a request is out, the Files page is already honest**: skeleton rows, "Waiting for
+  the server" in the rail, and no empty state claiming the folder is empty. Frame:
+  `slow1/files.png` through the three-second proxy. No change made.
