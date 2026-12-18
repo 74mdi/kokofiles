@@ -359,7 +359,9 @@ component FilesPage inherits Rectangle {
             spacing: 8px;
             height: 34px;
             Field {
-                placeholder: "Search this folder";
+                // Same shortening as the narrow row: at 450 px this field is cut to
+                // "Search this fold", which reads like a typo rather than a shorter word.
+                placeholder: State.win-w <= 640px ? "Search" : "Search this folder";
                 text: State.query;
                 horizontal-stretch: 1;
                 edited(t) => { State.query = t; }
