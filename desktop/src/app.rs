@@ -6297,6 +6297,21 @@ fn press_audit_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                         "press audit: delete endpoint pressed twice sent: {}",
                         since(from)
                     );
+                    // Upload: the picker's picks are what the button uploads, so the probe
+                    // puts a real file in front of it and presses twice.
+                    let probe_file = std::path::PathBuf::from("/tmp/kfiles-press-audit.txt");
+                    let _ = std::fs::write(&probe_file, b"press audit\n");
+                    ctx.picker_picks
+                        .lock()
+                        .expect("state")
+                        .push(probe_file.clone());
+                    ctx.picker_picks
+                        .lock()
+                        .expect("state")
+                        .push(probe_file);
+                    *mark.lock().expect("state") = seen();
+                    ui.global::<Logic>().invoke_upload_paths();
+                    ui.global::<Logic>().invoke_upload_paths();
                     // Anything the probe seeded and the actions did not consume goes now, by
                     // the ids the server returned.
                     let share = made_share.lock().expect("state").clone();
@@ -6317,7 +6332,90 @@ fn press_audit_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                         }
                     }
                 }
-                51 => {
+                60 => {
+                    let from = *mark.lock().expect("state");
+                    eprintln!("press audit: upload pressed twice sent: {}", since(from));
+                    // Give the trash a row to restore, then press restore twice.
+                    if let Ok(listing) = ctx.api.list("/", "", "name", "asc") {
+                        if let Some(file) = listing.files.first() {
+                            let _ = ctx.api.trash_file(&file.id);
+                        }
+                    }
+                    *mark.lock().expect("state") = seen();
+                    ui.global::<Logic>().invoke_navigate(View::Trash);
+                }
+                68 => {
+                    if state.get_trash().row_count() == 0 {
+                        if n < 76 {
+                            return;
+                        }
+                        eprintln!(
+                            "press audit: FAIL the trash list never filled, so there was nothing to restore"
+                        );
+                        std::process::exit(1);
+                    }
+                    *mark.lock().expect("state") = seen();
+                    ui.global::<Logic>().invoke_restore_item(0);
+                    ui.global::<Logic>().invoke_restore_item(0);
+                }
+                78 => {
+                    let from = *mark.lock().expect("state");
+                    eprintln!("press audit: restore pressed twice sent: {}", since(from));
+                    // One more in the trash, then the empty-trash confirm, pressed twice.
+                    if let Ok(listing) = ctx.api.list("/", "", "name", "asc") {
+                        if let Some(file) = listing.files.first() {
+                            let _ = ctx.api.trash_file(&file.id);
+                        }
+                    }
+                    *mark.lock().expect("state") = seen();
+                    ui.global::<Logic>().invoke_navigate(View::Trash);
+                }
+                86 => {
+                    if state.get_trash().row_count() == 0 {
+                        if n < 94 {
+                            return;
+                        }
+                        eprintln!(
+                            "press audit: FAIL the trash was empty, so empty-trash had nothing to empty"
+                        );
+                        std::process::exit(1);
+                    }
+                    ui.global::<Logic>().invoke_empty_trash();
+                }
+                87 => {
+                    require(crate::SheetKind::Confirm, "empty trash");
+                    *mark.lock().expect("state") = seen();
+                    ui.global::<Logic>().invoke_sheet_submit();
+                    ui.global::<Logic>().invoke_sheet_submit();
+                }
+                96 => {
+                    let from = *mark.lock().expect("state");
+                    eprintln!("press audit: empty trash pressed twice sent: {}", since(from));
+                    *mark.lock().expect("state") = seen();
+                    ui.global::<Logic>().invoke_navigate(View::Connect);
+                }
+                104 => {
+                    *mark.lock().expect("state") = seen();
+                    ui.global::<Logic>().invoke_new_pair_code();
+                    ui.global::<Logic>().invoke_new_pair_code();
+                }
+                112 => {
+                    let from = *mark.lock().expect("state");
+                    eprintln!(
+                        "press audit: pair a device pressed twice sent: {}",
+                        since(from)
+                    );
+                    if let Ok(buffer) = ui.window().take_snapshot() {
+                        if let Some(image) = image::RgbaImage::from_raw(
+                            buffer.width(),
+                            buffer.height(),
+                            buffer.as_bytes().to_vec(),
+                        ) {
+                            let _ = image.save(out.join("press-audit.png"));
+                        }
+                    }
+                }
+                113 => {
                     stopper.stop();
                     slint::quit_event_loop().ok();
                 }
