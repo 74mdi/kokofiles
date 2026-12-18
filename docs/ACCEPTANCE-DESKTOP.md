@@ -192,6 +192,12 @@ in `docs/RUNBOOK.md`).
 - **A second press on the token sheet makes nothing.** The sheet stays open while its request is
   out, and its button stayed live: on a slow link a second press made a second token whose secret
   was never shown. Proven by count, same probe both ways: 2 tokens before `bd0bf1f`, 1 after.
-- **What is still unproven here:** the buttons on the Files screen (download, zip, move, trash)
-  close their sheet before the request, so a second press has nothing to press, but nothing yet
-  counts what a double press sends there.
+- **The Files screen's buttons refuse a second press, by count.** A closed sheet is not a guard:
+  counted through the three-second proxy with `--press-double-probe`, pressing Download twice
+  sent `GET /api/files/<id>` twice, Zip twice sent the same folder zip twice, and the trash
+  confirm twice sent `DELETE`, two `GET /api/files` and a `GET /api/auth/me`. After `4514953`:
+  one request, one request, and `DELETE` plus one `GET`. The Zip button reads "Zipping..." and
+  is disabled while it works, and the row's download button is disabled with it.
+- **Residual, stated rather than hidden:** if the zip thread ever dies without reaching its
+  completion, that button stays disabled until the window restarts. A stuck button instead of a
+  double send, and the same shape as the loading-state bug the probe found.
