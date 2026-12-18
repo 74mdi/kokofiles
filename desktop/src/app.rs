@@ -5761,10 +5761,21 @@ fn keys_probe(ui: &AppWindow, dir: PathBuf) {
                     }
                 }
                 9 => {
-                    let order = focused.borrow().clone();
+                    // The lines are "focus:<name>" and "blur:<name>". The name is what
+                    // matters and a blur is not a control reached - the first run of this
+                    // probe counted empty *lines* and so passed a control with no name.
+                    let all = focused.borrow().clone();
+                    let order: Vec<String> = all
+                        .iter()
+                        .filter_map(|line| line.strip_prefix("focus:").map(|n| n.to_string()))
+                        .collect();
                     record(
                         order.len() >= 5,
-                        format!("tab reached controls: {} focus events", order.len()),
+                        format!(
+                            "tab reached controls: {} of {} events were a control taking focus",
+                            order.len(),
+                            all.len()
+                        ),
                     );
                     let unnamed = order.iter().filter(|n| n.trim().is_empty()).count();
                     record(
