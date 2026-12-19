@@ -2915,9 +2915,9 @@ fn open_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
 }
 
 /// `--pagination-probe DIR`: a folder with more files than one page of the listing, and the
-/// sentence that says so. The server caps a page at 500 files and reports the folder's real
-/// totals; a client that shows the page and not the totals makes five hundred rows look like
-/// a whole folder, which is how a file gets lost. The probe seeds its own folder (501 files),
+/// sentence that says so. Both clients ask for 2000 rows and the server reports the folder's
+/// real totals; a client that shows the page and not the totals makes two thousand rows look
+/// like a whole folder, which is how a file gets lost. The probe seeds its own folder (2001 files),
 /// opens it through the app's own callback, and reads the row count and the notice - then
 /// trashes the folder by the id the server returned.
 #[cfg(probes)]
@@ -2950,8 +2950,9 @@ fn pagination_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                                 "ok the probe's folder is on the server: {}",
                                 name
                             ));
-                            // 501 files, so the page cap is exceeded by exactly one and the
-                            // notice's two numbers are different numbers.
+                            // 2001 files. The page cap is 2000 in both clients - the web asks
+                            // for the same limit - so the folder has to be one bigger than that
+                            // for the notice to have two different numbers in it.
                             let api = ctx.api.clone();
                             let remote = format!("/{name}");
                             let seeded2 = seeded.clone();
@@ -2961,7 +2962,7 @@ fn pagination_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                                     let path = std::env::temp_dir().join("kfiles-pagination-probe.txt");
                                     let _ = std::fs::write(&path, b"page cap probe\n");
                                     let mut failed = 0usize;
-                                    for n in 0..501 {
+                                    for n in 0..2001 {
                                         let named = std::env::temp_dir().join(format!(
                                             "kfiles-pagination-{n}.txt"
                                         ));
@@ -2997,9 +2998,9 @@ fn pagination_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                         ui.global::<Logic>().invoke_open_folder(path.into());
                         step.set(2);
                         ticks.set(0);
-                    } else if ticks.get() > 120 {
+                    } else if ticks.get() > 260 {
                         lines.borrow_mut().push(
-                            "FAIL the probe's 501 files did not finish uploading".to_string(),
+                            "FAIL the probe's 2001 files did not finish uploading".to_string(),
                         );
                         step.set(9);
                     }
@@ -3008,14 +3009,14 @@ fn pagination_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                     ticks.set(ticks.get() + 1);
                     let rows = state.get_rows().row_count();
                     let notice = state.get_cap_notice().to_string();
-                    if rows >= 500 || ticks.get() > 40 {
+                    if rows >= 2000 || ticks.get() > 60 {
                         lines.borrow_mut().push(format!(
                             "{} the page holds one page of rows and no more: {} rows",
-                            if rows == 500 { "ok" } else { "FAIL" },
+                            if rows == 2000 { "ok" } else { "FAIL" },
                             rows
                         ));
                         let expected =
-                            "Showing the first 500 of 501 items. Move some into folders to see the rest.";
+                            "Showing the first 2000 of 2001 items. Move some into folders to see the rest.";
                         lines.borrow_mut().push(format!(
                             "{} the page says how many there are: {} ({:?})",
                             if notice == expected { "ok" } else { "FAIL" },
