@@ -148,6 +148,10 @@ pub struct Options {
     /// what the page says. Debug builds only, because it signs in.
     #[cfg(probes)]
     pub login_refused_probe: Option<PathBuf>,
+    /// `--pagination-probe DIR`: seed a folder with more files than one page, and read the
+    /// row count and the notice that says how many there are. Debug builds only.
+    #[cfg(probes)]
+    pub pagination_probe: Option<PathBuf>,
     /// `--account-probe DIR`: a new pairing code, copying it, refreshing the device list, and
     /// signing out and back in. Debug builds only, because it signs the window out.
     #[cfg(probes)]
@@ -1019,6 +1023,10 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     #[cfg(probes)]
     if let Some(dir) = opts.login_refused_probe.clone() {
         login_refused_probe(&ui, dir);
+    }
+    #[cfg(probes)]
+    if let Some(dir) = opts.pagination_probe.clone() {
+        pagination_probe(&ui, &ctx, dir);
     }
     #[cfg(probes)]
     if let Some(dir) = opts.save_probe.clone() {
@@ -2895,6 +2903,156 @@ fn open_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                     let _ = std::fs::write(dir.join("open-probe.txt"), format!("{all}\n"));
                     for line in lines.borrow().iter() {
                         eprintln!("open probe: {line}");
+                    }
+                    stopper.stop();
+                    if failed {
+                        std::process::exit(1);
+                    }
+                }
+            }
+        },
+    );
+}
+
+/// `--pagination-probe DIR`: a folder with more files than one page of the listing, and the
+/// sentence that says so. The server caps a page at 500 files and reports the folder's real
+/// totals; a client that shows the page and not the totals makes five hundred rows look like
+/// a whole folder, which is how a file gets lost. The probe seeds its own folder (501 files),
+/// opens it through the app's own callback, and reads the row count and the notice - then
+/// trashes the folder by the id the server returned.
+#[cfg(probes)]
+fn pagination_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
+    let _ = std::fs::create_dir_all(&dir);
+    let ctx = ctx.clone();
+    let weak = ui.as_weak();
+    let step = std::cell::Cell::new(0usize);
+    let ticks = std::cell::Cell::new(0usize);
+    let seeded = std::cell::Cell::new(false);
+    let lines: std::rc::Rc<std::cell::RefCell<Vec<String>>> =
+        std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let name = format!("many-{}", std::process::id());
+    let made: Arc<Mutex<(String, String)>> = Arc::new(Mutex::new((String::new(), String::new())));
+    let shot_dir = dir.clone();
+    let timer = std::rc::Rc::new(slint::Timer::default());
+    let stopper = timer.clone();
+    timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(700),
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let state = ui.global::<State>();
+            match step.get() {
+                0 => {
+                    match ctx.api.new_folder("/", &name) {
+                        Ok(id) => {
+                            *made.lock().expect("state") = (id, format!("/{name}"));
+                            lines.borrow_mut().push(format!(
+                                "ok the probe's folder is on the server: {}",
+                                name
+                            ));
+                            // 501 files, so the page cap is exceeded by exactly one and the
+                            // notice's two numbers are different numbers.
+                            let api = ctx.api.clone();
+                            let remote = format!("/{name}");
+                            let seeded = std::rc::Rc::new(seeded);
+                            let seeded2 = seeded.clone();
+                            spawn(
+                                &ui,
+                                move || {
+                                    let path = std::env::temp_dir().join("kfiles-pagination-probe.txt");
+                                    let _ = std::fs::write(&path, b"page cap probe\n");
+                                    let mut failed = 0usize;
+                                    for n in 0..501 {
+                                        let named = std::env::temp_dir().join(format!(
+                                            "kfiles-pagination-{n}.txt"
+                                        ));
+                                        let _ = std::fs::copy(&path, &named);
+                                        let mut progress = |_f: f64| {};
+                                        if api.upload_file(&named, &remote, &mut progress).is_err() {
+                                            failed += 1;
+                                        }
+                                        let _ = std::fs::remove_file(&named);
+                                    }
+                                    failed
+                                },
+                                move |_ui, failed| {
+                                    seeded2.set(failed == 0);
+                                },
+                            );
+                            step.set(1);
+                            ticks.set(0);
+                        }
+                        Err(err) => {
+                            lines.borrow_mut().push(format!(
+                                "FAIL could not make the probe's folder: {}",
+                                err.message
+                            ));
+                            step.set(9);
+                        }
+                    }
+                }
+                1 => {
+                    ticks.set(ticks.get() + 1);
+                    if seeded.get() {
+                        let path = made.lock().expect("state").1.clone();
+                        ui.global::<Logic>().invoke_open_folder(path.into());
+                        step.set(2);
+                        ticks.set(0);
+                    } else if ticks.get() > 120 {
+                        lines.borrow_mut().push(
+                            "FAIL the probe's 501 files did not finish uploading".to_string(),
+                        );
+                        step.set(9);
+                    }
+                }
+                2 => {
+                    ticks.set(ticks.get() + 1);
+                    let rows = state.get_rows().row_count();
+                    let notice = state.get_cap_notice().to_string();
+                    if rows >= 500 || ticks.get() > 40 {
+                        lines.borrow_mut().push(format!(
+                            "{} the page holds one page of rows and no more: {} rows",
+                            if rows == 500 { "ok" } else { "FAIL" },
+                            rows
+                        ));
+                        let expected =
+                            "Showing the first 500 of 501 items. Move some into folders to see the rest.";
+                        lines.borrow_mut().push(format!(
+                            "{} the page says how many there are: {} ({:?})",
+                            if notice == expected { "ok" } else { "FAIL" },
+                            notice == expected,
+                            notice
+                        ));
+                        if let Ok(buffer) = ui.window().take_snapshot() {
+                            if let Some(image) = image::RgbaImage::from_raw(
+                                buffer.width(),
+                                buffer.height(),
+                                buffer.as_bytes().to_vec(),
+                            ) {
+                                let _ = image.save(shot_dir.join("pagination.png"));
+                            }
+                        }
+                        step.set(3);
+                    }
+                }
+                3 => {
+                    let (id, _) = made.lock().expect("state").clone();
+                    if !id.is_empty() {
+                        let trashed = ctx.api.trash_folder(&id).is_ok();
+                        lines.borrow_mut().push(format!(
+                            "{} cleanup: the probe's folder is out of the listing: {}",
+                            if trashed { "ok" } else { "FAIL" },
+                            trashed
+                        ));
+                    }
+                    step.set(9);
+                }
+                _ => {
+                    let all = lines.borrow().join("\n");
+                    let failed = all.contains("FAIL");
+                    let _ = std::fs::write(dir.join("pagination-probe.txt"), format!("{all}\n"));
+                    for line in lines.borrow().iter() {
+                        eprintln!("pagination probe: {line}");
                     }
                     stopper.stop();
                     if failed {
