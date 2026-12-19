@@ -2927,7 +2927,7 @@ fn pagination_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
     let weak = ui.as_weak();
     let step = std::cell::Cell::new(0usize);
     let ticks = std::cell::Cell::new(0usize);
-    let seeded = std::cell::Cell::new(false);
+    let seeded: Arc<Mutex<bool>> = Arc::new(Mutex::new(false));
     let lines: std::rc::Rc<std::cell::RefCell<Vec<String>>> =
         std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
     let name = format!("many-{}", std::process::id());
@@ -2954,7 +2954,6 @@ fn pagination_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                             // notice's two numbers are different numbers.
                             let api = ctx.api.clone();
                             let remote = format!("/{name}");
-                            let seeded = std::rc::Rc::new(seeded);
                             let seeded2 = seeded.clone();
                             spawn(
                                 &ui,
@@ -2976,7 +2975,7 @@ fn pagination_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                                     failed
                                 },
                                 move |_ui, failed| {
-                                    seeded2.set(failed == 0);
+                                    *seeded2.lock().expect("state") = failed == 0;
                                 },
                             );
                             step.set(1);
@@ -2993,7 +2992,7 @@ fn pagination_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                 }
                 1 => {
                     ticks.set(ticks.get() + 1);
-                    if seeded.get() {
+                    if *seeded.lock().expect("state") {
                         let path = made.lock().expect("state").1.clone();
                         ui.global::<Logic>().invoke_open_folder(path.into());
                         step.set(2);
