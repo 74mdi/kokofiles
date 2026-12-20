@@ -282,7 +282,9 @@ export component Field inherits Rectangle {
             changed has-focus => {
                 if (input.has-focus && root.select-on-open && !root.opened-once) {
                     root.opened-once = true;
-                    input.set-selection-offsets(0, root.text.length);
+                    // The end is a number past any value: the widget clamps byte offsets
+                    // to the text, and Slint has no length on a string here.
+                    input.set-selection-offsets(0, 1000000);
                 }
             }
             accepted => { root.accepted(); }
