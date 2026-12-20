@@ -524,6 +524,13 @@ export component SheetOverlay inherits Rectangle {
                             for item[index] in State.picker : Rectangle {
                                 height: 30px;
                                 background: touch.has-hover ? Theme.surface2 : transparent;
+                                // The row's area is declared before what it contains, so the
+                                // checkbox inside it owns its own clicks. Declared after the
+                                // layout it sat on top of the box, and the box drew a tick it
+                                // never handled - it only looked right because the row's area
+                                // calls the same toggle. A row is a click target for the space
+                                // around its controls, not for the controls themselves.
+                                touch := TouchArea { mouse-cursor: pointer; clicked => { Logic.picker-toggle(index); } }
                                 HorizontalLayout {
                                     padding-left: 8px;
                                     padding-right: 8px;
@@ -541,7 +548,6 @@ export component SheetOverlay inherits Rectangle {
                                     }
                                     MonoText { text: item.size; font-size: 11px; }
                                 }
-                                touch := TouchArea { mouse-cursor: pointer; clicked => { Logic.picker-toggle(index); } }
                                 Rectangle { y: parent.height - 1px; height: 1px; width: 100%; background: Theme.line; }
                             }
                         }
