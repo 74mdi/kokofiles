@@ -9831,6 +9831,30 @@ fn picker_list(ui: &AppWindow, ctx: &Arc<Ctx>, dir: &std::path::Path) {
     *ctx.picker_dir.lock().expect("state") = dir.to_path_buf();
 }
 
+/// Send the files the picker has ticked. The picker's own Upload button reaches this
+/// through `submit_sheet`, which is where every sheet's primary button lands; before that
+/// the picker had no arm there and fell through the catch-all, so the sheet closed and
+/// nothing was sent - the only route left was dropping a file on the window.
+fn start_picked_uploads(ui: &AppWindow, ctx: &Arc<Ctx>) {
+    // Counted through a slow server, pressing upload twice started two sessions for
+    // the same file (two POST /api/upload/init), which is two copies. The strip is
+    // the state: while a row is still sending, another press has nothing to add.
+    // A queued row is already work in hand: the strip is filled before the upload
+    // starts, and the second press of a double press arrives while the first file is
+    // still queued.
+    let busy = ui.global::<State>().get_uploads().iter().any(|row| {
+        let state = row.state.as_str();
+        state == "queued" || state == "sending" || state == "starting"
+    });
+    if busy {
+        return;
+    }
+    let files = ctx.picker_picks.lock().expect("state").clone();
+    ctx.picker_picks.lock().expect("state").clear();
+    ui.global::<State>().set_sheet(crate::SheetKind::None);
+    start_uploads(ui, ctx, files);
+}
+
 fn start_uploads(ui: &AppWindow, ctx: &Arc<Ctx>, files: Vec<PathBuf>) {
     if files.is_empty() {
         toast(ui, ctx, "Pick at least one file", true);
@@ -10432,6 +10456,13 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
         );
         return;
     }
+    // The picker is a sheet whose button is the upload itself, so it has no form to
+    // submit. It used to reach the catch-all at the end of this function, which closed
+    // the sheet and sent nothing.
+    if kind == crate::SheetKind::Picker {
+        start_picked_uploads(ui, &ctx);
+        return;
+    }
     let password = field_value(ui, "password");
     let expires = field_value(ui, "expires");
     let url = field_value(ui, "url");
@@ -10933,23 +10964,7 @@ fn wire_more(ui: &AppWindow, ctx: &Arc<Ctx>) {
         let ui = ui.clone_strong();
         let ctx = ctx.clone();
         logic.on_upload_paths(move || {
-            // Counted through a slow server, pressing upload twice started two sessions for
-            // the same file (two POST /api/upload/init), which is two copies. The strip is
-            // the state: while a row is still sending, another press has nothing to add.
-            // A queued row is already work in hand: the strip is filled before the upload
-            // starts, and the second press of a double press arrives while the first file is
-            // still queued.
-            let busy = ui.global::<State>().get_uploads().iter().any(|row| {
-                let state = row.state.as_str();
-                state == "queued" || state == "sending" || state == "starting"
-            });
-            if busy {
-                return;
-            }
-            let files = ctx.picker_picks.lock().expect("state").clone();
-            ctx.picker_picks.lock().expect("state").clear();
-            ui.global::<State>().set_sheet(crate::SheetKind::None);
-            start_uploads(&ui, &ctx, files);
+            start_picked_uploads(&ui, &ctx);
         });
     }
     {
