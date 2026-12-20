@@ -337,6 +337,14 @@ export global State {
     // The preview sheet's Copy link target, the way the web builds it:
     // `${location.origin}${api.downloadUrl(id)}` (files.ts:475).
     in-out property <string> preview-link: "";
+    // The row menu: which row's three dots opened it, where that button sits on the page,
+    // and whether the row is a folder. The menu is drawn once, at the page's root, so the
+    // row hands its place to the state rather than the menu living in every row.
+    in-out property <bool> row-menu-open: false;
+    in-out property <int> row-menu-index: 0;
+    in-out property <bool> row-menu-is-folder: false;
+    in-out property <length> row-menu-x: 0px;
+    in-out property <length> row-menu-y: 0px;
     // The curl for a token that was just made, secret and all. Empty for every other
     // sheet.
     in-out property <string> token-curl: "";
@@ -378,6 +386,7 @@ export global Logic {
     callback trash-selection();
     callback zip-folder();
     callback open-preview(int);
+    callback share-row(int);
     callback clear-uploads();
     callback upload-paths();
     // A drop from the file manager: the web client accepts one over the whole content

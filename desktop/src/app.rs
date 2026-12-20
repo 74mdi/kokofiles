@@ -10746,6 +10746,44 @@ fn wire_more(ui: &AppWindow, ctx: &Arc<Ctx>) {
     {
         let ui = ui.clone_strong();
         let ctx = ctx.clone();
+        {
+            let ui = ui.clone_strong();
+            let ctx = ctx.clone();
+            // The row menu's Share link, which is the web's: one file, the same sheet the
+            // selection's Share opens (files.ts:516 opens openShare(file)).
+            logic.on_share_row(move |index| {
+                let Some(row) = row_at(&ui, index) else {
+                    return;
+                };
+                *ctx.sheet_target.lock().expect("state") = row.id.to_string();
+                open_form(
+                    &ui,
+                    crate::SheetKind::ShareNew,
+                    "Share link",
+                    "Anyone with the link can open it.",
+                    "Create link",
+                    false,
+                    vec![
+                        form_field(
+                            "expires",
+                            "EXPIRES",
+                            "No expiry",
+                            "",
+                            "options",
+                            &["No expiry", "1 hour", "1 day", "7 days", "30 days"],
+                        ),
+                        form_field(
+                            "password",
+                            "PASSWORD",
+                            "",
+                            "Optional password",
+                            "password",
+                            &[],
+                        ),
+                    ],
+                );
+            });
+        }
         logic.on_share_selection(move || {
             let count = ctx.sel.lock().expect("state").len();
             if count == 0 {

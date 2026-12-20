@@ -10,7 +10,7 @@ import { ListView } from "std-widgets.slint";
 import { SharesPage, WebhooksPage, ConnectPage, TrashPage } from "screens.slint";
 import { SettingsPage } from "settings.slint";
 import { SheetOverlay, LogsSheet } from "sheet.slint";
-import { SortMenu, NavMenu, SelectMenu } from "menu.slint";
+import { SortMenu, NavMenu, SelectMenu, RowMenu } from "menu.slint";
 
 // The host reads these, so they have to be public from the entry file: a global or
 // a struct that is only imported is not part of the generated API.
@@ -640,7 +640,14 @@ component FilesPage inherits Rectangle {
                         IconButton {
                             label: "Actions for " + row.name;
                             icon: @image-url("../assets/icons/more.svg");
-                            clicked => { Logic.open-row(index); }
+                            clicked => {
+                                State.row-menu-index = index;
+                                State.row-menu-is-folder = row.is-folder;
+                                State.preview-link = "/api/files/" + row.id;
+                                State.row-menu-x = self.absolute-position.x - root.absolute-position.x;
+                                State.row-menu-y = self.absolute-position.y - root.absolute-position.y;
+                                State.row-menu-open = !State.row-menu-open;
+                            }
                         }
                     }
                 }
@@ -871,7 +878,21 @@ component FilesPage inherits Rectangle {
                         // <name>"). Folders have nothing to preview.
                         if (!Theme.compact-table && !row.is-folder) : IconButton { label: "Preview " + row.name; icon: @image-url("../assets/icons/play.svg"); clicked => { Logic.open-preview(index); } }
                         if (!Theme.compact-table) : IconButton { label: "Download"; icon: @image-url("../assets/icons/download.svg"); enabled: !State.file-busy; clicked => { Logic.download-row(index); } }
-                        IconButton { label: "More actions"; icon: @image-url("../assets/icons/more.svg"); clicked => { Logic.open-row(index); } }
+                        // The web's three dots opens the row's actions (files.ts:236). It
+                        // opened the file itself here, which is a button lying about what
+                        // it does: the menu is the web's set of actions for a row.
+                        IconButton {
+                            label: "More actions for " + row.name;
+                            icon: @image-url("../assets/icons/more.svg");
+                            clicked => {
+                                State.row-menu-index = index;
+                                State.row-menu-is-folder = row.is-folder;
+                                State.preview-link = "/api/files/" + row.id;
+                                State.row-menu-x = self.absolute-position.x - root.absolute-position.x;
+                                State.row-menu-y = self.absolute-position.y - root.absolute-position.y;
+                                State.row-menu-open = !State.row-menu-open;
+                            }
+                        }
                     }
                     Rectangle { y: parent.height - 1px; height: 1px; width: 100%; background: Theme.line; }
                 }
@@ -906,6 +927,12 @@ component FilesPage inherits Rectangle {
     if (State.sort-menu-open) : SortMenu {
         anchor-x: sort-anchor.absolute-position.x - root.absolute-position.x;
         anchor-y: sort-anchor.absolute-position.y - root.absolute-position.y;
+    }
+
+    // The row menu, drawn last of all so it sits over the table.
+    if (State.row-menu-open) : RowMenu {
+        anchor-x: State.row-menu-x;
+        anchor-y: State.row-menu-y;
     }
 }
 
