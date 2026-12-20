@@ -10216,7 +10216,14 @@ fn save_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: &str, name: &str) {
                     state.set_uploads(ModelRc::new(VecModel::from(rows)));
                     match result {
                         Ok(_) => {
-                            toast(&ui, &ctx, &format!("Saved to {}", target.display()), false);
+                            // The folder's arrow already says "Saved to Downloads: name"; a
+                            // file's arrow said the whole path, which reads as a machine
+                            // talking. One shape for both.
+                            let saved = target
+                                .file_name()
+                                .map(|n| n.to_string_lossy().to_string())
+                                .unwrap_or_else(|| target.display().to_string());
+                            toast(&ui, &ctx, &format!("Saved to Downloads: {saved}"), false);
                             clear_strip_later(&ui, index);
                         }
                         Err(err) => toast(&ui, &ctx, &human_detail(&err), true),
@@ -10446,7 +10453,7 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
             let name = preview_name.clone();
             let bytes = api.download(&target)?;
             match write_download(&name, &bytes) {
-                Ok(path) => Ok(format!("Saved to {}", path.display())),
+                Ok(_path) => Ok(format!("Saved to Downloads: {name}")),
                 Err(why) => Ok(why),
             }
         }),
