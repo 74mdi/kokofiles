@@ -517,11 +517,30 @@ fn apply_me(ui: &AppWindow, ctx: &Arc<Ctx>, me: &Me) {
 /// many of those are files. A share link points at a file, so Share and Move are disabled
 /// when the selection is folders only, which is what the web client does.
 fn sync_selection(state: &crate::slint_generatedAppWindow::State, ctx: &Ctx) {
+    let (files, folders) = selection_counts(ctx);
+    state.set_selected_count((files + folders) as i32);
+    state.set_selected_files(files as i32);
+}
+
+/// What is selected, counted from the one place the selection lives: `ctx.sel`.
+///
+/// A row's own `selected` flag is the view's copy, kept so the box draws a tick, and the
+/// row checkbox only ever writes to that copy. Counting ticks therefore saw nothing
+/// ticked: the bar said "1 SELECTED" while Share and Move sat disabled, and the toolbar's
+/// own Trash answered "Select a file first" over a row that was plainly selected.
+fn selection_counts(ctx: &Ctx) -> (usize, usize) {
     let sel = ctx.sel.lock().expect("state");
     let rows = ctx.rows.lock().expect("state");
-    let files = rows.iter().filter(|r| r.selected && !r.is_folder).count();
-    state.set_selected_count(sel.len() as i32);
-    state.set_selected_files(files as i32);
+    let mut files = 0;
+    let mut folders = 0;
+    for row in rows.iter().filter(|r| sel.contains(r.id.as_str())) {
+        if row.is_folder {
+            folders += 1;
+        } else {
+            files += 1;
+        }
+    }
+    (files, folders)
 }
 
 fn build_rows(ctx: &Ctx, listing: &Listing) -> Vec<FileItem> {
@@ -10627,9 +10646,7 @@ fn wire_more(ui: &AppWindow, ctx: &Arc<Ctx>) {
         let ui = ui.clone_strong();
         let ctx = ctx.clone();
         logic.on_trash_selection(move || {
-            let rows = ctx.rows.lock().expect("state").clone();
-            let files = rows.iter().filter(|r| r.selected && !r.is_folder).count();
-            let folders = rows.iter().filter(|r| r.selected && r.is_folder).count();
+            let (files, folders) = selection_counts(&ctx);
             if files + folders == 0 {
                 toast(&ui, &ctx, "Select a file first", true);
                 return;
