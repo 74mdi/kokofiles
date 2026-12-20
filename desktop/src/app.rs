@@ -3066,6 +3066,34 @@ fn preview_gone_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                             if landed.exists() { "FAIL" } else { "ok" },
                             !landed.exists()
                         ));
+                        // The list has just been told the file is gone, so the row that
+                        // opened the sheet must not still be sitting there offering it.
+                        let gone_id = made.lock().expect("state").clone();
+                        let shown_rows = state.get_rows();
+                        let mut still_shown = false;
+                        for i in 0..shown_rows.row_count() {
+                            if let Some(row) = shown_rows.row_data(i) {
+                                if row.id == gone_id.as_str() {
+                                    still_shown = true;
+                                }
+                            }
+                        }
+                        lines.borrow_mut().push(format!(
+                            "{} the row that opened the sheet is gone from the list: {}",
+                            if still_shown { "FAIL" } else { "ok" },
+                            !still_shown
+                        ));
+                        let still_kept = ctx
+                            .rows
+                            .lock()
+                            .expect("state")
+                            .iter()
+                            .any(|row| row.id.as_str() == gone_id.as_str());
+                        lines.borrow_mut().push(format!(
+                            "{} and it is gone from the list the app keeps: {}",
+                            if still_kept { "FAIL" } else { "ok" },
+                            !still_kept
+                        ));
                         if let Ok(buffer) = ui.window().take_snapshot() {
                             if let Some(image) = image::RgbaImage::from_raw(
                                 buffer.width(),
