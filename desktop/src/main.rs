@@ -95,6 +95,8 @@ fn main() {
     #[cfg(probes)]
     let mut name_probe: Option<PathBuf> = None;
     #[cfg(probes)]
+    let mut preview_gone_probe: Option<PathBuf> = None;
+    #[cfg(probes)]
     let mut account_probe: Option<PathBuf> = None;
     #[cfg(probes)]
     let mut settings_probe: Option<PathBuf> = None;
@@ -228,6 +230,8 @@ fn main() {
             "--motion-probe" => motion_probe = args.next().map(PathBuf::from),
             #[cfg(probes)]
             "--name-probe" => name_probe = args.next().map(PathBuf::from),
+            #[cfg(probes)]
+            "--preview-gone-probe" => preview_gone_probe = args.next().map(PathBuf::from),
             #[cfg(probes)]
             "--account-probe" => account_probe = args.next().map(PathBuf::from),
             #[cfg(probes)]
@@ -435,6 +439,8 @@ fn main() {
         motion_probe,
         #[cfg(probes)]
         name_probe,
+        #[cfg(probes)]
+        preview_gone_probe,
         #[cfg(probes)]
         account_probe,
         #[cfg(probes)]

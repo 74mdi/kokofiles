@@ -160,6 +160,10 @@ pub struct Options {
     /// from the Downloads directory. Debug builds only, because it uploads.
     #[cfg(probes)]
     pub name_probe: Option<PathBuf>,
+    /// `--preview-gone-probe DIR`: open a preview, delete the file behind it, and press the
+    /// sheet's own Download. Debug builds only, because it uploads and deletes.
+    #[cfg(probes)]
+    pub preview_gone_probe: Option<PathBuf>,
     /// `--account-probe DIR`: a new pairing code, copying it, refreshing the device list, and
     /// signing out and back in. Debug builds only, because it signs the window out.
     #[cfg(probes)]
@@ -1050,6 +1054,10 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     #[cfg(probes)]
     if let Some(dir) = opts.name_probe.clone() {
         name_probe(&ui, &ctx, dir);
+    }
+    #[cfg(probes)]
+    if let Some(dir) = opts.preview_gone_probe.clone() {
+        preview_gone_probe(&ui, &ctx, dir);
     }
     #[cfg(probes)]
     if let Some(dir) = opts.save_probe.clone() {
@@ -2926,6 +2934,160 @@ fn open_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                     let _ = std::fs::write(dir.join("open-probe.txt"), format!("{all}\n"));
                     for line in lines.borrow().iter() {
                         eprintln!("open probe: {line}");
+                    }
+                    stopper.stop();
+                    if failed {
+                        std::process::exit(1);
+                    }
+                }
+            }
+        },
+    );
+}
+
+/// `--preview-gone-probe DIR`: a file deleted while its preview sheet is open, and what the
+/// sheet's own Download does when it is pressed after that. The row's Download on a file whose
+/// bytes are gone is proved by `--gone-probe`; this is the other surface - a sheet that was
+/// opened before the file went, whose Download button still looks like it will save something.
+/// It has to say what the server said and write nothing.
+#[cfg(probes)]
+fn preview_gone_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
+    let _ = std::fs::create_dir_all(&dir);
+    let ctx = ctx.clone();
+    let weak = ui.as_weak();
+    let step = std::cell::Cell::new(0usize);
+    let ticks = std::cell::Cell::new(0usize);
+    let lines: std::rc::Rc<std::cell::RefCell<Vec<String>>> =
+        std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let name = format!("preview-gone-{}.txt", std::process::id());
+    let made: Arc<Mutex<String>> = Arc::new(Mutex::new(String::new()));
+    let shot_dir = dir.clone();
+    let timer = std::rc::Rc::new(slint::Timer::default());
+    let stopper = timer.clone();
+    timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(700),
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let state = ui.global::<State>();
+            match step.get() {
+                0 => {
+                    let path = std::env::temp_dir().join(&name);
+                    let _ = std::fs::write(&path, b"this file is about to go\n");
+                    let mut progress = |_f: f64| {};
+                    match ctx.api.upload_file(&path, "/", &mut progress) {
+                        Ok(report) => {
+                            *made.lock().expect("state") = report.id.clone();
+                            lines.borrow_mut().push(format!(
+                                "ok the probe's own file is on the server: {}",
+                                report.id
+                            ));
+                            ui.global::<Logic>().invoke_refresh();
+                            step.set(1);
+                            ticks.set(0);
+                        }
+                        Err(err) => {
+                            lines.borrow_mut().push(format!(
+                                "FAIL could not upload the probe's file: {}",
+                                err.message
+                            ));
+                            step.set(9);
+                        }
+                    }
+                }
+                1 => {
+                    ticks.set(ticks.get() + 1);
+                    let id = made.lock().expect("state").clone();
+                    let rows = state.get_rows();
+                    let mut index = None;
+                    for i in 0..rows.row_count() {
+                        if let Some(row) = rows.row_data(i) {
+                            if row.id == id.as_str() {
+                                index = Some(i);
+                            }
+                        }
+                    }
+                    match index {
+                        Some(i) => {
+                            ui.global::<Logic>().invoke_open_preview(i as i32);
+                            step.set(2);
+                            ticks.set(0);
+                        }
+                        None if ticks.get() < 20 => {}
+                        None => {
+                            lines.borrow_mut().push(
+                                "FAIL the probe's file is not in the list, so no sheet opened"
+                                    .to_string(),
+                            );
+                            step.set(9);
+                        }
+                    }
+                }
+                2 => {
+                    ticks.set(ticks.get() + 1);
+                    let open = state.get_sheet() == crate::SheetKind::Preview;
+                    if open || ticks.get() > 20 {
+                        lines.borrow_mut().push(format!(
+                            "{} the preview sheet is open on it: {}",
+                            if open { "ok" } else { "FAIL" },
+                            open
+                        ));
+                        // Deleted the way a person would delete it: from the file list, in
+                        // another window, while this one still holds the sheet.
+                        let id = made.lock().expect("state").clone();
+                        let gone = ctx.api.trash_file(&id).is_ok();
+                        lines.borrow_mut().push(format!(
+                            "{} the file is deleted while the sheet is open: {}",
+                            if gone { "ok" } else { "FAIL" },
+                            gone
+                        ));
+                        ui.global::<Logic>().invoke_sheet_submit();
+                        step.set(3);
+                        ticks.set(0);
+                    }
+                }
+                3 => {
+                    ticks.set(ticks.get() + 1);
+                    let said = state.get_toast_text().to_string();
+                    let shown = state.get_toast_visible();
+                    let closed = state.get_sheet() == crate::SheetKind::None;
+                    if (shown && !said.is_empty()) || ticks.get() > 25 {
+                        lines.borrow_mut().push(format!(
+                            "{} pressing the sheet's Download says what happened: {} ({:?})",
+                            if shown && !said.is_empty() { "ok" } else { "FAIL" },
+                            shown && !said.is_empty(),
+                            said
+                        ));
+                        lines.borrow_mut().push(format!(
+                            "{} the sheet closes rather than pretending it saved: {}",
+                            if closed { "ok" } else { "FAIL" },
+                            closed
+                        ));
+                        let home = std::env::var("HOME").unwrap_or_default();
+                        let landed = std::path::Path::new(&home).join("Downloads").join(&name);
+                        lines.borrow_mut().push(format!(
+                            "{} nothing was written to Downloads: {}",
+                            if landed.exists() { "FAIL" } else { "ok" },
+                            !landed.exists()
+                        ));
+                        if let Ok(buffer) = ui.window().take_snapshot() {
+                            if let Some(image) = image::RgbaImage::from_raw(
+                                buffer.width(),
+                                buffer.height(),
+                                buffer.as_bytes().to_vec(),
+                            ) {
+                                let _ = image.save(shot_dir.join("preview-gone.png"));
+                            }
+                        }
+                        step.set(9);
+                    }
+                }
+                _ => {
+                    let all = lines.borrow().join("\n");
+                    let failed = all.contains("FAIL");
+                    let _ = std::fs::write(dir.join("preview-gone.txt"), format!("{all}\n"));
+                    for line in lines.borrow().iter() {
+                        eprintln!("preview gone probe: {line}");
                     }
                     stopper.stop();
                     if failed {
