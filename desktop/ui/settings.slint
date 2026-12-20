@@ -83,14 +83,22 @@ export component SettingsPage inherits Rectangle {
     // Equal columns, as the web's `sm:grid-cols-2` and `sm:grid-cols-4` give: a stretch
     // factor alone let the widest label set its own width, so the cards came out 466
     // and 522 and the four storage numbers did not line up.
-    property <length> page-width: State.win-w - (Theme.compact-rail ? 56px : Theme.rail-width);
+    // The width the rows actually get: the window minus the rail, capped at the web's page
+    // measure, minus the page's own 32 px of padding on each side. It used to stop at the
+    // window minus the rail, so on a 1280 window it claimed 1000 where the page had 816 -
+    // and the two design cards and the four storage numbers were sized from the larger
+    // number, which is why the second card and the fourth column ran past the card they sit
+    // in and off the window.
+    property <length> page-width: min(State.win-w - (Theme.compact-rail ? 56px : Theme.rail-width), 880px) - 64px;
     // Below the web's 767 the design cards go one to a row: two cards side by side set
     // a minimum width for the whole page, and the page then drew wider than the window.
     property <bool> narrow: State.win-w <= 767px;
     property <int> design-cols: (State.designs.length <= 0 || root.narrow) ? 1 : State.designs.length;
-    property <length> design-card-w: (root.page-width - 64px - 8px * (root.design-cols - 1)) / root.design-cols;
+    property <length> design-card-w: (root.page-width - 8px * (root.design-cols - 1)) / root.design-cols;
     property <int> stat-cols: State.storage-stats.length <= 0 ? 1 : State.storage-stats.length;
-    property <length> stat-w: (root.page-width - 64px - 32px - 24px * (root.stat-cols - 1)) / root.stat-cols;
+    // The storage card has 16 px of its own padding on each side, so the four columns share
+    // what is left of the page after that and their gaps.
+    property <length> stat-w: (root.page-width - 32px - 24px * (root.stat-cols - 1)) / root.stat-cols;
     // Settings is taller than the window, so the page scrolls as a whole.
     Flickable {
         // The page takes the window's width. Left to the layout, this page was as wide as
