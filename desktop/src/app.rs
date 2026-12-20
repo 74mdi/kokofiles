@@ -10340,6 +10340,15 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
     let preview_name = ctx.preview_name.lock().expect("state").clone();
     let kind = state.get_sheet();
     let target = ctx.sheet_target.lock().expect("state").clone();
+    // The rename sheet opens from a row and from a folder's menu, and the two live behind
+    // different routes. The row the sheet is about is in the listing in front of the
+    // person, so its kind is read from there rather than kept as a second flag.
+    let target_is_folder = ctx
+        .rows
+        .lock()
+        .expect("state")
+        .iter()
+        .any(|row| row.is_folder && row.id.as_str() == target.as_str());
     // A sheet that ends by learning its file is gone takes the row with it, and the
     // completion below is where that news arrives.
     let sheet_target = target.clone();
@@ -10473,7 +10482,11 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
             Ok("Folder created".to_string())
         }),
         crate::SheetKind::Rename => Box::new(move || {
-            api.rename_file(&target, &name)?;
+            if target_is_folder {
+                api.rename_folder(&target, &name)?;
+            } else {
+                api.rename_file(&target, &name)?;
+            }
             Ok("Renamed".to_string())
         }),
         // Moves come through `finish_move`, after the path has been checked.
@@ -10726,14 +10739,21 @@ fn wire_more(ui: &AppWindow, ctx: &Arc<Ctx>) {
             } else {
                 "trash-file"
             };
-            confirm_sheet(
-                &ui,
-                &ctx,
-                action,
-                "Move to trash",
-                "It can be restored from the trash until the retention runs out.",
-                "Move to trash",
-            );
+            // The web names what is going (files.ts:521, 543). A sheet that says only
+            // "Move to trash" leaves the person guessing which row they pressed, and for a
+            // folder it never said that everything inside goes with it.
+            let message = if row.is_folder {
+                format!(
+                    "Move \u{201c}{}\u{201d} and everything in it to the trash? It can be restored from the trash until the retention runs out.",
+                    row.name
+                )
+            } else {
+                format!(
+                    "Move \u{201c}{}\u{201d} to the trash? It can be restored from the trash until the retention runs out.",
+                    row.name
+                )
+            };
+            confirm_sheet(&ui, &ctx, action, "Move to trash", &message, "Move to trash");
         });
     }
     {

@@ -892,6 +892,17 @@ impl Api {
         Ok(())
     }
 
+    /// A folder renames through its own route. PATCH /api/files/:id is for files and
+    /// answers "No such file." for a folder id, which is what the folder menu's Rename did.
+    pub fn rename_folder(&self, id: &str, name: &str) -> Result<()> {
+        self.send_json(
+            "PATCH",
+            &format!("/api/folders/{}", encode(id)),
+            &serde_json::json!({ "name": name }),
+        )?;
+        Ok(())
+    }
+
     pub fn trash_file(&self, id: &str) -> Result<()> {
         self.delete(&format!("/api/files/{}", encode(id)))?;
         Ok(())
