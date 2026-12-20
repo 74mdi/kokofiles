@@ -807,6 +807,14 @@ component FilesPage inherits Rectangle {
                     background: row.selected || touch.has-hover ? Theme.surface2 : transparent;
                     // The selected row keeps the web client's inset accent bar.
                     if (row.selected) : Rectangle { x: 0px; y: 0px; width: 2px; height: 100%; background: Theme.accent; }
+                    // The row's own controls - the checkbox, preview, download and the
+                    // overflow button - are drawn after this area, so they sit above it
+                    // and a click on one is that control's. This was declared last, which
+                    // put it over every control in the row: clicking the checkbox opened
+                    // the file, clicking download opened the file, and nothing in the row
+                    // could be selected or downloaded at all. The name and the empty space
+                    // still open the row, because a Text does not take the click.
+                    touch := TouchArea { clicked => { Logic.open-row(index); } }
                     HorizontalLayout {
                         // A layout only as tall as its children leaves them on the
                         // row's top edge; the row's own height puts them on its centre line.
@@ -864,11 +872,6 @@ component FilesPage inherits Rectangle {
                         if (!Theme.compact-table && !row.is-folder) : IconButton { label: "Preview " + row.name; icon: @image-url("../assets/icons/play.svg"); clicked => { Logic.open-preview(index); } }
                         if (!Theme.compact-table) : IconButton { label: "Download"; icon: @image-url("../assets/icons/download.svg"); enabled: !State.file-busy; clicked => { Logic.download-row(index); } }
                         IconButton { label: "More actions"; icon: @image-url("../assets/icons/more.svg"); clicked => { Logic.open-row(index); } }
-                    }
-                    touch := TouchArea {
-                        // The row's own buttons sit above this area, so a click on one
-                        // does not also open the row.
-                        clicked => { Logic.open-row(index); }
                     }
                     Rectangle { y: parent.height - 1px; height: 1px; width: 100%; background: Theme.line; }
                 }
