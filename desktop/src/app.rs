@@ -10262,6 +10262,9 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
     let preview_name = ctx.preview_name.lock().expect("state").clone();
     let kind = state.get_sheet();
     let target = ctx.sheet_target.lock().expect("state").clone();
+    // A sheet that ends by learning its file is gone takes the row with it, and the
+    // completion below is where that news arrives.
+    let sheet_target = target.clone();
     let confirm = ctx.confirm.lock().expect("state").clone();
     // The completion below reports in a different place depending on which confirm this
     // was, so the action is kept next to the closure that runs it.
@@ -10495,8 +10498,33 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
             } else {
                 toast(ui, &ctx, &human_detail(&err), true);
             }
+            // The preview sheet's Download asked for the file the sheet is about, and the
+            // server said it is not there. The list is still offering that row, so the app
+            // would go on showing a file it has just been told is gone. It leaves now,
+            // while the sentence about it is still on the screen.
+            if kind == crate::SheetKind::Preview && err.status == 404 {
+                drop_row(ui, &ctx, &sheet_target);
+            }
         }
     });
+}
+
+/// Take one row out of the list without reloading it: the file is gone, the rest of the
+/// listing is not. Selection and scroll stay where they were.
+fn drop_row(ui: &AppWindow, ctx: &Arc<Ctx>, id: &str) {
+    ctx.rows
+        .lock()
+        .expect("state")
+        .retain(|row| row.id.as_str() != id);
+    ctx.sel.lock().expect("state").remove(id);
+    let state = ui.global::<State>();
+    let rows: Vec<FileItem> = state
+        .get_rows()
+        .iter()
+        .filter(|row| row.id.as_str() != id)
+        .collect();
+    state.set_rows(ModelRc::new(VecModel::from(rows)));
+    sync_selection(&state, ctx);
 }
 
 /// Close the move sheet and move the selection into a folder that has been checked.
