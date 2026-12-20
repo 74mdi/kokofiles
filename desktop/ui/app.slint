@@ -717,7 +717,13 @@ component FilesPage inherits Rectangle {
                 padding-right: 6px;
                 spacing: 8px;
                 MonoText {
-                    text: "\{State.selected-count} SELECTED";
+                    // The web prints the reason under the bar when the selection is
+                    // folders only (files.ts:177-181). It rides on the count line here so
+                    // the bar keeps its height, and the two disabled buttons stop being a
+                    // control that does nothing without saying why.
+                    text: State.selected-files > 0
+                        ? "\{State.selected-count} SELECTED"
+                        : "\{State.selected-count} SELECTED  ·  A folder has no share link and cannot be moved from here. Trash still works on it.";
                     font-size: 11px;
                     vertical-alignment: center;
                 }
