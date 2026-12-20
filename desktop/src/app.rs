@@ -745,15 +745,7 @@ fn refresh_files(ui: &AppWindow, ctx: &Arc<Ctx>) {
                         state.set_list_loading(false);
                         // Same reason as the view's own error: a count of a fetch that
                         // failed is not a count, and neither is the dedup line beside it.
-                        state.set_storage_summary("".into());
-                        state.set_storage_detail("".into());
-                        state.set_dedup_saved("".into());
-                        state.set_stored_pct(0);
-                        // The dedup line is the same fetch's number: leaving "36 B saved by
-                        // dedup" under "Storage unavailable" is a figure from a request that
-                        // failed, which is the thing this whole branch is about.
-                        state.set_dedup_saved("".into());
-                        state.set_stored_pct(0);
+                        clear_storage_figures(&state);
                     }
                 }
             }
@@ -9460,6 +9452,17 @@ fn fetch_view(
     })
 }
 
+/// A failed fetch takes its figures with it. The footer already says the numbers are not
+/// known, so nothing that was counted by the request that failed may stay on screen under
+/// it: "36 B saved by dedup" under "Storage unavailable" is a figure from a request that
+/// failed, and it survived here because every failing path had to remember it separately.
+fn clear_storage_figures(state: &State) {
+    state.set_storage_summary("".into());
+    state.set_storage_detail("".into());
+    state.set_dedup_saved("".into());
+    state.set_stored_pct(0);
+}
+
 fn apply_loaded(ui: &AppWindow, ctx: &Arc<Ctx>, loaded: Loaded) {
     // The load worked, so the screen stops saying it failed, and stops saying it is
     // still working.
@@ -9583,8 +9586,7 @@ fn load_view(ui: &AppWindow, ctx: &Arc<Ctx>) {
                         // is not there, a count reads as that folder's - and "0 files" is
                         // what an empty folder says. They came from the fetch that failed,
                         // so they are unknown here, and the footer says that instead.
-                        state.set_storage_summary("".into());
-                        state.set_storage_detail("".into());
+                        clear_storage_figures(&state);
                     }
                     clear_list(&state, view);
                 }
