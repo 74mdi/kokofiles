@@ -23,11 +23,14 @@ export async function shareView(outlet: HTMLElement, slug: string): Promise<void
     const res = await fetch(url);
     const body = await res.json().catch(() => ({}));
     card.replaceChildren();
-    if (res.status === 401) {
+    // 403 is a password that did not work, not a dead link: it keeps the form and says so,
+    // because a mistyped password used to land on "This link is not available" with no way
+    // back to the field.
+    if (res.status === 401 || res.status === 403) {
       const input = h("input", { class: "kf-input", type: "password", placeholder: "Password", "aria-label": "Share password" }) as HTMLInputElement;
       card.append(
         h("h1", { class: "kf-display text-[20px] mb-1" }, "This link is protected"),
-        h("p", { class: "text-[12px] mb-4", style: "color: var(--kf-muted)" }, "Enter the password the sender gave you."),
+        h("p", { class: "text-[12px] mb-4", style: "color: var(--kf-muted)" }, res.status === 403 ? "That password did not work. Try again." : "Enter the password the sender gave you."),
         h("form", { class: "flex gap-2", onSubmit: (e: Event) => { e.preventDefault(); password = input.value; void load(); } },
           input,
           h("button", { class: "kf-btn kf-btn-primary", type: "submit" }, "Open"),
@@ -37,9 +40,11 @@ export async function shareView(outlet: HTMLElement, slug: string): Promise<void
       return;
     }
     if (!res.ok) {
+      // The title already says what happened; the line under it should say what to do
+      // instead of repeating the server's sentence word for word.
       card.append(
         h("h1", { class: "kf-display text-[20px] mb-1" }, res.status === 410 ? "This link has expired" : "This link is not available"),
-        h("p", { class: "text-[12px]", style: "color: var(--kf-muted)" }, body.message ?? "Ask the sender for a new link."),
+        h("p", { class: "text-[12px]", style: "color: var(--kf-muted)" }, res.status === 410 ? "Ask the sender for a new link." : "The sender may have revoked it, or the file is gone. Ask them for a new link."),
       );
       return;
     }

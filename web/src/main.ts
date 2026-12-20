@@ -115,6 +115,17 @@ export async function boot(): Promise<void> {
   applyAppearance();
   const root = document.getElementById("app")!;
 
+  // A share link is opened by someone with no account, so /s/<slug> draws its own page and
+  // is routed here, before the sign-in gate below. Nothing else moves: /, /shares,
+  // /webhooks, /connect, /trash and /settings still need a session, and a stranger on any
+  // of them still lands on the sign-in screen.
+  if (location.pathname.startsWith("/s/")) {
+    router.on("/s/:slug", (el, ctx) => shareView(el, ctx.params.slug));
+    router.mount(root);
+    await router.render();
+    return;
+  }
+
   // A first-time visitor gets the sign-in screen on the first paint, without
   // waiting for a round trip: it is what they are going to see anyway, and the
   // largest element on the page should not wait on the network. A browser that
