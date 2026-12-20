@@ -11046,14 +11046,21 @@ fn wire_actions(ui: &AppWindow, ctx: &Arc<Ctx>) {
     {
         let ui = ui.clone_strong();
         logic.on_field_typed(move |key, value| {
-            let state = ui.global::<State>();
-            let mut fields: Vec<crate::FormField> = state.get_fields().iter().collect();
-            for field in fields.iter_mut() {
-                if field.key == key {
-                    field.value = value.clone();
+            let fields = ui.global::<State>().get_fields();
+            // Change the one row, in place. Handing the sheet a brand new model on every
+            // keystroke rebuilt its field components, and the field being typed into went
+            // with them: the name lost everything after its first character, and the next
+            // click put the caret back at the start. The value still has to reach the model,
+            // because that is where the sheet's submit reads it from.
+            for i in 0..fields.row_count() {
+                if let Some(mut field) = fields.row_data(i) {
+                    if field.key == key {
+                        field.value = value.clone();
+                        fields.set_row_data(i, field);
+                        break;
+                    }
                 }
             }
-            state.set_fields(ModelRc::new(VecModel::from(fields)));
         });
     }
     {

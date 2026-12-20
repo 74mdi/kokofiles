@@ -373,7 +373,11 @@ export component SheetOverlay inherits Rectangle {
                             }
                         }
                         if (field.kind != "options") : Field {
-                            text: field.value;
+                            // The value comes in once, when the row is made; after that the
+                            // input owns what is in it. Bound to field.value it was written
+                            // from outside on every keystroke, which is what put the caret
+                            // back at the start and ate the rest of a typed name.
+                            init => { self.text = field.value; }
                             placeholder: field.placeholder;
                             password: field.kind == "password";
                             invalid: field.error != "";
