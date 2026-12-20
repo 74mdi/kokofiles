@@ -91,6 +91,8 @@ fn main() {
     #[cfg(probes)]
     let mut pagination_probe: Option<PathBuf> = None;
     #[cfg(probes)]
+    let mut motion_probe: Option<PathBuf> = None;
+    #[cfg(probes)]
     let mut account_probe: Option<PathBuf> = None;
     #[cfg(probes)]
     let mut settings_probe: Option<PathBuf> = None;
@@ -220,6 +222,8 @@ fn main() {
             "--login-refused-probe" => login_refused_probe = args.next().map(PathBuf::from),
             #[cfg(probes)]
             "--pagination-probe" => pagination_probe = args.next().map(PathBuf::from),
+            #[cfg(probes)]
+            "--motion-probe" => motion_probe = args.next().map(PathBuf::from),
             #[cfg(probes)]
             "--account-probe" => account_probe = args.next().map(PathBuf::from),
             #[cfg(probes)]
@@ -423,6 +427,8 @@ fn main() {
         login_refused_probe,
         #[cfg(probes)]
         pagination_probe,
+        #[cfg(probes)]
+        motion_probe,
         #[cfg(probes)]
         account_probe,
         #[cfg(probes)]

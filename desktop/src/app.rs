@@ -152,6 +152,10 @@ pub struct Options {
     /// row count and the notice that says how many there are. Debug builds only.
     #[cfg(probes)]
     pub pagination_probe: Option<PathBuf>,
+    /// `--motion-probe DIR`: press the Motion switch and read the property the animations
+    /// ask. Debug builds only, because it changes the saved setting.
+    #[cfg(probes)]
+    pub motion_probe: Option<PathBuf>,
     /// `--account-probe DIR`: a new pairing code, copying it, refreshing the device list, and
     /// signing out and back in. Debug builds only, because it signs the window out.
     #[cfg(probes)]
@@ -1027,6 +1031,10 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     #[cfg(probes)]
     if let Some(dir) = opts.pagination_probe.clone() {
         pagination_probe(&ui, &ctx, dir);
+    }
+    #[cfg(probes)]
+    if let Some(dir) = opts.motion_probe.clone() {
+        motion_probe(&ui, dir);
     }
     #[cfg(probes)]
     if let Some(dir) = opts.save_probe.clone() {
@@ -2903,6 +2911,102 @@ fn open_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                     let _ = std::fs::write(dir.join("open-probe.txt"), format!("{all}\n"));
                     for line in lines.borrow().iter() {
                         eprintln!("open probe: {line}");
+                    }
+                    stopper.stop();
+                    if failed {
+                        std::process::exit(1);
+                    }
+                }
+            }
+        },
+    );
+}
+
+/// `--motion-probe DIR`: the Motion switch, and the property every animation in the window
+/// asks. `theme.slint`'s `fast()` and `normal()` return 0 ms when `Theme.reduce-motion` is on,
+/// so the switch only means anything if it sets that property - a saved setting that moves a
+/// segmented control and no frames is the kind of label that lies. The probe presses the same
+/// callback the control presses, reads the property while it is set, and sets it back.
+#[cfg(probes)]
+fn motion_probe(ui: &AppWindow, dir: PathBuf) {
+    let _ = std::fs::create_dir_all(&dir);
+    let weak = ui.as_weak();
+    let step = std::cell::Cell::new(0usize);
+    let ticks = std::cell::Cell::new(0usize);
+    let before = std::cell::Cell::new(false);
+    let lines: std::rc::Rc<std::cell::RefCell<Vec<String>>> =
+        std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let shot_dir = dir.clone();
+    let timer = std::rc::Rc::new(slint::Timer::default());
+    let stopper = timer.clone();
+    timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(700),
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let state = ui.global::<State>();
+            let theme = ui.global::<crate::Theme>();
+            match step.get() {
+                0 => {
+                    ui.global::<Logic>()
+                        .invoke_navigate(crate::slint_generatedAppWindow::View::Settings);
+                    before.set(theme.get_reduce_motion());
+                    lines.borrow_mut().push(format!(
+                        "the window starts with reduce-motion {} (saved setting {:?})",
+                        before.get(),
+                        state.get_motion()
+                    ));
+                    ui.global::<Logic>().invoke_set_motion("reduce".into());
+                    step.set(1);
+                    ticks.set(0);
+                }
+                1 => {
+                    ticks.set(ticks.get() + 1);
+                    let on = theme.get_reduce_motion();
+                    let said = state.get_motion().to_string();
+                    if on || ticks.get() > 25 {
+                        lines.borrow_mut().push(format!(
+                            "{} the switch reaches the window: the setting reads {:?}",
+                            if said == "reduce" { "ok" } else { "FAIL" },
+                            said
+                        ));
+                        lines.borrow_mut().push(format!(
+                            "{} Theme.reduce-motion follows the switch, which is what fast() and normal() read: {}",
+                            if on { "ok" } else { "FAIL" },
+                            on
+                        ));
+                        if let Ok(buffer) = ui.window().take_snapshot() {
+                            if let Some(image) = image::RgbaImage::from_raw(
+                                buffer.width(),
+                                buffer.height(),
+                                buffer.as_bytes().to_vec(),
+                            ) {
+                                let _ = image.save(shot_dir.join("motion-reduce.png"));
+                            }
+                        }
+                        ui.global::<Logic>().invoke_set_motion("auto".into());
+                        step.set(2);
+                        ticks.set(0);
+                    }
+                }
+                2 => {
+                    ticks.set(ticks.get() + 1);
+                    let off = !theme.get_reduce_motion();
+                    if off || ticks.get() > 25 {
+                        lines.borrow_mut().push(format!(
+                            "{} turning it back to auto clears the property again: {}",
+                            if off { "ok" } else { "FAIL" },
+                            !theme.get_reduce_motion()
+                        ));
+                        step.set(9);
+                    }
+                }
+                _ => {
+                    let all = lines.borrow().join("\n");
+                    let failed = all.contains("FAIL");
+                    let _ = std::fs::write(dir.join("motion-probe.txt"), format!("{all}\n"));
+                    for line in lines.borrow().iter() {
+                        eprintln!("motion probe: {line}");
                     }
                     stopper.stop();
                     if failed {
