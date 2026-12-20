@@ -311,6 +311,11 @@ export component RowMenu inherits Rectangle {
             padding: 6px;
             spacing: 0px;
             if State.row-menu-is-folder : SortRow { text: "Open"; picked => { State.row-menu-open = false; Logic.open-row(State.row-menu-index); } }
+            // The web's folder sheet carries the folder's own download, which is the zip
+            // (files.ts:549). The row's download arrow already zips a folder; the menu had
+            // no such item, so the one action the web's folder sheet offers beyond Open and
+            // Move to trash was missing here.
+            if State.row-menu-is-folder : SortRow { text: "Download as zip"; picked => { State.row-menu-open = false; Logic.download-row(State.row-menu-index); } }
             if !State.row-menu-is-folder : SortRow { text: "Preview"; picked => { State.row-menu-open = false; Logic.open-preview(State.row-menu-index); } }
             if !State.row-menu-is-folder : SortRow { text: "Download"; picked => { State.row-menu-open = false; Logic.download-row(State.row-menu-index); } }
             if !State.row-menu-is-folder : SortRow { text: "Copy link"; picked => { State.row-menu-open = false; Logic.copy-link(State.preview-link); } }
