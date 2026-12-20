@@ -3054,7 +3054,11 @@ fn preview_gone_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                     if (shown && !said.is_empty()) || ticks.get() > 25 {
                         lines.borrow_mut().push(format!(
                             "{} pressing the sheet's Download says what happened: {} ({:?})",
-                            if shown && !said.is_empty() { "ok" } else { "FAIL" },
+                            if shown && !said.is_empty() {
+                                "ok"
+                            } else {
+                                "FAIL"
+                            },
                             shown && !said.is_empty(),
                             said
                         ));
