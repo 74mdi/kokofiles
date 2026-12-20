@@ -740,9 +740,16 @@ fn refresh_files(ui: &AppWindow, ctx: &Arc<Ctx>) {
                         state.set_load_error_detail(detail.into());
                         state.set_list_loading(false);
                         // Same reason as the view's own error: a count of a fetch that
-                        // failed is not a count.
+                        // failed is not a count, and neither is the dedup line beside it.
                         state.set_storage_summary("".into());
                         state.set_storage_detail("".into());
+                        state.set_dedup_saved("".into());
+                        state.set_stored_pct(0);
+                        // The dedup line is the same fetch's number: leaving "36 B saved by
+                        // dedup" under "Storage unavailable" is a figure from a request that
+                        // failed, which is the thing this whole branch is about.
+                        state.set_dedup_saved("".into());
+                        state.set_stored_pct(0);
                     }
                 }
             }
