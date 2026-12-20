@@ -156,6 +156,10 @@ pub struct Options {
     /// ask. Debug builds only, because it changes the saved setting.
     #[cfg(probes)]
     pub motion_probe: Option<PathBuf>,
+    /// `--name-probe DIR`: a non-ASCII name through upload, list and download, read back
+    /// from the Downloads directory. Debug builds only, because it uploads.
+    #[cfg(probes)]
+    pub name_probe: Option<PathBuf>,
     /// `--account-probe DIR`: a new pairing code, copying it, refreshing the device list, and
     /// signing out and back in. Debug builds only, because it signs the window out.
     #[cfg(probes)]
@@ -1035,6 +1039,10 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     #[cfg(probes)]
     if let Some(dir) = opts.motion_probe.clone() {
         motion_probe(&ui, dir);
+    }
+    #[cfg(probes)]
+    if let Some(dir) = opts.name_probe.clone() {
+        name_probe(&ui, &ctx, dir);
     }
     #[cfg(probes)]
     if let Some(dir) = opts.save_probe.clone() {
@@ -2911,6 +2919,152 @@ fn open_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                     let _ = std::fs::write(dir.join("open-probe.txt"), format!("{all}\n"));
                     for line in lines.borrow().iter() {
                         eprintln!("open probe: {line}");
+                    }
+                    stopper.stop();
+                    if failed {
+                        std::process::exit(1);
+                    }
+                }
+            }
+        },
+    );
+}
+
+/// `--name-probe DIR`: a file name that is not ASCII, through the whole path a person takes -
+/// the server stores it, the list shows it, and the row's Download writes it to disk. The
+/// question is not whether the list can draw an emoji; it is what the file is called in
+/// Downloads when it lands, so the probe reads the directory rather than the row.
+#[cfg(probes)]
+fn name_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
+    let _ = std::fs::create_dir_all(&dir);
+    let ctx = ctx.clone();
+    let weak = ui.as_weak();
+    let step = std::cell::Cell::new(0usize);
+    let ticks = std::cell::Cell::new(0usize);
+    let lines: std::rc::Rc<std::cell::RefCell<Vec<String>>> =
+        std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    // An emoji with a skin-tone modifier and a zero-width joiner, a combining acute, and
+    // spaces - the three ways a name stops being a byte string and starts being text.
+    let name = "café 👩🏽‍💻 e\u{0301}cole 2026.txt".to_string();
+    let made: Arc<Mutex<(String, String)>> = Arc::new(Mutex::new((String::new(), String::new())));
+    let timer = std::rc::Rc::new(slint::Timer::default());
+    let stopper = timer.clone();
+    timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(800),
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let state = ui.global::<State>();
+            match step.get() {
+                0 => {
+                    let path = std::env::temp_dir().join(&name);
+                    let bytes = b"a name is data\n".to_vec();
+                    let _ = std::fs::write(&path, &bytes);
+                    let mut progress = |_f: f64| {};
+                    match ctx.api.upload_file(&path, "/", &mut progress) {
+                        Ok(report) => {
+                            *made.lock().expect("state") = (report.id.clone(), name.clone());
+                            lines.borrow_mut().push(format!(
+                                "ok the upload was accepted for {:?} ({})",
+                                name, report.id
+                            ));
+                            ui.global::<Logic>().invoke_refresh();
+                            step.set(1);
+                            ticks.set(0);
+                        }
+                        Err(err) => {
+                            lines.borrow_mut().push(format!(
+                                "FAIL the upload was refused: {}",
+                                err.message
+                            ));
+                            step.set(9);
+                        }
+                    }
+                }
+                1 => {
+                    ticks.set(ticks.get() + 1);
+                    let (id, _) = made.lock().expect("state").clone();
+                    let rows = state.get_rows();
+                    let mut index = None;
+                    for i in 0..rows.row_count() {
+                        if let Some(row) = rows.row_data(i) {
+                            if row.id == id.as_str() {
+                                index = Some((i, row.name.to_string()));
+                            }
+                        }
+                    }
+                    match index {
+                        Some((i, shown)) => {
+                            lines.borrow_mut().push(format!(
+                                "{} the list shows it: {:?}",
+                                if shown == name { "ok" } else { "FAIL" },
+                                shown
+                            ));
+                            ui.global::<Logic>().invoke_download_row(i as i32);
+                            step.set(2);
+                            ticks.set(0);
+                        }
+                        None if ticks.get() < 20 => {}
+                        None => {
+                            lines.borrow_mut().push(
+                                "FAIL the file is not in the list, so nothing could be pressed"
+                                    .to_string(),
+                            );
+                            step.set(9);
+                        }
+                    }
+                }
+                2 => {
+                    ticks.set(ticks.get() + 1);
+                    let home = std::env::var("HOME").unwrap_or_default();
+                    let downloads = std::path::Path::new(&home).join("Downloads");
+                    let landed: Vec<std::ffi::OsString> = std::fs::read_dir(&downloads)
+                        .map(|d| d.filter_map(|e| e.ok()).map(|e| e.file_name()).collect())
+                        .unwrap_or_default();
+                    let found = landed.iter().find(|n| n.to_string_lossy() == name);
+                    if found.is_some() || ticks.get() > 25 {
+                        match found {
+                            Some(n) => {
+                                let path = downloads.join(n);
+                                let bytes = std::fs::read(&path).unwrap_or_default();
+                                lines.borrow_mut().push(format!(
+                                    "{} it lands in Downloads under the same name, bytes intact: {} ({} bytes)",
+                                    if bytes == b"a name is data\n" { "ok" } else { "FAIL" },
+                                    path.display(),
+                                    bytes.len()
+                                ));
+                            }
+                            None => lines.borrow_mut().push(format!(
+                                "FAIL nothing with that name landed in Downloads; the directory holds {:?}",
+                                landed
+                                    .iter()
+                                    .map(|n| n.to_string_lossy().to_string())
+                                    .collect::<Vec<_>>()
+                            )),
+                        }
+                        step.set(3);
+                    }
+                }
+                3 => {
+                    let (id, _) = made.lock().expect("state").clone();
+                    if !id.is_empty() {
+                        let trashed = ctx.api.trash_file(&id).is_ok();
+                        lines.borrow_mut().push(format!(
+                            "{} cleanup: the probe's file is out of the listing: {}",
+                            if trashed { "ok" } else { "FAIL" },
+                            trashed
+                        ));
+                    }
+                    let home = std::env::var("HOME").unwrap_or_default();
+                    let _ = std::fs::remove_file(std::path::Path::new(&home).join("Downloads").join(&name));
+                    step.set(9);
+                }
+                _ => {
+                    let all = lines.borrow().join("\n");
+                    let failed = all.contains("FAIL");
+                    let _ = std::fs::write(dir.join("name-probe.txt"), format!("{all}\n"));
+                    for line in lines.borrow().iter() {
+                        eprintln!("name probe: {line}");
                     }
                     stopper.stop();
                     if failed {
