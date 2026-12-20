@@ -243,6 +243,10 @@ export component Field inherits Rectangle {
     in property <string> placeholder;
     in property <bool> password: false;
     in property <bool> mono: false;
+    /// Select what is already in the field the first time it takes the caret, so typing
+    /// replaces the name the sheet opened with instead of landing in front of it.
+    in property <bool> select-on-open: false;
+    private property <bool> opened-once: false;
     // The border turns to the danger colour when the value was refused; the sentence
     // that says why is drawn under the field by the sheet.
     in property <bool> invalid: false;
@@ -275,6 +279,12 @@ export component Field inherits Rectangle {
             color: Theme.fg;
             input-type: root.password ? InputType.password : InputType.text;
             edited => { root.text = input.text; root.edited(input.text); }
+            changed has-focus => {
+                if (input.has-focus && root.select-on-open && !root.opened-once) {
+                    root.opened-once = true;
+                    input.set-selection-offsets(0, root.text.length);
+                }
+            }
             accepted => { root.accepted(); }
         }
         if (root.text == "") : Text {
@@ -290,10 +300,9 @@ export component Field inherits Rectangle {
         }
     }
 
-    // A click anywhere in the field puts the caret in it.
-    TouchArea {
-        clicked => { input.focus(); }
-    }
+    // The click goes to the TextInput itself. A TouchArea over the field took every click,
+    // so the caret was always at the start of the value and a click in the middle of a
+    // name could not put it where the person pointed.
 }
 
 export component Card inherits Rectangle {

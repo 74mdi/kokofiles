@@ -379,6 +379,7 @@ export component SheetOverlay inherits Rectangle {
                             // back at the start and ate the rest of a typed name.
                             init => { self.text = field.value; }
                             placeholder: field.placeholder;
+                            select-on-open: true;
                             password: field.kind == "password";
                             invalid: field.error != "";
                             edited(v) => { Logic.field-typed(field.key, v); }
