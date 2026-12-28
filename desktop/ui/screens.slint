@@ -267,6 +267,7 @@ export component SharesPage inherits Rectangle {
                     }
                 }
                 for share[index] in State.shares : Rectangle {
+                    horizontal-stretch: 1;
                     height: Theme.row-height + 12px;
                     HorizontalLayout {
                         // Fills the row so its buttons land on the row's centre line.
@@ -369,10 +370,18 @@ export component WebhooksPage inherits Rectangle {
             }
             if (State.tokens.length > 0) : Card {
                 for token[index] in State.tokens : Rectangle {
+                    // A layout gives its child its preferred width unless the child asks
+                    // to stretch, so each row used to be as wide as its own text and its
+                    // buttons landed wherever that text ended: two tokens with different
+                    // "last used" lines put their Log buttons 110 px apart.
+                    horizontal-stretch: 1;
                     height: Theme.row-height;
                     HorizontalLayout {
                         // Fills the row so its buttons land on the row's centre line.
                         height: Theme.row-height;
+                        // And takes the row's width, so the stretch below has something
+                        // to distribute rather than the layout hugging its own text.
+                        width: 100%;
                         padding-left: 12px; padding-right: 12px;
                         spacing: 12px;
                         RowIcon { source: @image-url("../assets/icons/webhook.svg"); size: 16px; column: 16px; tint: token.live ? Theme.fg : Theme.muted; }
@@ -431,10 +440,14 @@ export component WebhooksPage inherits Rectangle {
             }
             if (State.endpoints.length > 0) : Card {
                 for endpoint[index] in State.endpoints : Rectangle {
+                    horizontal-stretch: 1;
                     height: Theme.compact-table ? 76px : Theme.row-height;
                     if (!Theme.compact-table) : HorizontalLayout {
-                        // Fills the row so its buttons land on the row's centre line.
+                        // Fills the row so its buttons land on the row's centre line, and
+                        // takes the row's width so they sit at its right edge rather than
+                        // after whatever the URL happens to measure.
                         height: Theme.row-height;
+                        width: 100%;
                         padding-left: 12px; padding-right: 12px;
                         spacing: 12px;
                         RowIcon { source: @image-url("../assets/icons/share.svg"); size: 16px; column: 16px; tint: Theme.muted; }
@@ -662,6 +675,7 @@ export component ConnectPage inherits Rectangle {
                     height: 140px;
                 }
                 for device[index] in State.devices : Rectangle {
+                    horizontal-stretch: 1;
                     height: Theme.row-height;
                     HorizontalLayout {
                         // Fills the row so its buttons land on the row's centre line.
@@ -787,6 +801,7 @@ export component TrashPage inherits Rectangle {
                     }
                 }
                 for item[index] in State.trash : Rectangle {
+                    horizontal-stretch: 1;
                     height: Theme.compact-table ? 76px : Theme.row-height;
                     if (!Theme.compact-table) : HorizontalLayout {
                         // Fills the row so its buttons land on the row's centre line.
