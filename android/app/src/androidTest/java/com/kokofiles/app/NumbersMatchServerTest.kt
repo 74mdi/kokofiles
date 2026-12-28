@@ -1,7 +1,11 @@
 package com.kokofiles.app
 
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.kokofiles.app.data.Api
@@ -107,6 +111,34 @@ class NumbersMatchServerTest {
      * that were on the screen, so the next failure says what the screen showed instead of
      * only what was missing.
      */
+    /** What the screen is showing, so a failure says more than "not found". */
+    private fun screenTexts(): String {
+        val texts = androidx.compose.ui.semantics.SemanticsProperties.Text
+        return compose.onAllNodes(hasText("", substring = true))
+            .fetchSemanticsNodes()
+            .filter { it.config.contains(texts) }
+            .map { node -> node.config[texts].joinToString(" ") { it.text } }
+            .filter { it.isNotBlank() }
+            .take(12)
+            .joinToString(" | ")
+    }
+
+    /**
+     * Scroll the screen until this row is composed.
+     *
+     * The root lists folders before files, so a file's row moves further down as
+     * folders appear above it, and a row outside the composed window is invisible to
+     * every assertion in this file. On 2026-12-28 the sweep's empty folder made the
+     * second file's row the fifth in the list, and "2.0 KB was not on the Files screen"
+     * was a statement about the viewport rather than about the app. Scrolling to the row
+     * is what a person does, and the claim is unchanged: the row shows the server's size.
+     */
+    private fun scrollToRow(name: String) {
+        compose.onAllNodes(hasScrollAction()).onFirst()
+            .performScrollToNode(hasText(name, substring = true))
+        compose.waitForIdle()
+    }
+
     private fun awaitText(text: String, what: String) {
         val deadline = System.currentTimeMillis() + 60_000
         while (System.currentTimeMillis() < deadline) {
@@ -114,14 +146,7 @@ class NumbersMatchServerTest {
             if (shows(text)) return
             Thread.sleep(250)
         }
-        val texts = androidx.compose.ui.semantics.SemanticsProperties.Text
-        val seen = compose.onAllNodes(androidx.compose.ui.test.hasText("", substring = true))
-            .fetchSemanticsNodes()
-            .filter { it.config.contains(texts) }
-            .map { node -> node.config[texts].joinToString(" ") { it.text } }
-            .filter { it.isNotBlank() }
-            .take(12)
-        throw AssertionError("$what never showed [$text]; the screen showed: ${seen.joinToString(" | ")}")
+        throw AssertionError("$what never showed [$text]; the screen showed: ${screenTexts()}")
     }
 
     /**
@@ -136,8 +161,9 @@ class NumbersMatchServerTest {
 
         composeScreen { FilesScreen(api, prefs, onPickUpload = {}, uploadLabel = "Upload") }
         awaitText("000-numbers-big.bin", "the uploaded file")
-        assertTrue("1.5 MB was not on the Files screen", shows("1.5 MB"))
-        assertTrue("2.0 KB was not on the Files screen", shows("2.0 KB"))
+        assertTrue("1.5 MB was not on the Files screen; it showed: ${screenTexts()}", shows("1.5 MB"))
+        scrollToRow("000-numbers-small.bin")
+        assertTrue("2.0 KB was not on the Files screen; it showed: ${screenTexts()}", shows("2.0 KB"))
     }
 
     @Test
