@@ -56,8 +56,30 @@ wrong in a way worth keeping: the handlers that update it were there all along, 
 reading them without asking what `root.width` actually was would have left the binding in
 place.
 
-## Open: the password badge stretches in a narrow share row
+## Open: the password badge in a narrow share row is 270 px wide
 
-Seen at 760 px on the published 0.1.51 (`N51-after-shares-narrow.png`): the badge takes all
-the slack the elided name leaves and spans most of the row instead of sitting beside the
-name. It needs `horizontal-stretch: 0`, the same fix the endpoint rows needed.
+Seen at 760 px on the published 0.1.51 and unchanged in 0.1.52 and on branch
+`work/20261228-2004`: the "password" badge in a share row draws 270 px wide, from x=351 to
+x=620 in a 760 px window, instead of the ~70 px its word needs. The same Badge component on
+the devices page draws 62 px and hugs its text, so the component is not broken on its own.
+
+Three attempts, all measured on a build of the branch at 760 px and none of them moved the
+left edge off x=351:
+
+1. `horizontal-stretch: 0` on the badge itself (0.1.52, published, no visible change).
+2. The badge wrapped in a `HorizontalLayout { horizontal-stretch: 0; ... }`, on the theory
+   that the conditional generates the element that takes the slack.
+3. The Badge's label no longer `width: 100%`, positioned by `x: (parent.width - self.width)
+   / 2` instead, on the theory that the label's width made the badge's `preferred-width`
+   resolve against the space left over.
+
+What the numbers say: the badge's box is the width the row has left after the name, which
+means something is asking for the available width rather than the word. The next step is to
+stop guessing and ask the app: the Badge already reports itself through `Probe.node`
+(`Badge|<tick>:<visible>:<view>:x,y,w,h`) and the layout audit prints rects per screen, so
+the badge's own reported width and its parent's width are one run away. Add the nested name
+line to the probe if it is not reported, then fix the element that is actually wide.
+
+Do not tag a fourth attempt without a frame whose hash differs from
+`4d8905d301c21ce3086e7397fe32dbd29293e41ddf095050b7da0572217cb941` - that is the
+unfixed row, byte for byte, at 760 px.
