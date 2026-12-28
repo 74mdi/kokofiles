@@ -7,7 +7,7 @@
 import { Theme } from "theme.slint";
 import { Probe } from "state.slint";
 import { State, Logic, View } from "state.slint";
-import { Btn, Card, Label, Subtitle, MonoText, BodyText, Badge, Dot, Icon, RowIcon, IconButton, EmptyState, LoadError, ListSkeleton } from "components.slint";
+import { Btn, Card, Label, Subtitle, MonoText, BodyText, Badge, Dot, Icon, RowIcon, IconButton, EmptyState, LoadError, ListSkeleton, ProbedText } from "components.slint";
 
 // The title and its one line of description, the part of a page header that takes the
 // width the action button does not.
@@ -198,6 +198,9 @@ export component SharesPage inherits Rectangle {
     changed page-at => { Probe.node("Page|" + self.page-at); }
 
     background: Theme.bg;
+    // The page's own width, the same sum Files uses: the window minus whatever the rail
+    // takes. A name column needs a bound in page units.
+    property <length> page-width: State.win-w - (Theme.hidden-rail ? 0px : Theme.compact-rail ? 56px : Theme.rail-width);
     // The page is taller than a small window, so it scrolls as a whole. Without
     // this the rows past the fold were laid out below the bottom edge with no way
     // to reach them: at 320x400 Trash ran to y 2956 in a 400 px window.
@@ -279,7 +282,30 @@ export component SharesPage inherits Rectangle {
                             spacing: 1px;
                             HorizontalLayout {
                                 spacing: 8px;
-                                Text { text: share.name; font-family: Theme.font-ui; font-size: 13px; color: Theme.fg; vertical-alignment: center; overflow: elide; }
+                                // A Text that elides claims the width it is given, so the
+                                // name's width cannot come from the layout. It comes from the
+                                // word: this zero-width copy has the same text in the same
+                                // font at the same size and reports the width the engine would
+                                // draw - no Rust, nothing to keep in sync with the font. The
+                                // name is then the smaller of that and the room the row has
+                                // left, so a short name puts the badge right after it and a
+                                // long one elides with the badge still on the row.
+                                natural := Text {
+                                    text: share.name;
+                                    font-family: Theme.font-ui;
+                                    font-size: 13px;
+                                    width: 0px;
+                                    opacity: 0;
+                                }
+                                ProbedText {
+                                    text: share.name;
+                                    font-family: Theme.font-ui;
+                                    font-size: 13px;
+                                    color: Theme.fg;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                    width: min(natural.preferred-width, root.page-width - 240px);
+                                }
                                 // The badge hugs the name. Without this it takes the slack the elided
                                 // name leaves and spans most of the row at a narrow width,
                                 // which reads as a banner for the whole row rather than a
