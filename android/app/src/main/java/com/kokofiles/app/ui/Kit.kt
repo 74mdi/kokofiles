@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -388,7 +387,13 @@ fun KfInput(
             cursorBrush = SolidColor(t.fg),
             keyboardOptions = KeyboardOptions(imeAction = imeAction),
             keyboardActions = KeyboardActions(onSearch = { onIme() }, onDone = { onIme() }),
-            modifier = Modifier.fillMaxSize(),
+            // As tall as its own line, not as tall as the space it is handed. With
+            // fillMaxSize the field grew to the whole height available at a large text
+            // scale, and inside a dialog that is the whole screen: the new folder sheet
+            // at 200% drew its name field from the label to the bottom edge and its
+            // Create and Cancel buttons below the screen, so the sheet could not be used
+            // at all. The picture is in run 49428591113.
+            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
         )
     }
 }
