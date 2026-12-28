@@ -496,7 +496,11 @@ export component SheetOverlay inherits Rectangle {
                     for row in State.details : HorizontalLayout {
                         spacing: 12px;
                         Label { text: row.label; width: 70px; }
-                        MonoText { text: row.value; font-size: 12px; color: Theme.fg; horizontal-stretch: 1; overflow: elide; }
+                        // Wraps instead of eliding: the last row is a sha256, and a hash
+                        // cut to "48cbe0490f6d052d137758febcb72c448d9cf287cdf69..." is a
+                        // label with no value under it - the sheet exists to show that
+                        // hash. The web wraps it too (break-all, files.ts:489).
+                        MonoText { text: row.value; font-size: 12px; color: Theme.fg; horizontal-stretch: 1; wrap: word-wrap; }
                     }
                 }
 
@@ -571,7 +575,10 @@ export component SheetOverlay inherits Rectangle {
                 Rectangle { horizontal-stretch: 1; background: transparent; }
                 // The preview sheet has no Cancel: the web's has Copy link and Download
                 // only, and its X closes it (files.ts:474-477).
-                if (State.sheet != SheetKind.preview && State.sheet != SheetKind.token-made) : Btn {
+                // Details is read-only, and the web's details sheet has Done alone
+                // (files.ts:497). A Cancel beside Done on a sheet that changed nothing
+                // asks the person to choose between two buttons that do the same thing.
+                if (State.sheet != SheetKind.preview && State.sheet != SheetKind.token-made && State.sheet != SheetKind.details) : Btn {
                     horizontal-stretch: 0;
                     text: "Cancel";
                     clicked => { Logic.sheet-close(); }
