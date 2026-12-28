@@ -53,6 +53,16 @@ pub fn absolute_date(unix: i64) -> String {
     }
 }
 
+/// A hash cut to the width of the details sheet, broken at its middle so both halves
+/// are on screen. Slint's word-wrap breaks at word boundaries, and a sha256 has none,
+/// so a wrapped hash still ran past the sheet's edge and lost its last characters.
+pub fn split_hash(hash: &str) -> String {
+    if hash.len() <= 32 {
+        return hash.to_string();
+    }
+    format!("{}\n{}", &hash[..32], &hash[32..])
+}
+
 pub fn absolute_time(unix: i64) -> String {
     match chrono::DateTime::from_timestamp(unix, 0) {
         Some(t) => t
