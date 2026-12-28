@@ -283,6 +283,20 @@ export component SharesPage inherits Rectangle {
                                 if (share.password) : Badge { text: "password"; }
                             }
                             MonoText { text: share.url; font-size: 11px; overflow: elide; }
+                            // The expiry and the download count have their own columns
+                            // above 767, and at 767 and below those columns are dropped.
+                            // The web does not drop them: its two columns are `hidden md:`
+                            // and it prints both on one mono line under the address, so a
+                            // phone still knows when a link dies and whether anyone used
+                            // it. Here they vanished with the columns, which left the
+                            // narrow row saying less than the wide one about the same
+                            // link. Files already keeps its size and date this way.
+                            if (Theme.compact-table) : MonoText {
+                                text: share.expires + " \u{00b7} " + "\{share.downloads}" + (share.downloads == 1 ? " download" : " downloads");
+                                font-size: 11px;
+                                horizontal-stretch: 1;
+                                overflow: elide;
+                            }
                         }
                         // The headers for these two drop below 767, as the web does; the
                         // cells have to drop with them or the row keeps their width and
