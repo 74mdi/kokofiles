@@ -8417,6 +8417,41 @@ fn overflow_problems(flicks: &[String], rects: &[Rect]) -> Vec<String> {
 // control that cries wolf is one people learn to ignore, so the sheet's own number is held
 // against what was drawn and a gap is a problem. The arithmetic gets fixed; it is never
 // padded at runtime.
+/// Controls that name themselves by what they do must keep the same x in every row.
+///
+/// A table's columns are fixed positions, so the same button in two rows is a problem
+/// when its x differs, whatever the rows contain. 0.1.54 shipped a share row whose copy
+/// button sat at 1076 px on every row until a short name pulled it to 545: one row's
+/// content moved another row's column, and nothing in the audit objected because every
+/// check it had was about a single control.
+///
+/// Only labelled buttons are compared. A bare `IconButton` names itself by its role, not
+/// its purpose, so two of them in different columns are not a contradiction.
+#[cfg(probes)]
+fn column_problems(rects: &[Rect]) -> Vec<String> {
+    use std::collections::BTreeMap;
+    let mut by_name: BTreeMap<&str, Vec<f32>> = BTreeMap::new();
+    for r in rects.iter().filter(|r| r.1) {
+        if !r.3.starts_with("Btn[") && r.3 != "RowIcon" {
+            continue;
+        }
+        by_name.entry(r.3.as_str()).or_default().push(r.4);
+    }
+    let mut out = Vec::new();
+    for (name, xs) in by_name {
+        if xs.len() < 2 {
+            continue;
+        }
+        let first = xs[0];
+        if let Some(other) = xs.iter().copied().find(|x| (x - first).abs() > 0.5) {
+            out.push(format!(
+                "column {name}: x {first:.0} on one row and {other:.0} on another"
+            ));
+        }
+    }
+    out
+}
+
 #[cfg(probes)]
 fn sheet_size_problems(rects: &[Rect], flicks: &[String]) -> Vec<String> {
     let mut out = Vec::new();
@@ -9000,6 +9035,7 @@ fn capture(
                             ));
                         }
                         problems.extend(card_clip_problems(&collected, &flicks.borrow(), &name));
+                        problems.extend(column_problems(&collected));
                         problems.extend(overflow_problems(&flicks.borrow(), &collected));
                         problems.extend(sheet_size_problems(&collected, &flicks.borrow()));
                         problems.extend(missing_report_problems(&collected, &flicks.borrow()));
@@ -12294,11 +12330,31 @@ pub fn upload_once(server: &str, local: &std::path::Path, remote: &str) -> Resul
 
 #[cfg(test)]
 mod layout_tests {
-    use super::{rect_problems, Rect};
+    use super::{column_problems, rect_problems, Rect};
 
     /// tick, visible, view, name, x, y, w, h.
     fn r(name: &str, x: f32, y: f32, w: f32, h: f32) -> Rect {
         (1, true, "files".into(), name.into(), x, y, w, h)
+    }
+
+    /// A column that moves between rows is a problem, and one that holds is not. The
+    /// first case is 0.1.54's share table, where a short name pulled the copy button from
+    /// 1076 px to 545 on its own row.
+    #[test]
+    fn a_column_that_moves_between_rows_is_a_problem() {
+        let moved = vec![
+            r("Btn[Copy link]", 1076.0, 100.0, 34.0, 34.0),
+            r("Btn[Copy link]", 545.0, 160.0, 34.0, 34.0),
+        ];
+        let problems = column_problems(&moved);
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert!(problems[0].contains("Btn[Copy link]"), "{problems:?}");
+
+        let held = vec![
+            r("Btn[Copy link]", 1076.0, 100.0, 34.0, 34.0),
+            r("Btn[Copy link]", 1076.0, 160.0, 34.0, 34.0),
+        ];
+        assert!(column_problems(&held).is_empty());
     }
 
     #[test]
