@@ -467,22 +467,20 @@ deep_sweep() {
   if tap_desc "More about budget-2026.csv"; then
     sleep 2
     rect_check "$prefix-file-details" "" "budget-2026.csv" || true
+    # The file itself, not only its facts. The sheet's Open button is the reliable way in:
+    # at 200% the row draws its name elided, so tapping the row by name finds nothing.
+    if tap_label "Open"; then
+      sleep 3
+      rect_check "$prefix-file-preview" "" "budget-2026.csv" || true
+      adb shell input keyevent 4 >/dev/null 2>&1 || true
+      sleep 1
+    else
+      sweep_miss "the details sheet offered no Open for a text file"
+    fi
     adb shell input keyevent 4 >/dev/null 2>&1 || true
     sleep 2
   else
     sweep_miss "could not open a file's details"
-  fi
-  # The file itself, not only its facts: the image row opens the preview, and this is
-  # the screen that proves the app can show a photo instead of describing it.
-  scroll_to_label "photo-of-the-roof.jpg" >/dev/null 2>&1 || true
-  sleep 1
-  if tap_label "photo-of-the-roof.jpg"; then
-    sleep 3
-    rect_check "$prefix-file-preview" "" "photo-of-the-roof.jpg" || true
-    adb shell input keyevent 4 >/dev/null 2>&1 || true
-    sleep 2
-  else
-    sweep_miss "could not open an image's preview"
   fi
   # An empty folder, made here: the empty state is where a layout most often breaks and
   # the only empty screen the gate had was captured before the server was seeded.
@@ -679,6 +677,23 @@ shoot_tabs() {
         capture "${prefix}file-text-preview" "shared from another app"
         adb shell input keyevent 4 >/dev/null 2>&1 || true
         sleep 1
+      fi
+      # And an image, through the sheet's Open: the row body opens it too, but the sheet
+      # is reachable by description whatever the row draws.
+      if tap_desc "More about photo-of-the-roof.jpg"; then
+        sleep 2
+        if tap_label "Open"; then
+          sleep 3
+          capture "${prefix}file-image-preview" "photo-of-the-roof.jpg"
+          adb shell input keyevent 4 >/dev/null 2>&1 || true
+          sleep 1
+        else
+          echo "the image's sheet offered no Open"
+        fi
+        adb shell input keyevent 4 >/dev/null 2>&1 || true
+        sleep 1
+      else
+        echo "could not open the image's sheet"
       fi
       select_bar_shot "${prefix}selection"
       if tap_desc "Switch to grid"; then
