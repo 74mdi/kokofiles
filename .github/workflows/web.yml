@@ -1,0 +1,49 @@
+# The web client, checked by the push that touches it.
+#
+# desktop.yml watches desktop/** and container.yml only runs on main, so a commit that
+# changed nothing but web/ was checked by nothing: cb91c35 added the trash's folder
+# Delete and its only green came from a container run dispatched by hand. A check that
+# runs when someone remembers is not a check. This one fires on web paths, on every
+# branch, and runs the same three steps the container job runs on main - typecheck, the
+# web tests, the build - so the answer arrives with the push.
+#
+# The bundler does not typecheck, so a type error could otherwise sit in a branch for
+# days and only show up as a runtime surprise.
+
+name: web
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["**"]
+    paths:
+      - "web/**"
+      - "package.json"
+      - "tsconfig.json"
+      - "scripts/build.ts"
+      - ".github/workflows/web.yml"
+
+concurrency:
+  group: web-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    name: typecheck, web tests and build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - name: Install
+        run: bun install --frozen-lockfile
+      - name: Typecheck
+        run: bun run typecheck
+      - name: Web tests
+        run: bun test web/test
+      - name: Build the web client
+        run: bun run build
