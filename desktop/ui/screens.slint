@@ -458,6 +458,10 @@ export component WebhooksPage inherits Rectangle {
                             MonoText { text: endpoint.url; font-size: 11px; overflow: elide; }
                         }
                         RowActions {
+                            // Stretch 0 for the reason the token row gives: an
+                            // unstretched child defaults to f32::MAX and takes the spare
+                            // width, so these buttons moved with the length of the name.
+                            horizontal-stretch: 0;
                             actions: [{ text: "Log", danger: false }, { text: "Test", danger: false }, { text: "Delete", danger: true }];
                             chosen(action) => {
                                 if (action == 0) { Logic.endpoint-log(index); }
@@ -688,8 +692,12 @@ export component ConnectPage inherits Rectangle {
                             Text { text: device.name; font-family: Theme.font-ui; font-size: 13px; color: Theme.fg; }
                             MonoText { text: device.detail; font-size: 11px; overflow: elide; }
                         }
-                        if (device.revoked) : Badge { text: "revoked"; }
-                        if (!device.revoked) : RowAction { text: "Revoke"; danger: true; clicked => { Logic.revoke-device(index); } }
+                        // Both ends of the trailing column take their own width. Left
+                        // to Slint's default they would ask for f32::MAX instead, take the
+                        // spare width, and a revoked device's badge would sit at the card's
+                        // edge while the Revoke buttons above it sat short of it.
+                        if (device.revoked) : Badge { text: "revoked"; horizontal-stretch: 0; }
+                        if (!device.revoked) : RowAction { text: "Revoke"; danger: true; horizontal-stretch: 0; clicked => { Logic.revoke-device(index); } }
                     }
                     Rectangle { y: parent.height - 1px; height: 1px; width: 100%; background: Theme.line; }
                 }
