@@ -67,7 +67,11 @@ pub fn absolute_time(unix: i64) -> String {
     match chrono::DateTime::from_timestamp(unix, 0) {
         Some(t) => t
             .with_timezone(&chrono::Local)
-            .format("%Y-%m-%d %H:%M")
+            // The web's absoluteTime (ui.ts:132) asks for a short month, a two-digit day,
+            // a 12-hour clock and a space before AM or PM. The details sheet showed
+            // "2026-12-28 03:02" beside the web's "Dec 28, 2026, 03:02 AM": the same
+            // instant, two different sheets, so the desktop takes the web's shape.
+            .format("%b %d, %Y, %I:%M %p")
             .to_string(),
         None => "-".into(),
     }
@@ -144,6 +148,19 @@ mod tests {
         assert_eq!(relative_time(t - 172_800), "2 d ago");
         assert!(time_until(t + 30).starts_with("in 30 s"));
         assert_eq!(time_until(t - 5), "expired");
+    }
+
+    #[test]
+    fn absolute_dates_read_as_the_web_reads_them() {
+        // Shape, not a fixed string: the value is in the machine's own timezone, and a
+        // test that hard-codes one would fail on a runner set to another.
+        let s = absolute_time(1_798_000_000);
+        let (date, clock) = s.rsplit_once(", ").expect("a date and a clock");
+        assert_eq!(date.len(), 12, "{s}");
+        assert!(date.ends_with(", 2026"), "{s}");
+        assert_eq!(clock.len(), 8, "{s}");
+        assert!(clock.ends_with(" AM") || clock.ends_with(" PM"), "{s}");
+        assert!(!absolute_time(0).is_empty());
     }
 
     #[test]
