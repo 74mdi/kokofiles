@@ -1064,7 +1064,11 @@ shoot_tabs() {
       select_bar_shot "${prefix}selection"
       if tap_desc "Switch to grid"; then
         sleep 2
-        capture "${prefix}files-grid" "$want"
+        # The grid was required to show the row that had just been tapped, and a grid is not a
+        # list: the file that was last tapped is usually below the fold, so the frame was kept
+        # as unverified while being a perfectly good picture of the grid (run 52390851805). The
+        # marker the grid does have, and the list does not, is the toggle itself.
+        capture "${prefix}files-grid" "Switch to list"
         tap_desc "Switch to list" || echo "could not switch back to the list"
         sleep 1
       else
