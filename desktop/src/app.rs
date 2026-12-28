@@ -8794,6 +8794,24 @@ fn capture(
     audit_fixture: bool,
 ) {
     let _ = std::fs::create_dir_all(&dir);
+    // The design arrives on its own request, and a capture that started before it landed
+    // drew every screen with the built-in palette while the app a person runs was drawing
+    // the account's. That is not a weaker frame, it is a frame of a state nobody sees: a
+    // capture taken that way showed a near-black accent where the running app showed blue,
+    // and a colour comparison between the two proved nothing. Fetch it here, before the
+    // first screen is drawn, so the probe renders what the app renders.
+    match ctx.api.design_json() {
+        Ok(designs) => {
+            *ctx.designs.lock().expect("state") = designs;
+            match ctx.api.me() {
+                Ok(me) => {
+                    crate::theme::apply(ui, &ctx.designs.lock().expect("state"), &me.settings)
+                }
+                Err(err) => eprintln!("capture: the account did not load: {err}"),
+            }
+        }
+        Err(err) => eprintln!("capture: the design did not load: {err}"),
+    }
     // Controls reported themselves while the window was still at its first size, and
     // those rects are stale the moment the window is resized. Start from empty: a
     // control that never reports again shows up as a low count on the screen's line.
