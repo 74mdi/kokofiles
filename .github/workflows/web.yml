@@ -68,7 +68,11 @@ jobs:
       # about a thumbnail well with a picture in it, and every grid frame so far has held
       # folders and a PDF. roof-photo.jpg is the file this harness seeds.
       - name: Capture the Files grid at 360
+        # ffmpeg, because the server makes thumbnails with it: without it every image card
+        # drew a file glyph and the frame said nothing about a well with a picture in it.
+        # The run that produced web-files-grid-360 first had no ffmpeg and showed six glyphs.
         run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
           python3 -m pip install --quiet --disable-pip-version-check --only-binary=:all: pillow
           GRID=1 SCROLL_TEXT=roof-photo.jpg bash scripts/a11y-audit.sh / /tmp/web-files-grid-360.png
       - uses: actions/upload-artifact@v4
