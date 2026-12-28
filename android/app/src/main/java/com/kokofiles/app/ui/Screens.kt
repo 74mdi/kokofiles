@@ -345,7 +345,7 @@ fun ConnectScreen(prefs: Prefs, onPaired: () -> Unit) {
     }
 }
 
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun FilesScreen(
     api: Api,
@@ -652,7 +652,13 @@ fun FilesScreen(
         }
         }
 
-        item(key = "selection") {
+        // Sticky, not an ordinary item. The bar is the only way to act on a selection, and
+        // as an item it scrolled away with the list: checking a file and scrolling to check
+        // another left Share, Move to and Delete above the top of the screen until the
+        // person scrolled all the way back (run 52285378807, selection-unverified.png - a
+        // checked row with no bar above it). It pins to the top while a selection exists and
+        // draws nothing when there is none.
+        stickyHeader(key = "selection") {
         androidx.compose.animation.AnimatedVisibility(
             visible = selected.isNotEmpty(),
             enter = if (motion) {
