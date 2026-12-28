@@ -75,6 +75,24 @@ the nav behind it, and a second sheet opened on top of the first left the sheet 
 its Cancel and Save name clipped but still in the DOM. One dialog at a time: close before you
 open, keep focus inside, and put focus back where it came from.
 
+**A child that asks for no stretch takes the most of it.** On the Webhooks page two tokens'
+Log buttons stood 110 px apart in rows that looked alike, and on the Trash page a row's
+Restore button moved with the length of the name beside it. The rows were not narrow: the
+probe measured the row at x=252 w=996 and the layout inside it at x=252 w=996, the full card
+width, while `RowAction[Log]` sat at x=805 in the top row and x=706 in the two below. The
+text column asked for a share of the spare width with `horizontal-stretch: 1`; the path and
+the buttons said nothing, and in Slint saying nothing is not zero - `LayoutData::default` in
+i-slint-core 1.19.1 sets `stretch` to `f32::MAX`, so an unstretched child outbids one that
+asks for 1, takes the spare width, and leaves the text column with its own width and the
+empty space at the end of the row. Five attempts to widen the row changed nothing, because
+the width was never the problem. Every row that wants its trailing controls at the edge now
+puts `horizontal-stretch: 0` on them and 1 on the text.
+
+The numbers came from a debug probe (`KFILES_RECTS_RAW=1`, which now prints every field of
+every control's report) rather than from reading the code, and the code looked right in all
+five wrong versions. A layout that lies is the class of bug a probe finds and a reading does
+not.
+
 ---
 
 ## 2. Published guidance worth following
