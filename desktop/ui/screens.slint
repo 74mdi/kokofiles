@@ -373,6 +373,11 @@ export component WebhooksPage inherits Rectangle {
                     HorizontalLayout {
                         // Fills the row so its buttons land on the row's centre line.
                         height: Theme.row-height;
+                        // And takes the row's width, or the layout is as wide as its own
+                        // text: the buttons then sit wherever that row's detail happens to
+                        // end. Two tokens with different "last used" lines put their Log
+                        // buttons 110 px apart, in a column of rows that look alike.
+                        width: 100%;
                         padding-left: 12px; padding-right: 12px;
                         spacing: 12px;
                         RowIcon { source: @image-url("../assets/icons/webhook.svg"); size: 16px; column: 16px; tint: token.live ? Theme.fg : Theme.muted; }
@@ -433,8 +438,11 @@ export component WebhooksPage inherits Rectangle {
                 for endpoint[index] in State.endpoints : Rectangle {
                     height: Theme.compact-table ? 76px : Theme.row-height;
                     if (!Theme.compact-table) : HorizontalLayout {
-                        // Fills the row so its buttons land on the row's centre line.
+                        // Fills the row so its buttons land on the row's centre line, and
+                        // takes the row's width so they sit at its right edge rather than
+                        // after whatever the URL happens to measure.
                         height: Theme.row-height;
+                        width: 100%;
                         padding-left: 12px; padding-right: 12px;
                         spacing: 12px;
                         RowIcon { source: @image-url("../assets/icons/share.svg"); size: 16px; column: 16px; tint: Theme.muted; }
