@@ -147,7 +147,10 @@ export component SheetOverlay inherits Rectangle {
     // does it on the web.
     Rectangle {
         background: Theme.bg.with-alpha(0.72);
-        TouchArea { clicked => { Logic.sheet-close(); } }
+        // Not Logic.sheet-close directly: the host ignores a press that arrives within
+        // 220 ms of the sheet opening, because that press is the second half of the click
+        // on the row that opened it, and closing there made the row read as dead.
+        TouchArea { clicked => { Logic.sheet-scrim-clicked(); } }
     }
 
     panel := Rectangle {

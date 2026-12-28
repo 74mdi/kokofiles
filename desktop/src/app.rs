@@ -5,6 +5,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 use serde_json::Value;
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
@@ -246,6 +247,10 @@ struct Ctx {
     folder_id: Mutex<String>,
     folder_name: Mutex<String>,
     sheet_target: Mutex<String>,
+    /// When the sheet on screen appeared. A press on the scrim within 220 ms of that is
+    /// the second half of the click that opened the sheet, not a dismissal: closing there
+    /// made the row the person clicked look dead.
+    sheet_opened_at: Mutex<Instant>,
     confirm: Mutex<String>,
     picker_dir: Mutex<PathBuf>,
     picker_picks: Mutex<Vec<PathBuf>>,
@@ -811,6 +816,7 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
         folder_id: Mutex::new(String::new()),
         folder_name: Mutex::new(String::new()),
         sheet_target: Mutex::new(String::new()),
+        sheet_opened_at: Mutex::new(Instant::now()),
         confirm: Mutex::new(String::new()),
         picker_dir: Mutex::new(PathBuf::from(
             std::env::var("HOME").unwrap_or_else(|_| "/".into()),
@@ -11274,6 +11280,25 @@ fn wire_actions(ui: &AppWindow, ctx: &Arc<Ctx>) {
     {
         let ui = ui.clone_strong();
         logic.on_sheet_close(move || {
+            ui.global::<State>().set_sheet(crate::SheetKind::None);
+        });
+    }
+    {
+        let ctx = ctx.clone();
+        logic.on_sheet_shown(move || {
+            *ctx.sheet_opened_at.lock().expect("state") = Instant::now();
+        });
+    }
+    {
+        let ui = ui.clone_strong();
+        let ctx = ctx.clone();
+        logic.on_sheet_scrim_clicked(move || {
+            // 220 ms: long enough for the second click of a double click, far too short
+            // to be somebody deciding to dismiss the sheet. Do not lengthen it.
+            let opened = *ctx.sheet_opened_at.lock().expect("state");
+            if opened.elapsed().as_millis() < 220 {
+                return;
+            }
             ui.global::<State>().set_sheet(crate::SheetKind::None);
         });
     }
