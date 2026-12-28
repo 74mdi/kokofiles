@@ -857,8 +857,10 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
         // Ask the window to be that size. This used to set Slint properties that the
         // root's width and height were bound to, which pinned the layout: a resize then
         // left every page at the size the app was started with and the window clipped it.
-        ui.window()
-            .set_size(slint::PhysicalSize::new(w.max(1.0) as u32, h.max(1.0) as u32));
+        ui.window().set_size(slint::PhysicalSize::new(
+            w.max(1.0) as u32,
+            h.max(1.0) as u32,
+        ));
     }
     #[cfg(probes)]
     if opts.screenshot.is_some() {
