@@ -821,18 +821,32 @@ shoot_tabs() {
       # tell you the whole name is to open the row and read the dialog.
       # by text, not by description: the name is a Text node whose string is the whole
       # name even when the row draws it with an ellipsis
-      if tap_label "shared-from-another-app.txt"; then
+      # The row is the last one in the list and it is not always on screen: this used to be
+      # `if tap_label ...; then ... fi` with no else, so when the tap found nothing the block
+      # was skipped in silence and the two frames stopped being produced at all - alpha.21's
+      # run had them, every run since has not, and no counter moved (found 2026-12-28 by
+      # listing the frames two known-good runs wrote and comparing them by name).
+      if scroll_to_desc "More about shared-from-another-app.txt" 6; then
         sleep 2
-        capture "${prefix}file-details" "shared-from-another-app.txt"
+        if tap_label "Open"; then
+          sleep 2
+          capture "${prefix}file-details" "shared-from-another-app.txt"
+        else
+          sweep_miss "the shared file's sheet offered no Open"
+        fi
         adb shell input keyevent 4 >/dev/null 2>&1 || true
         sleep 1
+      else
+        sweep_miss "could not open the shared file's sheet"
       fi
       # A text file opens in the viewer, which is the other half of the same promise.
-      if tap_label "shared-from-another-app.txt"; then
+      if scroll_to_label "shared-from-another-app.txt" 6; then
         sleep 2
         capture "${prefix}file-text-preview" "shared from another app"
         adb shell input keyevent 4 >/dev/null 2>&1 || true
         sleep 1
+      else
+        sweep_miss "could not open the shared text file in the viewer"
       fi
       # And an image, through the sheet's Open: the row body opens it too, but the sheet
       # is reachable by description whatever the row draws.
@@ -904,7 +918,7 @@ shoot_tabs() {
         tap_desc "Switch to list" || echo "could not switch back to the list"
         sleep 1
       else
-        echo "no view toggle on Files, the grid was not captured"
+        sweep_miss "no view toggle on Files, the grid was not captured"
       fi
       # Inside a folder is a different header: the crumb trail, the chevron and the
       # way back out only exist there, and nothing used to photograph it. "Files" is
@@ -916,7 +930,7 @@ shoot_tabs() {
         adb shell input keyevent 4 >/dev/null 2>&1 || true
         sleep 1
       else
-        echo "could not open the Archive folder, the trail was not captured"
+        sweep_miss "could not open the Archive folder, the trail was not captured"
       fi
     fi
   done
@@ -1569,7 +1583,7 @@ fi
 # said "could not select a row" in a sentence and the gate only counted what had run. This
 # list does not depend on any step remembering to be honest, and it is every frame both known
 # good runs wrote (52253008022 and 52329588824) plus the four this batch added.
-EXPECTED_FRAMES="0-files-empty 0-paired 1-files back-from-settings back-from-trash back-from-webhooks backups connect file-image-preview files font200-backups font200-connect font200-empty-folder font200-file-details font200-file-preview font200-files font200-new-folder font200-selection font200-settings-storage font200-settings font200-share font200-shares font200-sort font200-trash font200-webhooks pair-wrong-code perf-1000-files perf-1000-midscroll perf-cap-notice resume-before-drop resume-dropped resume-finished settings-storage settings shared-file-files shares trash trove-0-files-empty trove-backups trove-connect trove-file-image-preview trove-files trove-font200-backups trove-font200-connect trove-font200-files trove-font200-settings trove-font200-shares trove-font200-trash trove-font200-webhooks trove-settings-storage trove-settings trove-shares trove-trash trove-webhooks webhooks file-big-preview file-empty-preview selection selection-scrolled"
+EXPECTED_FRAMES="file-details file-text-preview files-grid folder-trail trove-file-details trove-file-text-preview 0-files-empty 0-paired 1-files back-from-settings back-from-trash back-from-webhooks backups connect file-image-preview files font200-backups font200-connect font200-empty-folder font200-file-details font200-file-preview font200-files font200-new-folder font200-selection font200-settings-storage font200-settings font200-share font200-shares font200-sort font200-trash font200-webhooks pair-wrong-code perf-1000-files perf-1000-midscroll perf-cap-notice resume-before-drop resume-dropped resume-finished settings-storage settings shared-file-files shares trash trove-0-files-empty trove-backups trove-connect trove-file-image-preview trove-files trove-font200-backups trove-font200-connect trove-font200-files trove-font200-settings trove-font200-shares trove-font200-trash trove-font200-webhooks trove-settings-storage trove-settings trove-shares trove-trash trove-webhooks webhooks file-big-preview file-empty-preview selection selection-scrolled"
 MISSING_FRAMES=""
 for expected in $EXPECTED_FRAMES; do
   [ -s "$OUT/$expected.png" ] || MISSING_FRAMES="$MISSING_FRAMES $expected"
