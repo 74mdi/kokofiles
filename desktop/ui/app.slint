@@ -975,14 +975,14 @@ component ToastView inherits Rectangle {
 
 export component AppWindow inherits Window {
     title: "KFiles";
-    // The host can pin the window to another size for a layout audit at a narrow
-    // width; the defaults are the web client's desktop window.
     // How far the page is scrolled for a review shot. The capture passes it in, so a
     // tall page can be photographed at its bottom instead of only at its top.
-    in property <length> win-w: 1280px;
-    in property <length> win-h: 860px;
-    width: root.win-w;
-    height: root.win-h;
+    //
+    // Nothing here pins the root's width or height. It used to: `width: root.win-w`
+    // meant the layout stayed at the size the app was started with and the window
+    // clipped it after a resize, while `Theme.compact-table` (which reads root.width,
+    // and root.width was the pinned value) agreed with the pin rather than the window.
+    // The review shots set the window's size through the windowing API instead.
     init => {
         State.win-w = root.width;
         State.win-h = root.height;
