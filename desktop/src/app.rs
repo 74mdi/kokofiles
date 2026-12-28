@@ -255,6 +255,9 @@ struct Ctx {
     /// When the pairing code on screen stops working, so the line under it can keep
     /// telling the truth as the minutes go by. Zero when no code has been made.
     pair_expires: Mutex<i64>,
+    /// The files the new-link sheet offers, as (label, id). The sheet's dropdown carries
+    /// the label, and this is how the label becomes the id the server needs.
+    share_files: Mutex<Vec<(String, String)>>,
 }
 
 /// "1 file", "3 files": the count and the noun agree, the way the web client's
@@ -813,6 +816,7 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
         picker_picks: Mutex::new(Vec::new()),
         previews: Mutex::new(HashMap::new()),
         pair_expires: Mutex::new(0),
+        share_files: Mutex::new(Vec::new()),
     });
 
     let ui = AppWindow::new()?;
@@ -10433,6 +10437,42 @@ fn hours_for(label: &str) -> Option<i64> {
     }
 }
 
+/// Every file the new-link sheet can offer, labelled by its path so two files with the
+/// same name in different folders cannot be mistaken for each other. The root and one
+/// folder down, which is the list the web's sheet builds (web/src/views/shares.ts:66-71).
+fn shareable_files(api: &Api) -> Result<Vec<(String, String)>, crate::api::ApiError> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    let root = api.list("/", "", "name", "asc")?;
+    for file in &root.files {
+        out.push((
+            share_label(&root.path, &file.name, file.size),
+            file.id.clone(),
+        ));
+    }
+    for folder in &root.folders {
+        // A folder that will not list is not a reason to refuse the whole sheet: the
+        // files that did list are still shareable.
+        if let Ok(inner) = api.list(&folder.path, "", "name", "asc") {
+            for file in &inner.files {
+                out.push((
+                    share_label(&inner.path, &file.name, file.size),
+                    file.id.clone(),
+                ));
+            }
+        }
+    }
+    Ok(out)
+}
+
+fn share_label(folder: &str, name: &str, size: f64) -> String {
+    let full = if folder.is_empty() || folder == "/" {
+        name.to_string()
+    } else {
+        format!("{}/{}", folder.trim_end_matches('/'), name)
+    };
+    format!("{} · {}", full, crate::format::format_bytes(size))
+}
+
 fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
     let state = ui.global::<State>();
     // A sheet closes as soon as its request starts, so a second press arrives with no
@@ -10469,6 +10509,10 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
     let path = ctx.path.lock().expect("state").clone();
     let sel: Vec<String> = ctx.sel.lock().expect("state").iter().cloned().collect();
     let name = field_value(ui, "name");
+    // The file the new-link sheet is about, by the label the dropdown shows. It carries the
+    // path, so it names exactly one row.
+    let share_file = field_value(ui, "file");
+    let share_files = ctx.share_files.lock().expect("state").clone();
     // Enter in the field goes straight to submit, so a disabled button is not the only
     // guard: a sheet that is about a name does nothing at all without one, rather than
     // quietly choosing a default of its own.
@@ -10618,7 +10662,18 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
         }),
         crate::SheetKind::ShareNew => Box::new(move || {
             let hours = hours_for(&expires);
-            let share = api.create_share(&target, hours, &password)?;
+            // The file that was chosen in the sheet, not whichever row the page behind it
+            // happened to hold first.
+            let id = share_files
+                .iter()
+                .find(|(label, _)| label == &share_file)
+                .map(|(_, id)| id.clone())
+                .ok_or_else(|| crate::api::ApiError {
+                    status: 0,
+                    code: "gone".into(),
+                    message: "That file is not on the server any more.".into(),
+                })?;
+            let share = api.create_share(&id, hours, &password)?;
             Ok(format!("Link created: /s/{}", share.slug))
         }),
         // Tokens never come through here: the secret is sent once and never again, so the
@@ -11210,42 +11265,57 @@ fn wire_actions(ui: &AppWindow, ctx: &Arc<Ctx>) {
         let ui = ui.clone_strong();
         let ctx = ctx.clone();
         logic.on_new_share(move || {
-            let rows: Vec<crate::FileItem> = ui
-                .global::<State>()
-                .get_rows()
-                .iter()
-                .filter(|r| !r.is_folder)
-                .collect();
-            if rows.is_empty() {
-                toast(&ui, &ctx, "Upload a file first", true);
-                return;
-            }
-            *ctx.sheet_target.lock().expect("state") = rows[0].id.to_string();
-            open_form(
+            // The web's sheet asks which file (web/src/views/shares.ts:66-78): every file in
+            // the root and one folder down, with the first one as a default the person can
+            // see and change. This sheet had no file field at all and shared whatever the
+            // listing behind the page held first, so "New link" on the Shares page could
+            // hand out a link to a file nobody chose, and on a window that had not listed
+            // anything yet it said "Upload a file first" with files on the server.
+            let api = ctx.api.clone();
+            let ctx2 = ctx.clone();
+            spawn(
                 &ui,
-                crate::SheetKind::ShareNew,
-                "New share link",
-                "Anyone with the link can open it.",
-                "Create",
-                false,
-                vec![
-                    form_field(
-                        "expires",
-                        "EXPIRES",
-                        "No expiry",
-                        "",
-                        "options",
-                        &["No expiry", "1 day", "7 days", "30 days"],
-                    ),
-                    form_field(
-                        "password",
-                        "PASSWORD",
-                        "",
-                        "Optional password",
-                        "password",
-                        &[],
-                    ),
-                ],
+                move || shareable_files(&api),
+                move |ui, result| match result {
+                    Ok(files) if files.is_empty() => {
+                        toast(ui, &ctx2, "Upload a file first", true);
+                    }
+                    Ok(files) => {
+                        let labels: Vec<String> = files.iter().map(|(l, _)| l.clone()).collect();
+                        let refs: Vec<&str> = labels.iter().map(|l| l.as_str()).collect();
+                        let first = labels[0].clone();
+                        *ctx2.share_files.lock().expect("state") = files;
+                        *ctx2.sheet_target.lock().expect("state") = first.clone();
+                        open_form(
+                            ui,
+                            crate::SheetKind::ShareNew,
+                            "New share link",
+                            "Anyone with the link can open it.",
+                            "Create",
+                            false,
+                            vec![
+                                form_field("file", "FILE", &first, "", "options", &refs),
+                                form_field(
+                                    "expires",
+                                    "EXPIRES",
+                                    "No expiry",
+                                    "",
+                                    "options",
+                                    &["No expiry", "1 day", "7 days", "30 days"],
+                                ),
+                                form_field(
+                                    "password",
+                                    "PASSWORD",
+                                    "",
+                                    "Optional password",
+                                    "password",
+                                    &[],
+                                ),
+                            ],
+                        );
+                    }
+                    Err(err) => toast(ui, &ctx2, &human_detail(&err), true),
+                },
             );
         });
     }
