@@ -22,7 +22,9 @@ pub fn format_bytes(n: f64) -> String {
     }
 }
 
-fn now() -> i64 {
+/// The wall clock, in the seconds the server speaks. A caller that has to decide whether
+/// something has expired needs the same clock the rest of the shapes are built from.
+pub fn now() -> i64 {
     chrono::Utc::now().timestamp()
 }
 
