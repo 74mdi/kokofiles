@@ -405,7 +405,9 @@ export component WebhooksPage inherits Rectangle {
                                 }
                             }
                         }
-                        if (!Theme.compact-table) : MonoText { text: token.path; width: 120px; horizontal-alignment: right; horizontal-stretch: 0; }
+                        // The path is on the detail line now, where the web puts it; the
+                        // column that held it was a bare "/" for any token scoped to the
+                        // root, a value with nothing to say what it was.
                         // A narrow token row has never shown its actions; the row keeps its
                         // line and the actions come back when the window is wide enough.
                         //
@@ -415,11 +417,16 @@ export component WebhooksPage inherits Rectangle {
                         // The spare width belongs to the text; these keep their own size.
                         if (!Theme.compact-table) : RowActions {
                             horizontal-stretch: 0;
-                            actions: [{ text: "Log", danger: false }, { text: token.enabled ? "Pause" : "Resume", danger: false }, { text: "Delete", danger: true }];
+                            // Curl first: the web's token row leads with it (webhooks.ts:61),
+                            // and this row held the token's curl in its own model and never
+                            // showed it anywhere, so the one thing a bot needs was the one
+                            // thing the page would not give up.
+                            actions: [{ text: "Curl", danger: false }, { text: "Log", danger: false }, { text: token.enabled ? "Pause" : "Resume", danger: false }, { text: "Delete", danger: true }];
                             chosen(action) => {
-                                if (action == 0) { Logic.token-log(index); }
-                                if (action == 1) { Logic.toggle-token(index); }
-                                if (action == 2) { Logic.delete-token(index); }
+                                if (action == 0) { Logic.token-curl(index); }
+                                if (action == 1) { Logic.token-log(index); }
+                                if (action == 2) { Logic.toggle-token(index); }
+                                if (action == 3) { Logic.delete-token(index); }
                             }
                         }
                     }

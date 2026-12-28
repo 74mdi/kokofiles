@@ -9379,8 +9379,12 @@ fn token_detail(token: &Token) -> (String, bool) {
         "paused"
     };
     let mut parts: Vec<String> = vec![status.to_string()];
+    // The folder the token writes into belongs on this line, next to the prefix it belongs
+    // to: the web draws "whk_… → /bot-uploads" (webhooks.ts:55) and this client drew the
+    // path in a column of its own, so a token scoped to the root showed a bare "/" at the
+    // right edge of the row with nothing to say what it was.
     if !token.prefix.is_empty() {
-        parts.push(format!("{}…", token.prefix));
+        parts.push(format!("{}… → {}", token.prefix, token.path));
     }
     if let Some(at) = token.last_used_at {
         parts.push(format!("last used {}", crate::format::relative_time(at)));
@@ -11459,6 +11463,36 @@ fn wire_actions(ui: &AppWindow, ctx: &Arc<Ctx>) {
                 // thing being deleted here is an inbound token, and a bot uploads with it.
                 "Any bot still using this token will get 404.",
                 "Delete",
+            );
+        });
+    }
+    {
+        // The web's Show curl sheet, for a token that already exists: the secret is gone,
+        // so the curl says "…the token you saved…" where the secret goes, exactly as the
+        // web does (webhooks.ts:114-122). This is the token's own curl, not a guess at it:
+        // the model carried it and nothing drew it.
+        let ui = ui.clone_strong();
+        logic.on_token_curl(move |index| {
+            let tokens: Vec<crate::TokenItem> = ui.global::<State>().get_tokens().iter().collect();
+            let Some(token) = tokens.get(index.max(0) as usize) else {
+                return;
+            };
+            let base = ui.global::<State>().get_server().to_string();
+            let curl = token
+                .curl
+                .to_string()
+                .replace("$KFILES_URL", &base)
+                .replace("<token>", "\u{2026}the token you saved\u{2026}");
+            let title = format!("{} \u{00b7} curl", token.name);
+            ui.global::<State>().set_token_curl(curl.into());
+            open_form(
+                &ui,
+                crate::SheetKind::TokenMade,
+                &title,
+                "The token itself is only shown once, when you create it. Use the copy from then.",
+                "Done",
+                false,
+                Vec::new(),
             );
         });
     }
