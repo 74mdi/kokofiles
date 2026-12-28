@@ -11496,8 +11496,13 @@ fn wire_rest(ui: &AppWindow, ctx: &Arc<Ctx>) {
             move || {
                 let at = *ctx.pair_expires.lock().expect("state");
                 if at > 0 {
-                    ui.global::<State>()
-                        .set_pair_expiry(pair_expiry_line(at).into());
+                    // A tick that writes the same sentence again marks the card dirty once a
+                    // second for nothing. The minute only changes sixty times an hour.
+                    let line = pair_expiry_line(at);
+                    let state = ui.global::<State>();
+                    if state.get_pair_expiry().as_str() != line {
+                        state.set_pair_expiry(line.into());
+                    }
                 }
             },
         );
