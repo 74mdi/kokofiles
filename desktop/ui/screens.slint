@@ -405,7 +405,9 @@ export component WebhooksPage inherits Rectangle {
                                 }
                             }
                         }
-                        if (!Theme.compact-table) : MonoText { text: token.path; width: 120px; horizontal-alignment: right; horizontal-stretch: 0; }
+                        // The path is on the detail line now, where the web puts it; the
+                        // column that held it was a bare "/" for any token scoped to the
+                        // root, a value with nothing to say what it was.
                         // A narrow token row has never shown its actions; the row keeps its
                         // line and the actions come back when the window is wide enough.
                         //

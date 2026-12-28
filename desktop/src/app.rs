@@ -9379,8 +9379,12 @@ fn token_detail(token: &Token) -> (String, bool) {
         "paused"
     };
     let mut parts: Vec<String> = vec![status.to_string()];
+    // The folder the token writes into belongs on this line, next to the prefix it belongs
+    // to: the web draws "whk_… → /bot-uploads" (webhooks.ts:55) and this client drew the
+    // path in a column of its own, so a token scoped to the root showed a bare "/" at the
+    // right edge of the row with nothing to say what it was.
     if !token.prefix.is_empty() {
-        parts.push(format!("{}…", token.prefix));
+        parts.push(format!("{}… → {}", token.prefix, token.path));
     }
     if let Some(at) = token.last_used_at {
         parts.push(format!("last used {}", crate::format::relative_time(at)));
