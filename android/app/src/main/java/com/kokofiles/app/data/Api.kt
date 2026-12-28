@@ -130,6 +130,9 @@ class Api(var baseUrl: String, var token: String?) {
     /** The server's thumbnail for a file, for a row or a card. Needs the same auth as any other call. */
     fun thumbUrl(id: String): String = url("/api/files/$id/thumb")
 
+    /** The whole file, for the viewer: the thumb is scaled down and cannot be zoomed. */
+    fun fileUrl(id: String): String = url("/api/files/$id")
+
     /** The bytes of a file, for saving it on the device. */
     suspend fun fileBytes(id: String): ByteArray = withContext(Dispatchers.IO) {
         val request = builder("/api/files/$id").get().build()

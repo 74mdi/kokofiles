@@ -28,6 +28,11 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -380,6 +385,8 @@ fun FilesScreen(
     var notice by remember { mutableStateOf<String?>(null) }
     var confirmDelete by remember { mutableStateOf<String?>(null) }
     var details by remember { mutableStateOf<FileDto?>(null) }
+    // The file being looked at, when it is one the app can show rather than describe.
+    var viewing by remember { mutableStateOf<FileDto?>(null) }
     var shareLink by remember { mutableStateOf<String?>(null) }
     var renaming by remember { mutableStateOf<FileDto?>(null) }
     var folderMenu by remember { mutableStateOf<FolderDto?>(null) }
@@ -865,7 +872,13 @@ fun FilesScreen(
                                 Icon(painterResource(R.drawable.kf_file), contentDescription = null, tint = tokens.muted, modifier = Modifier.size(tokens.space4.dp))
                             }
                         }
-                        Column(Modifier.weight(1f).clickable { details = file }) {
+                        // The row opens the file itself when the app can show it, and
+                        // the facts sheet when it cannot. Before this the biggest target
+                        // on the screen opened a description of a photo you could not
+                        // look at, which is the one thing a person wants from a photo.
+                        Column(Modifier.weight(1f).clickable {
+                            if (previewable(file)) viewing = file else details = file
+                        }) {
                             // Two lines, because the name is the row. At 200% one line
                             // held "bot-uploa..." and the list became a column of ellipses.
                             KfFileName(file.name)
@@ -1160,6 +1173,10 @@ fun FilesScreen(
         }
     }
 
+    viewing?.let { file ->
+        FilePreview(file, api, prefs) { viewing = null }
+    }
+
     // One sheet per file. The facts are what the row cannot show; the actions are what
     // the row's one button opens. Before this, tapping a row showed the facts and
     // tapping the button beside it showed a rename field, and neither showed both.
@@ -1182,6 +1199,15 @@ fun FilesScreen(
             }
 
             Spacer(Modifier.height(tokens.space1.dp))
+            if (previewable(file)) {
+                KfBtn(
+                    context.getString(R.string.files_open),
+                    modifier = Modifier.fillMaxWidth(), iconRes = R.drawable.kf_play, center = true,
+                ) {
+                    details = null
+                    viewing = file
+                }
+            }
             KfBtn(
                 context.getString(R.string.files_download),
                 modifier = Modifier.fillMaxWidth(), iconRes = R.drawable.kf_download, center = true,
@@ -3114,6 +3140,93 @@ private fun KfGridCard(
         Column(Modifier.padding(t.space2.dp)) {
             Text(name, style = kfText().copy(fontSize = 12.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(sub, style = kfMono11(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** What the app can show rather than describe. */
+private fun isImage(file: FileDto): Boolean = file.mime.startsWith("image/")
+
+private fun isText(file: FileDto): Boolean {
+    if (file.mime.startsWith("text/")) return true
+    val name = file.name.lowercase()
+    return listOf(".md", ".csv", ".json", ".txt", ".log", ".yml", ".yaml", ".toml", ".sh", ".kt", ".ts", ".js")
+        .any { name.endsWith(it) }
+}
+
+private fun previewable(file: FileDto): Boolean = isImage(file) || isText(file)
+
+/**
+ * The file itself, full screen.
+ *
+ * The web client opens an image or a text file in the page. The app could only list a
+ * file's facts and download it, so looking at a photo meant downloading it and leaving
+ * the app. An image is drawn to fit and can be pinched up to 6x; a text file is read from
+ * the server and shown in the mono face, scrollable. Anything else keeps the facts sheet,
+ * which is why this is only opened for the two kinds the app can draw.
+ */
+@Composable
+private fun FilePreview(file: FileDto, api: Api, prefs: Prefs, onDismiss: () -> Unit) {
+    val t = LocalTokens.current
+    val context = LocalContext.current
+    var scale by remember(file.id) { mutableStateOf(1f) }
+    var pan by remember(file.id) { mutableStateOf(Offset.Zero) }
+    var text by remember(file.id) { mutableStateOf<String?>(null) }
+    var failed by remember(file.id) { mutableStateOf(false) }
+
+    LaunchedEffect(file.id) {
+        if (!isImage(file)) {
+            runCatching { api.fileBytes(file.id) }
+                .onSuccess { bytes -> text = String(bytes, Charsets.UTF_8) }
+                .onFailure { failed = true }
+        }
+    }
+
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(Modifier.fillMaxSize().background(t.bg).padding(t.space3.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                KfFileName(file.name, modifier = Modifier.weight(1f))
+                KfIconBtn(
+                    R.drawable.kf_close,
+                    context.getString(R.string.files_close),
+                    size = 18,
+                ) { onDismiss() }
+            }
+            Spacer(Modifier.height(t.space2.dp))
+            when {
+                failed -> Text(context.getString(R.string.files_preview_failed, file.name), style = kfText())
+                isImage(file) -> Box(
+                    Modifier.fillMaxSize().clipToBounds().pointerInput(file.id) {
+                        detectTransformGestures { _, move, zoom, _ ->
+                            scale = (scale * zoom).coerceIn(1f, 6f)
+                            pan = if (scale <= 1.01f) Offset.Zero else pan + move
+                        }
+                    },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    AsyncImage(
+                        model = ImageRequest.Builder(context)
+                            .data(api.fileUrl(file.id))
+                            .addHeader("Authorization", "Bearer " + (prefs.token ?: ""))
+                            .crossfade(true)
+                            .build(),
+                        contentDescription = file.name,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize().graphicsLayer {
+                            scaleX = scale
+                            scaleY = scale
+                            translationX = pan.x
+                            translationY = pan.y
+                        },
+                    )
+                }
+                else -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                    Text(
+                        text ?: context.getString(R.string.files_preview_loading),
+                        style = kfMono11(),
+                    )
+                }
+            }
         }
     }
 }

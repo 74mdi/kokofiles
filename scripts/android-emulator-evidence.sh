@@ -472,6 +472,18 @@ deep_sweep() {
   else
     sweep_miss "could not open a file's details"
   fi
+  # The file itself, not only its facts: the image row opens the preview, and this is
+  # the screen that proves the app can show a photo instead of describing it.
+  scroll_to_label "photo-of-the-roof.jpg" >/dev/null 2>&1 || true
+  sleep 1
+  if tap_label "photo-of-the-roof.jpg"; then
+    sleep 3
+    rect_check "$prefix-file-preview" "" "photo-of-the-roof.jpg" || true
+    adb shell input keyevent 4 >/dev/null 2>&1 || true
+    sleep 2
+  else
+    sweep_miss "could not open an image's preview"
+  fi
   # An empty folder, made here: the empty state is where a layout most often breaks and
   # the only empty screen the gate had was captured before the server was seeded.
   if tap_label "Folder"; then
@@ -658,6 +670,13 @@ shoot_tabs() {
       if tap_label "shared-from-another-app.txt"; then
         sleep 2
         capture "${prefix}file-details" "shared-from-another-app.txt"
+        adb shell input keyevent 4 >/dev/null 2>&1 || true
+        sleep 1
+      fi
+      # A text file opens in the viewer, which is the other half of the same promise.
+      if tap_label "shared-from-another-app.txt"; then
+        sleep 2
+        capture "${prefix}file-text-preview" "shared from another app"
         adb shell input keyevent 4 >/dev/null 2>&1 || true
         sleep 1
       fi
