@@ -277,7 +277,14 @@ export component SharesPage inherits Rectangle {
                         padding-left: 12px; padding-right: 12px;
                         spacing: 12px;
                         VerticalLayout {
-                            horizontal-stretch: 1;
+                            // The column's width is the row minus what the two icon
+                            // buttons need. Left to `horizontal-stretch: 1` it took its
+                            // width from its own content once the name inside it was given
+                            // an explicit width, so a short name pulled the EXPIRES and
+                            // DOWNLOADS columns and both buttons left, next to the name.
+                            // Stated, the columns are placed from the row's edges whatever
+                            // the name's length is.
+                            width: parent.width - 152px;
                             alignment: center;
                             spacing: 1px;
                             HorizontalLayout {
