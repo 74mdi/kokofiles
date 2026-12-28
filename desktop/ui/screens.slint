@@ -101,6 +101,12 @@ component PageHeader inherits Rectangle {
 component RowAction inherits Rectangle {
     in property <string> text;
     in property <bool> danger: false;
+    // The web's kf-btn-danger-quiet (app.css:413): the label is ordinary text until the
+    // pointer is on it, then it turns red. A trash row is where that belongs - the action
+    // cannot be undone, so red on hover is the warning, and red at rest was this client
+    // shouting on every row of the page. Red at rest stays for the one action the web
+    // draws that way, Revoke on the Connect page (connect.ts:93, kf-btn-danger).
+    in property <bool> danger-quiet: false;
     in property <length> cell-height: Theme.row-height;
     callback clicked;
     // Where this landed, the same way a button reports: a row action that drew on top
@@ -126,7 +132,7 @@ component RowAction inherits Rectangle {
             text: root.text;
             font-family: Theme.font-ui;
             font-size: 12px;
-            color: root.danger ? Theme.danger : Theme.fg;
+            color: root.danger-quiet ? (touch.has-hover ? Theme.danger : Theme.fg) : (root.danger ? Theme.danger : Theme.fg);
             vertical-alignment: center;
             horizontal-alignment: center;
             width: 100%;
@@ -169,6 +175,7 @@ component RowAction inherits Rectangle {
 export struct RowActionSpec {
     text: string,
     danger: bool,
+    danger-quiet: bool,
 }
 
 export component RowActions inherits HorizontalLayout {
@@ -185,6 +192,7 @@ export component RowActions inherits HorizontalLayout {
     for action[index] in root.actions : RowAction {
         text: action.text;
         danger: action.danger;
+        danger-quiet: action.danger-quiet;
         cell-height: root.stacked ? Theme.btn-height : Theme.row-height;
         clicked => { root.chosen(index); }
     }
@@ -499,7 +507,7 @@ export component WebhooksPage inherits Rectangle {
                             // and this row held the token's curl in its own model and never
                             // showed it anywhere, so the one thing a bot needs was the one
                             // thing the page would not give up.
-                            actions: [{ text: "Curl", danger: false }, { text: "Log", danger: false }, { text: token.enabled ? "Pause" : "Resume", danger: false }, { text: "Delete", danger: false }];
+                            actions: [{ text: "Curl", danger: false, danger-quiet: false }, { text: "Log", danger: false, danger-quiet: false }, { text: token.enabled ? "Pause" : "Resume", danger: false, danger-quiet: false }, { text: "Delete", danger: false, danger-quiet: false }];
                             chosen(action) => {
                                 if (action == 0) { Logic.token-curl(index); }
                                 if (action == 1) { Logic.token-log(index); }
@@ -551,7 +559,7 @@ export component WebhooksPage inherits Rectangle {
                             // unstretched child defaults to f32::MAX and takes the spare
                             // width, so these buttons moved with the length of the name.
                             horizontal-stretch: 0;
-                            actions: [{ text: "Log", danger: false }, { text: "Test", danger: false }, { text: "Delete", danger: false }];
+                            actions: [{ text: "Log", danger: false, danger-quiet: false }, { text: "Test", danger: false, danger-quiet: false }, { text: "Delete", danger: false, danger-quiet: false }];
                             chosen(action) => {
                                 if (action == 0) { Logic.endpoint-log(index); }
                                 if (action == 1) { Logic.test-endpoint(index); }
@@ -581,7 +589,7 @@ export component WebhooksPage inherits Rectangle {
                             MonoText { text: endpoint.url + " \u{00b7} " + endpoint.events; font-size: 11px; overflow: elide; }
                         }
                         RowActions {
-                            actions: [{ text: "Log", danger: false }, { text: "Test", danger: false }, { text: "Delete", danger: false }];
+                            actions: [{ text: "Log", danger: false, danger-quiet: false }, { text: "Test", danger: false, danger-quiet: false }, { text: "Delete", danger: false, danger-quiet: false }];
                             chosen(action) => {
                                 if (action == 0) { Logic.endpoint-log(index); }
                                 if (action == 1) { Logic.test-endpoint(index); }
@@ -942,7 +950,9 @@ export component TrashPage inherits Rectangle {
                         }
                         RowActions {
                             horizontal-stretch: 0;
-                            actions: [{ text: "Restore", danger: false }, { text: "Delete", danger: true }];
+                            // Delete here is the web's danger-quiet, not its danger: the
+                            // label is text until the pointer is on it (trash.ts:50,70).
+                            actions: [{ text: "Restore", danger: false, danger-quiet: false }, { text: "Delete", danger: false, danger-quiet: true }];
                             chosen(action) => {
                                 if (action == 0) { Logic.restore-item(index); }
                                 if (action == 1) { Logic.purge-item(index); }
@@ -969,7 +979,9 @@ export component TrashPage inherits Rectangle {
                             MonoText { text: item.detail + " \u{00b7} deleted " + item.deleted; font-size: 11px; }
                         }
                         RowActions {
-                            actions: [{ text: "Restore", danger: false }, { text: "Delete", danger: true }];
+                            // Delete here is the web's danger-quiet, not its danger: the
+                            // label is text until the pointer is on it (trash.ts:50,70).
+                            actions: [{ text: "Restore", danger: false, danger-quiet: false }, { text: "Delete", danger: false, danger-quiet: true }];
                             chosen(action) => {
                                 if (action == 0) { Logic.restore-item(index); }
                                 if (action == 1) { Logic.purge-item(index); }
