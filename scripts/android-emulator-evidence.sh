@@ -1360,6 +1360,25 @@ DENSITY=$(adb shell wm density | tail -1 | sed 's/.*: //' | tr -d '\r')
 PANEL=$(adb shell wm size | tail -1 | sed 's/.*: //' | tr -d '\r')
 echo "files-360: ${PANEL} at density ${DENSITY} = $(( ${PANEL%x*} * 160 / ${DENSITY:-1} )) dp wide"
 capture "files-360" "Name"
+# And the grid at the same width, with an image card in view. The empty-space question is
+# about a thumbnail well with a picture in it, and every grid frame so far has held folders
+# and a CSV: a well full of glyphs says nothing about a well with a photo in it.
+if tap_desc "Switch to grid"; then
+  sleep 2
+  if scroll_until_desc "photo-of-the-roof.jpg" 8; then
+    capture "files-360-grid" "Switch to list"
+    if [ -f "$OUT/ui-files-360-grid.xml" ]; then
+      grep -qF 'photo-of-the-roof.jpg' "$OUT/ui-files-360-grid.xml" \
+        || sweep_miss "files-360-grid: the image card is not in the frame"
+    fi
+  else
+    sweep_miss "files-360-grid: ${SCROLL_WHY:-could not bring the image card into view}"
+  fi
+  tap_desc "Switch to list" || echo "could not switch back to the list"
+  sleep 1
+else
+  sweep_miss "no view toggle on Files, the grid at 360 dp was not captured"
+fi
 adb shell wm density reset >/dev/null 2>&1 || true
 sleep 3
 ensure_nav_bar
@@ -1761,7 +1780,7 @@ fi
 # said "could not select a row" in a sentence and the gate only counted what had run. This
 # list does not depend on any step remembering to be honest, and it is every frame both known
 # good runs wrote (52253008022 and 52329588824) plus the four this batch added.
-EXPECTED_FRAMES="files-360 files-image-rows trove-files-image-rows file-details file-text-preview files-grid folder-trail trove-file-details trove-file-text-preview 0-files-empty 0-paired 1-files back-from-settings back-from-trash back-from-webhooks backups connect file-image-preview files font200-backups font200-connect font200-empty-folder font200-file-details font200-file-preview font200-files font200-new-folder font200-selection font200-settings-storage font200-settings font200-share font200-shares font200-sort font200-trash font200-webhooks pair-wrong-code perf-1000-files perf-1000-midscroll perf-cap-notice resume-before-drop resume-dropped resume-finished settings-storage settings shared-file-files shares trash trove-0-files-empty trove-backups trove-connect trove-file-image-preview trove-files trove-font200-backups trove-font200-connect trove-font200-files trove-font200-settings trove-font200-shares trove-font200-trash trove-font200-webhooks trove-settings-storage trove-settings trove-shares trove-trash trove-webhooks webhooks file-big-preview file-empty-preview selection selection-scrolled"
+EXPECTED_FRAMES="files-360 files-360-grid files-image-rows trove-files-image-rows file-details file-text-preview files-grid folder-trail trove-file-details trove-file-text-preview 0-files-empty 0-paired 1-files back-from-settings back-from-trash back-from-webhooks backups connect file-image-preview files font200-backups font200-connect font200-empty-folder font200-file-details font200-file-preview font200-files font200-new-folder font200-selection font200-settings-storage font200-settings font200-share font200-shares font200-sort font200-trash font200-webhooks pair-wrong-code perf-1000-files perf-1000-midscroll perf-cap-notice resume-before-drop resume-dropped resume-finished settings-storage settings shared-file-files shares trash trove-0-files-empty trove-backups trove-connect trove-file-image-preview trove-files trove-font200-backups trove-font200-connect trove-font200-files trove-font200-settings trove-font200-shares trove-font200-trash trove-font200-webhooks trove-settings-storage trove-settings trove-shares trove-trash trove-webhooks webhooks file-big-preview file-empty-preview selection selection-scrolled"
 MISSING_FRAMES=""
 for expected in $EXPECTED_FRAMES; do
   [ -s "$OUT/$expected.png" ] || MISSING_FRAMES="$MISSING_FRAMES $expected"
