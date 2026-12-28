@@ -236,7 +236,6 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
         h("button", { class: "kf-btn kf-icon-btn kf-btn-quiet", "aria-label": `More actions for ${file.name}`, onClick: (e: Event) => { e.stopPropagation(); openActions(file); } }, icon("more", 14)),
       ),
     );
-    row.addEventListener("dblclick", () => openPreview(file));
     row.addEventListener("click", (e) => {
       if ((e.target as HTMLElement).closest("button, a, input")) return;
       openDetails(file);
