@@ -33,9 +33,24 @@ it takes one command.
 correctly at every size tried (1280x860 to 1000x780, to 760x820, and back up). The narrow
 layouts render as designed.
 
-## Shares at 760 px wide: the card runs past the window
+## The window can be resized, but the page is still laid out at the width it started with
 
-Seen in the narrow capture on 2026-12-28 against 0.1.48 (`N48-before-shares-narrow.png`):
-at 760 px the shares card's right edge is cut off by the window edge instead of ending at
-the page padding, and the per-row action buttons are outside the window. Not yet measured
-at other widths, and not yet explained; it is the next thing to check on this page.
+Found 2026-12-28 against 0.1.48, by reading the window's own pixels at several widths.
+
+Resize the window and the layout does not follow. At 920, 960, 1000, 1100 and 1200 px the
+row rules, the search field and the shares card all run to the window's last pixel column
+(rightmost non-background x equals the window width minus one in all five captures), and
+the Files table's SIZE column is cut mid-word at 1000 - the 1280 px row clipped by the
+window edge, not a column that failed to fit.
+
+`State.win-w` is set in one place, `app.rs:855-861`, and only when the binary is started
+with `--size`, which is a probe flag that release builds refuse. Nothing updates it on a
+live resize. Every responsive rule in the templates reads it: `page-width: State.win-w -
+rail` (app.slint:272), the search placeholder at 640, the square-button rules at 400. The
+one rule that does track the window is `Theme.compact-table`, which reads `root.width`,
+which is why a resized page half-adapts: the narrow layout turns on and the body stays
+1216 px wide.
+
+The fix is to make the window the authority for its own size - mirror the window's width
+and height into the state on resize - and it needs a frame at three widths before and
+after, because it changes the width rule on every page.
