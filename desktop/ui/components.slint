@@ -342,6 +342,12 @@ export component Badge inherits Rectangle {
     border-color: Theme.line;
     border-radius: 9999px;
     background: transparent;
+    // The label takes its own width and is centred by position, not by a width of
+    // 100%. With width: 100% inside a layout, the badge's preferred-width - which is
+    // this label's preferred-width plus the padding - resolved to the space the layout
+    // had left rather than to the word, so a "password" badge in a share row drew 270 px
+    // wide while the same badge on the devices page drew 62. The rects probe reports the
+    // width, so a regression here is measurable rather than a matter of taste.
     label := Text {
         text: root.text;
         font-family: Theme.font-mono;
@@ -349,8 +355,8 @@ export component Badge inherits Rectangle {
         color: Theme.muted;
         vertical-alignment: center;
         horizontal-alignment: center;
-        width: 100%;
-        height: 100%;
+        x: (parent.width - self.width) / 2;
+        height: parent.height;
     }
 }
 
