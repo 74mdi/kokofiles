@@ -298,6 +298,21 @@ RECT_OFFAPP=0
 # check cannot see it: there is no text to clip in a blank area. The seeded photo is a real
 # image, so the viewer saying it could not draw it is a failure, counted here.
 IMAGE_FAIL=0
+# A screen can be wrong by colour or by absence, and the rectangle check reads text nodes,
+# so it cannot see either one: two grey bands over the status bar and the navigation bar
+# survived a green run twice (runs 52226604863 and 52241437337). These two checks read the
+# pixels instead.
+FRAME_FAIL=0
+frame_check() {
+  local what=$1
+  shift
+  if python3 scripts/android-frame-check.py "$@" >> "$OUT/frame-findings.txt" 2>&1; then
+    return 0
+  fi
+  FRAME_FAIL=$((FRAME_FAIL + 1))
+  echo "FRAME FAIL [$what] the picture is wrong in a way the text dump cannot show"
+  return 1
+}
 rect_check() {
   local name=$1 size w h
   # The third argument is what this screen is required to carry, not the whole label
@@ -501,6 +516,7 @@ deep_sweep() {
     if tap_label "Open"; then
       sleep 3
       rect_check "$prefix-file-preview" "" "budget-2026.csv" || true
+      frame_check "$prefix-file-preview bars" bars "$OUT/$prefix-file-preview.png" || true
       adb shell input keyevent 4 >/dev/null 2>&1 || true
       sleep 2
     else
@@ -718,6 +734,10 @@ shoot_tabs() {
             echo "IMAGE VIEWER FAILED: the seeded image could not be drawn (${prefix}file-image-preview.png)"
             IMAGE_FAIL=$((IMAGE_FAIL + 1))
           fi
+          frame_check "${prefix}file-image-preview bars" bars "$OUT/${prefix}file-image-preview.png" || true
+          # The seeded photo is a gradient, so a viewer that drew nothing is one colour
+          # where the picture should be. An empty area has no words for the text check.
+          frame_check "${prefix}file-image-preview drawn" variety "$OUT/${prefix}file-image-preview.png" 40 300 680 1400 40 || true
           adb shell input keyevent 4 >/dev/null 2>&1 || true
           sleep 1
         else
@@ -1417,6 +1437,10 @@ if [ "$SHARE_FAIL" != "0" ]; then
 fi
 if [ "$RECT_OFFAPP" != "0" ]; then
   echo "SCREEN NOT IN FRONT: $RECT_OFFAPP screen(s) were checked while the app was not in front, so those pictures are of something else"
+  STATUS=1
+fi
+if [ "$FRAME_FAIL" != "0" ]; then
+  echo "FRAME CHECK FAILED: $FRAME_FAIL picture(s) are wrong in a way the text dump cannot show (frame-findings.txt)"
   STATUS=1
 fi
 if [ "$IMAGE_FAIL" != "0" ]; then
