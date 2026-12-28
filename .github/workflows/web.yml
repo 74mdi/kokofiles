@@ -47,3 +47,16 @@ jobs:
         run: bun test web/test
       - name: Build the web client
         run: bun run build
+
+      # The phone-width frame, kept with the run rather than described in a message. The
+      # toolbar's order is the app's at 360 and this is the picture that says so: the search
+      # with the view toggle attached, then the batch action at the left and the sort box at
+      # the right. a11y-audit.sh starts its own server and its own Chrome.
+      - name: Capture Files at 360
+        run: bash scripts/a11y-audit.sh / /tmp/web-files-360.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: web-files-360
+          path: /tmp/web-files-360.png
+          if-no-files-found: warn
