@@ -829,7 +829,7 @@ shoot_tabs() {
       # A large text file. The whole file used to be decoded and laid out in one Text and
       # nothing said it was long, which is the gap alpha.21 shipped with; the notice is the
       # promise, so the capture requires it and the run is red without it.
-      if scroll_to_label "server.log"; then
+      if scroll_to_label "server.log" 8; then
         sleep 4
         capture "${prefix}file-big-preview" "Showing the first"
         adb shell input keyevent 4 >/dev/null 2>&1 || true
@@ -838,7 +838,7 @@ shoot_tabs() {
         sweep_miss "could not open the large log in the viewer"
       fi
       # An empty file used to draw nothing at all, which reads as a load that failed.
-      if scroll_to_label "notes-empty.txt"; then
+      if scroll_to_label "notes-empty.txt" 8; then
         sleep 2
         capture "${prefix}file-empty-preview" "This file is empty"
         adb shell input keyevent 4 >/dev/null 2>&1 || true
