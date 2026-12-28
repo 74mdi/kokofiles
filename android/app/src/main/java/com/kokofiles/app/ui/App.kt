@@ -508,6 +508,7 @@ fun KFilesRoot(prefs: Prefs) {
                 }
                 }
             }
+            }
         }
         // Outside the Scaffold on purpose: the content area ends where the tab bar starts,
         // and a viewer inside it left the bar visible under a full-screen picture. Here it
