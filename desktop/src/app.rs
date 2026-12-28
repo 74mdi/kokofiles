@@ -9592,7 +9592,7 @@ fn apply_connect(
             name: device.name.clone().into(),
             detail: format!(
                 "{} · paired {}{}{}",
-                device.platform,
+                crate::format::platform_name(&device.platform),
                 crate::format::relative_time(device.created_at),
                 device
                     .last_seen_at

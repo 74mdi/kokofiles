@@ -221,3 +221,40 @@ pub fn absolute_url(base: &str, path: &str) -> String {
         path.trim_start_matches('/')
     )
 }
+
+/// The word a paired device is called on the Connect page. The server sends a bare
+/// lowercase platform, and the page printed it as sent: an iPhone row read "android",
+/// and a device that never said what it is read as nothing at all. The web's
+/// platformName() (web/src/views/connect.ts:7) is the rule - "ios" is the one word that
+/// is not simply capitalised, and an empty platform is a phone.
+pub fn platform_name(raw: &str) -> String {
+    let word = raw.trim().to_lowercase();
+    if word == "ios" {
+        return "iOS".to_string();
+    }
+    if word.is_empty() {
+        return "Phone".to_string();
+    }
+    let mut chars = word.chars();
+    match chars.next() {
+        Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
+        None => "Phone".to_string(),
+    }
+}
+
+#[cfg(test)]
+mod platform_tests {
+    use super::platform_name;
+
+    #[test]
+    fn a_platform_is_called_the_way_the_web_calls_it() {
+        assert_eq!(platform_name("android"), "Android");
+        assert_eq!(platform_name("ios"), "iOS");
+        assert_eq!(platform_name("  IOS "), "iOS");
+        assert_eq!(platform_name(""), "Phone");
+        assert_eq!(platform_name("   "), "Phone");
+        // The value that was on screen: an iPhone row that said "android" said it because
+        // nothing capitalised or translated what the server sent.
+        assert_ne!(platform_name("ios"), "ios");
+    }
+}
