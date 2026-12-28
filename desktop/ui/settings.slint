@@ -338,5 +338,6 @@ export component SettingsPage inherits Rectangle {
         if (State.load-error == "" && root.narrow) : SettingRowNarrow { title: "Empty trash"; hint: "Deletes everything in the trash for good."; Btn { text: "Empty trash"; width: 100%; danger: true; clicked => { Logic.empty-trash(); } } }
         if (!root.narrow) : SettingRow { title: "Sign out"; hint: "Ends this session. Paired devices keep their own tokens."; Btn { text: "Sign out"; clicked => { Logic.sign-out(); } } }
         if (root.narrow) : SettingRowNarrow { title: "Sign out"; hint: "Ends this session. Paired devices keep their own tokens."; Btn { text: "Sign out"; width: 100%; clicked => { Logic.sign-out(); } } }
+        }
     }
 }
