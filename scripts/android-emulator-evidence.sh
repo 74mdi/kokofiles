@@ -551,6 +551,16 @@ select_bar_shot() {
 # for that reason. Back closes the sheet; it is only pressed when the bar is missing.
 ensure_nav_bar() {
   local i
+  # Back is not a way back into the app: at the launcher it does nothing. A run that had
+  # left the app pressed Back three times, found no bar, and went on to photograph the
+  # home screen under five tab names. Ask which app is in front first and start ours when
+  # it is not, which is what capture() already does before it takes a picture.
+  if ! focused_is_app; then
+    echo "nav bar: the app is not in front, bringing it back"
+    adb shell am start -W -n "$PKG/com.kokofiles.app.MainActivity" >/dev/null 2>&1 || true
+    sleep 3
+    clear_anr || true
+  fi
   for i in 1 2 3; do
     adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
     adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
