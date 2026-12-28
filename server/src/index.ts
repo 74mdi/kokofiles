@@ -90,6 +90,18 @@ export async function startServer(overrides: StartOverrides = {}) {
   const url = `${cfg.server.tls ? "https" : "http"}://${cfg.server.host === "0.0.0.0" ? "127.0.0.1" : cfg.server.host}:${server.port}`;
   console.log(`[kfiles] listening on ${url} (pid ${process.pid})`);
   if (ftp) console.log(`[kfiles] ftp on ${cfg.ftp.host}:${cfg.ftp.port}`);
+  // Thumbnails are made lazily with ffmpeg, and a server without it answers 503 for every
+  // image, so every image row in the clients falls back to a type icon. That is a stated
+  // fact about the install, not something the owner should discover by noticing holes in a
+  // list, so it is said once here.
+  if (cfg.storage.thumbnails) {
+    const found = Bun.spawnSync([cfg.storage.ffmpeg, "-version"], { stdout: "ignore", stderr: "ignore" });
+    if (found.exitCode !== 0) {
+      console.log(`[kfiles] thumbnails off: ${cfg.storage.ffmpeg} not found, so images show a type icon instead of a preview`);
+    }
+  } else {
+    console.log("[kfiles] thumbnails off: storage.thumbnails is false in the config");
+  }
   return { server, app, cfg, dirs, db, ftp, jobs, url, shutdown };
 }
 
