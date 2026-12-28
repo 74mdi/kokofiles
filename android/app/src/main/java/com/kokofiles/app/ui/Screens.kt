@@ -33,6 +33,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -3182,8 +3183,14 @@ private fun FilePreview(file: FileDto, api: Api, prefs: Prefs, onDismiss: () -> 
         }
     }
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.fillMaxSize().background(t.bg).padding(t.space3.dp)) {
+    // decorFitsSystemWindows = false with the app's own background under the whole window:
+    // without it the viewer drew a light sheet inside a dark frame, with the status bar and
+    // the navigation bar as two grey bands (file-text-preview.png in run 52226604863).
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
+        Column(Modifier.fillMaxSize().background(t.bg).systemBarsPadding().padding(t.space3.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 KfFileName(file.name, modifier = Modifier.weight(1f))
                 KfIconBtn(
