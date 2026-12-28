@@ -52,7 +52,21 @@ png += chunk(b"IDAT", zlib.compress(bytes(raw), 9))
 png += chunk(b"IEND", b"")
 sys.stdout.buffer.write(png)
 PYIMG
-for f in design-notes.md budget-2026.csv receipt-0042.pdf photo-of-the-roof.jpg; do
+# The text viewer was only ever given a four-word file. A 5 MB log is the case that
+# made it read and lay out five million characters, and an empty file is the case it
+# drew nothing for; both are seeded so a run has to answer for them.
+python3 - > /tmp/server.log <<'PYLOG'
+import sys
+line = "2026-12-28T08:00:00Z INFO  backup  uploaded /storage/emulated/0/DCIM/Camera/IMG_0001.jpg 3.1 MB in 0.42s\n"
+n = 0
+buf = []
+while n < 5 * 1024 * 1024:
+    buf.append(line)
+    n += len(line)
+sys.stdout.write("".join(buf))
+PYLOG
+: > /tmp/notes-empty.txt
+for f in design-notes.md budget-2026.csv receipt-0042.pdf photo-of-the-roof.jpg server.log notes-empty.txt; do
   curl -s -b "$COOKIE" -X POST --data-binary "@/tmp/$f" "http://127.0.0.1:8787/api/files/raw?path=/&name=$f" >/dev/null
 done
 for d in Archive Receipts; do
@@ -766,6 +780,26 @@ shoot_tabs() {
         sleep 1
       else
         echo "could not open the image's sheet"
+      fi
+      # A large text file. The whole file used to be decoded and laid out in one Text and
+      # nothing said it was long, which is the gap alpha.21 shipped with; the notice is the
+      # promise, so the capture requires it and the run is red without it.
+      if scroll_to_label "server.log"; then
+        sleep 4
+        capture "${prefix}file-big-preview" "Showing the first"
+        adb shell input keyevent 4 >/dev/null 2>&1 || true
+        sleep 1
+      else
+        sweep_miss "could not open the large log in the viewer"
+      fi
+      # An empty file used to draw nothing at all, which reads as a load that failed.
+      if scroll_to_label "notes-empty.txt"; then
+        sleep 2
+        capture "${prefix}file-empty-preview" "This file is empty"
+        adb shell input keyevent 4 >/dev/null 2>&1 || true
+        sleep 1
+      else
+        sweep_miss "could not open the empty file in the viewer"
       fi
       select_bar_shot "${prefix}selection"
       if tap_desc "Switch to grid"; then
