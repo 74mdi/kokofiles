@@ -231,8 +231,24 @@ PYANR
 
 # Which app has the foreground. A capture of the launcher under a screen's name is a
 # claim that screen was photographed, so the app has to be in front before one is taken.
+# What the last look found, so a failure can say who had the focus instead of only that
+# the app did not.
+LAST_FOCUS=""
 focused_is_app() {
-  adb shell dumpsys window 2>/dev/null | grep -m1 "mCurrentFocus" | grep -q "$PKG"
+  local i line
+  # A window change is not instantaneous: while a sheet is being added the first
+  # mCurrentFocus line is null, and one dump taken then said the app was not in front
+  # when the sort sheet it had just opened was the app. Six looks over three seconds,
+  # the same patience wait_text already gives a screen that is still drawing.
+  for i in 1 2 3 4 5 6; do
+    line=$(adb shell dumpsys window 2>/dev/null | grep -m1 "mCurrentFocus")
+    LAST_FOCUS=${line:-"(no mCurrentFocus line in dumpsys window)"}
+    case "$LAST_FOCUS" in
+      *"$PKG"*) return 0 ;;
+    esac
+    sleep 0.5
+  done
+  return 1
 }
 
 # A screenshot is only written under its real name when the screen it is meant to
@@ -259,7 +275,7 @@ rect_check() {
   # screen fail with nine findings that were all about a different screen.
   local must=${3:-}
   if ! focused_is_app; then
-    echo "RECT UNREACHED [$name] the app is not in front, so this is not a picture of $name"
+    echo "RECT UNREACHED [$name] the app is not in front ($LAST_FOCUS), so this is not a picture of $name"
     RECT_OFFAPP=$((RECT_OFFAPP + 1))
     return 1
   fi
@@ -576,7 +592,7 @@ ensure_nav_bar() {
   # home screen under five tab names. Ask which app is in front first and start ours when
   # it is not, which is what capture() already does before it takes a picture.
   if ! focused_is_app; then
-    echo "nav bar: the app is not in front, bringing it back"
+    echo "nav bar: the app is not in front ($LAST_FOCUS), bringing it back"
     adb shell am start -W -n "$PKG/com.kokofiles.app.MainActivity" >/dev/null 2>&1 || true
     sleep 3
     clear_anr || true
