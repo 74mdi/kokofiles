@@ -12434,7 +12434,11 @@ mod layout_tests {
             r("RowIcon", 264.0, 466.0, 16.0, 44.0),
             r("RowIcon", 264.0, 510.0, 16.0, 44.0),
         ];
-        assert!(column_problems(&rects).is_empty(), "{:?}", column_problems(&rects));
+        assert!(
+            column_problems(&rects).is_empty(),
+            "{:?}",
+            column_problems(&rects)
+        );
 
         // Two rows in one card whose icons really did move are still a problem.
         rects.push(card(252.0, 554.0, 996.0, 88.0));
@@ -12442,8 +12446,14 @@ mod layout_tests {
         rects.push(r("RowIcon", 320.0, 598.0, 16.0, 44.0));
         let problems = column_problems(&rects);
         assert_eq!(problems.len(), 1, "{problems:?}");
-        assert!(problems[0].contains("in the card at 252,554"), "{problems:?}");
-        assert!(problems[0].contains("x 300 on one row and 320"), "{problems:?}");
+        assert!(
+            problems[0].contains("in the card at 252,554"),
+            "{problems:?}"
+        );
+        assert!(
+            problems[0].contains("x 300 on one row and 320"),
+            "{problems:?}"
+        );
 
         // Two cards, each holding its own row: one table per card.
         let two_cards = vec![
@@ -12452,7 +12462,11 @@ mod layout_tests {
             card(700.0, 100.0, 400.0, 44.0),
             r("RowIcon", 712.0, 100.0, 16.0, 44.0),
         ];
-        assert!(column_problems(&two_cards).is_empty(), "{:?}", column_problems(&two_cards));
+        assert!(
+            column_problems(&two_cards).is_empty(),
+            "{:?}",
+            column_problems(&two_cards)
+        );
     }
 
     /// A page is its own render, so the same button at a different x on another page is
