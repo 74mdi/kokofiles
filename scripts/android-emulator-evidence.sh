@@ -391,11 +391,6 @@ rect_check() {
   # list: a Files screen does not carry Settings' rows, and demanding them made every
   # screen fail with nine findings that were all about a different screen.
   local must=${3:-}
-  if ! focused_is_app; then
-    echo "RECT UNREACHED [$name] the app is not in front ($LAST_FOCUS), so this is not a picture of $name"
-    RECT_OFFAPP=$((RECT_OFFAPP + 1))
-    return 1
-  fi
   adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
   adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-$name.xml" || true
@@ -407,6 +402,17 @@ rect_check() {
     echo "RECT SKIPPED [$name] the dump came back empty"
     RECT_SKIPPED=$((RECT_SKIPPED + 1))
     return 0
+  fi
+  # Which app this is, read off the dump itself: every node carries the package of the window
+  # it belongs to, so the artifact answers for itself. It used to ask dumpsys for the focus
+  # first, and the window manager lags: run 52310170456 came back with 21 screens "not in
+  # front" and every frame of it was the app, which is a run of evidence thrown away on the
+  # strength of a second query. The picture and the dump are the same moment; the focus line
+  # is not.
+  if ! bash scripts/android-dump-is-app.sh "$OUT/ui-$name.xml" "$PKG"; then
+    echo "RECT UNREACHED [$name] the dump came from $(bash scripts/android-dump-is-app.sh --names "$OUT/ui-$name.xml" | head -3 | tr '\n' ' '), not from $PKG"
+    RECT_OFFAPP=$((RECT_OFFAPP + 1))
+    return 1
   fi
   # What the dump cannot see: a word Compose drew clipped or ellipsised. The dump reports
   # the string the app was given ("Connect") even when the pixels show "Conne…", so the
@@ -468,10 +474,10 @@ capture() {
     # found them and the frame that keeps them, and a picture of the launcher under a
     # screen's name is the one thing this harness exists to stop. This is also the check
     # that a run full of "not in front" cannot report as verified captures.
-    if ! focused_is_app; then
+    if ! bash scripts/android-dump-is-app.sh "$OUT/ui-wait.xml" "$PKG"; then
       adb exec-out screencap -p > "$OUT/$name-unverified.png"
       CAPTURES_UNVERIFIED="${CAPTURES_UNVERIFIED}${CAPTURES_UNVERIFIED:+, }$name"
-      echo "UNVERIFIED $name: the screen showed [$want] but the app was not in front ($LAST_FOCUS), kept as $name-unverified.png"
+      echo "UNVERIFIED $name: the screen showed [$want] but the dump came from $(bash scripts/android-dump-is-app.sh --names "$OUT/ui-wait.xml" | head -3 | tr '\n' ' '), kept as $name-unverified.png"
       return 1
     fi
     sleep 1

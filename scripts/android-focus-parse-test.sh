@@ -72,8 +72,37 @@ WINDOW MANAGER DISPLAY CONTENTS (dumpsys window displays)
 DUMP
 check "an ordinary dump still names the app" yes "$TMP/plain.txt"
 
+# The other half of "is this a picture of the app": the dump's own package. It has to say
+# yes for a dump of the app and no for a dump of the launcher, or a run full of real frames
+# is thrown away as "not in front" - which happened on 2026-12-28 (run 52310170456, 21
+# screens, every frame of them the app).
+cat > "$TMP/app-dump.xml" <<'DUMP'
+<?xml version='1.0' encoding='UTF-8' standalone='yes' ?><hierarchy rotation="0"><node index="0" text="" resource-id="" class="android.widget.FrameLayout" package="com.kokofiles.app.debug" content-desc="" bounds="[0,0][1080,2400]"><node index="0" text="Files" resource-id="" class="android.widget.TextView" package="com.kokofiles.app.debug" content-desc="" bounds="[40,180][260,260]" /></node></hierarchy>
+DUMP
+cat > "$TMP/launcher-dump.xml" <<'DUMP'
+<?xml version='1.0' encoding='UTF-8' standalone='yes' ?><hierarchy rotation="0"><node index="0" text="" resource-id="" class="android.widget.FrameLayout" package="com.google.android.apps.nexuslauncher" content-desc="" bounds="[0,0][1080,2400]"><node index="0" text="Search" resource-id="" class="android.widget.TextView" package="com.google.android.apps.nexuslauncher" content-desc="" bounds="[40,180][260,260]" /></node></hierarchy>
+DUMP
+if bash scripts/android-dump-is-app.sh "$TMP/app-dump.xml" com.kokofiles.app.debug; then
+  echo "dump package test ok: a dump of the app is the app"
+else
+  echo "DUMP PACKAGE TEST FAILED: a dump of the app was not recognised"
+  FAILED=$((FAILED + 1))
+fi
+if bash scripts/android-dump-is-app.sh "$TMP/launcher-dump.xml" com.kokofiles.app.debug; then
+  echo "DUMP PACKAGE TEST FAILED: a launcher dump was called the app"
+  FAILED=$((FAILED + 1))
+else
+  echo "dump package test ok: a launcher dump is not the app"
+fi
+if [ "$(bash scripts/android-dump-is-app.sh --names "$TMP/launcher-dump.xml")" = "com.google.android.apps.nexuslauncher" ]; then
+  echo "dump package test ok: the failure can name what it found instead"
+else
+  echo "DUMP PACKAGE TEST FAILED: --names did not report the launcher"
+  FAILED=$((FAILED + 1))
+fi
+
 if [ "$FAILED" != "0" ]; then
-  echo "FOCUS PARSE TEST FAILED: $FAILED of 3"
+  echo "FOCUS PARSE TEST FAILED: $FAILED failure(s)"
   exit 1
 fi
-echo "focus parse test passed: 3 of 3"
+echo "focus parse test passed: 3 of 3 dumps, 3 of 3 packages"
