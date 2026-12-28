@@ -252,6 +252,9 @@ struct Ctx {
     /// Previews by file id, so a rebuilt row model (a selection, a sort) does not ask
     /// the server again for a picture it already has.
     previews: Mutex<HashMap<String, Preview>>,
+    /// When the pairing code on screen stops working, so the line under it can keep
+    /// telling the truth as the minutes go by. Zero when no code has been made.
+    pair_expires: Mutex<i64>,
 }
 
 /// "1 file", "3 files": the count and the noun agree, the way the web client's
@@ -809,6 +812,7 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
         )),
         picker_picks: Mutex::new(Vec::new()),
         previews: Mutex::new(HashMap::new()),
+        pair_expires: Mutex::new(0),
     });
 
     let ui = AppWindow::new()?;
@@ -9635,7 +9639,7 @@ fn apply_loaded(ui: &AppWindow, ctx: &Arc<Ctx>, loaded: Loaded) {
         }
         Loaded::Connect(qr, devices, fingerprint, me) => {
             apply_me(ui, ctx, &me);
-            apply_connect(ui, &qr, &devices, &fingerprint);
+            apply_connect(ui, ctx, &qr, &devices, &fingerprint);
         }
         Loaded::Trash(trash, me) => {
             apply_me(ui, ctx, &me);
@@ -11478,6 +11482,29 @@ fn wire_rest(ui: &AppWindow, ctx: &Arc<Ctx>) {
     let logic = ui.global::<Logic>();
 
     {
+        // The pairing code lives five minutes and the card says how much of that is left.
+        // The web counts down every second (web/src/views/connect.ts:56); this client wrote
+        // the sentence once, so at the fourth minute it still claimed five, and after the
+        // fifth it claimed five with a code the server had already thrown away. One tick a
+        // second, and it only writes when a code exists.
+        let ui = ui.clone_strong();
+        let ctx = ctx.clone();
+        let timer = slint::Timer::default();
+        timer.start(
+            slint::TimerMode::Repeated,
+            std::time::Duration::from_millis(1000),
+            move || {
+                let at = *ctx.pair_expires.lock().expect("state");
+                if at > 0 {
+                    ui.global::<State>()
+                        .set_pair_expiry(pair_expiry_line(at).into());
+                }
+            },
+        );
+        std::mem::forget(timer);
+    }
+
+    {
         let ui = ui.clone_strong();
         let ctx = ctx.clone();
         logic.on_new_pair_code(move || {
@@ -11499,7 +11526,7 @@ fn wire_rest(ui: &AppWindow, ctx: &Arc<Ctx>) {
                         Ok(qr) => {
                             let fingerprint = ui.global::<State>().get_fingerprint().to_string();
                             let devices: Vec<Device> = Vec::new();
-                            apply_connect(ui, &qr, &devices, &fingerprint);
+                            apply_connect(ui, &ctx2, &qr, &devices, &fingerprint);
                             load_view(ui, &ctx2);
                         }
                         Err(err) => toast(ui, &ctx2, &human_detail(&err), true),
