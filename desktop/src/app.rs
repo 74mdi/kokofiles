@@ -11463,6 +11463,36 @@ fn wire_actions(ui: &AppWindow, ctx: &Arc<Ctx>) {
         });
     }
     {
+        // The web's Show curl sheet, for a token that already exists: the secret is gone,
+        // so the curl says "…the token you saved…" where the secret goes, exactly as the
+        // web does (webhooks.ts:114-122). This is the token's own curl, not a guess at it:
+        // the model carried it and nothing drew it.
+        let ui = ui.clone_strong();
+        logic.on_token_curl(move |index| {
+            let tokens: Vec<crate::TokenItem> = ui.global::<State>().get_tokens().iter().collect();
+            let Some(token) = tokens.get(index.max(0) as usize) else {
+                return;
+            };
+            let base = ui.global::<State>().get_server().to_string();
+            let curl = token
+                .curl
+                .to_string()
+                .replace("$KFILES_URL", &base)
+                .replace("<token>", "\u{2026}the token you saved\u{2026}");
+            let title = format!("{} \u{00b7} curl", token.name);
+            ui.global::<State>().set_token_curl(curl.into());
+            open_form(
+                &ui,
+                crate::SheetKind::TokenMade,
+                &title,
+                "The token itself is only shown once, when you create it. Use the copy from then.",
+                "Done",
+                false,
+                Vec::new(),
+            );
+        });
+    }
+    {
         let ui = ui.clone_strong();
         let ctx = ctx.clone();
         logic.on_token_log(move |index| {
