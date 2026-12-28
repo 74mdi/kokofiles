@@ -9258,6 +9258,12 @@ fn capture(
                     state.set_sheet_message("".into());
                     state.set_sheet_primary("Done".into());
                     state.set_sheet_danger(false);
+                    state.set_details_hash(
+                        row.as_ref()
+                            .map(|r| r.sha256.to_string())
+                            .unwrap_or_default()
+                            .into(),
+                    );
                     state.set_details(ModelRc::new(VecModel::from(details)));
                 }
                 n if n == views.len() + 6 => {
@@ -9908,8 +9914,9 @@ fn open_form(
 /// One detail-row list serves every sheet, so opening a sheet that has none of its own
 /// has to empty it: the picker was drawing the last file's details above its listing.
 fn clear_details(ui: &AppWindow) {
-    ui.global::<State>()
-        .set_details(ModelRc::new(VecModel::from(Vec::<crate::DetailRow>::new())));
+    let state = ui.global::<State>();
+    state.set_details(ModelRc::new(VecModel::from(Vec::<crate::DetailRow>::new())));
+    state.set_details_hash("".into());
 }
 
 /// Forms share one field list, so opening a sheet that has no fields of its own has
@@ -11006,6 +11013,7 @@ fn wire_more(ui: &AppWindow, ctx: &Arc<Ctx>) {
             state.set_sheet_message("".into());
             state.set_sheet_primary("Done".into());
             state.set_sheet_danger(false);
+            state.set_details_hash(row.sha256.clone());
             state.set_details(ModelRc::new(VecModel::from(details)));
         });
     }

@@ -495,7 +495,13 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
           h("span", { class: "kf-mono break-all" }, v),
         ),
       )),
-      actions: [{ label: "Done", primary: true, onClick: () => {} }],
+      // The sheet draws the hash across two lines so it fits; the button copies it as
+      // the server gave it, because a value you have to select by hand out of a wrapped
+      // block is a value you cannot use.
+      actions: [
+        { label: "Copy sha256", onClick: async () => { await copyAndSay(file.sha256, "sha256 copied"); } },
+        { label: "Done", primary: true, onClick: () => {} },
+      ],
     });
   }
 

@@ -593,6 +593,13 @@ export component SheetOverlay inherits Rectangle {
                     text: "Copy link";
                     clicked => { Logic.copy-link(State.preview-link); }
                 }
+                // A hash the sheet draws across two lines is one a person has to select
+                // by hand to use. The web's details sheet gets the same button.
+                if (State.sheet == SheetKind.details && State.details-hash != "") : Btn {
+                    horizontal-stretch: 0;
+                    text: "Copy sha256";
+                    clicked => { Logic.copy-text(State.details-hash); }
+                }
                 Btn {
                     // A move sheet walks the typed path before it moves anything, which
                     // is one round trip per folder. On a slow link that wait is visible

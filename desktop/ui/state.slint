@@ -352,6 +352,9 @@ export global State {
     // The curl for a token that was just made, secret and all. Empty for every other
     // sheet.
     in-out property <string> token-curl: "";
+    // The file's sha256 as the server gave it, without the line break the sheet draws
+    // it with, so "Copy sha256" copies a hash and not a paragraph.
+    in-out property <string> details-hash: "";
     in-out property <bool> preview-password: false;
 
     // Toast
