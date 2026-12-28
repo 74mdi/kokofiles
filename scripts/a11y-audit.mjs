@@ -29,6 +29,35 @@ if (cookie && cookie !== "-") {
 await send("Page.navigate", { url });
 await new Promise((r) => setTimeout(r, 2200));
 
+// Two optional states, because the frame this prints is evidence for a screen and not only
+// for the page as it loads: GRID=1 clicks the view toggle, SCROLL_TEXT brings the card whose
+// text contains that string into the middle of the viewport. Without them this measures the
+// list, which is what it did before.
+const GRID = process.env.GRID === "1";
+const SCROLL_TEXT = process.env.SCROLL_TEXT || "";
+if (GRID) {
+  const clicked = await send("Runtime.evaluate", {
+    expression: `(() => { const b = document.querySelector('[aria-label="Switch to grid"]'); if (b) { b.click(); return true; } return false; })()`,
+    returnByValue: true,
+  });
+  console.log(`grid toggle: ${clicked?.result?.value ? "clicked" : "NOT FOUND"}`);
+  await new Promise((r) => setTimeout(r, 1200));
+}
+if (SCROLL_TEXT) {
+  const scrolled = await send("Runtime.evaluate", {
+    expression: `(() => {
+      const t = ${JSON.stringify(SCROLL_TEXT)};
+      const card = [...document.querySelectorAll('.kf-grid-card')].find((e) => e.textContent.includes(t));
+      if (!card) return "not found";
+      card.scrollIntoView({ block: "center" });
+      return "scrolled";
+    })()`,
+    returnByValue: true,
+  });
+  console.log(`scroll to ${SCROLL_TEXT}: ${scrolled?.result?.value}`);
+  await new Promise((r) => setTimeout(r, 700));
+}
+
 const expr = `(() => {
   const out = { width: innerWidth, height: innerHeight, total: 0, unnamed: [], small: [], noFocus: [], sample: [] };
   const sel = 'a[href], button, input, select, textarea, [role="button"], [role="tab"], [tabindex]:not([tabindex="-1"])';
