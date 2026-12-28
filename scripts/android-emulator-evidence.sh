@@ -1670,9 +1670,9 @@ missing_numbers = [k for k in NUMBERS_REQUIRED if not numbers.get(k, "").isdigit
 if missing_numbers:
     bad.append("the scale test left no numbers behind (missing or not a number: " + ", ".join(missing_numbers) + ")")
 if bad:
-    print("TEST GATE FAILED: " + "; ".join(bad))
+    print("UNIT TESTS FAILED: " + "; ".join(bad))
     sys.exit(1)
-print("TEST GATE PASSED")
+print("UNIT TESTS PASSED")
 PY
 GATE=$?
 [ $GATE -ne 0 ] && STATUS=1
