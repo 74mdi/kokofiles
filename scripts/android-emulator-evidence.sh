@@ -220,7 +220,12 @@ wait_text() {
 # under three Trove names because of it, which read as three missing screens. The
 # dialog's own buttons are the way out.
 clear_anr() {
-  adb shell dumpsys window 2>/dev/null | grep -q "Application Not Responding" || return 1
+  # The dialog is a live window, so it is named in the live section. The dump's LAST ANR
+  # history also carries the words, and matching those made this function try to dismiss a
+  # dialog that was not there for the rest of every run that had one ANR.
+  adb shell dumpsys window 2>/dev/null \
+    | bash scripts/android-focus-lines.sh section \
+    | grep -q "Application Not Responding" || return 1
   local label xy
   for label in "Wait" "Close app"; do
     adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
@@ -264,8 +269,12 @@ focused_is_app() {
   # (run 52210779235), so a check that only read mCurrentFocus said the app had gone when
   # its own menu was the thing in front. mFocusedApp names the app either way. Six looks
   # over three seconds, the same patience wait_text gives a screen that is still drawing.
+  # The dump opens with the last ANR's own focus lines, and reading those made the
+  # launcher the answer for the rest of a run: 51 screens were called not in front while
+  # the frames were the app (run 52258916119). Only the live section is read here, and
+  # scripts/android-focus-parse-test.sh proves the reader says both yes and no.
   for i in 1 2 3 4 5 6; do
-    dump=$(adb shell dumpsys window 2>/dev/null)
+    dump=$(adb shell dumpsys window 2>/dev/null | bash scripts/android-focus-lines.sh)
     line=$(printf '%s\n' "$dump" | grep -m1 "mCurrentFocus")
     app=$(printf '%s\n' "$dump" | grep -m1 "mFocusedApp")
     LAST_FOCUS="${line:-no mCurrentFocus line}/${app:-no mFocusedApp line}"
@@ -392,6 +401,16 @@ capture() {
     clear_anr || true
   fi
   if wait_text "$want" 15; then
+    # The words were there, but the app can lose the foreground between the dump that
+    # found them and the frame that keeps them, and a picture of the launcher under a
+    # screen's name is the one thing this harness exists to stop. This is also the check
+    # that a run full of "not in front" cannot report as verified captures.
+    if ! focused_is_app; then
+      adb exec-out screencap -p > "$OUT/$name-unverified.png"
+      CAPTURES_UNVERIFIED="${CAPTURES_UNVERIFIED}${CAPTURES_UNVERIFIED:+, }$name"
+      echo "UNVERIFIED $name: the screen showed [$want] but the app was not in front ($LAST_FOCUS), kept as $name-unverified.png"
+      return 1
+    fi
     sleep 1
     adb exec-out screencap -p > "$OUT/$name.png"
     CAPTURES_OK=$((CAPTURES_OK + 1))

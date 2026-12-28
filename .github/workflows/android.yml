@@ -47,6 +47,12 @@ jobs:
       - name: Prove the frame check
         run: bash scripts/android-frame-check-test.sh
 
+      # And the focus reader, which decides whether a capture is a picture of this app at
+      # all. It has to be able to say both yes and no, and the ANR history at the top of a
+      # window dump is the case that fooled it.
+      - name: Prove the focus reader
+        run: bash scripts/android-focus-parse-test.sh
+
       - name: Report the unit tests
         if: always()
         run: |

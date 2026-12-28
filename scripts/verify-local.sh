@@ -229,6 +229,10 @@ check_login_rate_limit() {
 # The pixel check is proven against two real frames whose answer is known, so the check
 # itself cannot rot into one that passes everything.
 run "frame check proven on known-good and known-bad frames" bash scripts/android-frame-check-test.sh
+# The focus reader decides whether a capture is a picture of the app, and it read the last
+# ANR's history as the present: 51 screens were called not in front while the frames were
+# the app. Proven here on dumps whose answer is known, in both directions.
+run "focus reader proven on an ANR history and a live screen" bash scripts/android-focus-parse-test.sh
 run "typecheck" check_typecheck
 run "server tests" check_tests
 run "web build and bundle budget" check_build
