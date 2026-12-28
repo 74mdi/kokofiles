@@ -20,6 +20,14 @@ KFILES_SERVER_DATA_DIR="$DATA" KFILES_PASSWORD=benchpass KFILES_SERVER_PORT=8787
 SERVER=$!
 for i in $(seq 1 40); do curl -sf -o /dev/null http://127.0.0.1:8787/api/health && break; sleep 1; done
 curl -sf http://127.0.0.1:8787/api/health && echo " <- the emulator reaches this at 10.0.2.2:8787"
+# The evidence server makes thumbnails with ffmpeg. Without it every image answers 503, and
+# a 503 on a good image is indistinguishable from a 503 on a broken one - the probe would be
+# measuring the missing tool, not the app, and could not prove anything either way. So the
+# run stops here instead of producing numbers that mean nothing.
+if ! command -v ffmpeg >/dev/null 2>&1; then
+  echo "FFMPEG MISSING: the thumbnail path cannot be measured on this machine, stopping before any capture"
+  exit 1
+fi
 
 seed_server() {
 # a little content, so the app's screens show files and folders
@@ -961,6 +969,22 @@ shoot_tabs() {
       if scroll_until_desc "More about photo-of-the-roof-broken.jpg" 8; then
         sleep 1
         capture "${prefix}files-image-rows" "photo-of-the-roof-broken.jpg"
+        # The filename is the one string every screen about this file carries, so on its own
+        # it proves nothing: run 52363197535 photographed the row's facts sheet and passed,
+        # because the sheet's title is the same name. What only the list has is both rows,
+        # and what only the sheet has is its own words. Absence is the half of the assertion
+        # that catches the wrong screen.
+        if [ -f "$OUT/ui-${prefix}files-image-rows.xml" ]; then
+          for want in photo-of-the-roof.jpg photo-of-the-roof-broken.jpg; do
+            grep -qF "$want" "$OUT/ui-${prefix}files-image-rows.xml" \
+              || sweep_miss "files-image-rows: $want is not in the frame"
+          done
+          for wrong in "Move to trash" "sha256"; do
+            if grep -qF "$wrong" "$OUT/ui-${prefix}files-image-rows.xml"; then
+              sweep_miss "files-image-rows shows a facts sheet (it carries \"$wrong\"), not the list"
+            fi
+          done
+        fi
       else
         sweep_miss "could not bring the two image rows into view"
       fi
