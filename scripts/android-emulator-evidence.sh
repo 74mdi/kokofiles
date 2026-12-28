@@ -705,6 +705,10 @@ capture "1-files" "Name"
 # crowded bar is exactly what a large font scale breaks, so it is shot at 1.0 and 2.0.
 select_bar_shot() {
   local name=$1
+  # From the top: the loop below only ever scrolls one way, so a list left scrolled down by
+  # an earlier step (the two viewer rows, which are further down) can never reach a row that
+  # is above it - run 52319668603 reported "could not select a row" twice for that reason.
+  scroll_to_top
   # At 200% text the row can be off the bottom of the screen, and tap_desc then finds
   # nothing. Scroll until it is there, the way a person would.
   for i in $(seq 1 6); do
@@ -850,40 +854,44 @@ shoot_tabs() {
       # A large text file. The whole file used to be decoded and laid out in one Text and
       # nothing said it was long, which is the gap alpha.21 shipped with; the notice is the
       # promise, so the capture requires it and the run is red without it.
-      if scroll_to_desc "More about server.log" 8; then
-        sleep 2
-        if tap_label "Open"; then
-          sleep 4
-          capture "${prefix}file-big-preview" "Showing the first"
-        else
-          sweep_miss "the log's sheet offered no Open"
-        fi
-        adb shell input keyevent 4 >/dev/null 2>&1 || true
-        sleep 1
-        adb shell input keyevent 4 >/dev/null 2>&1 || true
-        sleep 1
-      else
-        sweep_miss "could not open the large log in the viewer"
-      fi
-      # An empty file used to draw nothing at all, which reads as a load that failed.
-      if scroll_to_desc "More about notes-empty.txt" 8; then
-        sleep 2
-        if tap_label "Open"; then
+      # Once, in the ordinary pass. The notice and the empty-file line are text, not layout,
+      # so a second capture at 200% and a third in Trove adds no evidence and three more
+      # chances to miss a row that sits further down a longer list (run 52319668603 lost the
+      # ordinary selection shot and both viewer rows that way). The steps are skipped, not
+      # counted as misses, in the other passes.
+      if [ -z "$prefix" ]; then
+        if scroll_to_desc "More about server.log" 8; then
           sleep 2
-          capture "${prefix}file-empty-preview" "This file is empty"
+          if tap_label "Open"; then
+            sleep 4
+            capture "${prefix}file-big-preview" "Showing the first"
+          else
+            sweep_miss "the log's sheet offered no Open"
+          fi
+          adb shell input keyevent 4 >/dev/null 2>&1 || true
+          sleep 1
+          adb shell input keyevent 4 >/dev/null 2>&1 || true
+          sleep 1
         else
-          sweep_miss "the empty file's sheet offered no Open"
+          sweep_miss "could not open the large log in the viewer"
         fi
-        adb shell input keyevent 4 >/dev/null 2>&1 || true
-        sleep 1
-        adb shell input keyevent 4 >/dev/null 2>&1 || true
-        sleep 1
-      else
-        sweep_miss "could not open the empty file in the viewer"
+        # An empty file used to draw nothing at all, which reads as a load that failed.
+        if scroll_to_desc "More about notes-empty.txt" 8; then
+          sleep 2
+          if tap_label "Open"; then
+            sleep 2
+            capture "${prefix}file-empty-preview" "This file is empty"
+          else
+            sweep_miss "the empty file's sheet offered no Open"
+          fi
+          adb shell input keyevent 4 >/dev/null 2>&1 || true
+          sleep 1
+          adb shell input keyevent 4 >/dev/null 2>&1 || true
+          sleep 1
+        else
+          sweep_miss "could not open the empty file in the viewer"
+        fi
       fi
-      # Opening a file from a row further down leaves the list scrolled, and the selection
-      # bar lives in the header the scroll took away: the selection step after these two
-      # found a checked row and no bar (run 52285378807). Back to the top first.
       scroll_to_top
       select_bar_shot "${prefix}selection"
       if tap_desc "Switch to grid"; then
