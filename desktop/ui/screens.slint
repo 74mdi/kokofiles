@@ -285,7 +285,15 @@ export component SharesPage inherits Rectangle {
                                 // which reads as a banner for the whole row rather than a
                                 // fact about that link. Same rule as the revoked badge on
                                 // the devices page.
-                                if (share.password) : Badge { text: "password"; horizontal-stretch: 0; }
+                                // The conditional generates an element of its own, and that
+                                // element is what takes the slack an elided name leaves - so
+                                // the stretch has to sit on it, not on the badge inside it.
+                                // 0.1.52 put horizontal-stretch: 0 on the badge itself and the
+                                // row did not change by a single pixel.
+                                if (share.password) : HorizontalLayout {
+                                    horizontal-stretch: 0;
+                                    Badge { text: "password"; }
+                                }
                             }
                             MonoText { text: share.url; font-size: 11px; overflow: elide; }
                             // The expiry and the download count have their own columns
