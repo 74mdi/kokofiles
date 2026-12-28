@@ -399,10 +399,16 @@ export component WebhooksPage inherits Rectangle {
                                 }
                             }
                         }
-                        if (!Theme.compact-table) : MonoText { text: token.path; width: 120px; horizontal-alignment: right; }
+                        if (!Theme.compact-table) : MonoText { text: token.path; width: 120px; horizontal-alignment: right; horizontal-stretch: 0; }
                         // A narrow token row has never shown its actions; the row keeps its
                         // line and the actions come back when the window is wide enough.
+                        //
+                        // Stretch 0: Slint's default stretch is f32::MAX, so a child that
+                        // says nothing absorbs as much of the spare width as one that asks
+                        // for 1 - and the text column, which asked for 1, got none of it.
+                        // The spare width belongs to the text; these keep their own size.
                         if (!Theme.compact-table) : RowActions {
+                            horizontal-stretch: 0;
                             actions: [{ text: "Log", danger: false }, { text: token.enabled ? "Pause" : "Resume", danger: false }, { text: "Delete", danger: true }];
                             chosen(action) => {
                                 if (action == 0) { Logic.token-log(index); }
@@ -807,8 +813,9 @@ export component TrashPage inherits Rectangle {
                             // this a phone-sized window never said when it was deleted.
                             MonoText { text: item.detail; font-size: 11px; }
                         }
-                        if (!Theme.compact-table) : MonoText { text: item.deleted; width: 110px; horizontal-alignment: right; }
+                        if (!Theme.compact-table) : MonoText { text: item.deleted; width: 110px; horizontal-alignment: right; horizontal-stretch: 0; }
                         RowActions {
+                            horizontal-stretch: 0;
                             actions: [{ text: "Restore", danger: false }, { text: "Delete", danger: true }];
                             chosen(action) => {
                                 if (action == 0) { Logic.restore-item(index); }
