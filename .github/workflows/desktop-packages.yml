@@ -405,9 +405,19 @@ jobs:
           # mismatch and held a complete release back. Set equality is also the stronger
           # check - it catches a line naming a file that is not attached, and an attached
           # file no line names, which a count cannot see.
-          attached=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets -q '.assets[].name' | sort)
+          # The sums file is an asset and does not name itself, so it is excluded from the
+          # comparison and checked for on its own. This is the second wrong version of this
+          # check: the first counted, and could never match; this one compared the whole
+          # asset list, and the sums file was the one name on one side only. The comparison
+          # below was run against a real release's asset list and its sums before it was
+          # committed, and matches exactly.
+          attached=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets -q '.assets[].name' | grep -vx 'SHA256SUMS' | sort)
           named=$(awk '{print $2}' dist/SHA256SUMS | sed 's/^\*//' | sort)
-          echo "draft holds $(echo "$attached" | wc -l) asset(s); SHA256SUMS names $(echo "$named" | wc -l) file(s)"
+          echo "draft holds $(echo "$attached" | wc -l) package(s); SHA256SUMS names $(echo "$named" | wc -l) file(s)"
+          if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets -q '.assets[].name' | grep -qx 'SHA256SUMS'; then
+            echo "the draft has no SHA256SUMS: not publishing" >&2
+            exit 1
+          fi
           if [ "$attached" != "$named" ]; then
             echo "the draft's assets and SHA256SUMS do not name the same files: not publishing" >&2
             echo "only in the draft:" >&2; comm -23 <(echo "$attached") <(echo "$named") >&2
