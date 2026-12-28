@@ -247,12 +247,22 @@ CAPTURES_UNVERIFIED=""
 RECT_FAIL=0
 RECT_CHECKED=0
 RECT_SKIPPED=0
+# A picture taken while the app is not in front is a picture of something else, and the
+# rectangle check cannot tell: there is no bar to find and no label to require, so it
+# passed five tab screens the run had left the app for. Counted on its own, because it is
+# a different claim from a clipped word.
+RECT_OFFAPP=0
 rect_check() {
   local name=$1 size w h
   # The third argument is what this screen is required to carry, not the whole label
   # list: a Files screen does not carry Settings' rows, and demanding them made every
   # screen fail with nine findings that were all about a different screen.
   local must=${3:-}
+  if ! focused_is_app; then
+    echo "RECT UNREACHED [$name] the app is not in front, so this is not a picture of $name"
+    RECT_OFFAPP=$((RECT_OFFAPP + 1))
+    return 1
+  fi
   adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
   adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-$name.xml" || true
@@ -1296,7 +1306,7 @@ if [ -f "$OUT/wrong-code-skipped" ]; then
   echo "PAIRING MESSAGE SKIPPED: the wrong-code message was never tested, so there is no evidence for it"
   STATUS=1
 fi
-echo "TEXT SWEEP checked=$RECT_CHECKED skipped=$RECT_SKIPPED failed=$RECT_FAIL unreached=$SWEEP_FAIL"
+echo "TEXT SWEEP checked=$RECT_CHECKED skipped=$RECT_SKIPPED failed=$RECT_FAIL unreached=$SWEEP_FAIL not-in-front=$RECT_OFFAPP"
 if [ "$RECT_FAIL" != "0" ]; then
   echo "TEXT SWEEP FAILED: $RECT_FAIL screen(s) at 200% text could not show their own words (rect-findings.txt)"
   STATUS=1
@@ -1315,6 +1325,10 @@ if [ -n "$CAPTURES_UNVERIFIED" ]; then
 fi
 if [ "$SHARE_FAIL" != "0" ]; then
   echo "SHARE PROOF FAILED: a file shared from another app never reached the server (share-attempt.png)"
+  STATUS=1
+fi
+if [ "$RECT_OFFAPP" != "0" ]; then
+  echo "SCREEN NOT IN FRONT: $RECT_OFFAPP screen(s) were checked while the app was not in front, so those pictures are of something else"
   STATUS=1
 fi
 if [ "$SWEEP_FAIL" != "0" ]; then
