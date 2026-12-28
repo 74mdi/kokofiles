@@ -671,7 +671,11 @@ fun FilesScreen(
             },
             exit = if (motion) androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(KfMotion.ExitMs)) else androidx.compose.animation.ExitTransition.None,
         ) {
-            Column {
+            // Opaque and full width: a pinned bar that let the rows show through the gap
+            // above it and around its card read as a row cut in half (run 52293503724,
+            // selection-scrolled.png - the checked row's second line under the bar). The
+            // band hides what scrolls behind it, the way the top of a list does.
+            Column(Modifier.fillMaxWidth().background(t.bg)) {
                 Spacer(Modifier.height(tokens.space3.dp))
                 // The label for the undo is read here, where a composable can be read;
                 // the button's own lambda is not composable context.
