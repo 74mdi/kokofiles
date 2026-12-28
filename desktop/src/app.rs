@@ -8430,22 +8430,54 @@ fn overflow_problems(flicks: &[String], rects: &[Rect]) -> Vec<String> {
 #[cfg(probes)]
 fn column_problems(rects: &[Rect]) -> Vec<String> {
     use std::collections::BTreeMap;
-    let mut by_name: BTreeMap<&str, Vec<f32>> = BTreeMap::new();
+    // A name alone is not a column. The rail's RowIcon and a card's RowIcon are both
+    // called RowIcon, so comparing them said the column had moved from 26 to 264 on four
+    // pages, when the rail and a card row were never in the same table. Rows belong to
+    // the card that holds them, and a page is its own render: the same button on the
+    // trash page says nothing about the webhooks page.
+    //
+    // The holder is the smallest drawn Card that encloses the control, and "" when there
+    // is none - so rows drawn without cards are still compared with each other rather
+    // than being silently exempt.
+    let cards: Vec<&Rect> = rects.iter().filter(|r| r.1 && r.3 == "Card").collect();
+    let holder = |r: &Rect| -> String {
+        cards
+            .iter()
+            .filter(|c| {
+                c.0 == r.0
+                    && c.4 <= r.4
+                    && c.5 <= r.5
+                    && c.4 + c.6 >= r.4 + r.6
+                    && c.5 + c.7 >= r.5 + r.7
+            })
+            .min_by(|a, b| (a.6 * a.7).total_cmp(&(b.6 * b.7)))
+            .map(|c| format!("{:.0},{:.0} {:.0}x{:.0}", c.4, c.5, c.6, c.7))
+            .unwrap_or_default()
+    };
+    let mut by_column: BTreeMap<(i32, String, &str), Vec<f32>> = BTreeMap::new();
     for r in rects.iter().filter(|r| r.1) {
         if !r.3.starts_with("Btn[") && r.3 != "RowIcon" {
             continue;
         }
-        by_name.entry(r.3.as_str()).or_default().push(r.4);
+        by_column
+            .entry((r.0, holder(r), r.3.as_str()))
+            .or_default()
+            .push(r.4);
     }
     let mut out = Vec::new();
-    for (name, xs) in by_name {
+    for ((_, card, name), xs) in by_column {
         if xs.len() < 2 {
             continue;
         }
         let first = xs[0];
         if let Some(other) = xs.iter().copied().find(|x| (x - first).abs() > 0.5) {
+            let where_ = if card.is_empty() {
+                String::new()
+            } else {
+                format!(" in the card at {card}")
+            };
             out.push(format!(
-                "column {name}: x {first:.0} on one row and {other:.0} on another"
+                "column {name}{where_}: x {first:.0} on one row and {other:.0} on another"
             ));
         }
     }
@@ -12368,6 +12400,66 @@ mod layout_tests {
             r("Btn[Copy link]", 1076.0, 160.0, 34.0, 34.0),
         ];
         assert!(column_problems(&held).is_empty());
+    }
+
+    /// The rail and a card both draw a RowIcon, and the audit said the column moved
+    /// between them on four pages: 26 in the rail, 264 in the card. They are not one
+    /// table. Two RowIcons inside one card still have to agree, and two cards on one page
+    /// are two tables, so a row that holds inside its card is not a problem.
+    #[test]
+    fn a_column_is_scoped_to_the_card_that_holds_it() {
+        let card = |x: f32, y: f32, w: f32, h: f32| r("Card", x, y, w, h);
+        let mut rects = vec![
+            card(252.0, 466.0, 996.0, 88.0),
+            r("RowIcon", 26.0, 68.0, 16.0, 34.0),
+            r("RowIcon", 26.0, 104.0, 16.0, 34.0),
+            r("RowIcon", 264.0, 466.0, 16.0, 44.0),
+            r("RowIcon", 264.0, 510.0, 16.0, 44.0),
+        ];
+        assert!(
+            column_problems(&rects).is_empty(),
+            "{:?}",
+            column_problems(&rects)
+        );
+
+        // Two rows in one card whose icons really did move are still a problem.
+        rects.push(card(252.0, 554.0, 996.0, 88.0));
+        rects.push(r("RowIcon", 300.0, 554.0, 16.0, 44.0));
+        rects.push(r("RowIcon", 320.0, 598.0, 16.0, 44.0));
+        let problems = column_problems(&rects);
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert!(
+            problems[0].contains("in the card at 252,554"),
+            "{problems:?}"
+        );
+        assert!(
+            problems[0].contains("x 300 on one row and 320"),
+            "{problems:?}"
+        );
+
+        // Two cards, each holding its own row: one table per card.
+        let two_cards = vec![
+            card(252.0, 100.0, 400.0, 44.0),
+            r("RowIcon", 264.0, 100.0, 16.0, 44.0),
+            card(700.0, 100.0, 400.0, 44.0),
+            r("RowIcon", 712.0, 100.0, 16.0, 44.0),
+        ];
+        assert!(
+            column_problems(&two_cards).is_empty(),
+            "{:?}",
+            column_problems(&two_cards)
+        );
+    }
+
+    /// A page is its own render, so the same button at a different x on another page is
+    /// not a column that moved.
+    #[test]
+    fn a_column_does_not_reach_across_pages() {
+        let mut a = r("Btn[Delete]", 1100.0, 100.0, 60.0, 34.0);
+        a.0 = 1;
+        let mut b = r("Btn[Delete]", 300.0, 100.0, 60.0, 34.0);
+        b.0 = 2;
+        assert!(column_problems(&[a, b]).is_empty());
     }
 
     #[test]
