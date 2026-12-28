@@ -75,6 +75,19 @@ the nav behind it, and a second sheet opened on top of the first left the sheet 
 its Cancel and Save name clipped but still in the DOM. One dialog at a time: close before you
 open, keep focus inside, and put focus back where it came from.
 
+**A layout engine will not invent a break point.** The details sheet showed a file's
+sha256 cut off at its edge, so the value got `wrap: word-wrap` and a comment saying it
+was fixed. The next frame showed the same hash running off the same edge: word-wrap
+breaks at word boundaries, and a hash has none. Any long unbroken value needs a break
+placed by hand - a token, an id, a URL with no slashes, a base64 blob, a filename with
+no spaces - and the break belongs in the value the sheet draws, not in a hope about the
+engine. The web client gets the same two lines from `break-all`; this client splits the
+hash at its 32nd character.
+
+The general shape is worth keeping: a comment claiming a layout is fixed is not
+evidence, and the frame that shows the fix is. That attempt passed clippy, passed the
+tests, and read as correct in the diff.
+
 **A child that asks for no stretch takes the most of it.** On the Webhooks page two tokens'
 Log buttons stood 110 px apart in rows that looked alike, and on the Trash page a row's
 Restore button moved with the length of the name beside it. The rows were not narrow: the
