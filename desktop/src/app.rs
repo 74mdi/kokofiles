@@ -9561,6 +9561,19 @@ fn apply_connect(
     let state = ui.global::<State>();
     state.set_pair_code(qr.code.clone().into());
     state.set_pair_url(qr.url.clone().into());
+    // The server sends the code as SVG. Slint decodes SVG at runtime, so the page draws
+    // the same image the web draws from the same bytes; a code the decoder refuses leaves
+    // the page with the typed code and no picture rather than a broken frame.
+    match slint::Image::load_from_svg_data(qr.svg.as_bytes()) {
+        Ok(image) => {
+            state.set_pair_qr(image);
+            state.set_pair_qr_ready(true);
+        }
+        Err(err) => {
+            eprintln!("pairing code: the server's QR did not decode: {err}");
+            state.set_pair_qr_ready(false);
+        }
+    }
     // The web's line is "expires in 5 min", and "expired, make a new code" once it has:
     // a bare "in 5 min" in mono reads as another code fragment rather than a sentence
     // about the code above it.
@@ -9579,7 +9592,7 @@ fn apply_connect(
             name: device.name.clone().into(),
             detail: format!(
                 "{} · paired {}{}{}",
-                device.platform,
+                crate::format::platform_name(&device.platform),
                 crate::format::relative_time(device.created_at),
                 device
                     .last_seen_at
