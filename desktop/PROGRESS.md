@@ -33,28 +33,31 @@ it takes one command.
 correctly at every size tried (1280x860 to 1000x780, to 760x820, and back up). The narrow
 layouts render as designed.
 
-## The window can be resized, but the page is still laid out at the width it started with
+## The window's size is the window's
 
-Found 2026-12-28 against 0.1.48 and 0.1.50, by reading the window's own pixels at several
-widths. Fixed on 2026-12-28; the note stays until the fix has been measured at three widths
-on a published binary.
+Found 2026-12-28 against 0.1.48 and 0.1.50, fixed in 0.1.51 and measured on the published
+binary.
 
-Resize the window and the layout does not follow. At 920, 960, 1000, 1100 and 1200 px the
-row rules, the search field and the shares card all run past the window's edge, and the
-Files table's SIZE column is cut mid-word at 1000 - the wide row clipped by the window,
-not a column that failed to fit.
+Resizing the window used to leave every page laid out at the size the app started with, so
+the window clipped it: at 1000 px the Files table's SIZE column was cut mid-word, and the
+shares card ran off the right side at every width below its start. The cause was one line
+in `AppWindow` - `width: root.win-w; height: root.win-h;` - which bound the root's size to
+Slint properties that only the review tool ever set. `changed width => State.win-w =
+root.width` could not help, because `root.width` was the pinned property, and
+`Theme.compact-table` read the same pinned value, which is why the page half-adapted.
 
-The cause is one line in `AppWindow` (`app.slint`): the root's size was bound to Slint
-properties, `width: root.win-w; height: root.win-h;`, so the layout took its size from a
-property that only the review tool ever set, never from the window. `changed width =>
-State.win-w = root.width` could not help: `root.width` was the pinned property, so it
-never changed. The one rule that looked like it followed the window, `Theme.compact-table`,
-was reading the same pinned value - which is why the page half-adapted: the narrow layout
-appeared while the body stayed 1216 px wide.
+0.1.51 removes the binding and has the review tool set the window's size through the
+windowing API. Measured on the published binary, the rightmost non-background pixel in the
+content area is 33 px from the window edge at 920, 1000 and 1100 px - the page's 32 px
+padding and a 1 px border - where before the fix it was the window width minus one.
 
 The first diagnosis in this note blamed `State.win-w` being set once at startup. That was
-wrong in a way worth keeping: the handlers that update it were there all along, and reading
-them without asking what `root.width` actually is would have left the real binding in place.
+wrong in a way worth keeping: the handlers that update it were there all along, and
+reading them without asking what `root.width` actually was would have left the binding in
+place.
 
-The fix removes the binding and has the review tool set the window's size through the
-windowing API, so `root.width` is the window and every rule that reads it follows a drag.
+## Open: the password badge stretches in a narrow share row
+
+Seen at 760 px on the published 0.1.51 (`N51-after-shares-narrow.png`): the badge takes all
+the slack the elided name leaves and spans most of the row instead of sitting beside the
+name. It needs `horizontal-stretch: 0`, the same fix the endpoint rows needed.
