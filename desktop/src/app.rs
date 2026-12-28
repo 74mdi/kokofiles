@@ -9086,6 +9086,19 @@ fn capture(
                             collected.len(),
                             problems.len()
                         );
+                        // Every control's own rectangle, on request. The audit already
+                        // collects them; this prints them so a width question ("why is
+                        // this badge 270 px here and 62 there") can be answered by
+                        // reading the numbers for both places in one run instead of
+                        // guessing at properties. KFILES_DUMP_RECTS=1.
+                        if std::env::var_os("KFILES_DUMP_RECTS").is_some() {
+                            for r in &collected {
+                                eprintln!(
+                                    "  rect {} {} {:.0},{:.0} {:.0}x{:.0}",
+                                    name, r.3, r.4, r.5, r.6, r.7
+                                );
+                            }
+                        }
                         for problem in &problems {
                             match KNOWN_LAYOUT
                                 .iter()
