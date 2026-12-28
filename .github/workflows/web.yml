@@ -73,6 +73,8 @@ jobs:
         # The run that produced web-files-grid-360 first had no ffmpeg and showed six glyphs.
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          command -v ffmpeg >/dev/null || { echo "FFMPEG MISSING: without it every image card draws a glyph and this frame reads as a grid that renders nothing"; exit 1; }
+          ffmpeg -version | head -1
           python3 -m pip install --quiet --disable-pip-version-check --only-binary=:all: pillow
           GRID=1 SCROLL_TEXT=roof-photo.jpg bash scripts/a11y-audit.sh / /tmp/web-files-grid-360.png
       - uses: actions/upload-artifact@v4
