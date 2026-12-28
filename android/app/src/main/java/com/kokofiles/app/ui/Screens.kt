@@ -865,11 +865,17 @@ fun FilesScreen(
                         KfCheck(file.id in selected, context.getString(R.string.files_select_named, file.name)) { on ->
                             selected = if (on) selected + file.id else selected - file.id
                         }
+                        // A thumbnail that does not arrive leaves the column empty, and an
+                        // empty column beside six rows that carry a glyph reads as a row
+                        // that failed to load (run 52310170456, 1-files.png: photo-of-the-
+                        // roof.jpg with nothing where every neighbour has its icon). The
+                        // row falls back to the file's icon when the picture does not come.
+                        var thumbFailed by remember(file.id) { mutableStateOf(false) }
                         Box(Modifier.width(tokens.space6.dp), contentAlignment = Alignment.Center) {
                             // The site draws the server's thumbnail here when the file has
                             // one. The thumb route needs the same bearer token as every
                             // other call, so the request carries it.
-                            if (file.thumb) {
+                            if (file.thumb && !thumbFailed) {
                                 AsyncImage(
                                     model = ImageRequest.Builder(context)
                                         .data(api.thumbUrl(file.id))
@@ -878,6 +884,7 @@ fun FilesScreen(
                                         .build(),
                                     contentDescription = null,
                                     contentScale = ContentScale.Crop,
+                                    onError = { thumbFailed = true },
                                     modifier = Modifier.size(tokens.space6.dp).clip(RoundedCornerShape(2.dp)),
                                 )
                             } else {
