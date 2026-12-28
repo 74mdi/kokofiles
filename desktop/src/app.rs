@@ -9206,7 +9206,7 @@ fn capture(
                     let row = ui.global::<State>().get_rows().iter().next();
                     let details = vec![
                         crate::DetailRow {
-                            label: "Size".into(),
+                            label: "SIZE".into(),
                             value: row
                                 .as_ref()
                                 .map(|r| r.size.to_string())
@@ -9214,7 +9214,7 @@ fn capture(
                                 .into(),
                         },
                         crate::DetailRow {
-                            label: "Type".into(),
+                            label: "TYPE".into(),
                             value: row
                                 .as_ref()
                                 .map(|r| r.mime.to_string())
@@ -9222,7 +9222,7 @@ fn capture(
                                 .into(),
                         },
                         crate::DetailRow {
-                            label: "Path".into(),
+                            label: "PATH".into(),
                             value: row
                                 .as_ref()
                                 .map(|r| r.path.to_string())
@@ -9230,7 +9230,7 @@ fn capture(
                                 .into(),
                         },
                         crate::DetailRow {
-                            label: "Created".into(),
+                            label: "CREATED".into(),
                             value: row
                                 .as_ref()
                                 .map(|r| r.created_abs.to_string())
@@ -9238,7 +9238,7 @@ fn capture(
                                 .into(),
                         },
                         crate::DetailRow {
-                            label: "Modified".into(),
+                            label: "MODIFIED".into(),
                             value: row
                                 .as_ref()
                                 .map(|r| r.modified_abs.to_string())
@@ -9246,7 +9246,7 @@ fn capture(
                                 .into(),
                         },
                         crate::DetailRow {
-                            label: "sha256".into(),
+                            label: "SHA256".into(),
                             value: row
                                 .as_ref()
                                 .map(|r| crate::format::split_hash(&r.sha256))
@@ -9255,12 +9255,11 @@ fn capture(
                         },
                     ];
                     state.set_sheet(crate::SheetKind::Details);
-                    state.set_sheet_title(
-                        row.as_ref()
-                            .map(|r| r.name.to_string())
-                            .unwrap_or_default()
-                            .into(),
-                    );
+                    // The web's details sheet is titled "Details" and shows the file's
+                    // path in its own row (files.ts:474); the name in the header was the
+                    // desktop's own idea and made the same sheet read differently in the
+                    // two clients.
+                    state.set_sheet_title("Details".into());
                     state.set_sheet_message("".into());
                     state.set_sheet_primary("Done".into());
                     state.set_sheet_danger(false);
@@ -10989,33 +10988,33 @@ fn wire_more(ui: &AppWindow, ctx: &Arc<Ctx>) {
             *ctx.sheet_target.lock().expect("state") = row.id.to_string();
             let details = vec![
                 crate::DetailRow {
-                    label: "Size".into(),
+                    label: "SIZE".into(),
                     value: row.size.clone(),
                 },
                 crate::DetailRow {
-                    label: "Type".into(),
+                    label: "TYPE".into(),
                     value: row.mime.clone(),
                 },
                 crate::DetailRow {
-                    label: "Path".into(),
+                    label: "PATH".into(),
                     value: row.path.clone(),
                 },
                 crate::DetailRow {
-                    label: "Created".into(),
+                    label: "CREATED".into(),
                     value: row.created_abs.clone(),
                 },
                 crate::DetailRow {
-                    label: "Modified".into(),
+                    label: "MODIFIED".into(),
                     value: row.modified_abs.clone(),
                 },
                 crate::DetailRow {
-                    label: "sha256".into(),
+                    label: "SHA256".into(),
                     value: crate::format::split_hash(&row.sha256).into(),
                 },
             ];
             let state = ui.global::<State>();
             state.set_sheet(crate::SheetKind::Details);
-            state.set_sheet_title(row.name.clone());
+            state.set_sheet_title("Details".into());
             state.set_sheet_message("".into());
             state.set_sheet_primary("Done".into());
             state.set_sheet_danger(false);
