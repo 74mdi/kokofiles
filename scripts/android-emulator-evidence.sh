@@ -235,14 +235,19 @@ PYANR
 # the app did not.
 LAST_FOCUS=""
 focused_is_app() {
-  local i line
-  # A window change is not instantaneous: while a sheet is being added the first
-  # mCurrentFocus line is null, and one dump taken then said the app was not in front
-  # when the sort sheet it had just opened was the app. Six looks over three seconds,
-  # the same patience wait_text already gives a screen that is still drawing.
+  local i dump line app
+  # Two things one dump gets wrong. A window change is not instantaneous, so the first
+  # mCurrentFocus line can be null while a sheet is being added. And the window that has
+  # the focus is not always named after its app: the sort control opens a Compose pop-up,
+  # and the emulator calls that window "Pop-Up Window" with no package in the name at all
+  # (run 52210779235), so a check that only read mCurrentFocus said the app had gone when
+  # its own menu was the thing in front. mFocusedApp names the app either way. Six looks
+  # over three seconds, the same patience wait_text gives a screen that is still drawing.
   for i in 1 2 3 4 5 6; do
-    line=$(adb shell dumpsys window 2>/dev/null | grep -m1 "mCurrentFocus")
-    LAST_FOCUS=${line:-"(no mCurrentFocus line in dumpsys window)"}
+    dump=$(adb shell dumpsys window 2>/dev/null)
+    line=$(printf '%s\n' "$dump" | grep -m1 "mCurrentFocus")
+    app=$(printf '%s\n' "$dump" | grep -m1 "mFocusedApp")
+    LAST_FOCUS="${line:-no mCurrentFocus line}/${app:-no mFocusedApp line}"
     case "$LAST_FOCUS" in
       *"$PKG"*) return 0 ;;
     esac
