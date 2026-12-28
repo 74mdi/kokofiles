@@ -375,7 +375,7 @@ export component WebhooksPage inherits Rectangle {
                         height: Theme.row-height;
                         padding-left: 12px; padding-right: 12px;
                         spacing: 12px;
-                        RowIcon { source: @image-url("../assets/icons/webhook.svg"); size: 16px; column: 16px; tint: token.enabled ? Theme.fg : Theme.muted; }
+                        RowIcon { source: @image-url("../assets/icons/webhook.svg"); size: 16px; column: 16px; tint: token.live ? Theme.fg : Theme.muted; }
                         VerticalLayout {
                             horizontal-stretch: 1;
                             alignment: center;
@@ -393,7 +393,7 @@ export component WebhooksPage inherits Rectangle {
                                 MonoText {
                                     text: token.detail;
                                     font-size: 11px;
-                                    color: token.enabled ? Theme.fg : Theme.muted;
+                                    color: token.live ? Theme.fg : Theme.muted;
                                     overflow: elide;
                                     horizontal-stretch: 1;
                                 }

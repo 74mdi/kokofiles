@@ -9315,25 +9315,114 @@ fn apply_shares(ui: &AppWindow, shares: &[Share]) {
         .set_shares(ModelRc::new(VecModel::from(rows)));
 }
 
+/// What a token row says under its name. The web client writes the prefix, the folder,
+/// `max` only when the token has a cap, and the expiry when it has one
+/// (web/src/views/webhooks.ts:55). This row appended `format_bytes(max_bytes)`
+/// unconditionally, so a token with no cap at all read "enabled · 0 B": a limit of
+/// nothing, which the server does not have. A row that says a bot may upload nothing
+/// sends its owner looking for a setting that is not there.
+fn token_detail(token: &Token) -> (String, bool) {
+    let now = crate::format::now();
+    let expired = token.expires_at.map(|at| at <= now).unwrap_or(false);
+    let status = if expired {
+        "expired"
+    } else if token.enabled {
+        "enabled"
+    } else {
+        "paused"
+    };
+    let mut parts: Vec<String> = vec![status.to_string()];
+    if !token.prefix.is_empty() {
+        parts.push(format!("{}…", token.prefix));
+    }
+    if let Some(at) = token.last_used_at {
+        parts.push(format!("last used {}", crate::format::relative_time(at)));
+    }
+    if token.max_bytes > 0 {
+        parts.push(format!(
+            "max {}",
+            crate::format::format_bytes(token.max_bytes as f64)
+        ));
+    }
+    match token.expires_at {
+        Some(at) if expired => parts.push(format!("expired {}", crate::format::relative_time(at))),
+        Some(at) => parts.push(format!("expires {}", crate::format::time_until(at))),
+        None => {}
+    }
+    // The server refuses an expired token with 403, so a row that colours one as live is
+    // the panel disagreeing with the door.
+    (parts.join(" · "), token.enabled && !expired)
+}
+
+#[cfg(test)]
+mod token_detail_tests {
+    use super::token_detail;
+    use crate::api::Token;
+
+    fn token(max_bytes: i64, expires_at: Option<i64>, enabled: bool) -> Token {
+        Token {
+            id: "01".into(),
+            name: "Phone drop".into(),
+            prefix: "whk_4zlECt".into(),
+            path: "/".into(),
+            max_bytes,
+            expires_at,
+            enabled,
+            created_at: 0,
+            last_used_at: None,
+            curl: String::new(),
+        }
+    }
+
+    #[test]
+    fn a_token_with_no_cap_does_not_claim_one_of_zero_bytes() {
+        // The row read "enabled · 0 B" for a token the server lets upload anything, which
+        // sent a person looking for a limit that does not exist.
+        let (detail, live) = token_detail(&token(0, None, true));
+        assert!(!detail.contains("0 B"), "{detail}");
+        assert!(detail.starts_with("enabled"), "{detail}");
+        assert!(detail.contains("whk_4zlECt…"), "{detail}");
+        assert!(live);
+    }
+
+    #[test]
+    fn a_cap_is_named_when_there_is_one() {
+        let (detail, _) = token_detail(&token(5 * 1024 * 1024, None, true));
+        assert!(detail.contains("max 5.0 MB"), "{detail}");
+    }
+
+    #[test]
+    fn an_expired_token_reads_expired_and_is_not_drawn_as_live() {
+        // The door already refuses it; the row must not say it is open.
+        let past = crate::format::now() - 3600;
+        let (detail, live) = token_detail(&token(0, Some(past), true));
+        assert!(detail.starts_with("expired"), "{detail}");
+        assert!(!live);
+    }
+
+    #[test]
+    fn a_live_expiry_says_how_long_it_has_left() {
+        let soon = crate::format::now() + 180;
+        let (detail, live) = token_detail(&token(0, Some(soon), true));
+        assert!(detail.contains("expires in"), "{detail}");
+        assert!(live);
+    }
+}
+
 fn apply_webhooks(ui: &AppWindow, tokens: &[Token], endpoints: &[Endpoint]) {
     let token_rows: Vec<crate::TokenItem> = tokens
         .iter()
-        .map(|token| crate::TokenItem {
-            id: token.id.clone().into(),
-            name: token.name.clone().into(),
-            path: token.path.clone().into(),
-            detail: format!(
-                "{}{} · {}",
-                if token.enabled { "enabled" } else { "paused" },
-                token
-                    .last_used_at
-                    .map(|at| format!(" · last used {}", crate::format::relative_time(at)))
-                    .unwrap_or_default(),
-                crate::format::format_bytes(token.max_bytes as f64)
-            )
-            .into(),
-            curl: token.curl.clone().into(),
-            enabled: token.enabled,
+        .map(|token| {
+            let (detail, live) = token_detail(token);
+            crate::TokenItem {
+                id: token.id.clone().into(),
+                name: token.name.clone().into(),
+                path: token.path.clone().into(),
+                detail: detail.into(),
+                curl: token.curl.clone().into(),
+                enabled: token.enabled,
+                live,
+            }
         })
         .collect();
     let endpoint_rows: Vec<crate::EndpointItem> = endpoints
@@ -9351,22 +9440,35 @@ fn apply_webhooks(ui: &AppWindow, tokens: &[Token], endpoints: &[Endpoint]) {
     state.set_endpoints(ModelRc::new(VecModel::from(endpoint_rows)));
 }
 
-fn apply_connect(ui: &AppWindow, qr: &crate::api::PairQr, devices: &[Device], fingerprint: &str) {
+/// The line under a pairing code. The web client counts it down every second
+/// (web/src/views/connect.ts:45-56).
+fn pair_expiry_line(expires_at: i64) -> String {
+    let left = crate::format::time_until(expires_at);
+    if left == "expired" {
+        "expired, make a new code".to_string()
+    } else {
+        format!("expires {left}")
+    }
+}
+
+fn apply_connect(
+    ui: &AppWindow,
+    ctx: &Arc<Ctx>,
+    qr: &crate::api::PairQr,
+    devices: &[Device],
+    fingerprint: &str,
+) {
     let state = ui.global::<State>();
     state.set_pair_code(qr.code.clone().into());
     state.set_pair_url(qr.url.clone().into());
     // The web's line is "expires in 5 min", and "expired, make a new code" once it has:
     // a bare "in 5 min" in mono reads as another code fragment rather than a sentence
     // about the code above it.
-    let left = crate::format::time_until(qr.expires_at);
-    state.set_pair_expiry(
-        if left == "expired" {
-            "expired, make a new code".to_string()
-        } else {
-            format!("expires {left}")
-        }
-        .into(),
-    );
+    state.set_pair_expiry(pair_expiry_line(qr.expires_at).into());
+    // Written once, this sentence stayed at the minute the code was made: a code with a
+    // minute left still said five, and a dead one said five too. The ticker in wire_rest
+    // reads this every second so the line follows the clock.
+    *ctx.pair_expires.lock().expect("state") = qr.expires_at;
     state.set_pair_has_code(!qr.code.is_empty());
     state.set_fingerprint(fingerprint.into());
     state.set_fingerprint_display(crate::format::grouped_fingerprint(fingerprint).into());
