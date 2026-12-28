@@ -66,9 +66,28 @@ while n < 5 * 1024 * 1024:
 sys.stdout.write("".join(buf))
 PYLOG
 : > /tmp/notes-empty.txt
-for f in design-notes.md budget-2026.csv receipt-0042.pdf photo-of-the-roof.jpg server.log notes-empty.txt; do
+for f in design-notes.md budget-2026.csv receipt-0042.pdf photo-of-the-roof.jpg server.log; do
   curl -s -b "$COOKIE" -X POST --data-binary "@/tmp/$f" "http://127.0.0.1:8787/api/files/raw?path=/&name=$f" >/dev/null
 done
+# A zero-byte body is refused by the raw endpoint ("Empty body."), and the seed said nothing
+# about it: the empty-file step then failed to find a row that was never there, and the run
+# reported it as a screen that could not be opened. The multipart path takes a zero-byte part.
+curl -s -b "$COOKIE" -X POST -F "file=@/tmp/notes-empty.txt" \
+  "http://127.0.0.1:8787/api/files/raw?path=/&name=notes-empty.txt" >/dev/null
+# Every seeded name is read back, because a seed that silently did not happen is a screen the
+# sweep then blames on the app.
+SEED_MISSING=""
+for f in design-notes.md budget-2026.csv receipt-0042.pdf photo-of-the-roof.jpg server.log notes-empty.txt; do
+  if ! curl -s -b "$COOKIE" "http://127.0.0.1:8787/api/files?path=/" | grep -q "\"$f\""; then
+    SEED_MISSING="$SEED_MISSING $f"
+  fi
+done
+if [ -n "$SEED_MISSING" ]; then
+  echo "SEED FAILED: the server does not have$SEED_MISSING"
+  SEED_FAIL=$((SEED_FAIL + 1))
+else
+  echo "seeded and read back six files, including a zero-byte one"
+fi
 for d in Archive Receipts; do
   curl -s -b "$COOKIE" -X POST -H 'content-type: application/json' -d "{\"path\":\"/\",\"name\":\"$d\"}" http://127.0.0.1:8787/api/folders >/dev/null
 done
@@ -185,6 +204,18 @@ scroll_to_label() {
     sleep 1
   done
   return 1
+}
+
+# The list keeps its scroll position, so a step that looks for a row further down leaves
+# every later step looking at the middle of the list. Swipe back to the top.
+scroll_to_top() {
+  local i size w h
+  size=$(adb shell wm size | sed 's/.*: //')
+  w=${size%x*}; h=${size#*x}
+  for i in 1 2 3 4; do
+    adb shell input swipe $((w / 2)) $((h / 4)) $((w / 2)) $((h * 4 / 5)) 200
+    sleep 1
+  done
 }
 
 # The toolbar's view toggle is an icon button: it has a content description, not a
@@ -305,6 +336,9 @@ focused_is_app() {
 # mislabeled screenshot is worse than a missing one.
 CAPTURES_OK=0
 CAPTURES_UNVERIFIED=""
+# Files the seed was supposed to put on the server and could not. A seed that silently did
+# not happen turns into a screen the sweep blames on the app.
+SEED_FAIL=0
 # What the screen cannot show. A dump plus the display size is enough to catch text that
 # leaves the screen, text the app has shortened with an ellipsis, and two labels drawn on
 # top of each other. Nodes inside a scrollable list are exempt from the edge check: a row
@@ -801,6 +835,10 @@ shoot_tabs() {
       else
         sweep_miss "could not open the empty file in the viewer"
       fi
+      # Opening a file from a row further down leaves the list scrolled, and the selection
+      # bar lives in the header the scroll took away: the selection step after these two
+      # found a checked row and no bar (run 52285378807). Back to the top first.
+      scroll_to_top
       select_bar_shot "${prefix}selection"
       if tap_desc "Switch to grid"; then
         sleep 2
@@ -1502,6 +1540,10 @@ if [ "$IMAGE_FAIL" != "0" ]; then
 fi
 if [ "$SWEEP_FAIL" != "0" ]; then
   echo "SWEEP UNREACHED: $SWEEP_FAIL sweep step(s) could not open their screen, so what is behind them was never checked"
+  STATUS=1
+fi
+if [ "$SEED_FAIL" != "0" ]; then
+  echo "SEED FAILED: $SEED_FAIL seeded file(s) never reached the server, so the steps that open them had nothing to open"
   STATUS=1
 fi
 if [ "$SETUP_FAIL" != "0" ]; then
