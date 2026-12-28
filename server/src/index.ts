@@ -95,8 +95,16 @@ export async function startServer(overrides: StartOverrides = {}) {
   // fact about the install, not something the owner should discover by noticing holes in a
   // list, so it is said once here.
   if (cfg.storage.thumbnails) {
-    const found = Bun.spawnSync([cfg.storage.ffmpeg, "-version"], { stdout: "ignore", stderr: "ignore" });
-    if (found.exitCode !== 0) {
+    // Bun.spawnSync throws when the executable does not exist rather than returning a
+    // non-zero code, so a server without ffmpeg would have failed to start at all: this
+    // check took the whole server down on the first run that tried it.
+    let works = false;
+    try {
+      works = Bun.spawnSync([cfg.storage.ffmpeg, "-version"], { stdout: "ignore", stderr: "ignore" }).exitCode === 0;
+    } catch {
+      works = false;
+    }
+    if (!works) {
       console.log(`[kfiles] thumbnails off: ${cfg.storage.ffmpeg} not found, so images show a type icon instead of a preview`);
     }
   } else {
