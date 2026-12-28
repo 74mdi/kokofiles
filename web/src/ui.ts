@@ -305,7 +305,16 @@ export function sheet(opts: SheetOptions): () => void {
     else if (!e.shiftKey && active === last) { e.preventDefault(); first.focus(); }
   };
   document.addEventListener("keydown", onKey);
-  scrim.addEventListener("click", close);
+  // A press on the row that opened this sheet is a press on the scrim once the sheet is
+  // up, and a second click (a person clicking again because the first seemed slow) closed
+  // the sheet the first one opened: the row read as dead. A press inside 220 ms of opening
+  // is the same gesture, not a dismissal. 220 ms is long enough for a double click and far
+  // too short to be a deliberate dismiss, so do not lengthen it.
+  const openedAt = performance.now();
+  scrim.addEventListener("click", () => {
+    if (performance.now() - openedAt < 220) return;
+    close();
+  });
 
   const header = h("div", { class: "flex items-start justify-between gap-4 mb-4" },
     h("h2", { class: "kf-display text-[18px]" }, opts.title),

@@ -326,6 +326,14 @@ export global State {
 
     // Sheet
     in-out property <SheetKind> sheet: SheetKind.none;
+    // The sheet has just appeared. The host stamps the moment so a press on the scrim
+    // that is really the second half of the click which opened the sheet is not read as
+    // a dismissal.
+    callback sheet-shown();
+    changed sheet => {
+        if (self.sheet != SheetKind.none) { self.sheet-shown(); }
+    }
+    callback sheet-scrim-clicked();
     in-out property <string> sheet-title: "";
     in-out property <string> sheet-message: "";
     in-out property <string> sheet-primary: "Done";
