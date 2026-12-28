@@ -394,6 +394,7 @@
     <string name="files_open">Open</string>
     <string name="files_preview_loading">Loading the file…</string>
     <string name="files_preview_failed">Could not open %1$s</string>
+    <string name="files_preview_not_drawn">%1$s could not be drawn. It may not be an image.</string>
     <string name="files_download_as_zip">Download as zip</string>
     <string name="files_share_link">Share link</string>
     <string name="files_create_link">Create link</string>

@@ -56,6 +56,7 @@ import com.kokofiles.app.UploadPhase
 import com.kokofiles.app.UploadQueue
 import com.kokofiles.app.Uploads
 import com.kokofiles.app.data.Api
+import com.kokofiles.app.data.FileDto
 import com.kokofiles.app.data.reason
 import com.kokofiles.app.data.Prefs
 import com.kokofiles.app.work.CameraBackupWorker
@@ -230,6 +231,11 @@ fun KFilesRoot(prefs: Prefs) {
     var paired by remember { mutableStateOf(prefs.token != null && prefs.serverUrl.isNotBlank()) }
     // The tab survives rotation: losing the screen you were on reads as a restart.
     var tab by rememberSaveable { mutableStateOf(Tab.Files) }
+    // The file being looked at. It lives up here because the viewer has to be drawn above
+    // the tab bar and in this window: a full-screen dialog draws its own decor behind the
+    // system bars, which is what put a grey band over the status bar and another over the
+    // navigation bar in runs 52226604863 and 52241437337.
+    var viewing by remember { mutableStateOf<FileDto?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -401,6 +407,8 @@ fun KFilesRoot(prefs: Prefs) {
         BackHandler(enabled = paired && tab != Tab.Files) {
             tab = if (tab == Tab.Webhooks || tab == Tab.Backups) Tab.Settings else Tab.Files
         }
+        // Back closes the viewer before it leaves the screen it was opened from.
+        BackHandler(enabled = viewing != null) { viewing = null }
         // The label is read once, from the enum, so the bar and any other place that
         // names a destination cannot drift apart.
         val items = listOf(
@@ -459,6 +467,7 @@ fun KFilesRoot(prefs: Prefs) {
                 ) { current -> when (current) {
                     Tab.Files -> FilesScreen(
                         api, prefs,
+                        onOpenFile = { viewing = it },
                         onPickUpload = { picker.launch(arrayOf("*/*")) },
                         uploadLabel = stringResource(R.string.upload),
                         onMessage = { message -> scope.launch { snackbar.showSnackbar(message) } },
@@ -499,6 +508,11 @@ fun KFilesRoot(prefs: Prefs) {
                 }
                 }
             }
+            }
+            // Above the Scaffold on purpose: the viewer covers the tab bar as well, and it
+            // is a child of this window rather than a dialog of its own.
+            viewing?.let { file ->
+                FilePreview(file, api, prefs) { viewing = null }
             }
         }
         }

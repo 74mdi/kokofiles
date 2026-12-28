@@ -358,6 +358,9 @@ fun FilesScreen(
     // A message with a way back. Only the trash uses it, because only the trash can
     // be undone on the server.
     onUndoable: (String, () -> Unit) -> Unit = { _, _ -> },
+    // The viewer is drawn by the app, above the tab bar and in the app's own window, so
+    // this screen reports which file to show instead of drawing a dialog of its own.
+    onOpenFile: (FileDto) -> Unit = {},
 ) {
     val tokens = LocalTokens.current
     val context = LocalContext.current
@@ -386,8 +389,6 @@ fun FilesScreen(
     var notice by remember { mutableStateOf<String?>(null) }
     var confirmDelete by remember { mutableStateOf<String?>(null) }
     var details by remember { mutableStateOf<FileDto?>(null) }
-    // The file being looked at, when it is one the app can show rather than describe.
-    var viewing by remember { mutableStateOf<FileDto?>(null) }
     var shareLink by remember { mutableStateOf<String?>(null) }
     var renaming by remember { mutableStateOf<FileDto?>(null) }
     var folderMenu by remember { mutableStateOf<FolderDto?>(null) }
@@ -878,7 +879,7 @@ fun FilesScreen(
                         // on the screen opened a description of a photo you could not
                         // look at, which is the one thing a person wants from a photo.
                         Column(Modifier.weight(1f).clickable {
-                            if (previewable(file)) viewing = file else details = file
+                            if (previewable(file)) onOpenFile(file) else details = file
                         }) {
                             // Two lines, because the name is the row. At 200% one line
                             // held "bot-uploa..." and the list became a column of ellipses.
@@ -1174,10 +1175,6 @@ fun FilesScreen(
         }
     }
 
-    viewing?.let { file ->
-        FilePreview(file, api, prefs) { viewing = null }
-    }
-
     // One sheet per file. The facts are what the row cannot show; the actions are what
     // the row's one button opens. Before this, tapping a row showed the facts and
     // tapping the button beside it showed a rename field, and neither showed both.
@@ -1206,7 +1203,7 @@ fun FilesScreen(
                     modifier = Modifier.fillMaxWidth(), iconRes = R.drawable.kf_play, center = true,
                 ) {
                     details = null
-                    viewing = file
+                    onOpenFile(file)
                 }
             }
             KfBtn(
@@ -3158,22 +3155,29 @@ private fun isText(file: FileDto): Boolean {
 private fun previewable(file: FileDto): Boolean = isImage(file) || isText(file)
 
 /**
- * The file itself, full screen.
+ * The file itself, full screen, drawn in the app's own window.
  *
- * The web client opens an image or a text file in the page. The app could only list a
- * file's facts and download it, so looking at a photo meant downloading it and leaving
- * the app. An image is drawn to fit and can be pinched up to 6x; a text file is read from
- * the server and shown in the mono face, scrollable. Anything else keeps the facts sheet,
- * which is why this is only opened for the two kinds the app can draw.
+ * The web client opens an image or a text file in the page; the app could only list a
+ * file's facts and download it, so looking at a photo meant downloading it and leaving the
+ * app. An image is drawn to fit and can be pinched up to 6x; a text file is read from the
+ * server and shown in the mono face, scrollable.
+ *
+ * It is an overlay rather than a Dialog for a measured reason: a full-screen dialog paints
+ * its own decor behind the system bars, so the viewer came out with a grey band over the
+ * status bar and another over the navigation bar whatever the dialog's properties said
+ * (runs 52226604863 and 52241437337). And an image that cannot be drawn says so instead of
+ * leaving an empty screen: the evidence run seeded 240 KB of random bytes under a .jpg name
+ * and the viewer showed a header, a close button and nothing else.
  */
 @Composable
-private fun FilePreview(file: FileDto, api: Api, prefs: Prefs, onDismiss: () -> Unit) {
+fun FilePreview(file: FileDto, api: Api, prefs: Prefs, onDismiss: () -> Unit) {
     val t = LocalTokens.current
     val context = LocalContext.current
     var scale by remember(file.id) { mutableStateOf(1f) }
     var pan by remember(file.id) { mutableStateOf(Offset.Zero) }
     var text by remember(file.id) { mutableStateOf<String?>(null) }
     var failed by remember(file.id) { mutableStateOf(false) }
+    var imageFailed by remember(file.id) { mutableStateOf(false) }
 
     LaunchedEffect(file.id) {
         if (!isImage(file)) {
@@ -3183,14 +3187,8 @@ private fun FilePreview(file: FileDto, api: Api, prefs: Prefs, onDismiss: () -> 
         }
     }
 
-    // decorFitsSystemWindows = false with the app's own background under the whole window:
-    // without it the viewer drew a light sheet inside a dark frame, with the status bar and
-    // the navigation bar as two grey bands (file-text-preview.png in run 52226604863).
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-    ) {
-        Column(Modifier.fillMaxSize().background(t.bg).systemBarsPadding().padding(t.space3.dp)) {
+    Box(Modifier.fillMaxSize().background(t.bg)) {
+        Column(Modifier.fillMaxSize().systemBarsPadding().padding(t.space3.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 KfFileName(file.name, modifier = Modifier.weight(1f))
                 KfIconBtn(
@@ -3211,21 +3209,26 @@ private fun FilePreview(file: FileDto, api: Api, prefs: Prefs, onDismiss: () -> 
                     },
                     contentAlignment = Alignment.Center,
                 ) {
-                    AsyncImage(
-                        model = ImageRequest.Builder(context)
-                            .data(api.fileUrl(file.id))
-                            .addHeader("Authorization", "Bearer " + (prefs.token ?: ""))
-                            .crossfade(true)
-                            .build(),
-                        contentDescription = file.name,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize().graphicsLayer {
-                            scaleX = scale
-                            scaleY = scale
-                            translationX = pan.x
-                            translationY = pan.y
-                        },
-                    )
+                    if (imageFailed) {
+                        Text(context.getString(R.string.files_preview_not_drawn, file.name), style = kfText())
+                    } else {
+                        AsyncImage(
+                            model = ImageRequest.Builder(context)
+                                .data(api.fileUrl(file.id))
+                                .addHeader("Authorization", "Bearer " + (prefs.token ?: ""))
+                                .crossfade(true)
+                                .build(),
+                            contentDescription = file.name,
+                            contentScale = ContentScale.Fit,
+                            onError = { imageFailed = true },
+                            modifier = Modifier.fillMaxSize().graphicsLayer {
+                                scaleX = scale
+                                scaleY = scale
+                                translationX = pan.x
+                                translationY = pan.y
+                            },
+                        )
+                    }
                 }
                 else -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                     Text(
