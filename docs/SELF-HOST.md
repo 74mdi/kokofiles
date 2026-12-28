@@ -220,7 +220,7 @@ applies.
 | `chunk_size` | `4194304` (4 MiB) | Resumable upload chunk size. A client may ask for its own between 256 KiB and 64 MiB; this is what it gets if it does not ask. |
 | `trash_retention_days` | `30` | How long a deleted file stays in the trash before it is purged. `0` turns automatic purging off: the trash then keeps everything until you empty it by hand. |
 | `thumbnails` | `true` | Generate image and video thumbnails. |
-| `ffmpeg` | `ffmpeg` | The ffmpeg binary to use for video thumbnails. A path if it is not on `PATH`. |
+| `ffmpeg` | `ffmpeg` | The ffmpeg binary to use for image and video thumbnails. A path if it is not on `PATH`. Without it the server still runs: images and videos show a type icon instead of a preview, and the server says `thumbnails off: ffmpeg not found` on its first line of output. |
 
 ### `[ftp]`
 
@@ -317,3 +317,14 @@ WantedBy=multi-user.target
 - **Uploads fail at a proxy** - raise the proxy body limit and turn off request buffering (see above).
 - **FTP connects but `LIST` hangs** - passive ports are not published, or `pasv_host` is an address the client cannot route to.
 - **QR code pairs to the wrong host** - set `public_url`.
+
+## External programs
+
+The server shells out in two places: `ffmpeg` for thumbnails (`server/src/thumbs.ts`) and the
+same binary's presence check at startup (`server/src/index.ts`). Both treat a missing binary
+as a state the server reports, never as a throw that reaches the startup path - `Bun.spawn`
+and `Bun.spawnSync` throw on a missing executable rather than returning a non-zero code, and
+the startup check took the whole server down on the first machine that tried it without
+ffmpeg installed. If a third program is added, wrap the spawn the same way and say on startup
+what is off, because the person running this server should learn it from a line of output
+rather than from a picture that never arrives.
