@@ -462,7 +462,11 @@ export component WebhooksPage inherits Rectangle {
                             alignment: center;
                             spacing: 0px;
                             Text { text: endpoint.name; font-family: Theme.font-ui; font-size: 13px; color: Theme.fg; }
-                            MonoText { text: endpoint.url; font-size: 11px; overflow: elide; }
+                            // The address and the events it subscribes to, the way the web's
+                            // row reads "url · events" (webhooks.ts:82). The model carried
+                            // the events and this row drew only the address, so which events
+                            // an endpoint receives was nowhere on the screen.
+                            MonoText { text: endpoint.url + " \u{00b7} " + endpoint.events; font-size: 11px; overflow: elide; }
                         }
                         RowActions {
                             // Stretch 0 for the reason the token row gives: an
@@ -493,7 +497,10 @@ export component WebhooksPage inherits Rectangle {
                             alignment: start;
                             spacing: 0px;
                             Text { text: endpoint.name; font-family: Theme.font-ui; font-size: 13px; color: Theme.fg; }
-                            MonoText { text: endpoint.url; font-size: 11px; overflow: elide; }
+                            // The same address and events line as the wide row, and for the
+                            // same reason: a narrow window is where a person is most likely
+                            // to be checking what an endpoint listens for.
+                            MonoText { text: endpoint.url + " \u{00b7} " + endpoint.events; font-size: 11px; overflow: elide; }
                         }
                         RowActions {
                             actions: [{ text: "Log", danger: false }, { text: "Test", danger: false }, { text: "Delete", danger: true }];
