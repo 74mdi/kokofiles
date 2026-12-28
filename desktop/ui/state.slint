@@ -329,11 +329,9 @@ export global State {
     // The sheet has just appeared. The host stamps the moment so a press on the scrim
     // that is really the second half of the click which opened the sheet is not read as
     // a dismissal.
-    callback sheet-shown();
     changed sheet => {
-        if (self.sheet != SheetKind.none) { self.sheet-shown(); }
+        if (self.sheet != SheetKind.none) { Logic.sheet-shown(); }
     }
-    callback sheet-scrim-clicked();
     in-out property <string> sheet-title: "";
     in-out property <string> sheet-message: "";
     in-out property <string> sheet-primary: "Done";
@@ -453,6 +451,11 @@ export global Logic {
     // Sheet
     callback sheet-submit();
     callback sheet-close();
+    /// The sheet on screen has just appeared, so the host can stamp the moment.
+    callback sheet-shown();
+    /// A press on the scrim, which closes the sheet unless it is the second half of the
+    /// click that opened it.
+    callback sheet-scrim-clicked();
     callback field-typed(string, string);
     callback picker-open(string);
     callback picker-toggle(int);
