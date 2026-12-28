@@ -445,10 +445,12 @@ fn apply_me(ui: &AppWindow, ctx: &Arc<Ctx>, me: &Me) {
     crate::theme::apply(ui, &ctx.designs.lock().expect("state"), &me.settings);
     let state = ui.global::<State>();
     state.set_signed_in(true);
+    // The web writes `${storage.files} files` (web/src/main.ts:40), so a server holding
+    // one file read "1 files" in both clients. The count and the noun agree instead.
     state.set_storage_summary(
         format!(
-            "{} files · {}",
-            me.storage.files,
+            "{} · {}",
+            plural(me.storage.files.max(0) as usize, "file"),
             format_bytes(me.storage.logical_bytes)
         )
         .into(),

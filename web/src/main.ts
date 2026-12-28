@@ -2,7 +2,7 @@
 import { api, setUnauthorizedHandler } from "./api.ts";
 import { Router } from "./router.ts";
 import { applyAppearance, loadSession, saveSettings, store } from "./state.ts";
-import { copyText, failureNotice, formatBytes, h, icon, mountNotices, toast } from "./ui.ts";
+import { copyText, countOf, failureNotice, formatBytes, h, icon, mountNotices, toast } from "./ui.ts";
 import { filesView } from "./views/files.ts";
 import { sharesView } from "./views/shares.ts";
 import { webhooksView } from "./views/webhooks.ts";
@@ -37,7 +37,9 @@ export async function copyAndSay(text: string, done: string): Promise<void> {
 export function refreshChrome(): void {
   const storageEl = document.querySelector<HTMLElement>("[data-storage-summary]");
   if (storageEl) {
-    storageEl.textContent = `${store.storage.files} files · ${formatBytes(store.storage.logical_bytes)}`;
+    // One file read "1 files": the count and the noun agree now, the way every other
+    // count on the site does (countOf in ui.ts).
+    storageEl.textContent = `${countOf(store.storage.files, "file")} · ${formatBytes(store.storage.logical_bytes)}`;
   }
   const active = NAV.find((n) => location.pathname === n.href || (n.href === "/files" && location.pathname.startsWith("/files")));
   for (const link of document.querySelectorAll<HTMLAnchorElement>("[data-nav-link]")) {
@@ -77,7 +79,7 @@ function rail(): HTMLElement {
     h("div", { class: "mt-auto px-4 pb-5 space-y-3" },
       h("div", { class: "kf-rule pt-3" },
         h("p", { class: "kf-label kf-field-label mb-1" }, "Storage"),
-        h("p", { class: "kf-mono text-[12px]", "data-storage-summary": "" }, `${store.storage.files} files · ${formatBytes(store.storage.logical_bytes)}`),
+        h("p", { class: "kf-mono text-[12px]", "data-storage-summary": "" }, `${countOf(store.storage.files, "file")} · ${formatBytes(store.storage.logical_bytes)}`),
         store.storage.saved_bytes > 0
           ? h("p", { class: "kf-mono text-[11px]", style: "color: var(--kf-muted)" }, `${formatBytes(store.storage.saved_bytes)} saved by dedup`)
           : null,
