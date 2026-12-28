@@ -865,17 +865,19 @@ fun FilesScreen(
                         KfCheck(file.id in selected, context.getString(R.string.files_select_named, file.name)) { on ->
                             selected = if (on) selected + file.id else selected - file.id
                         }
-                        // A thumbnail that does not arrive leaves the column empty, and an
-                        // empty column beside six rows that carry a glyph reads as a row
-                        // that failed to load (run 52310170456, 1-files.png: photo-of-the-
-                        // roof.jpg with nothing where every neighbour has its icon). The
-                        // row falls back to the file's icon when the picture does not come.
-                        var thumbFailed by remember(file.id) { mutableStateOf(false) }
+                        // The file's own icon is drawn first and the thumbnail, when the
+                        // server has one, covers it. Asking for the picture and drawing
+                        // nothing until it arrived left the column empty: a hole beside six
+                        // rows that carry a glyph reads as a row that failed to load (run
+                        // 52310170456, 1-files.png - photo-of-the-roof.jpg with nothing
+                        // where every neighbour has its icon), and on a server without
+                        // ffmpeg the picture never comes at all. Underneath, there is never
+                        // a moment without something in the column.
                         Box(Modifier.width(tokens.space6.dp), contentAlignment = Alignment.Center) {
-                            // The site draws the server's thumbnail here when the file has
-                            // one. The thumb route needs the same bearer token as every
-                            // other call, so the request carries it.
-                            if (file.thumb && !thumbFailed) {
+                            Icon(painterResource(R.drawable.kf_file), contentDescription = null, tint = tokens.muted, modifier = Modifier.size(tokens.space4.dp))
+                            // The thumb route needs the same bearer token as every other
+                            // call, so the request carries it.
+                            if (file.thumb) {
                                 AsyncImage(
                                     model = ImageRequest.Builder(context)
                                         .data(api.thumbUrl(file.id))
@@ -884,11 +886,8 @@ fun FilesScreen(
                                         .build(),
                                     contentDescription = null,
                                     contentScale = ContentScale.Crop,
-                                    onError = { thumbFailed = true },
                                     modifier = Modifier.size(tokens.space6.dp).clip(RoundedCornerShape(2.dp)),
                                 )
-                            } else {
-                                Icon(painterResource(R.drawable.kf_file), contentDescription = null, tint = tokens.muted, modifier = Modifier.size(tokens.space4.dp))
                             }
                         }
                         // The row opens the file itself when the app can show it, and
