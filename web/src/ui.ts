@@ -266,7 +266,14 @@ function renderNotices(): void {
 
 type SheetOptions = { title: string; body: Node; actions?: { label: string; primary?: boolean; danger?: boolean; onClick: () => void | Promise<void> }[]; onClose?: () => void };
 
+// One sheet at a time. The rule was written down - a sheet must close before another
+// opens - and nothing enforced it, so a second click on a row while its details sheet
+// was open drew two stacked sheets, both claiming to be modal, and the one underneath
+// had its Cancel and Save names clipped by the one on top.
+let openSheet: (() => void) | null = null;
+
 export function sheet(opts: SheetOptions): () => void {
+  if (openSheet) openSheet();
   const scrim = h("div", { class: "kf-scrim" });
   const panel = h("div", { class: "kf-sheet", role: "dialog", "aria-modal": "true", "aria-label": opts.title });
   // Where focus was before the sheet opened, so closing puts it back. A dialog that
@@ -275,6 +282,7 @@ export function sheet(opts: SheetOptions): () => void {
   const close = () => {
     gsap.to([scrim, panel], { opacity: 0, duration: 0.14, ease: "power2.in", onComplete: () => { scrim.remove(); panel.remove(); } });
     document.removeEventListener("keydown", onKey);
+    if (openSheet === close) openSheet = null;
     opts.onClose?.();
     if (returnTo && document.contains(returnTo)) returnTo.focus();
   };
@@ -334,6 +342,7 @@ export function sheet(opts: SheetOptions): () => void {
   gsap.fromTo([scrim], { opacity: 0 }, { opacity: 1, duration: 0.14 });
   gsap.fromTo(panel, { opacity: 0, y: 10, scale: 0.99 }, { opacity: 1, y: 0, scale: 1, duration: 0.18, ease: "power2.out" });
   (panel.querySelector("input, textarea, select, button") as HTMLElement | null)?.focus();
+  openSheet = close;
   return close;
 }
 
