@@ -508,12 +508,12 @@ fun KFilesRoot(prefs: Prefs) {
                 }
                 }
             }
-            }
-            // Above the Scaffold on purpose: the viewer covers the tab bar as well, and it
-            // is a child of this window rather than a dialog of its own.
-            viewing?.let { file ->
-                FilePreview(file, api, prefs) { viewing = null }
-            }
+        }
+        // Outside the Scaffold on purpose: the content area ends where the tab bar starts,
+        // and a viewer inside it left the bar visible under a full-screen picture. Here it
+        // is a child of this window, drawn over the whole of it, and still not a dialog.
+        viewing?.let { file ->
+            FilePreview(file, api, prefs) { viewing = null }
         }
         }
     }
