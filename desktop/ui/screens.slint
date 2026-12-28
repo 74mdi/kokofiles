@@ -280,7 +280,12 @@ export component SharesPage inherits Rectangle {
                             HorizontalLayout {
                                 spacing: 8px;
                                 Text { text: share.name; font-family: Theme.font-ui; font-size: 13px; color: Theme.fg; vertical-alignment: center; overflow: elide; }
-                                if (share.password) : Badge { text: "password"; }
+                                // The badge hugs the name. Without this it takes the slack the elided
+                                // name leaves and spans most of the row at a narrow width,
+                                // which reads as a banner for the whole row rather than a
+                                // fact about that link. Same rule as the revoked badge on
+                                // the devices page.
+                                if (share.password) : Badge { text: "password"; horizontal-stretch: 0; }
                             }
                             MonoText { text: share.url; font-size: 11px; overflow: elide; }
                             // The expiry and the download count have their own columns
