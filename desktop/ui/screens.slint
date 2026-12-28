@@ -277,14 +277,15 @@ export component SharesPage inherits Rectangle {
                         padding-left: 12px; padding-right: 12px;
                         spacing: 12px;
                         VerticalLayout {
-                            // The column's width is the row minus what the two icon
-                            // buttons need. Left to `horizontal-stretch: 1` it took its
-                            // width from its own content once the name inside it was given
-                            // an explicit width, so a short name pulled the EXPIRES and
-                            // DOWNLOADS columns and both buttons left, next to the name.
-                            // Stated, the columns are placed from the row's edges whatever
-                            // the name's length is.
-                            width: parent.width - 152px;
+                            // A table, not a negotiation. Every column's width is the
+                            // one the header above it declares - EXPIRES 110, DOWNLOADS 96,
+                            // and 92 for the two 34 px buttons with their gaps and the
+                            // row's trailing padding - so the name column is the row minus
+                            // those, minus the padding and the four 12 px gaps. Stated this
+                            // way nothing inside the name can move a column: a short name
+                            // used to pull EXPIRES, DOWNLOADS and both buttons left with it,
+                            // which is how 0.1.54 shipped a broken table.
+                            width: parent.width - (Theme.compact-table ? 128px : 346px);
                             alignment: center;
                             spacing: 1px;
                             HorizontalLayout {
