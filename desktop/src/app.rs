@@ -11482,14 +11482,19 @@ fn wire_actions(ui: &AppWindow, ctx: &Arc<Ctx>) {
                 .curl
                 .to_string()
                 .replace("$KFILES_URL", &base)
-                .replace("<token>", "\u{2026}the token you saved\u{2026}");
+                // Shell-shaped, because this block is meant to be copied and run: a
+                // placeholder like "_the token you saved_" is a literal string in a shell,
+                // so a person who pastes it without reading gets a 401 that explains
+                // nothing. $KFILES_TOKEN is a hole to fill, and running it unset fails
+                // where the token belongs rather than in the middle of the command.
+                .replace("<token>", "$KFILES_TOKEN");
             let title = format!("{} \u{00b7} curl", token.name);
             ui.global::<State>().set_token_curl(curl.into());
             open_form(
                 &ui,
                 crate::SheetKind::TokenMade,
                 &title,
-                "The token itself is only shown once, when you create it. Use the copy from then.",
+                "The token is shown once, when you create it. If you did not save it, make a new one.",
                 "Done",
                 false,
                 Vec::new(),

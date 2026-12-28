@@ -113,11 +113,14 @@ export async function webhooksView(outlet: HTMLElement): Promise<void> {
 
   function showCurl(token: WebhookToken): void {
     const base = location.origin;
-    const example = token.curl.replace("$KFILES_URL", base).replace("<token>", "…the token you saved…");
+    // Shell-shaped, because this block is meant to be copied and run: a placeholder like
+    // "…the token you saved…" is a literal string in a shell, so a person who pastes it
+    // without reading gets a 401 that explains nothing. The desktop does the same.
+    const example = token.curl.replace("$KFILES_URL", base).replace("<token>", "$KFILES_TOKEN");
     sheet({
       title: `${token.name} · curl`,
       body: h("div", { class: "space-y-3" },
-        h("p", { class: "text-[12px]", style: "color: var(--kf-muted)" }, "The token itself is only shown once, when you create it. Use the copy from then."),
+        h("p", { class: "text-[12px]", style: "color: var(--kf-muted)" }, "The token is shown once, when you create it. If you did not save it, make a new one."),
         codeBlock(example),
         h("p", { class: "text-[12px]", style: "color: var(--kf-muted)" }, "Multipart works too, and ?name= overrides the stored name."),
       ),
