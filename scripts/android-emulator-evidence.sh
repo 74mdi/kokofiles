@@ -697,6 +697,17 @@ select_bar_shot() {
   if tap_desc "Select budget-2026.csv"; then
     sleep 1
     capture "$name" "Move to trash"
+    # The bar is the only way to act on a selection, so it has to survive a scroll. It was an
+    # ordinary item in the list and scrolled away with the rows: run 52285378807 has a frame
+    # of a checked row with no bar above it, and a person who checks a file and scrolls to
+    # check another cannot share or trash either. The second frame is taken with the list
+    # scrolled down and requires the same words.
+    local size w h
+    size=$(adb shell wm size | sed 's/.*: //'); w=${size%x*}; h=${size#*x}
+    adb shell input swipe $((w / 2)) $((h * 3 / 4)) $((w / 2)) $((h / 3)) 250 >/dev/null 2>&1 || true
+    sleep 2
+    capture "$name-scrolled" "Move to trash"
+    scroll_to_top
     tap_desc "Select budget-2026.csv" >/dev/null 2>&1 || true
     sleep 1
   else
