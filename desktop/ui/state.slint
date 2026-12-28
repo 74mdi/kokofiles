@@ -98,6 +98,9 @@ export struct TokenItem {
     detail: string,
     curl: string,
     enabled: bool,
+    // Live is enabled and not expired: the server refuses an expired token with 403, so a
+    // row drawn as live for one would be the panel disagreeing with the door.
+    live: bool,
 }
 
 export struct EndpointItem {
