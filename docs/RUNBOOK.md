@@ -436,6 +436,17 @@ which is the difference between a capture that finishes and one that times out.
 So an emulator run is not infrastructure this repository lacks. It runs on every push to
 main that touches `android/`, on every tag, and by hand, and its own gate fails the build.
 
+**A screen the sweep could not reach is a screen it did not check.** Until 2026-12-28 the
+harness printed `sweep: could not ...` and carried on, so the run of 2026-12-14 that never
+opened a file's details and never made its empty folder ended green with `checked=47
+failed=0`. Those misses now count into `SWEEP_FAIL`, the summary line prints `unreached=`,
+and the gate fails the run when it is not zero. The same run showed the other half of it:
+after the app had been left, five tab screens were rectangle-checked against a picture of
+the launcher, because Back at the launcher does nothing and nothing asked which app was in
+front. The bar recovery now starts the app when it is not in front, and a screen checked
+while the app is not in front is counted as `not-in-front=` and fails the run instead of
+passing as that screen.
+
 ## Pushing
 
 Every push goes through `bash scripts/safe-push.sh master:main`. It refuses a dirty
