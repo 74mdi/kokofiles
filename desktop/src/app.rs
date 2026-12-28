@@ -11736,10 +11736,18 @@ fn wire_actions(ui: &AppWindow, ctx: &Arc<Ctx>) {
                                     plural(d.attempts as usize, "attempt")
                                 )
                                 .into(),
+                                // The web puts a sentence here and keeps the raw error
+                                // behind a "Raw error" disclosure (webhooks.ts:171-179).
+                                // This row had the raw text in the sentence's place, cut
+                                // to one line, so a dead delivery explained nothing.
                                 detail: format!(
                                     "{} · {}",
                                     crate::format::relative_time(d.created_at),
-                                    d.last_error.clone().unwrap_or_default()
+                                    crate::format::delivery_reason(
+                                        &d.state,
+                                        d.last_status,
+                                        d.last_error.as_deref()
+                                    )
                                 )
                                 .into(),
                                 ok: d.last_status.map(|s| s < 400).unwrap_or(false),
