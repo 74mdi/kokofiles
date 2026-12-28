@@ -19,6 +19,13 @@ here for symmetry.
 3. **After any script edits a file, run the one cheap command that owns it** and read the
    exit code - not the whole build, just the parse or check for that file. Then commit.
 
+   **And for a visual change, capture the frame before the tag.** Not a frame of the
+   previous release, not a frame of the build you meant to ship: the running binary, at the
+   size the change is about. 0.1.52 shipped `horizontal-stretch: 0` on the share password
+   badge because the same property fixes the same shape on the Devices page, and the badge
+   did not move - the property was on the wrong element. One capture would have caught it
+   before the tag instead of after the publish.
+
 4. **Green CI on the branch head**, every job, before merging.
 
 ## Tagging
