@@ -264,6 +264,34 @@ app_in_front() {
   bash scripts/android-dump-is-app.sh "$1" "$PKG" >/dev/null 2>&1
 }
 
+# Back, but only with a look first and a look after. A Back pressed at the app root closes the
+# app, and every step after it then runs on the launcher: that cost three steps in run
+# 52372999102 and the Trove grid frame in run 52382618485, both from a single press. So no step
+# presses Back raw any more. If a press does close the app, say so and bring it back, rather
+# than letting the next step blame a row it cannot find.
+press_back() {
+  local what=${1:-back}
+  adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-pressback.xml" || true
+  if ! app_in_front "$OUT/ui-pressback.xml"; then
+    echo "back ($what): the app was not in front, so nothing was pressed"
+    return 1
+  fi
+  adb shell input keyevent 4 >/dev/null 2>&1 || true
+  sleep 1
+  adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-pressback.xml" || true
+  if ! app_in_front "$OUT/ui-pressback.xml"; then
+    echo "back ($what): that Back closed the app instead of closing a screen, bringing it back"
+    adb shell am start -W -n "$PKG/com.kokofiles.app.MainActivity" >/dev/null 2>&1 || true
+    sleep 4
+    return 1
+  fi
+  return 0
+}
+
 # Coming back from a viewer or a sheet. The number of Backs is not fixed: the sheet is not
 # always in the stack (the Trove design row opened the preview directly), so two blind Backs
 # walked out of the app in run 52372999102 and the step after them scrolled the launcher for
@@ -290,7 +318,7 @@ back_to_list() {
       # Nothing of ours is in front, so another Back would press on whatever is.
       return 1
     fi
-    adb shell input keyevent 4 >/dev/null 2>&1 || true
+    press_back "tab screen"
     sleep 1
   done
   return 1
@@ -634,7 +662,7 @@ sheet_sweep() {
   if tap_label "Folder"; then
     sleep 2
     rect_check "$prefix-new-folder" || true
-    adb shell input keyevent 4 >/dev/null 2>&1 || true
+    press_back "new folder sheet"
     sleep 1
   else
     sweep_miss "could not open the new folder sheet"
@@ -642,7 +670,7 @@ sheet_sweep() {
   if tap_label "Name"; then
     sleep 2
     rect_check "$prefix-sort" || true
-    adb shell input keyevent 4 >/dev/null 2>&1 || true
+    press_back "sort sheet"
     sleep 1
   else
     sweep_miss "could not open the sort sheet"
@@ -653,7 +681,7 @@ sheet_sweep() {
     if tap_label "Share"; then
       sleep 2
       rect_check "$prefix-share" || true
-      adb shell input keyevent 4 >/dev/null 2>&1 || true
+      press_back "share sheet"
       sleep 1
     else
       sweep_miss "could not open the share sheet"
@@ -679,7 +707,7 @@ deep_sweep() {
   if tap_label "Storage"; then
     sleep 2
     rect_check "$prefix-settings-storage" "" "Storage" || true
-    adb shell input keyevent 4 >/dev/null 2>&1 || true
+    press_back "storage row"
     sleep 2
   else
     sweep_miss "could not open the storage row"
@@ -704,11 +732,11 @@ deep_sweep() {
       sleep 3
       rect_check "$prefix-file-preview" "" "budget-2026.csv" || true
       frame_check "$prefix-file-preview bars" bars "$OUT/$prefix-file-preview.png" || true
-      adb shell input keyevent 4 >/dev/null 2>&1 || true
+      press_back "file viewer"
       sleep 2
     else
       sweep_miss "the details sheet offered no Open for a text file"
-      adb shell input keyevent 4 >/dev/null 2>&1 || true
+      press_back "sheet"
       sleep 2
     fi
   else
@@ -730,7 +758,7 @@ deep_sweep() {
       if tap_label "empty-at-200"; then
         sleep 2
         rect_check "$prefix-empty-folder" "" "This folder is empty" || true
-        adb shell input keyevent 4 >/dev/null 2>&1 || true
+        press_back "empty folder"
         sleep 2
       else
         sweep_miss "the empty folder was made but could not be opened"
@@ -772,7 +800,7 @@ text_sweep() {
     if tap_label "$label"; then
       sleep 2
       rect_check "$prefix$name" || true
-      adb shell input keyevent 4 >/dev/null 2>&1 || true
+      press_back "tab screen"
       sleep 2
     else
       sweep_miss "could not open $label from Settings"
@@ -879,7 +907,7 @@ ensure_nav_bar() {
     # Files' own header is proof the app is up and the bar is simply not in this dump;
     # only a screen with neither is a sheet worth closing.
     grep -qF 'text="Upload"' "$OUT/ui-nav.xml" && return 0
-    adb shell input keyevent 4 >/dev/null 2>&1 || true
+    press_back "stray sheet"
     sleep 1
     return 0
   done
@@ -933,7 +961,7 @@ shoot_tabs() {
         else
           sweep_miss "the shared file's sheet offered no Open"
         fi
-        adb shell input keyevent 4 >/dev/null 2>&1 || true
+        press_back "sheet"
         sleep 1
       else
         sweep_miss "could not open the shared file's sheet"
@@ -942,7 +970,7 @@ shoot_tabs() {
       if scroll_to_label "shared-from-another-app.txt" 6; then
         sleep 2
         capture "${prefix}file-text-preview" "shared from another app"
-        adb shell input keyevent 4 >/dev/null 2>&1 || true
+        press_back "sheet"
         sleep 1
       else
         sweep_miss "could not open the shared text file in the viewer"
@@ -986,7 +1014,7 @@ shoot_tabs() {
           else
             sweep_miss "the log's sheet offered no Open"
           fi
-          adb shell input keyevent 4 >/dev/null 2>&1 || true
+          press_back "sheet"
           sleep 1
         else
           sweep_miss "could not open the large log in the viewer"
@@ -1000,7 +1028,7 @@ shoot_tabs() {
           else
             sweep_miss "the empty file's sheet offered no Open"
           fi
-          adb shell input keyevent 4 >/dev/null 2>&1 || true
+          press_back "sheet"
           sleep 1
         else
           sweep_miss "could not open the empty file in the viewer"
@@ -1049,7 +1077,7 @@ shoot_tabs() {
       if tap_label "Archive"; then
         sleep 2
         capture "${prefix}folder-trail" "Archive"
-        adb shell input keyevent 4 >/dev/null 2>&1 || true
+        press_back "folder trail"
         sleep 1
       else
         sweep_miss "could not open the Archive folder, the trail was not captured"
@@ -1081,7 +1109,7 @@ back_probe() {
     return 0
   fi
   sleep 2
-  adb shell input keyevent 4 >/dev/null 2>&1 || true
+  press_back "sheet"
   # wait_text re-dumps until the text appears, so a dump taken mid-transition no longer
   # reads as a wrong screen.
   if wait_text "$want" 15; then
@@ -1314,6 +1342,26 @@ resume_test || true
 
 shoot_tabs ""
 
+# The web client's phone layout is 360 dp wide and every app frame so far is 411 dp: 1080 px
+# on this panel at density 420. Two different widths are not a comparison, so the list is
+# photographed once at 360 dp - density 480 on the same panel - and the width is printed with
+# it instead of assumed. The density is put back immediately: every later frame is a 411 dp
+# frame and a forgotten override would quietly relabel all of them.
+adb shell wm density 480 >/dev/null 2>&1 || true
+sleep 3
+ensure_nav_bar
+tap_label "Files" >/dev/null 2>&1 || true
+sleep 3
+DENSITY=$(adb shell wm density | tail -1 | sed 's/.*: //' | tr -d '\r')
+PANEL=$(adb shell wm size | tail -1 | sed 's/.*: //' | tr -d '\r')
+echo "files-360: ${PANEL} at density ${DENSITY} = $(( ${PANEL%x*} * 160 / ${DENSITY:-1} )) dp wide"
+capture "files-360" "Name"
+adb shell wm density reset >/dev/null 2>&1 || true
+sleep 3
+ensure_nav_bar
+tap_label "Files" >/dev/null 2>&1 || true
+sleep 2
+
 # The same bar at 200% text. The scale is put back immediately: every capture after this
 # one is a 1.0 capture, and a forgotten font scale would quietly re-label them all.
 adb shell settings put system font_scale 2.0 >/dev/null 2>&1 || true
@@ -1357,7 +1405,7 @@ scroll_to_label "Webhooks" >/dev/null 2>&1 || true
 sleep 1
 if tap_label "Webhooks"; then
   sleep 2
-  adb shell input keyevent 4 >/dev/null 2>&1 || true
+  press_back "webhooks screen"
   sleep 2
   adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
@@ -1709,7 +1757,7 @@ fi
 # said "could not select a row" in a sentence and the gate only counted what had run. This
 # list does not depend on any step remembering to be honest, and it is every frame both known
 # good runs wrote (52253008022 and 52329588824) plus the four this batch added.
-EXPECTED_FRAMES="files-image-rows trove-files-image-rows file-details file-text-preview files-grid folder-trail trove-file-details trove-file-text-preview 0-files-empty 0-paired 1-files back-from-settings back-from-trash back-from-webhooks backups connect file-image-preview files font200-backups font200-connect font200-empty-folder font200-file-details font200-file-preview font200-files font200-new-folder font200-selection font200-settings-storage font200-settings font200-share font200-shares font200-sort font200-trash font200-webhooks pair-wrong-code perf-1000-files perf-1000-midscroll perf-cap-notice resume-before-drop resume-dropped resume-finished settings-storage settings shared-file-files shares trash trove-0-files-empty trove-backups trove-connect trove-file-image-preview trove-files trove-font200-backups trove-font200-connect trove-font200-files trove-font200-settings trove-font200-shares trove-font200-trash trove-font200-webhooks trove-settings-storage trove-settings trove-shares trove-trash trove-webhooks webhooks file-big-preview file-empty-preview selection selection-scrolled"
+EXPECTED_FRAMES="files-360 files-image-rows trove-files-image-rows file-details file-text-preview files-grid folder-trail trove-file-details trove-file-text-preview 0-files-empty 0-paired 1-files back-from-settings back-from-trash back-from-webhooks backups connect file-image-preview files font200-backups font200-connect font200-empty-folder font200-file-details font200-file-preview font200-files font200-new-folder font200-selection font200-settings-storage font200-settings font200-share font200-shares font200-sort font200-trash font200-webhooks pair-wrong-code perf-1000-files perf-1000-midscroll perf-cap-notice resume-before-drop resume-dropped resume-finished settings-storage settings shared-file-files shares trash trove-0-files-empty trove-backups trove-connect trove-file-image-preview trove-files trove-font200-backups trove-font200-connect trove-font200-files trove-font200-settings trove-font200-shares trove-font200-trash trove-font200-webhooks trove-settings-storage trove-settings trove-shares trove-trash trove-webhooks webhooks file-big-preview file-empty-preview selection selection-scrolled"
 MISSING_FRAMES=""
 for expected in $EXPECTED_FRAMES; do
   [ -s "$OUT/$expected.png" ] || MISSING_FRAMES="$MISSING_FRAMES $expected"
