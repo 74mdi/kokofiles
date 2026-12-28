@@ -377,10 +377,16 @@ export component WebhooksPage inherits Rectangle {
                         spacing: 12px;
                         RowIcon { source: @image-url("../assets/icons/webhook.svg"); size: 16px; column: 16px; tint: token.live ? Theme.fg : Theme.muted; }
                         VerticalLayout {
+                            // A stretch child still takes its own preferred width when that
+                            // is wider than its share, so the row's text pushed the buttons
+                            // right by the width of its "last used" sentence. Starting from
+                            // zero width, the column gets exactly the space that is left and
+                            // the buttons sit against the row's edge on every row.
+                            width: 0px;
                             horizontal-stretch: 1;
                             alignment: center;
                             spacing: 0px;
-                            Text { text: token.name; font-family: Theme.font-ui; font-size: 13px; color: Theme.fg; }
+                            Text { text: token.name; font-family: Theme.font-ui; font-size: 13px; color: Theme.fg; overflow: elide; }
                             // Whether a token is live decides whether a bot can upload at all,
                             // so it gets a dot and a colour rather than one word inside the
                             // meta line at 11 px.
@@ -798,6 +804,7 @@ export component TrashPage inherits Rectangle {
                             size: 16px; column: 24px; tint: Theme.muted;
                         }
                         VerticalLayout {
+                            width: 0px;
                             horizontal-stretch: 1;
                             alignment: center;
                             spacing: 0px;
