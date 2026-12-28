@@ -26,7 +26,12 @@ jobs:
   smoke:
     name: emulator run and smoke tests
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # 45 minutes was enough until a broken screen was added to the sweep. A viewer that
+    # never finishes loading makes every capture after it wait its full 15 tries, and two
+    # runs of the 5 MB log case in a row were cancelled at 45 minutes without ever
+    # reporting a verdict - which is the worst of both: no green, and no sentence saying
+    # what was wrong. The gate has to be able to finish on a broken app.
+    timeout-minutes: 65
     steps:
       - uses: actions/checkout@v4
 
