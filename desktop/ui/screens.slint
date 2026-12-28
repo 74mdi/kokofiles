@@ -802,7 +802,7 @@ export component TrashPage inherits Rectangle {
                         spacing: 12px;
                         Rectangle { width: 24px; background: transparent; }
                         Label { text: "NAME"; height: 32px; horizontal-stretch: 1; }
-                        if (!Theme.compact-table) : Label { text: "DELETED"; height: 32px; width: 110px; horizontal-alignment: right; }
+                        if (!Theme.compact-table) : Label { text: "DELETED"; height: 32px; width: 150px; horizontal-alignment: right; }
                         if (!Theme.compact-table) : Label { text: "ACTIONS"; height: 32px; width: 150px; horizontal-alignment: right; }
                     }
                 }
@@ -827,7 +827,19 @@ export component TrashPage inherits Rectangle {
                             // this a phone-sized window never said when it was deleted.
                             MonoText { text: item.detail; font-size: 11px; }
                         }
-                        if (!Theme.compact-table) : MonoText { text: item.deleted; width: 110px; horizontal-alignment: right; horizontal-stretch: 0; }
+                        // Two lines, the way a file row carries its size and age: the age
+                        // a person reads first, the date they can quote under it. The web
+                        // puts that date in a title attribute, which is a hover, and this
+                        // client has no hover - so it is drawn. 150 px holds "Dec 28, 2026,
+                        // 03:02 AM" at 11 px mono; at 110 it elided to a date with no end.
+                        if (!Theme.compact-table) : VerticalLayout {
+                            width: 150px;
+                            horizontal-stretch: 0;
+                            alignment: center;
+                            spacing: 0px;
+                            MonoText { text: item.deleted; horizontal-alignment: right; }
+                            MonoText { text: item.deleted-abs; font-size: 11px; color: Theme.muted; horizontal-alignment: right; }
+                        }
                         RowActions {
                             horizontal-stretch: 0;
                             actions: [{ text: "Restore", danger: false }, { text: "Delete", danger: true }];
