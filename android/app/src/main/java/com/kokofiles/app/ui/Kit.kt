@@ -426,7 +426,10 @@ fun KfSelect(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, style = TextStyle(fontFamily = t.ui, fontSize = 13.sp), color = t.fg, modifier = Modifier.weight(1f), maxLines = 1)
-        Icon(painterResource(com.kokofiles.app.R.drawable.kf_chevron), contentDescription = null, tint = t.muted, modifier = Modifier.size(t.space3.dp))
+        // Down, not right: this box opens a list under itself. kf_chevron is the glyph for
+        // going into something - a folder, a parent - and a sort control wearing it told the
+        // person it would navigate when it would not.
+        Icon(painterResource(com.kokofiles.app.R.drawable.kf_chevron_down), contentDescription = null, tint = t.muted, modifier = Modifier.size(t.space3.dp))
     }
 }
 
