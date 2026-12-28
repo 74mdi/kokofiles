@@ -705,9 +705,14 @@ capture "1-files" "Name"
 # crowded bar is exactly what a large font scale breaks, so it is shot at 1.0 and 2.0.
 select_bar_shot() {
   local name=$1
-  # From the top: the loop below only ever scrolls one way, so a list left scrolled down by
-  # an earlier step (the two viewer rows, which are further down) can never reach a row that
-  # is above it - run 52319668603 reported "could not select a row" twice for that reason.
+  # On the Files tab, in front, at the top of the list. The loop below only ever scrolls one
+  # way, so a list left further down by an earlier step can never reach a row above it, and a
+  # Back too many leaves the app: run 52319668603 lost both ordinary selection shots that way
+  # and run 52329588824 lost one of them again, green, because a step that could not be taken
+  # said so quietly.
+  ensure_nav_bar
+  tap_label "Files" >/dev/null 2>&1 || true
+  sleep 1
   scroll_to_top
   # At 200% text the row can be off the bottom of the screen, and tap_desc then finds
   # nothing. Scroll until it is there, the way a person would.
@@ -736,7 +741,10 @@ select_bar_shot() {
     tap_desc "Select budget-2026.csv" >/dev/null 2>&1 || true
     sleep 1
   else
-    echo "could not select a row, $name was not captured"
+    # A step that could not be taken is a step that measured nothing, and this one used to
+    # say so in a sentence and leave the run green (run 52329588824: two of the four frames
+    # the run promised were missing and the gate reported a pass).
+    sweep_miss "could not select a row, $name was not captured"
   fi
 }
 
@@ -870,8 +878,6 @@ shoot_tabs() {
           fi
           adb shell input keyevent 4 >/dev/null 2>&1 || true
           sleep 1
-          adb shell input keyevent 4 >/dev/null 2>&1 || true
-          sleep 1
         else
           sweep_miss "could not open the large log in the viewer"
         fi
@@ -884,8 +890,6 @@ shoot_tabs() {
           else
             sweep_miss "the empty file's sheet offered no Open"
           fi
-          adb shell input keyevent 4 >/dev/null 2>&1 || true
-          sleep 1
           adb shell input keyevent 4 >/dev/null 2>&1 || true
           sleep 1
         else
