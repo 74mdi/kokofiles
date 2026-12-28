@@ -9243,7 +9243,7 @@ fn capture(
                             label: "sha256".into(),
                             value: row
                                 .as_ref()
-                                .map(|r| r.sha256.to_string())
+                                .map(|r| crate::format::split_hash(&r.sha256))
                                 .unwrap_or_default()
                                 .into(),
                         },
@@ -10997,7 +10997,7 @@ fn wire_more(ui: &AppWindow, ctx: &Arc<Ctx>) {
                 },
                 crate::DetailRow {
                     label: "sha256".into(),
-                    value: row.sha256.clone(),
+                    value: crate::format::split_hash(&row.sha256),
                 },
             ];
             let state = ui.global::<State>();
