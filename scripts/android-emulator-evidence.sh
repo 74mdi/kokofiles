@@ -77,7 +77,7 @@ curl -s -b "$COOKIE" -X POST -F "file=@/tmp/notes-empty.txt" \
 # Every seeded name is read back, because a seed that silently did not happen is a screen the
 # sweep then blames on the app.
 SEED_MISSING=""
-for f in design-notes.md budget-2026.csv receipt-0042.pdf photo-of-the-roof.jpg server.log notes-empty.txt; do
+for f in design-notes.md budget-2026.csv receipt-0042.pdf photo-of-the-roof.jpg photo-of-the-roof-broken.jpg server.log notes-empty.txt; do
   if ! curl -s -b "$COOKIE" "http://127.0.0.1:8787/api/files?path=/" | grep -q "\"$f\""; then
     SEED_MISSING="$SEED_MISSING $f"
   fi
@@ -86,8 +86,13 @@ if [ -n "$SEED_MISSING" ]; then
   echo "SEED FAILED: the server does not have$SEED_MISSING"
   SEED_FAIL=$((SEED_FAIL + 1))
 else
-  echo "seeded and read back six files, including a zero-byte one"
+  echo "seeded and read back seven files, including a zero-byte one and one image that cannot be decoded"
 fi
+# An image the server cannot make a thumbnail of, on purpose: random bytes under a .jpg
+# name. Without one, "the row shows an icon" is equally consistent with the fallback having
+# worked and with the picture never having been asked for.
+head -c 40000 /dev/urandom > /tmp/photo-of-the-roof-broken.jpg
+curl -s -b "$COOKIE" -X POST --data-binary "@/tmp/photo-of-the-roof-broken.jpg" "http://127.0.0.1:8787/api/files/raw?path=/&name=photo-of-the-roof-broken.jpg" >/dev/null
 for d in Archive Receipts; do
   curl -s -b "$COOKIE" -X POST -H 'content-type: application/json' -d "{\"path\":\"/\",\"name\":\"$d\"}" http://127.0.0.1:8787/api/folders >/dev/null
 done
@@ -102,6 +107,20 @@ else
   echo "no budget-2026.csv id, Shares will only show its empty state"
 fi
 echo "seeded the site's four files, two folders and one share"
+# Why an image row has or has not got a picture, measured rather than guessed: the thumb
+# route, asked with the session cookie the way the app asks with its token, and whether
+# ffmpeg is on this machine at all.
+PHOTO_ID=$(curl -s -b "$COOKIE" "http://127.0.0.1:8787/api/files?path=/" \
+  | python3 -c "import json,sys; d=json.load(sys.stdin); print(next((f['id'] for f in d.get('files', []) if f['name']=='photo-of-the-roof.jpg'), ''))")
+BROKEN_ID=$(curl -s -b "$COOKIE" "http://127.0.0.1:8787/api/files?path=/" \
+  | python3 -c "import json,sys; d=json.load(sys.stdin); print(next((f['id'] for f in d.get('files', []) if f['name']=='photo-of-the-roof-broken.jpg'), ''))")
+echo "ffmpeg: $(command -v ffmpeg || echo missing)"
+if [ -n "$PHOTO_ID" ]; then
+  echo "thumb probe [good image]: $(curl -s -o /tmp/thumb-good -w '%{http_code} %{size_download}B' -b "$COOKIE" "http://127.0.0.1:8787/api/files/$PHOTO_ID/thumb")"
+fi
+if [ -n "$BROKEN_ID" ]; then
+  echo "thumb probe [broken image]: $(curl -s -o /tmp/thumb-broken -w '%{http_code} %{size_download}B' -b "$COOKIE" "http://127.0.0.1:8787/api/files/$BROKEN_ID/thumb")"
+fi
 }
 
 PKG=com.kokofiles.app.debug
@@ -110,6 +129,10 @@ OUT="${RUNNER_TEMP:-/tmp}/shots"
 mkdir -p "$OUT"
 
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+
+# The server says at startup when it cannot make thumbnails; that line belongs in the log a
+# person reads after the run, not only in the server's own output.
+grep -a "thumbnails off" "${RUNNER_TEMP:-/tmp}/kfiles.log" || echo "server did not report thumbnails off"
 
 # A software-rendered emulator under load throws "System UI isn't responding"
 # over the app, which then eats every tap and every uiautomator dump.
@@ -910,6 +933,16 @@ shoot_tabs() {
           sweep_miss "could not open the empty file in the viewer"
         fi
       fi
+      # Both image rows on one frame: the one whose thumbnail the server can make, and the
+      # one it cannot. Without them side by side, "the row shows an icon" proves nothing -
+      # it is equally consistent with the picture having worked and the icon never being
+      # drawn, which is the defect this step exists for.
+      if scroll_to_desc "More about photo-of-the-roof-broken.jpg" 8; then
+        sleep 2
+        capture "${prefix}files-image-rows" "photo-of-the-roof-broken.jpg"
+      else
+        sweep_miss "could not bring the two image rows into view"
+      fi
       scroll_to_top
       select_bar_shot "${prefix}selection"
       if tap_desc "Switch to grid"; then
@@ -1583,7 +1616,7 @@ fi
 # said "could not select a row" in a sentence and the gate only counted what had run. This
 # list does not depend on any step remembering to be honest, and it is every frame both known
 # good runs wrote (52253008022 and 52329588824) plus the four this batch added.
-EXPECTED_FRAMES="file-details file-text-preview files-grid folder-trail trove-file-details trove-file-text-preview 0-files-empty 0-paired 1-files back-from-settings back-from-trash back-from-webhooks backups connect file-image-preview files font200-backups font200-connect font200-empty-folder font200-file-details font200-file-preview font200-files font200-new-folder font200-selection font200-settings-storage font200-settings font200-share font200-shares font200-sort font200-trash font200-webhooks pair-wrong-code perf-1000-files perf-1000-midscroll perf-cap-notice resume-before-drop resume-dropped resume-finished settings-storage settings shared-file-files shares trash trove-0-files-empty trove-backups trove-connect trove-file-image-preview trove-files trove-font200-backups trove-font200-connect trove-font200-files trove-font200-settings trove-font200-shares trove-font200-trash trove-font200-webhooks trove-settings-storage trove-settings trove-shares trove-trash trove-webhooks webhooks file-big-preview file-empty-preview selection selection-scrolled"
+EXPECTED_FRAMES="files-image-rows file-details file-text-preview files-grid folder-trail trove-file-details trove-file-text-preview 0-files-empty 0-paired 1-files back-from-settings back-from-trash back-from-webhooks backups connect file-image-preview files font200-backups font200-connect font200-empty-folder font200-file-details font200-file-preview font200-files font200-new-folder font200-selection font200-settings-storage font200-settings font200-share font200-shares font200-sort font200-trash font200-webhooks pair-wrong-code perf-1000-files perf-1000-midscroll perf-cap-notice resume-before-drop resume-dropped resume-finished settings-storage settings shared-file-files shares trash trove-0-files-empty trove-backups trove-connect trove-file-image-preview trove-files trove-font200-backups trove-font200-connect trove-font200-files trove-font200-settings trove-font200-shares trove-font200-trash trove-font200-webhooks trove-settings-storage trove-settings trove-shares trove-trash trove-webhooks webhooks file-big-preview file-empty-preview selection selection-scrolled"
 MISSING_FRAMES=""
 for expected in $EXPECTED_FRAMES; do
   [ -s "$OUT/$expected.png" ] || MISSING_FRAMES="$MISSING_FRAMES $expected"
