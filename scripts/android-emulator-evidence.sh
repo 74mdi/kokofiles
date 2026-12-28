@@ -358,6 +358,14 @@ switch_design "Ink" || echo "could not switch back to Ink"
 seed_server
 
 
+# A sweep step that cannot open its screen checked nothing, and it used to say so and
+# carry on: on 2026-12-14 "could not open a file's details" and "could not create the
+# empty folder" printed in the middle of a run that ended green with checked=47 failed=0.
+# A screen the sweep never reached is not a screen that passed, so every miss is counted
+# here and fails the run at the end.
+SWEEP_FAIL=0
+sweep_miss() { SWEEP_FAIL=$((SWEEP_FAIL + 1)); echo "sweep: $*"; }
+
 # The sheets, opened the way a person opens them and checked like any other screen. Each
 # one is dismissed before the next, and the bar is checked again afterwards: a sheet left
 # open silently turns every later capture into a picture of that sheet.
@@ -371,7 +379,7 @@ sheet_sweep() {
     adb shell input keyevent 4 >/dev/null 2>&1 || true
     sleep 1
   else
-    echo "sweep: could not open the new folder sheet"
+    sweep_miss "could not open the new folder sheet"
   fi
   if tap_label "Name"; then
     sleep 2
@@ -379,7 +387,7 @@ sheet_sweep() {
     adb shell input keyevent 4 >/dev/null 2>&1 || true
     sleep 1
   else
-    echo "sweep: could not open the sort sheet"
+    sweep_miss "could not open the sort sheet"
   fi
   # The share sheet needs a selection first, and it is the one a person uses most.
   if tap_desc "Select budget-2026.csv"; then
@@ -390,13 +398,13 @@ sheet_sweep() {
       adb shell input keyevent 4 >/dev/null 2>&1 || true
       sleep 1
     else
-      echo "sweep: could not open the share sheet"
+      sweep_miss "could not open the share sheet"
     fi
     # Clear the selection so the next screen is not a selection bar.
     tap_desc "Select budget-2026.csv" >/dev/null 2>&1 || true
     sleep 1
   else
-    echo "sweep: could not select a file for the share sheet"
+    sweep_miss "could not select a file for the share sheet"
   fi
   ensure_nav_bar
 }
@@ -416,7 +424,7 @@ deep_sweep() {
     adb shell input keyevent 4 >/dev/null 2>&1 || true
     sleep 2
   else
-    echo "sweep: could not open the storage row"
+    sweep_miss "could not open the storage row"
   fi
   tap_label "Files" >/dev/null 2>&1 || true
   sleep 2
@@ -426,7 +434,7 @@ deep_sweep() {
     adb shell input keyevent 4 >/dev/null 2>&1 || true
     sleep 2
   else
-    echo "sweep: could not open a file's details"
+    sweep_miss "could not open a file's details"
   fi
   # An empty folder, made here: the empty state is where a layout most often breaks and
   # the only empty screen the gate had was captured before the server was seeded.
@@ -442,13 +450,13 @@ deep_sweep() {
         adb shell input keyevent 4 >/dev/null 2>&1 || true
         sleep 2
       else
-        echo "sweep: the empty folder was made but could not be opened"
+        sweep_miss "the empty folder was made but could not be opened"
       fi
     else
-      echo "sweep: could not create the empty folder"
+      sweep_miss "could not create the empty folder"
     fi
   else
-    echo "sweep: could not open the new folder sheet for the empty state"
+    sweep_miss "could not open the new folder sheet for the empty state"
   fi
   ensure_nav_bar
 }
@@ -467,7 +475,7 @@ text_sweep() {
     # Shares screen went missing from one sweep. One retry, then report it as missing.
     if ! tap_label "$label"; then
       sleep 1
-      tap_label "$label" >/dev/null 2>&1 || echo "sweep: could not open $label"
+      tap_label "$label" >/dev/null 2>&1 || sweep_miss "could not open $label"
     fi
     sleep 2
     rect_check "$prefix$name" "" "$must" || true
@@ -484,7 +492,7 @@ text_sweep() {
       adb shell input keyevent 4 >/dev/null 2>&1 || true
       sleep 2
     else
-      echo "sweep: could not open $label from Settings"
+      sweep_miss "could not open $label from Settings"
     fi
   done
   tap_label "Files" >/dev/null 2>&1 || true
@@ -1268,7 +1276,7 @@ if [ -f "$OUT/wrong-code-skipped" ]; then
   echo "PAIRING MESSAGE SKIPPED: the wrong-code message was never tested, so there is no evidence for it"
   STATUS=1
 fi
-echo "TEXT SWEEP checked=$RECT_CHECKED skipped=$RECT_SKIPPED failed=$RECT_FAIL"
+echo "TEXT SWEEP checked=$RECT_CHECKED skipped=$RECT_SKIPPED failed=$RECT_FAIL unreached=$SWEEP_FAIL"
 if [ "$RECT_FAIL" != "0" ]; then
   echo "TEXT SWEEP FAILED: $RECT_FAIL screen(s) at 200% text could not show their own words (rect-findings.txt)"
   STATUS=1
@@ -1287,6 +1295,10 @@ if [ -n "$CAPTURES_UNVERIFIED" ]; then
 fi
 if [ "$SHARE_FAIL" != "0" ]; then
   echo "SHARE PROOF FAILED: a file shared from another app never reached the server (share-attempt.png)"
+  STATUS=1
+fi
+if [ "$SWEEP_FAIL" != "0" ]; then
+  echo "SWEEP UNREACHED: $SWEEP_FAIL sweep step(s) could not open their screen, so what is behind them was never checked"
   STATUS=1
 fi
 if [ "$SETUP_FAIL" != "0" ]; then
