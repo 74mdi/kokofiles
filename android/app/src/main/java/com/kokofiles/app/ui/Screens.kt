@@ -3142,6 +3142,18 @@ private fun KfGridCard(
     }
 }
 
+/**
+ * How much of a text file the viewer reads.
+ *
+ * It read the whole file and laid every character out in one Text. A 5 MB log is five
+ * million characters for Compose to measure and draw, which is a stall rather than a
+ * viewer, and nothing on screen said the file was long: the run that released this
+ * checked the text viewer with a four-word file only. The first 256 KB, at most 2000
+ * lines, are what is shown now, with a line above that says how much of the file that is.
+ */
+private const val PREVIEW_BYTES = 256 * 1024
+private const val PREVIEW_LINES = 2000
+
 /** What the app can show rather than describe. */
 private fun isImage(file: FileDto): Boolean = file.mime.startsWith("image/")
 
@@ -3176,13 +3188,25 @@ fun FilePreview(file: FileDto, api: Api, prefs: Prefs, onDismiss: () -> Unit) {
     var scale by remember(file.id) { mutableStateOf(1f) }
     var pan by remember(file.id) { mutableStateOf(Offset.Zero) }
     var text by remember(file.id) { mutableStateOf<String?>(null) }
+    var totalBytes by remember(file.id) { mutableStateOf(0L) }
+    var cutShort by remember(file.id) { mutableStateOf(false) }
     var failed by remember(file.id) { mutableStateOf(false) }
     var imageFailed by remember(file.id) { mutableStateOf(false) }
 
     LaunchedEffect(file.id) {
         if (!isImage(file)) {
             runCatching { api.fileBytes(file.id) }
-                .onSuccess { bytes -> text = String(bytes, Charsets.UTF_8) }
+                .onSuccess { bytes ->
+                    totalBytes = bytes.size.toLong()
+                    val kept = if (bytes.size > PREVIEW_BYTES) bytes.copyOf(PREVIEW_BYTES) else bytes
+                    var body = String(kept, Charsets.UTF_8)
+                    // The cut can land inside a character, and the half that was kept
+                    // draws as a replacement mark, so it goes.
+                    if (kept.size < bytes.size) body = body.trimEnd { it == '\uFFFD' }
+                    val lines = body.lineSequence().take(PREVIEW_LINES).toList()
+                    cutShort = kept.size < bytes.size || lines.size >= PREVIEW_LINES
+                    text = lines.joinToString("\n")
+                }
                 .onFailure { failed = true }
         }
     }
@@ -3231,8 +3255,24 @@ fun FilePreview(file: FileDto, api: Api, prefs: Prefs, onDismiss: () -> Unit) {
                     }
                 }
                 else -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                    if (cutShort) {
+                        Text(
+                            context.getString(
+                                R.string.files_preview_truncated,
+                                humanSize(PREVIEW_BYTES.toLong()),
+                                humanSize(totalBytes),
+                            ),
+                            style = kfMono11(),
+                        )
+                        Spacer(Modifier.height(t.space2.dp))
+                    }
+                    val body = text
                     Text(
-                        text ?: context.getString(R.string.files_preview_loading),
+                        when {
+                            body == null -> context.getString(R.string.files_preview_loading)
+                            body.isEmpty() -> context.getString(R.string.files_preview_empty)
+                            else -> body
+                        },
                         style = kfMono11(),
                     )
                 }
