@@ -5226,18 +5226,20 @@ fn confirm_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                     logic.invoke_navigate(crate::slint_generatedAppWindow::View::Trash);
                 }
                 2 => {
-                    // The retention line is the server's own number, not a constant in the
-                    // client: the page is compared with what /api/trash says today.
+                    // The retention is the server's own number, not a constant in the
+                    // client, and it now reaches the page in the summary line under the
+                    // card rather than a sentence under the title: the page is compared
+                    // with what /api/trash says today.
                     {
-                        let shown = state.get_retention().to_string();
+                        let shown = state.get_trash_note().to_string();
                         let api = ctx.api.clone();
                         let lines = lines.clone();
                         std::thread::spawn(move || {
                             let days = api.trash().map(|t| t.retention_days).unwrap_or(-1);
-                            let want = format!("{days} days");
+                            let want = format!("{days} days after deletion");
                             lines.lock().expect("state").push(format!(
-                                "{} the retention line carries the server's own number: page {:?}, server {} day(s)",
-                                if shown == want { "ok" } else { "FAIL" },
+                                "{} the summary line carries the server's own retention number: page {:?}, server {} day(s)",
+                                if shown.contains(&want) { "ok" } else { "FAIL" },
                                 shown,
                                 days
                             ));
@@ -9566,7 +9568,6 @@ fn apply_trash(ui: &AppWindow, trash: &Trash) {
             is_folder: false,
         });
     }
-    state.set_retention(format!("{} days", trash.retention_days).into());
     state.set_trash_note(
         format!(
             "{} and {} in the trash · cleared {} days after deletion",
