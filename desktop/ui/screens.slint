@@ -655,6 +655,15 @@ component PairCard inherits Card {
                 clicked => { Logic.copy-text(State.pair-code); }
             }
         }
+        // The web draws the code as a QR above the typed fallback (connect.ts:63). The
+        // sentence on this page says "Connect → Scan QR", so without the image the page
+        // instructs a person to scan something it never drew.
+        if (State.pair-qr-ready) : Image {
+            source: State.pair-qr;
+            width: 180px;
+            height: 180px;
+            image-fit: contain;
+        }
         MonoText { text: State.pair-expiry; font-size: 11px; }
         MonoText { text: State.pair-url; font-size: 10px; overflow: elide; }
     }

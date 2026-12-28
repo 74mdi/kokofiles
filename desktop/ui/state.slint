@@ -342,6 +342,11 @@ export global State {
     // The preview sheet's Copy link target, the way the web builds it:
     // `${location.origin}${api.downloadUrl(id)}` (files.ts:475).
     in-out property <string> preview-link: "";
+    // The pairing code as the server draws it. The page tells a person to scan a QR, so
+    // the QR has to be on the page: this client showed the typed code alone and left the
+    // instruction pointing at nothing. Empty until a code arrives.
+    in-out property <image> pair-qr;
+    in-out property <bool> pair-qr-ready: false;
     // The row menu: which row's three dots opened it, where that button sits on the page,
     // and whether the row is a folder. The menu is drawn once, at the page's root, so the
     // row hands its place to the state rather than the menu living in every row.
