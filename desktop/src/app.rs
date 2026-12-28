@@ -455,7 +455,6 @@ fn toast(ui: &AppWindow, ctx: &Arc<Ctx>, message: &str, bad: bool) {
 fn apply_me(ui: &AppWindow, ctx: &Arc<Ctx>, me: &Me) {
     crate::theme::apply(ui, &ctx.designs.lock().expect("state"), &me.settings);
     let state = ui.global::<State>();
-    state.set_signed_in(true);
     // The web writes `${storage.files} files` (web/src/main.ts:40), so a server holding
     // one file read "1 files" in both clients. The count and the noun agree instead.
     state.set_storage_summary(
@@ -640,7 +639,6 @@ fn apply_listing(ui: &AppWindow, ctx: &Arc<Ctx>, listing: &Listing) {
     *ctx.rows.lock().expect("state") = rows.clone();
     set_rows_with_previews(ui, ctx, rows);
     sync_selection(&state, ctx);
-    state.set_drop_path(listing.path.clone().into());
 }
 
 /// Fetch a preview for every card that says it has one and does not have it yet.
@@ -1416,7 +1414,6 @@ fn wire(ui: &AppWindow, ctx: &Arc<Ctx>) {
                 move |ui, _| {
                     let _ = std::fs::remove_file(session_path());
                     let state = ui.global::<State>();
-                    state.set_signed_in(false);
                     state.set_view(View::Login);
                     toast(ui, &ctx2, "Signed out", false);
                 },

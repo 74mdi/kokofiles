@@ -176,7 +176,6 @@ export global State {
     // reading its own width back from the layout that gives it that width.
     in-out property <length> win-w: 1280px;
     in-out property <length> win-h: 860px;
-    in-out property <bool> signed-in: false;
     in-out property <bool> busy: false;
     // A download or a zip is on the wire. The buttons that start one say so and refuse a
     // second press: on a slow link the first press looks like nothing happened.
@@ -205,7 +204,6 @@ export global State {
     in-out property <bool> list-loading: false;
     in-out property <string> server: "";
     in-out property <string> server-host: "";
-    in-out property <string> version: "";
 
     // Sign-in. The password lives here only while the field is on screen; the host
     // keeps the session cookie, never the password.
@@ -281,8 +279,6 @@ export global State {
     in-out property <int> selected-files: 0;
     in-out property <string> cap-notice: "";
     in-out property <[UploadRow]> uploads: [];
-    in-out property <bool> drop-active: false;
-    in-out property <string> drop-path: "/";
 
     // Shares
     in-out property <[ShareItem]> shares: [];
@@ -360,7 +356,6 @@ export global State {
     // The file's sha256 as the server gave it, without the line break the sheet draws
     // it with, so "Copy sha256" copies a hash and not a paragraph.
     in-out property <string> details-hash: "";
-    in-out property <bool> preview-password: false;
 
     // Toast
     in-out property <string> toast-text: "";
