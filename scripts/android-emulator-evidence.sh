@@ -276,7 +276,16 @@ back_to_list() {
     adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
     adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-back.xml" || true
     if app_in_front "$OUT/ui-back.xml"; then
-      grep -q 'content-desc="More about ' "$OUT/ui-back.xml" && return 0
+      # A row description is not a mark of the list: the image viewer dumps the list behind
+      # it, so "More about design-notes.md" is in the viewer's own dump, and the first version
+      # of this check believed it was already on the list and pressed no Back at all (run
+      # 52382618485, where the next three steps then looked for rows inside the viewer). What
+      # only the list lacks is the viewer's Close and the sheet's Move to trash.
+      if grep -q 'content-desc="More about ' "$OUT/ui-back.xml" \
+        && ! grep -q 'content-desc="Close"' "$OUT/ui-back.xml" \
+        && ! grep -q 'Move to trash' "$OUT/ui-back.xml"; then
+        return 0
+      fi
     else
       # Nothing of ours is in front, so another Back would press on whatever is.
       return 1
