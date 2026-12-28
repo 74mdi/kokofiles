@@ -267,6 +267,7 @@ export component SharesPage inherits Rectangle {
                     }
                 }
                 for share[index] in State.shares : Rectangle {
+                    horizontal-stretch: 1;
                     height: Theme.row-height + 12px;
                     HorizontalLayout {
                         // Fills the row so its buttons land on the row's centre line.
@@ -369,10 +370,18 @@ export component WebhooksPage inherits Rectangle {
             }
             if (State.tokens.length > 0) : Card {
                 for token[index] in State.tokens : Rectangle {
+                    // A layout gives its child its preferred width unless the child asks
+                    // to stretch, so each row used to be as wide as its own text and its
+                    // buttons landed wherever that text ended: two tokens with different
+                    // "last used" lines put their Log buttons 110 px apart.
+                    horizontal-stretch: 1;
                     height: Theme.row-height;
                     HorizontalLayout {
-                        // Fills the row so its buttons land on the row's centre line.
+                        // Fills the row so its buttons land on the row's centre line, and
+                        // stops short of the buttons placed against the row's right edge
+                        // below, so the two never meet whatever the detail line measures.
                         height: Theme.row-height;
+                        width: parent.width - (Theme.compact-table ? 0px : token-actions.width) - 12px;
                         padding-left: 12px; padding-right: 12px;
                         spacing: 12px;
                         RowIcon { source: @image-url("../assets/icons/webhook.svg"); size: 16px; column: 16px; tint: token.live ? Theme.fg : Theme.muted; }
@@ -400,15 +409,25 @@ export component WebhooksPage inherits Rectangle {
                             }
                         }
                         if (!Theme.compact-table) : MonoText { text: token.path; width: 120px; horizontal-alignment: right; }
-                        // A narrow token row has never shown its actions; the row keeps its
-                        // line and the actions come back when the window is wide enough.
-                        if (!Theme.compact-table) : RowActions {
-                            actions: [{ text: "Log", danger: false }, { text: token.enabled ? "Pause" : "Resume", danger: false }, { text: "Delete", danger: true }];
-                            chosen(action) => {
-                                if (action == 0) { Logic.token-log(index); }
-                                if (action == 1) { Logic.toggle-token(index); }
-                                if (action == 2) { Logic.delete-token(index); }
-                            }
+                    }
+                    // A narrow token row has never shown its actions; the row keeps its
+                    // line and the actions come back when the window is wide enough.
+                    //
+                    // They are placed against the row's right edge rather than left at the
+                    // end of the layout: a layout gives its child its preferred width, so a
+                    // row whose detail line is longer pushed its own buttons right and two
+                    // tokens' Log buttons stood 110 px apart in a column of rows that look
+                    // alike. The row's width minus these buttons' width is what the rest of
+                    // the row gets, whatever the text measures.
+                    token-actions := RowActions {
+                        x: parent.width - self.width - 12px;
+                        y: (parent.height - self.height) / 2;
+                        visible: !Theme.compact-table;
+                        actions: [{ text: "Log", danger: false }, { text: token.enabled ? "Pause" : "Resume", danger: false }, { text: "Delete", danger: true }];
+                        chosen(action) => {
+                            if (action == 0) { Logic.token-log(index); }
+                            if (action == 1) { Logic.toggle-token(index); }
+                            if (action == 2) { Logic.delete-token(index); }
                         }
                     }
                     Rectangle { y: parent.height - 1px; height: 1px; width: 100%; background: Theme.line; }
@@ -431,10 +450,14 @@ export component WebhooksPage inherits Rectangle {
             }
             if (State.endpoints.length > 0) : Card {
                 for endpoint[index] in State.endpoints : Rectangle {
+                    horizontal-stretch: 1;
                     height: Theme.compact-table ? 76px : Theme.row-height;
                     if (!Theme.compact-table) : HorizontalLayout {
-                        // Fills the row so its buttons land on the row's centre line.
+                        // Fills the row so its buttons land on the row's centre line, and
+                        // takes the row's width so they sit at its right edge rather than
+                        // after whatever the URL happens to measure.
                         height: Theme.row-height;
+                        width: 100%;
                         padding-left: 12px; padding-right: 12px;
                         spacing: 12px;
                         RowIcon { source: @image-url("../assets/icons/share.svg"); size: 16px; column: 16px; tint: Theme.muted; }
@@ -662,6 +685,7 @@ export component ConnectPage inherits Rectangle {
                     height: 140px;
                 }
                 for device[index] in State.devices : Rectangle {
+                    horizontal-stretch: 1;
                     height: Theme.row-height;
                     HorizontalLayout {
                         // Fills the row so its buttons land on the row's centre line.
@@ -787,10 +811,13 @@ export component TrashPage inherits Rectangle {
                     }
                 }
                 for item[index] in State.trash : Rectangle {
+                    horizontal-stretch: 1;
                     height: Theme.compact-table ? 76px : Theme.row-height;
                     if (!Theme.compact-table) : HorizontalLayout {
-                        // Fills the row so its buttons land on the row's centre line.
+                        // Fills the row so its buttons land on the row's centre line, and
+                        // stops short of the buttons against the right edge below.
                         height: Theme.row-height;
+                        width: parent.width - (Theme.compact-table ? 0px : trash-actions.width) - 12px;
                         padding-left: 12px; padding-right: 12px;
                         spacing: 12px;
                         RowIcon {
@@ -808,12 +835,18 @@ export component TrashPage inherits Rectangle {
                             MonoText { text: item.detail; font-size: 11px; }
                         }
                         if (!Theme.compact-table) : MonoText { text: item.deleted; width: 110px; horizontal-alignment: right; }
-                        RowActions {
-                            actions: [{ text: "Restore", danger: false }, { text: "Delete", danger: true }];
-                            chosen(action) => {
-                                if (action == 0) { Logic.restore-item(index); }
-                                if (action == 1) { Logic.purge-item(index); }
-                            }
+                    }
+                    // Placed against the row's right edge, the same as the token rows: a
+                    // layout gives its child its preferred width, so a row with a longer
+                    // name put its Restore button further right than the row below it.
+                    trash-actions := RowActions {
+                        x: parent.width - self.width - 12px;
+                        y: (parent.height - self.height) / 2;
+                        visible: !Theme.compact-table;
+                        actions: [{ text: "Restore", danger: false }, { text: "Delete", danger: true }];
+                        chosen(action) => {
+                            if (action == 0) { Logic.restore-item(index); }
+                            if (action == 1) { Logic.purge-item(index); }
                         }
                     }
                     // Narrow window: the name and size keep the first line and the two
