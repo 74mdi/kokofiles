@@ -91,24 +91,35 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
   }) as HTMLInputElement;
 
   const sortSelect = h("select", {
-    class: "kf-select", "aria-label": "Sort by", style: "width:132px;flex:0 0 132px",
+    class: "kf-select md:order-2", "aria-label": "Sort by", style: "width:132px;flex:0 0 132px",
     onChange: (e: Event) => { viewState.sort = (e.target as HTMLSelectElement).value; void refresh(); },
   },
     ...["name", "size", "date", "type"].map((v) => h("option", { value: v, selected: viewState.sort === v }, v === "date" ? "Modified" : v[0].toUpperCase() + v.slice(1))),
   ) as HTMLSelectElement;
 
   const modeButton = h("button", {
-    class: "kf-btn kf-icon-btn", "aria-label": viewState.mode === "list" ? "Switch to grid" : "Switch to list",
+    class: "kf-btn kf-icon-btn md:order-3", "aria-label": viewState.mode === "list" ? "Switch to grid" : "Switch to list",
     onClick: () => { viewState.mode = viewState.mode === "list" ? "grid" : "list"; void refresh(); },
   }, icon(viewState.mode === "list" ? "grid" : "list"));
 
+  // The phone layout is the app's, not the order the controls happened to be added in.
+  // Below md it reads: search with the view toggle attached at its right end - the toggle
+  // changes how the list is drawn rather than what order it is in, so it belongs with the
+  // field that scopes the list - then the batch action at the left gutter and the sort box
+  // at the right. At md and up the two wrappers dissolve (`md:contents`) and the order
+  // utilities put the row back the way it has always been: search, sort, toggle, Zip.
   const toolbar = h("div", { class: "flex flex-wrap items-center gap-2 mb-3" },
     // At 360 the search box was squeezed to 120px and its placeholder cut to "Search this
     // fol", while the sort select kept a fixed 132px. On a phone, finding the file is the
     // first thing the row is for, so search takes its own full-width row below md.
-    h("div", { class: "w-full md:flex-1 md:min-w-[120px]" }, searchInput),
-    sortSelect, modeButton,
-    h("a", { class: "kf-btn", href: api.folderZipUrl(listing.folder.id), download: "" }, icon("download", 14), "Zip"),
+    h("div", { class: "flex w-full items-center gap-2 md:contents" },
+      h("div", { class: "w-full flex-1 md:flex-1 md:min-w-[120px] md:order-1" }, searchInput),
+      modeButton,
+    ),
+    h("div", { class: "flex w-full items-center justify-between gap-2 md:contents" },
+      h("a", { class: "kf-btn md:order-4", href: api.folderZipUrl(listing.folder.id), download: "" }, icon("download", 14), "Zip"),
+      sortSelect,
+    ),
   );
 
   // uploads panel
