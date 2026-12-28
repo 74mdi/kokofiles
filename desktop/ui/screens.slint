@@ -292,7 +292,17 @@ export component SharesPage inherits Rectangle {
                                 // row did not change by a single pixel.
                                 if (share.password) : HorizontalLayout {
                                     horizontal-stretch: 0;
-                                    Badge { text: "password"; }
+                                    // The probe says this badge draws 273 px wide in a share
+                                    // row and 63 px on the devices page, both at 760 px:
+                                    // the layout gives it an equal share of the slack with
+                                    // the name instead of its own width, and the stretch
+                                    // set here does not reach the element the conditional
+                                    // generates. A maximum width is the one property the
+                                    // layout cannot argue with, and a badge that is wider
+                                    // than its word plus its padding is wrong whatever the
+                                    // cause: "password" at 11 px mono is about 56 px, plus
+                                    // 16 px of padding, so 80 is generous.
+                                    Badge { text: "password"; max-width: 80px; }
                                 }
                             }
                             MonoText { text: share.url; font-size: 11px; overflow: elide; }
