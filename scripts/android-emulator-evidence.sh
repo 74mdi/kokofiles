@@ -1366,10 +1366,22 @@ capture "files-360" "Name"
 if tap_desc "Switch to grid"; then
   sleep 2
   if scroll_until_desc "photo-of-the-roof.jpg" 8; then
-    capture "files-360-grid" "Switch to list"
+    # The toolbar scrolls away with the cards, so "Switch to list" is not a marker that
+    # survives bringing a card into view: run 52400105530 kept this frame as unverified while
+    # it was a good picture of the grid. What the frame must carry is both image cards - the
+    # one whose thumbnail the server can make and the one it cannot - and what it must not
+    # carry is the facts sheet's own words.
+    capture "files-360-grid" "photo-of-the-roof.jpg"
     if [ -f "$OUT/ui-files-360-grid.xml" ]; then
-      grep -qF 'photo-of-the-roof.jpg' "$OUT/ui-files-360-grid.xml" \
-        || sweep_miss "files-360-grid: the image card is not in the frame"
+      for want in photo-of-the-roof.jpg photo-of-the-roof-broken.jpg; do
+        grep -qF "$want" "$OUT/ui-files-360-grid.xml" \
+          || sweep_miss "files-360-grid: $want is not in the frame"
+      done
+      for wrong in "Move to trash" "sha256"; do
+        if grep -qF "$wrong" "$OUT/ui-files-360-grid.xml"; then
+          sweep_miss "files-360-grid shows a facts sheet (it carries \"$wrong\"), not the grid"
+        fi
+      done
     fi
   else
     sweep_miss "files-360-grid: ${SCROLL_WHY:-could not bring the image card into view}"
