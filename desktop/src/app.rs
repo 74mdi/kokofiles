@@ -8883,8 +8883,14 @@ fn capture(
                         let all: Vec<Rect> = std::mem::take(&mut *rects.borrow_mut());
                         if std::env::var("KFILES_RECTS_RAW").is_ok() {
                             eprintln!("raw: {} reports, now={}", all.len(), now);
+                            // Every field, not just the name: a check about where two
+                            // controls sit needs their x and width, and a run that printed
+                            // only names could not answer the question it was started for.
                             for r in &all {
-                                eprintln!("raw {} {} {} {}", r.0, r.2, r.3, r.1);
+                                eprintln!(
+                                    "raw tick={} shown={} view={} {} x={} y={} w={} h={}",
+                                    r.0, r.1, r.2, r.3, r.4, r.5, r.6, r.7
+                                );
                             }
                         }
                         let collected: Vec<Rect> = all
