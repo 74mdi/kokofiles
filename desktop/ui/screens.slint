@@ -371,8 +371,13 @@ export component WebhooksPage inherits Rectangle {
                 for token[index] in State.tokens : Rectangle {
                     height: Theme.row-height;
                     HorizontalLayout {
-                        // Fills the row so its buttons land on the row's centre line.
+                        // Fills the row so its buttons land on the row's centre line, and
+                        // packs everything to the row's right edge. A layout that starts its
+                        // children at the left gives the text its own width and leaves the
+                        // buttons wherever that text ends: two tokens with different "last
+                        // used" lines put their Log buttons 110 px apart.
                         height: Theme.row-height;
+                        alignment: end;
                         padding-left: 12px; padding-right: 12px;
                         spacing: 12px;
                         RowIcon { source: @image-url("../assets/icons/webhook.svg"); size: 16px; column: 16px; tint: token.live ? Theme.fg : Theme.muted; }
@@ -789,8 +794,11 @@ export component TrashPage inherits Rectangle {
                 for item[index] in State.trash : Rectangle {
                     height: Theme.compact-table ? 76px : Theme.row-height;
                     if (!Theme.compact-table) : HorizontalLayout {
-                        // Fills the row so its buttons land on the row's centre line.
+                        // Fills the row so its buttons land on the row's centre line, and
+                        // packs them against the row's right edge with the text beside them
+                        // rather than after it.
                         height: Theme.row-height;
+                        alignment: end;
                         padding-left: 12px; padding-right: 12px;
                         spacing: 12px;
                         RowIcon {
