@@ -39,8 +39,20 @@ export async function trashView(outlet: HTMLElement): Promise<void> {
                     `folder · deleted ${relativeTime(folder.deleted_at)}`),
                 ),
                 h("div", { class: "kf-mono text-[12px] w-[150px] text-right hidden md:block", style: "color: var(--kf-muted)", title: absoluteTime(folder.deleted_at) }, relativeTime(folder.deleted_at)),
-                h("div", { class: "w-[150px] flex justify-end" },
+                h("div", { class: "w-[150px] flex justify-end gap-1" },
                   h("button", { class: "kf-btn text-[12px]", onClick: async () => { await api.restore(folder.id); toast("Folder restored"); await refresh(); } }, "Restore"),
+                  // The desktop offered delete-forever on a folder and this client did not,
+                  // so the only way to get rid of one folder here was to empty the whole
+                  // trash. DELETE /api/trash/:id takes any id, and a folder's id takes the
+                  // folder's trashed children with it - checked against the server by
+                  // trashing a folder with a file inside, purging it, and finding the trash
+                  // empty of both - so the button says what it does and says what it costs.
+                  h("button", { class: "kf-btn kf-btn-danger-quiet text-[12px]", onClick: async () => {
+                    if (!(await confirmDialog("Delete forever", `“${folder.path}” and everything in it cannot be recovered.`, "Delete"))) return;
+                    await api.purge(folder.id);
+                    toast("Deleted");
+                    await refresh();
+                  } }, "Delete"),
                 ),
               ),
             ),
