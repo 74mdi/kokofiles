@@ -1,46 +1,41 @@
 # Desktop client: open findings
 
-## Resizing the window corrupts what the window draws
+## A screenshot of the root window is not a screenshot of this app
 
-Found 2026-12-28 against the published 0.1.48 binary (`kfiles-desktop`, sha256 checked
-against SHA256SUMS) on Xvfb :98, 1280x860, no GPU, llvmpipe as the GL driver.
+Found 2026-12-28 while trying to photograph the narrow layout against the published
+binary. Written down because the wrong conclusion was reached first, carefully, and
+reported before it was caught.
 
-At its default size the window draws correctly. After any resize the layout re-flows to
-the new width, and everything the window draws becomes diagonal stripes - text shapes are
-still visible inside them, but no word is readable. Restarting the app clears it; nothing
-else does.
+**What happened.** The app was resized with `xdotool windowsize` and captured with
+`xwd -root` piped through `xwdtopnm`. After any resize the capture showed the whole window
+as diagonal stripes: unreadable, and unchanged by switching pages or by minimizing and
+restoring. At the default window size the same capture was clean, which made the resize
+look like the cause. It was not.
 
-The four questions, and what was measured:
+**The check that settled it.** Capture the window itself rather than the root:
+`xwd -id <window-id>` and read its 32-bit image directly (`/tmp/wcap.py`, kept with the
+other review scripts). At 1000x780 after the same resize that striped every root capture,
+the window's own pixels are a clean, correct Files page - right type, right spacing, every
+row legible. Same binary, same resize, same moment; only the read path differs. 0.1.42
+and 0.1.48 both behave this way, so nothing changed between releases either.
 
-**1. Is it the GL driver?** No. With `LIBGL_ALWAYS_SOFTWARE=1` the app was restarted and
-resized 1280x860 -> 1000x780; the stripes appeared exactly as before. Both runs end up on
-llvmpipe here, so this rules out "a hardware driver doing something odd" and does not rule
-out llvmpipe itself. There is no GPU on this machine to compare against.
+**Why the root capture breaks.** This client's window is a 32-bit ARGB visual. `xwd -root`
+reads the root window, and the composite it returns for that visual after a resize is not
+the window's content. Before the resize the window covers the whole root, which is why the
+capture looked right then. The mechanism matters less than the rule it produces.
 
-**2. Is the surface damaged, or is the redraw after a resize what breaks?** The surface is
-damaged. With the window already striped: switching pages from the rail, and minimizing
-then restoring the window, both leave it striped. A repaint that is not a resize does not
-clear it.
+**The rule.** A capture path that cannot be wrong in a way you would notice is not
+evidence. Root capture could not tell "the app drew stripes" from "my tool read stripes",
+and both look identical in the file. The window capture by id is the instrument now, and
+it takes one command.
 
-**3. What shape does it take?** Any resize. 1280x860 -> 760x820 (shrink) and
-1280x860 -> 1100x800 and 1280x860 -> 1000x780 all stripe; 760x820 -> 1100x800 stayed
-striped, so a second resize does not recover it. It is not specific to shrinking.
+**What is actually true about resizing.** The window resizes correctly and redraws
+correctly at every size tried (1280x860 to 1000x780, to 760x820, and back up). The narrow
+layouts render as designed.
 
-**4. Does the app still work while striped?** Yes, and the input is not mis-mapped. Clicking
-the rail at the coordinates the layout gives (Files at 95,84; Webhooks at 95,156) changes
-the page: the pixels in the content area change on each click. So the fault is in what the
-window presents, not in where it thinks its controls are.
+## Shares at 760 px wide: the card runs past the window
 
-### What this means
-
-A person on a machine like this one who drags the window edge gets an unreadable window
-until they restart the app. Whether a machine with a working GPU driver does the same is
-not established, and this box cannot answer it. Until it is answered, treat this as a
-defect that outranks layout polish, and do not claim the narrow layout is fine on the
-strength of a frame: no narrow frame can be taken from a released binary here, because
-`--screenshot` and `--size` are probe flags that release builds deliberately refuse.
-
-Cheap next probes, in order: run the same binary on a machine with a real driver; try the
-same resize under a different backend (`SLINT_BACKEND=winit-software` if this Slint build
-carries it); and check whether a newer Slint than the pinned 1.19 has a fix for the
-resize/present path.
+Seen in the narrow capture on 2026-12-28 against 0.1.48 (`N48-before-shares-narrow.png`):
+at 760 px the shares card's right edge is cut off by the window edge instead of ending at
+the page padding, and the per-row action buttons are outside the window. Not yet measured
+at other widths, and not yet explained; it is the next thing to check on this page.
