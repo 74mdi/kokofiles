@@ -43,6 +43,21 @@ if (GRID) {
   console.log(`grid toggle: ${clicked?.result?.value ? "clicked" : "NOT FOUND"}`);
   await new Promise((r) => setTimeout(r, 1200));
 }
+if (GRID) {
+  // A grid of glyphs and a grid whose server cannot make thumbnails are the same picture, and
+  // the first frame this produced was the second: six cards, six glyphs, no ffmpeg on the
+  // runner. The count is the difference between a measurement and a plausible frame.
+  const counts = await send("Runtime.evaluate", {
+    expression: `({ cards: document.querySelectorAll('.kf-grid-card').length, thumbs: document.querySelectorAll('.kf-grid-card img').length })`,
+    returnByValue: true,
+  });
+  const c = counts?.result?.value || { cards: 0, thumbs: 0 };
+  console.log(`grid: ${c.cards} card(s), ${c.thumbs} thumbnail(s)`);
+  if (c.cards > 0 && c.thumbs === 0) {
+    console.log("GRID WITHOUT A PICTURE: no card in this frame holds a thumbnail, so it cannot show what a well with a picture in it looks like. The server makes thumbnails with ffmpeg; check that it is installed before reading anything into the glyphs.");
+    process.exitCode = 1;
+  }
+}
 if (SCROLL_TEXT) {
   const scrolled = await send("Runtime.evaluate", {
     expression: `(() => {
