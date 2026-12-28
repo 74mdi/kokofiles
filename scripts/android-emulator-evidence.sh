@@ -1563,6 +1563,22 @@ if [ -f "$OUT/wrong-code-skipped" ]; then
   echo "PAIRING MESSAGE SKIPPED: the wrong-code message was never tested, so there is no evidence for it"
   STATUS=1
 fi
+# Every frame this run promises, by name, checked against what was actually written. A step
+# that silently does nothing shrinks the evidence while every counter stays at zero: run
+# 52329588824 came back green with two of its four selection frames missing, because the step
+# said "could not select a row" in a sentence and the gate only counted what had run. This
+# list does not depend on any step remembering to be honest, and it is every frame both known
+# good runs wrote (52253008022 and 52329588824) plus the four this batch added.
+EXPECTED_FRAMES="0-files-empty 0-paired 1-files back-from-settings back-from-trash back-from-webhooks backups connect file-image-preview files font200-backups font200-connect font200-empty-folder font200-file-details font200-file-preview font200-files font200-new-folder font200-selection font200-settings-storage font200-settings font200-share font200-shares font200-sort font200-trash font200-webhooks pair-wrong-code perf-1000-files perf-1000-midscroll perf-cap-notice resume-before-drop resume-dropped resume-finished settings-storage settings shared-file-files shares trash trove-0-files-empty trove-backups trove-connect trove-file-image-preview trove-files trove-font200-backups trove-font200-connect trove-font200-files trove-font200-settings trove-font200-shares trove-font200-trash trove-font200-webhooks trove-settings-storage trove-settings trove-shares trove-trash trove-webhooks webhooks file-big-preview file-empty-preview selection selection-scrolled"
+MISSING_FRAMES=""
+for expected in $EXPECTED_FRAMES; do
+  [ -s "$OUT/$expected.png" ] || MISSING_FRAMES="$MISSING_FRAMES $expected"
+done
+if [ -n "$MISSING_FRAMES" ]; then
+  echo "MISSING FRAMES:$MISSING_FRAMES - the run promised these pictures and did not write them"
+  STATUS=1
+fi
+echo "FRAMES expected=$(echo $EXPECTED_FRAMES | wc -w) missing=$(echo $MISSING_FRAMES | wc -w)"
 echo "TEXT SWEEP checked=$RECT_CHECKED skipped=$RECT_SKIPPED failed=$RECT_FAIL unreached=$SWEEP_FAIL not-in-front=$RECT_OFFAPP"
 if [ "$RECT_FAIL" != "0" ]; then
   echo "TEXT SWEEP FAILED: $RECT_FAIL screen(s) at 200% text could not show their own words (rect-findings.txt)"
