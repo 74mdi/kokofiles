@@ -428,7 +428,12 @@ deep_sweep() {
   fi
   tap_label "Files" >/dev/null 2>&1 || true
   sleep 2
-  if tap_label "budget-2026.csv"; then
+  # By the row's own description, not by the name it draws. At 200% text the row draws
+  # "budget-2....csv", the name is not a text node the dump reports whole, and the sweep
+  # looked for it, found nothing, and printed "could not open a file's details" on
+  # 2026-12-14. The description the row carries is "More about budget-2026.csv" whatever
+  # the pixels say.
+  if tap_desc "More about budget-2026.csv"; then
     sleep 2
     rect_check "$prefix-file-details" "" "budget-2026.csv" || true
     adb shell input keyevent 4 >/dev/null 2>&1 || true
@@ -440,6 +445,11 @@ deep_sweep() {
   # the only empty screen the gate had was captured before the server was seeded.
   if tap_label "Folder"; then
     sleep 2
+    # Text goes to whatever has focus. Typing at the sheet without touching the field
+    # put the name nowhere, so Create made nothing and the step reported that the empty
+    # folder could not be made.
+    tap_desc "Folder name" >/dev/null 2>&1 || true
+    sleep 1
     adb shell input text "empty-at-200" >/dev/null 2>&1 || true
     sleep 1
     if tap_label "Create"; then
