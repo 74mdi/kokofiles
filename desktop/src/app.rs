@@ -10997,7 +10997,7 @@ fn wire_more(ui: &AppWindow, ctx: &Arc<Ctx>) {
                 },
                 crate::DetailRow {
                     label: "sha256".into(),
-                    value: crate::format::split_hash(&row.sha256),
+                    value: crate::format::split_hash(&row.sha256).into(),
                 },
             ];
             let state = ui.global::<State>();
