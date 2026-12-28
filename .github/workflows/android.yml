@@ -41,6 +41,12 @@ jobs:
         working-directory: android
         run: ./gradlew assembleDebugAndroidTest --no-daemon --stacktrace
 
+      # The frame check decides whether a screenshot is wrong in a way text cannot show, so
+      # the check itself is proven here on two real frames: the banded viewer that must
+      # fail and an ordinary screen that must pass.
+      - name: Prove the frame check
+        run: bash scripts/android-frame-check-test.sh
+
       - name: Report the unit tests
         if: always()
         run: |

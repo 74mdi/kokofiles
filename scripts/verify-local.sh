@@ -226,6 +226,9 @@ check_login_rate_limit() {
   [ "$blocked" = "429" ] && [ "$other" = "200" ]
 }
 
+# The pixel check is proven against two real frames whose answer is known, so the check
+# itself cannot rot into one that passes everything.
+run "frame check proven on known-good and known-bad frames" bash scripts/android-frame-check-test.sh
 run "typecheck" check_typecheck
 run "server tests" check_tests
 run "web build and bundle budget" check_build
