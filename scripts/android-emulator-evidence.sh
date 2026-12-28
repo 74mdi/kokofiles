@@ -30,7 +30,28 @@ COOKIE=$(curl -s -i -X POST -H 'content-type: application/json' -d '{"password":
 printf '# Design notes\n\nInk is the default. Trove is the second design.\n' > /tmp/design-notes.md
 printf 'month,amount\n2026-01,1200\n' > /tmp/budget-2026.csv
 head -c 90000 /dev/urandom > /tmp/receipt-0042.pdf
-head -c 240000 /dev/urandom > /tmp/photo-of-the-roof.jpg
+# A real image. The viewer was "proven" for as long as this was 240 KB of random bytes
+# under a .jpg name: the app had nothing to decode, and the capture of a blank screen was
+# counted as verified. The server takes the mime from the extension and the decoder reads
+# the bytes, so a real PNG under this name is what the viewer draws.
+python3 - > /tmp/photo-of-the-roof.jpg <<'PYIMG'
+import struct, sys, zlib
+w, h = 480, 320
+raw = bytearray()
+for y in range(h):
+    raw.append(0)
+    for x in range(w):
+        raw += bytes((x * 255 // w, y * 255 // h, 140))
+
+def chunk(tag, data):
+    return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+
+png = b"\x89PNG\r\n\x1a\n"
+png += chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+png += chunk(b"IDAT", zlib.compress(bytes(raw), 9))
+png += chunk(b"IEND", b"")
+sys.stdout.buffer.write(png)
+PYIMG
 for f in design-notes.md budget-2026.csv receipt-0042.pdf photo-of-the-roof.jpg; do
   curl -s -b "$COOKIE" -X POST --data-binary "@/tmp/$f" "http://127.0.0.1:8787/api/files/raw?path=/&name=$f" >/dev/null
 done
@@ -273,6 +294,10 @@ RECT_SKIPPED=0
 # passed five tab screens the run had left the app for. Counted on its own, because it is
 # a different claim from a clipped word.
 RECT_OFFAPP=0
+# An image the viewer could not draw is a screen that showed nothing, and the rectangle
+# check cannot see it: there is no text to clip in a blank area. The seeded photo is a real
+# image, so the viewer saying it could not draw it is a failure, counted here.
+IMAGE_FAIL=0
 rect_check() {
   local name=$1 size w h
   # The third argument is what this screen is required to carry, not the whole label
@@ -689,6 +714,10 @@ shoot_tabs() {
         if tap_label "Open"; then
           sleep 3
           capture "${prefix}file-image-preview" "photo-of-the-roof.jpg"
+          if grep -qi "could not be drawn" "$OUT/ui-${prefix}file-image-preview.xml" 2>/dev/null; then
+            echo "IMAGE VIEWER FAILED: the seeded image could not be drawn (${prefix}file-image-preview.png)"
+            IMAGE_FAIL=$((IMAGE_FAIL + 1))
+          fi
           adb shell input keyevent 4 >/dev/null 2>&1 || true
           sleep 1
         else
@@ -1388,6 +1417,10 @@ if [ "$SHARE_FAIL" != "0" ]; then
 fi
 if [ "$RECT_OFFAPP" != "0" ]; then
   echo "SCREEN NOT IN FRONT: $RECT_OFFAPP screen(s) were checked while the app was not in front, so those pictures are of something else"
+  STATUS=1
+fi
+if [ "$IMAGE_FAIL" != "0" ]; then
+  echo "IMAGE VIEWER FAILED: $IMAGE_FAIL capture(s) show a viewer that drew nothing for a real image"
   STATUS=1
 fi
 if [ "$SWEEP_FAIL" != "0" ]; then
