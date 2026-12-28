@@ -561,6 +561,7 @@ fn build_rows(ctx: &Ctx, listing: &Listing) -> Vec<FileItem> {
             size: "folder".into(),
             modified: relative_time(folder.updated_at).into(),
             modified_abs: absolute_time(folder.updated_at).into(),
+            created_abs: absolute_time(folder.created_at).into(),
             mime: "folder".into(),
             path: folder.path.clone().into(),
             sha256: "".into(),
@@ -576,6 +577,7 @@ fn build_rows(ctx: &Ctx, listing: &Listing) -> Vec<FileItem> {
             size: format_bytes(file.size).into(),
             modified: relative_time(file.updated_at).into(),
             modified_abs: absolute_time(file.updated_at).into(),
+            created_abs: absolute_time(file.created_at).into(),
             mime: file.mime.clone().into(),
             path: file.path.clone().into(),
             sha256: file.sha256.clone().into(),
@@ -9222,10 +9224,26 @@ fn capture(
                                 .into(),
                         },
                         crate::DetailRow {
+                            label: "Created".into(),
+                            value: row
+                                .as_ref()
+                                .map(|r| r.created_abs.to_string())
+                                .unwrap_or_default()
+                                .into(),
+                        },
+                        crate::DetailRow {
                             label: "Modified".into(),
                             value: row
                                 .as_ref()
                                 .map(|r| r.modified_abs.to_string())
+                                .unwrap_or_default()
+                                .into(),
+                        },
+                        crate::DetailRow {
+                            label: "sha256".into(),
+                            value: row
+                                .as_ref()
+                                .map(|r| r.sha256.to_string())
                                 .unwrap_or_default()
                                 .into(),
                         },
@@ -10968,6 +10986,10 @@ fn wire_more(ui: &AppWindow, ctx: &Arc<Ctx>) {
                 crate::DetailRow {
                     label: "Path".into(),
                     value: row.path.clone(),
+                },
+                crate::DetailRow {
+                    label: "Created".into(),
+                    value: row.created_abs.clone(),
                 },
                 crate::DetailRow {
                     label: "Modified".into(),
