@@ -469,16 +469,20 @@ deep_sweep() {
     rect_check "$prefix-file-details" "" "budget-2026.csv" || true
     # The file itself, not only its facts. The sheet's Open button is the reliable way in:
     # at 200% the row draws its name elided, so tapping the row by name finds nothing.
+    # One Back, for whichever thing is open. Open closes the sheet and opens the viewer, so
+    # the second Back this step used to send landed on Files, where Back leaves the app -
+    # and the step after it could not find the new folder button (run 52236724980,
+    # unreached=1). Only the branch where Open was missing still has a sheet to close.
     if tap_label "Open"; then
       sleep 3
       rect_check "$prefix-file-preview" "" "budget-2026.csv" || true
       adb shell input keyevent 4 >/dev/null 2>&1 || true
-      sleep 1
+      sleep 2
     else
       sweep_miss "the details sheet offered no Open for a text file"
+      adb shell input keyevent 4 >/dev/null 2>&1 || true
+      sleep 2
     fi
-    adb shell input keyevent 4 >/dev/null 2>&1 || true
-    sleep 2
   else
     sweep_miss "could not open a file's details"
   fi
