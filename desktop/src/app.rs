@@ -9568,13 +9568,28 @@ fn apply_trash(ui: &AppWindow, trash: &Trash) {
             is_folder: false,
         });
     }
+    // The web client joins only the parts that exist (trash.ts:73), so a trash holding one
+    // folder says "1 folder in the trash" rather than "0 files and 1 folder": a count of
+    // zero is noise in a sentence whose job is to say what is there. The empty trash has
+    // its own sentence there, and this is the same one.
+    let parts: Vec<String> = [(trash.files.len(), "file"), (trash.folders.len(), "folder")]
+        .iter()
+        .filter(|(n, _)| *n > 0)
+        .map(|(n, word)| plural(*n, word))
+        .collect();
     state.set_trash_note(
-        format!(
-            "{} and {} in the trash · cleared {} days after deletion",
-            plural(trash.files.len(), "file"),
-            plural(trash.folders.len(), "folder"),
-            trash.retention_days
-        )
+        if parts.is_empty() {
+            format!(
+                "Nothing to clear. Deleted items are kept {} days, then removed for good.",
+                trash.retention_days
+            )
+        } else {
+            format!(
+                "{} in the trash · cleared {} days after deletion",
+                parts.join(" and "),
+                trash.retention_days
+            )
+        }
         .into(),
     );
     state.set_trash(ModelRc::new(VecModel::from(rows)));
