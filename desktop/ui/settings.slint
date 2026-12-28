@@ -324,32 +324,19 @@ export component SettingsPage inherits Rectangle {
         // failed. Sign out does not: it ends the session on this machine, and hiding it
         // while the server is down would leave no way out of the page.
         if (State.load-error == "") : Label { text: "EXPORT AND BACKUP"; }
-        if (State.load-error == "") : SettingRow { title: "Export all"; hint: "A zip of the metadata index: every file record as JSON and CSV."; }
-        if (State.load-error == "") : SettingRow { title: "Backup all files"; hint: "Every stored file in one streaming zip, saved to your Downloads folder."; }
+        // Each control sits in its own row, beside the sentence that explains it, which is
+        // what the web does (settings.ts:200-212 row(label, detail, control)). This page
+        // collected the four buttons in one line at the bottom instead, so "Empty trash"
+        // and the red button under it were related only by counting.
+        if (State.load-error == "" && !root.narrow) : SettingRow { title: "Export all"; hint: "A zip of the metadata index: every file record as JSON and CSV."; Btn { text: "Export all"; clicked => { Logic.export-all(); } } }
+        if (State.load-error == "" && root.narrow) : SettingRowNarrow { title: "Export all"; hint: "A zip of the metadata index: every file record as JSON and CSV."; Btn { text: "Export all"; width: 100%; clicked => { Logic.export-all(); } } }
+        if (State.load-error == "" && !root.narrow) : SettingRow { title: "Backup all files"; hint: "Every stored file in one streaming zip, saved to your Downloads folder."; Btn { text: "Backup all files"; clicked => { Logic.backup-all(); } } }
+        if (State.load-error == "" && root.narrow) : SettingRowNarrow { title: "Backup all files"; hint: "Every stored file in one streaming zip, saved to your Downloads folder."; Btn { text: "Backup all files"; width: 100%; clicked => { Logic.backup-all(); } } }
         Rectangle { height: 8px; background: transparent; }
         Label { text: "DANGER ZONE"; }
-        if (State.load-error == "") : SettingRow { title: "Empty trash"; hint: "Deletes everything in the trash for good."; }
-        if (root.narrow) : SettingRowNarrow { title: "Sign out"; hint: "Ends this session. Paired devices keep their own tokens."; }
-        if (!root.narrow) : SettingRow { title: "Sign out"; hint: "Ends this session. Paired devices keep their own tokens."; }
-        // Four buttons in one line need about 420 px and the page has 330 at 450 logical,
-        // so the last one ran off the edge. Below the split they are a column instead: full
-        // width and a normal gap, which cannot overflow. This branch was missing entirely -
-        // under 768 px the page offered none of these four at all.
-        if (!root.narrow) : HorizontalLayout {
-            spacing: 8px;
-            if (State.load-error == "") : Btn { text: "Export all"; clicked => { Logic.export-all(); } }
-            if (State.load-error == "") : Btn { text: "Backup all files"; clicked => { Logic.backup-all(); } }
-            if (State.load-error == "") : Btn { text: "Empty trash"; danger: true; clicked => { Logic.empty-trash(); } }
-            Btn { text: "Sign out"; clicked => { Logic.sign-out(); } }
-        }
-        if (root.narrow) : VerticalLayout {
-            spacing: 8px;
-            if (State.load-error == "") : Btn { text: "Export all"; width: 100%; clicked => { Logic.export-all(); } }
-            if (State.load-error == "") : Btn { text: "Backup all files"; width: 100%; clicked => { Logic.backup-all(); } }
-            if (State.load-error == "") : Btn { text: "Empty trash"; width: 100%; danger: true; clicked => { Logic.empty-trash(); } }
-            Btn { text: "Sign out"; width: 100%; clicked => { Logic.sign-out(); } }
-        }
-
-        }
+        if (State.load-error == "" && !root.narrow) : SettingRow { title: "Empty trash"; hint: "Deletes everything in the trash for good."; Btn { text: "Empty trash"; danger: true; clicked => { Logic.empty-trash(); } } }
+        if (State.load-error == "" && root.narrow) : SettingRowNarrow { title: "Empty trash"; hint: "Deletes everything in the trash for good."; Btn { text: "Empty trash"; width: 100%; danger: true; clicked => { Logic.empty-trash(); } } }
+        if (!root.narrow) : SettingRow { title: "Sign out"; hint: "Ends this session. Paired devices keep their own tokens."; Btn { text: "Sign out"; clicked => { Logic.sign-out(); } } }
+        if (root.narrow) : SettingRowNarrow { title: "Sign out"; hint: "Ends this session. Paired devices keep their own tokens."; Btn { text: "Sign out"; width: 100%; clicked => { Logic.sign-out(); } } }
     }
 }
