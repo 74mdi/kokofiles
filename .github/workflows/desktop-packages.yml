@@ -379,6 +379,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           tag: ${{ github.ref_name }}
 
+      # A release appears in public only once it is complete. Uploading into a published
+      # release left a window in which the page listed some assets and a SHA256SUMS that
+      # named files not yet there, which reads as a broken release to whoever downloads in
+      # that minute. So: create it as a draft, attach the packages, attach the sums last,
+      # and publish only when the draft's asset count matches the sums file's line count.
       - name: upload
         env:
           GH_TOKEN: ${{ github.token }}
@@ -387,7 +392,20 @@ jobs:
           tag="${GITHUB_REF#refs/tags/}"
           gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
             || gh release create "$tag" --repo "$GITHUB_REPOSITORY" \
-                 --title "KFiles $tag" --generate-notes --prerelease
+                 --draft --title "KFiles $tag" --generate-notes --prerelease
           gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --notes-file /tmp/release-body.md
-          # The checksums are attached in the same upload as the packages they describe.
-          gh release upload "$tag" --repo "$GITHUB_REPOSITORY" --clobber dist/*
+          # Everything the sums describe, one file at a time so a failure names the file.
+          for f in $(cd dist && ls -A | grep -vx 'SHA256SUMS'); do
+            gh release upload "$tag" --repo "$GITHUB_REPOSITORY" --clobber "dist/$f"
+          done
+          # The sums go last: until they are there the draft says nothing about integrity.
+          gh release upload "$tag" --repo "$GITHUB_REPOSITORY" --clobber dist/SHA256SUMS
+          assets=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets -q '.assets | length')
+          lines=$(wc -l < dist/SHA256SUMS)
+          echo "draft holds $assets asset(s) for $lines checksum line(s)"
+          if [ "$assets" -ne "$lines" ]; then
+            echo "the draft holds $assets asset(s) but SHA256SUMS names $lines: not publishing" >&2
+            gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets -q '.assets[].name' >&2
+            exit 1
+          fi
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false
