@@ -258,8 +258,38 @@ scroll_to_desc() {
 # Scroll until a control described like this is on screen, without pressing it. tap_desc
 # finds and taps in one step, which is wrong when the point is to photograph the list that
 # holds the row: run 52363197535 captured the row's facts sheet under the name of the list.
+# Whether a dump came from the app. The dump answers for itself, which is why this asks the
+# dump and not dumpsys window.
+app_in_front() {
+  bash scripts/android-dump-is-app.sh "$1" "$PKG" >/dev/null 2>&1
+}
+
+# Coming back from a viewer or a sheet. The number of Backs is not fixed: the sheet is not
+# always in the stack (the Trove design row opened the preview directly), so two blind Backs
+# walked out of the app in run 52372999102 and the step after them scrolled the launcher for
+# eight dumps and reported it as a row it could not find. Look before each press, and stop as
+# soon as the list is in front.
+back_to_list() {
+  local i
+  for i in 1 2 3; do
+    adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+    adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-back.xml" || true
+    if app_in_front "$OUT/ui-back.xml"; then
+      grep -q 'content-desc="More about ' "$OUT/ui-back.xml" && return 0
+    else
+      # Nothing of ours is in front, so another Back would press on whatever is.
+      return 1
+    fi
+    adb shell input keyevent 4 >/dev/null 2>&1 || true
+    sleep 1
+  done
+  return 1
+}
+
 scroll_until_desc() {
   local want=$1 tries=${2:-6} i size w h
+  SCROLL_WHY=""
   size=$(adb shell wm size | sed 's/.*: //')
   w=${size%x*}; h=${size#*x}
   for ((i = 0; i < tries; i++)); do
@@ -267,9 +297,17 @@ scroll_until_desc() {
     adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
     adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-scroll.xml" || true
     if grep -qF "$want" "$OUT/ui-scroll.xml"; then return 0; fi
+    # Scrolling whatever is in front is not a finding about the app. Name the truth: the
+    # step never ran, because the app was not on screen.
+    if ! app_in_front "$OUT/ui-scroll.xml"; then
+      SCROLL_WHY="the app was not in front while looking for $want, the screen was $(bash scripts/android-dump-is-app.sh --names "$OUT/ui-scroll.xml" | tr '\n' ' ')"
+      echo "sweep: $SCROLL_WHY"
+      return 1
+    fi
     adb shell input swipe $((w / 2)) $((h * 4 / 5)) $((w / 2)) $((h * 2 / 5)) 300
     sleep 1
   done
+  SCROLL_WHY="could not bring $want into view in $tries swipes"
   return 1
 }
 
@@ -915,13 +953,10 @@ shoot_tabs() {
           # The seeded photo is a gradient, so a viewer that drew nothing is one colour
           # where the picture should be. An empty area has no words for the text check.
           frame_check "${prefix}file-image-preview drawn" variety "$OUT/${prefix}file-image-preview.png" 40 300 680 1400 40 || true
-          adb shell input keyevent 4 >/dev/null 2>&1 || true
-          sleep 1
         else
           echo "the image's sheet offered no Open"
         fi
-        adb shell input keyevent 4 >/dev/null 2>&1 || true
-        sleep 1
+        back_to_list || sweep_miss "coming back from the image viewer left the app, so the steps after it would have run on whatever was in front"
       else
         echo "could not open the image's sheet"
       fi
@@ -977,16 +1012,16 @@ shoot_tabs() {
         if [ -f "$OUT/ui-${prefix}files-image-rows.xml" ]; then
           for want in photo-of-the-roof.jpg photo-of-the-roof-broken.jpg; do
             grep -qF "$want" "$OUT/ui-${prefix}files-image-rows.xml" \
-              || sweep_miss "files-image-rows: $want is not in the frame"
+              || sweep_miss "${prefix}files-image-rows: $want is not in the frame"
           done
           for wrong in "Move to trash" "sha256"; do
             if grep -qF "$wrong" "$OUT/ui-${prefix}files-image-rows.xml"; then
-              sweep_miss "files-image-rows shows a facts sheet (it carries \"$wrong\"), not the list"
+              sweep_miss "${prefix}files-image-rows shows a facts sheet (it carries \"$wrong\"), not the list"
             fi
           done
         fi
       else
-        sweep_miss "could not bring the two image rows into view"
+        sweep_miss "${prefix}files-image-rows: ${SCROLL_WHY:-could not bring the two image rows into view}"
       fi
       scroll_to_top
       select_bar_shot "${prefix}selection"
@@ -1256,7 +1291,11 @@ print(next((f['id'] for f in rows if f.get('name')=='budget-2026.csv'), ''))" 2>
   sleep 2
   tap_label "Files" >/dev/null 2>&1 || true
   sleep 3
-  capture "shared-file-files" "shared-from-another-app.txt"
+  if scroll_until_desc "More about shared-from-another-app.txt" 8; then
+    capture "shared-file-files" "shared-from-another-app.txt"
+  else
+    sweep_miss "shared-file-files: could not bring the shared file row into view"
+  fi
 else
   # Sharing a file from another app is one of the two ways a file gets in. A failed share
   # used to print "SHARE FAILED" and let the run carry on to a green summary.
@@ -1661,7 +1700,7 @@ fi
 # said "could not select a row" in a sentence and the gate only counted what had run. This
 # list does not depend on any step remembering to be honest, and it is every frame both known
 # good runs wrote (52253008022 and 52329588824) plus the four this batch added.
-EXPECTED_FRAMES="files-image-rows file-details file-text-preview files-grid folder-trail trove-file-details trove-file-text-preview 0-files-empty 0-paired 1-files back-from-settings back-from-trash back-from-webhooks backups connect file-image-preview files font200-backups font200-connect font200-empty-folder font200-file-details font200-file-preview font200-files font200-new-folder font200-selection font200-settings-storage font200-settings font200-share font200-shares font200-sort font200-trash font200-webhooks pair-wrong-code perf-1000-files perf-1000-midscroll perf-cap-notice resume-before-drop resume-dropped resume-finished settings-storage settings shared-file-files shares trash trove-0-files-empty trove-backups trove-connect trove-file-image-preview trove-files trove-font200-backups trove-font200-connect trove-font200-files trove-font200-settings trove-font200-shares trove-font200-trash trove-font200-webhooks trove-settings-storage trove-settings trove-shares trove-trash trove-webhooks webhooks file-big-preview file-empty-preview selection selection-scrolled"
+EXPECTED_FRAMES="files-image-rows trove-files-image-rows file-details file-text-preview files-grid folder-trail trove-file-details trove-file-text-preview 0-files-empty 0-paired 1-files back-from-settings back-from-trash back-from-webhooks backups connect file-image-preview files font200-backups font200-connect font200-empty-folder font200-file-details font200-file-preview font200-files font200-new-folder font200-selection font200-settings-storage font200-settings font200-share font200-shares font200-sort font200-trash font200-webhooks pair-wrong-code perf-1000-files perf-1000-midscroll perf-cap-notice resume-before-drop resume-dropped resume-finished settings-storage settings shared-file-files shares trash trove-0-files-empty trove-backups trove-connect trove-file-image-preview trove-files trove-font200-backups trove-font200-connect trove-font200-files trove-font200-settings trove-font200-shares trove-font200-trash trove-font200-webhooks trove-settings-storage trove-settings trove-shares trove-trash trove-webhooks webhooks file-big-preview file-empty-preview selection selection-scrolled"
 MISSING_FRAMES=""
 for expected in $EXPECTED_FRAMES; do
   [ -s "$OUT/$expected.png" ] || MISSING_FRAMES="$MISSING_FRAMES $expected"
