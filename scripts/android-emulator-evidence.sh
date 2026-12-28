@@ -206,6 +206,21 @@ scroll_to_label() {
   return 1
 }
 
+# The same, by content description. At 200% text and in the Trove design a row's name is
+# drawn elided and the row is reached by "More about <name>" instead, which is the shape the
+# image step has used since it was added.
+scroll_to_desc() {
+  local want=$1 tries=${2:-6} i size w h
+  size=$(adb shell wm size | sed 's/.*: //')
+  w=${size%x*}; h=${size#*x}
+  for ((i = 0; i < tries; i++)); do
+    if tap_desc "$want"; then return 0; fi
+    adb shell input swipe $((w / 2)) $((h * 4 / 5)) $((w / 2)) $((h * 2 / 5)) 300
+    sleep 1
+  done
+  return 1
+}
+
 # The list keeps its scroll position, so a step that looks for a row further down leaves
 # every later step looking at the middle of the list. Swipe back to the top.
 scroll_to_top() {
@@ -829,18 +844,32 @@ shoot_tabs() {
       # A large text file. The whole file used to be decoded and laid out in one Text and
       # nothing said it was long, which is the gap alpha.21 shipped with; the notice is the
       # promise, so the capture requires it and the run is red without it.
-      if scroll_to_label "server.log" 8; then
-        sleep 4
-        capture "${prefix}file-big-preview" "Showing the first"
+      if scroll_to_desc "More about server.log" 8; then
+        sleep 2
+        if tap_label "Open"; then
+          sleep 4
+          capture "${prefix}file-big-preview" "Showing the first"
+        else
+          sweep_miss "the log's sheet offered no Open"
+        fi
+        adb shell input keyevent 4 >/dev/null 2>&1 || true
+        sleep 1
         adb shell input keyevent 4 >/dev/null 2>&1 || true
         sleep 1
       else
         sweep_miss "could not open the large log in the viewer"
       fi
       # An empty file used to draw nothing at all, which reads as a load that failed.
-      if scroll_to_label "notes-empty.txt" 8; then
+      if scroll_to_desc "More about notes-empty.txt" 8; then
         sleep 2
-        capture "${prefix}file-empty-preview" "This file is empty"
+        if tap_label "Open"; then
+          sleep 2
+          capture "${prefix}file-empty-preview" "This file is empty"
+        else
+          sweep_miss "the empty file's sheet offered no Open"
+        fi
+        adb shell input keyevent 4 >/dev/null 2>&1 || true
+        sleep 1
         adb shell input keyevent 4 >/dev/null 2>&1 || true
         sleep 1
       else
