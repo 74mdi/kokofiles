@@ -76,18 +76,6 @@ curl -s -b "$COOKIE" -X POST -F "file=@/tmp/notes-empty.txt" \
   "http://127.0.0.1:8787/api/files/raw?path=/&name=notes-empty.txt" >/dev/null
 # Every seeded name is read back, because a seed that silently did not happen is a screen the
 # sweep then blames on the app.
-SEED_MISSING=""
-for f in design-notes.md budget-2026.csv receipt-0042.pdf photo-of-the-roof.jpg photo-of-the-roof-broken.jpg server.log notes-empty.txt; do
-  if ! curl -s -b "$COOKIE" "http://127.0.0.1:8787/api/files?path=/" | grep -q "\"$f\""; then
-    SEED_MISSING="$SEED_MISSING $f"
-  fi
-done
-if [ -n "$SEED_MISSING" ]; then
-  echo "SEED FAILED: the server does not have$SEED_MISSING"
-  SEED_FAIL=$((SEED_FAIL + 1))
-else
-  echo "seeded and read back seven files, including a zero-byte one and one image that cannot be decoded"
-fi
 # An image the server cannot make a thumbnail of, on purpose: random bytes under a .jpg
 # name. Without one, "the row shows an icon" is equally consistent with the fallback having
 # worked and with the picture never having been asked for.
@@ -120,6 +108,21 @@ if [ -n "$PHOTO_ID" ]; then
 fi
 if [ -n "$BROKEN_ID" ]; then
   echo "thumb probe [broken image]: $(curl -s -o /tmp/thumb-broken -w '%{http_code} %{size_download}B' -b "$COOKIE" "http://127.0.0.1:8787/api/files/$BROKEN_ID/thumb")"
+fi
+# Every seeded name read back, after every upload rather than between them: this check used
+# to sit above the broken image's upload, so it reported that file missing on a run where the
+# upload had not been attempted yet.
+SEED_MISSING=""
+for f in design-notes.md budget-2026.csv receipt-0042.pdf photo-of-the-roof.jpg photo-of-the-roof-broken.jpg server.log notes-empty.txt; do
+  if ! curl -s -b "$COOKIE" "http://127.0.0.1:8787/api/files?path=/" | grep -q "\"$f\""; then
+    SEED_MISSING="$SEED_MISSING $f"
+  fi
+done
+if [ -n "$SEED_MISSING" ]; then
+  echo "SEED FAILED: the server does not have$SEED_MISSING"
+  SEED_FAIL=$((SEED_FAIL + 1))
+else
+  echo "seeded and read back seven files, including a zero-byte one and one image that cannot be decoded"
 fi
 }
 
@@ -238,6 +241,24 @@ scroll_to_desc() {
   w=${size%x*}; h=${size#*x}
   for ((i = 0; i < tries; i++)); do
     if tap_desc "$want"; then return 0; fi
+    adb shell input swipe $((w / 2)) $((h * 4 / 5)) $((w / 2)) $((h * 2 / 5)) 300
+    sleep 1
+  done
+  return 1
+}
+
+# Scroll until a control described like this is on screen, without pressing it. tap_desc
+# finds and taps in one step, which is wrong when the point is to photograph the list that
+# holds the row: run 52363197535 captured the row's facts sheet under the name of the list.
+scroll_until_desc() {
+  local want=$1 tries=${2:-6} i size w h
+  size=$(adb shell wm size | sed 's/.*: //')
+  w=${size%x*}; h=${size#*x}
+  for ((i = 0; i < tries; i++)); do
+    adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+    adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-scroll.xml" || true
+    if grep -qF "$want" "$OUT/ui-scroll.xml"; then return 0; fi
     adb shell input swipe $((w / 2)) $((h * 4 / 5)) $((w / 2)) $((h * 2 / 5)) 300
     sleep 1
   done
@@ -937,8 +958,8 @@ shoot_tabs() {
       # one it cannot. Without them side by side, "the row shows an icon" proves nothing -
       # it is equally consistent with the picture having worked and the icon never being
       # drawn, which is the defect this step exists for.
-      if scroll_to_desc "More about photo-of-the-roof-broken.jpg" 8; then
-        sleep 2
+      if scroll_until_desc "More about photo-of-the-roof-broken.jpg" 8; then
+        sleep 1
         capture "${prefix}files-image-rows" "photo-of-the-roof-broken.jpg"
       else
         sweep_miss "could not bring the two image rows into view"

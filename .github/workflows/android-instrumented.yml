@@ -53,6 +53,14 @@ jobs:
       - name: Install server dependencies for the emulator step
         run: bun install
 
+      # The evidence server makes thumbnails with ffmpeg, and this machine does not have it:
+      # every image row falls back to a type icon and the probe says 503, so the thumbnail
+      # path itself is never exercised. With ffmpeg here, a good image's row proves the
+      # thumbnail and a deliberately broken one proves the fallback, which is the pair of
+      # pictures the row's icon column needs.
+      - name: Install ffmpeg for the evidence server
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
