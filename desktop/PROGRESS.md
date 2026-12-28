@@ -35,22 +35,26 @@ layouts render as designed.
 
 ## The window can be resized, but the page is still laid out at the width it started with
 
-Found 2026-12-28 against 0.1.48, by reading the window's own pixels at several widths.
+Found 2026-12-28 against 0.1.48 and 0.1.50, by reading the window's own pixels at several
+widths. Fixed on 2026-12-28; the note stays until the fix has been measured at three widths
+on a published binary.
 
 Resize the window and the layout does not follow. At 920, 960, 1000, 1100 and 1200 px the
-row rules, the search field and the shares card all run to the window's last pixel column
-(rightmost non-background x equals the window width minus one in all five captures), and
-the Files table's SIZE column is cut mid-word at 1000 - the 1280 px row clipped by the
-window edge, not a column that failed to fit.
+row rules, the search field and the shares card all run past the window's edge, and the
+Files table's SIZE column is cut mid-word at 1000 - the wide row clipped by the window,
+not a column that failed to fit.
 
-`State.win-w` is set in one place, `app.rs:855-861`, and only when the binary is started
-with `--size`, which is a probe flag that release builds refuse. Nothing updates it on a
-live resize. Every responsive rule in the templates reads it: `page-width: State.win-w -
-rail` (app.slint:272), the search placeholder at 640, the square-button rules at 400. The
-one rule that does track the window is `Theme.compact-table`, which reads `root.width`,
-which is why a resized page half-adapts: the narrow layout turns on and the body stays
-1216 px wide.
+The cause is one line in `AppWindow` (`app.slint`): the root's size was bound to Slint
+properties, `width: root.win-w; height: root.win-h;`, so the layout took its size from a
+property that only the review tool ever set, never from the window. `changed width =>
+State.win-w = root.width` could not help: `root.width` was the pinned property, so it
+never changed. The one rule that looked like it followed the window, `Theme.compact-table`,
+was reading the same pinned value - which is why the page half-adapted: the narrow layout
+appeared while the body stayed 1216 px wide.
 
-The fix is to make the window the authority for its own size - mirror the window's width
-and height into the state on resize - and it needs a frame at three widths before and
-after, because it changes the width rule on every page.
+The first diagnosis in this note blamed `State.win-w` being set once at startup. That was
+wrong in a way worth keeping: the handlers that update it were there all along, and reading
+them without asking what `root.width` actually is would have left the real binding in place.
+
+The fix removes the binding and has the review tool set the window's size through the
+windowing API, so `root.width` is the window and every rule that reads it follows a drag.
