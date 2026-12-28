@@ -9204,6 +9204,8 @@ fn capture(
                 n if n == views.len() + 5 => {
                     clear_fields(&ui);
                     let row = ui.global::<State>().get_rows().iter().next();
+                    // Uppercase in the data for the reason the row handler below gives:
+                    // Slint cannot uppercase at draw time.
                     let details = vec![
                         crate::DetailRow {
                             label: "SIZE".into(),
@@ -10986,6 +10988,10 @@ fn wire_more(ui: &AppWindow, ctx: &Arc<Ctx>) {
                 return;
             }
             *ctx.sheet_target.lock().expect("state") = row.id.to_string();
+            // The labels are uppercase in the data, not styled here: Slint has no
+            // text-transform, so the web's uppercase field labels can only arrive as
+            // uppercase words. Write them that way - a mixed-case label in this list
+            // looks right in the code and draws the wrong thing.
             let details = vec![
                 crate::DetailRow {
                     label: "SIZE".into(),
