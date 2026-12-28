@@ -400,12 +400,18 @@ jobs:
           done
           # The sums go last: until they are there the draft says nothing about integrity.
           gh release upload "$tag" --repo "$GITHUB_REPOSITORY" --clobber dist/SHA256SUMS
-          assets=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets -q '.assets | length')
-          lines=$(wc -l < dist/SHA256SUMS)
-          echo "draft holds $assets asset(s) for $lines checksum line(s)"
-          if [ "$assets" -ne "$lines" ]; then
-            echo "the draft holds $assets asset(s) but SHA256SUMS names $lines: not publishing" >&2
-            gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets -q '.assets[].name' >&2
+          # Compare the names, not the counts. Counting was wrong on the first run: the
+          # draft holds the sums file too, so seven assets against six lines looked like a
+          # mismatch and held a complete release back. Set equality is also the stronger
+          # check - it catches a line naming a file that is not attached, and an attached
+          # file no line names, which a count cannot see.
+          attached=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets -q '.assets[].name' | sort)
+          named=$(awk '{print $2}' dist/SHA256SUMS | sed 's/^\*//' | sort)
+          echo "draft holds $(echo "$attached" | wc -l) asset(s); SHA256SUMS names $(echo "$named" | wc -l) file(s)"
+          if [ "$attached" != "$named" ]; then
+            echo "the draft's assets and SHA256SUMS do not name the same files: not publishing" >&2
+            echo "only in the draft:" >&2; comm -23 <(echo "$attached") <(echo "$named") >&2
+            echo "only in SHA256SUMS:" >&2; comm -13 <(echo "$attached") <(echo "$named") >&2
             exit 1
           fi
           gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false
