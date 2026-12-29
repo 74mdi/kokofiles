@@ -51,7 +51,7 @@ export function registerPairRoutes(app: App): void {
   app.router.post("/api/pair/claim", (ctx) => {
     return (async () => {
       const body = await readJsonBody<{ code?: string; name?: string; platform?: string; pubkey?: string }>(ctx.req);
-      if (!body?.code) throw new HttpError(400, "bad_request", "Send { code, name, platform }.");
+      if (!body?.code) throw new HttpError(400, "bad_request", "Send { code, name }.");
       const row = db.query<{ code: string; user_id: string; expires_at: number; claimed_at: number | null }, [string]>(
         "SELECT * FROM pair_codes WHERE code = ?",
       ).get(body.code.trim().toUpperCase());
@@ -61,8 +61,14 @@ export function registerPairRoutes(app: App): void {
       const deviceId = crypto.randomUUID();
       const name = (body.name ?? "Android device").slice(0, 80);
       const token = newApiToken(db, row.user_id, `device: ${name}`);
+      // The platform is what the client said, and "unknown" when it said nothing. It used to
+      // be `body.platform ?? "android"`, which is why every device in the list read Android:
+      // the app sent no platform field at all (kotlinx.serialization omits a value equal to its
+      // default) and the server filled the gap with a guess. A missing field is not an error,
+      // because installs that predate the field must still pair; it is simply not a fact.
+      const platform = (body.platform ?? "").trim().toLowerCase().slice(0, 20) || "unknown";
       db.query("INSERT INTO devices(id, user_id, name, platform, pubkey, token_id, created_at, last_seen_at) VALUES(?,?,?,?,?,?,?,?)")
-        .run(deviceId, row.user_id, name, body.platform ?? "android", body.pubkey ?? null, token.id, now(), now());
+        .run(deviceId, row.user_id, name, platform, body.pubkey ?? null, token.id, now(), now());
       db.query("UPDATE pair_codes SET claimed_at = ?, device_id = ? WHERE code = ?").run(now(), deviceId, row.code);
       return jsonResponse({
         ok: true, device_id: deviceId, token: token.token,

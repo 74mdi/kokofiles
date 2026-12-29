@@ -35,6 +35,9 @@
     <string name="tab_trash">Trash</string>
     <string name="tab_settings">Settings</string>
     <string name="tab_webhooks">Webhooks</string>
+    <!-- A device the server has no platform for: paired before clients sent one. It says what
+         is true rather than guessing Android, which is what the list used to show. -->
+    <string name="platform_not_recorded">Not recorded</string>
     <string name="tab_backups">Backups</string>
     <string name="upload">Upload</string>
     <string name="undo">Undo</string>

@@ -166,7 +166,9 @@ data class DeliveriesResponse(val deliveries: List<DeliveryDto> = emptyList())
 data class DeviceDto(
     val id: String,
     val name: String,
-    val platform: String = "android",
+    // No default: a row the server recorded without a platform must not be relabelled
+    // Android by the client, which is the same invention one layer further out.
+    val platform: String = "unknown",
     @SerialName("last_seen_at") val lastSeenAt: Long? = null,
     @SerialName("revoked_at") val revokedAt: Long? = null,
 )
@@ -184,8 +186,16 @@ data class PairQrResponse(
     val url: String = "",
 )
 
+// The platform is sent, not defaulted. kotlinx.serialization omits a value equal to its
+// default unless the property says otherwise, which is how the app came to send no platform
+// at all and every device row came to be labelled by the server's guess.
+@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
 @Serializable
-data class ClaimRequest(val code: String, val name: String, val platform: String = "android")
+data class ClaimRequest(
+    val code: String,
+    val name: String,
+    @kotlinx.serialization.EncodeDefault val platform: String = "android",
+)
 
 @Serializable
 data class ClaimResponse(val ok: Boolean = false, @SerialName("device_id") val deviceId: String = "", val token: String = "")

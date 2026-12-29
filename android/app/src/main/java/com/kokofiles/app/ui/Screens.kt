@@ -291,7 +291,7 @@ fun ConnectScreen(prefs: Prefs, onPaired: () -> Unit) {
                         Column(Modifier.weight(1f)) {
                             Text(device.name, style = kfText(), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(
-                                context.getString(R.string.device_paired_line, device.platform, relativeTime(device.lastSeenAt ?: 0L)),
+                                context.getString(R.string.device_paired_line, platformLabel(context, device.platform), relativeTime(device.lastSeenAt ?: 0L)),
                                 style = kfMono11(), maxLines = 1, overflow = TextOverflow.Ellipsis,
                             )
                         }
@@ -348,6 +348,20 @@ fun ConnectScreen(prefs: Prefs, onPaired: () -> Unit) {
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
+/**
+ * What a device's platform is called on screen. The server records the word a client sent, or
+ * "unknown" when it sent nothing - which is every device paired before the app sent the field,
+ * and every claim posted by something that does not send it. "unknown" is shown as a sentence
+ * that claims nothing rather than as the server's internal word.
+ */
+private fun platformLabel(context: android.content.Context, raw: String): String =
+    when (raw.trim().lowercase()) {
+        "ios" -> "iOS"
+        "android" -> "Android"
+        "unknown", "" -> context.getString(R.string.platform_not_recorded)
+        else -> raw.replaceFirstChar { it.uppercase() }
+    }
+
 fun FilesScreen(
     api: Api,
     prefs: Prefs,
@@ -3122,11 +3136,12 @@ fun SettingsScreen(
 @Composable
 fun DevicesList(devices: List<DeviceDto>) {
     val tokens = LocalTokens.current
+    val context = LocalContext.current
     Column {
         devices.forEach { device ->
             Row(Modifier.fillMaxWidth().padding(vertical = tokens.space2.dp)) {
                 Text(device.name, Modifier.weight(1f))
-                Text(device.platform, style = MaterialTheme.typography.labelSmall, color = LocalTokens.current.muted)
+                Text(platformLabel(context, device.platform), style = MaterialTheme.typography.labelSmall, color = LocalTokens.current.muted)
             }
             Divider(color = LocalTokens.current.line)
         }

@@ -7,7 +7,10 @@ import { copyAndSay } from "../main.ts";
 function platformName(raw: string): string {
   const word = raw.trim().toLowerCase();
   if (word === "ios") return "iOS";
-  if (!word) return "Phone";
+  if (word === "android") return "Android";
+  // The server records "unknown" when a client sent no platform. It says what is true rather
+  // than guessing, and the list should read as a sentence and not as the server's word.
+  if (word === "unknown" || !word) return "Not recorded";
   return word[0].toUpperCase() + word.slice(1);
 }
 
