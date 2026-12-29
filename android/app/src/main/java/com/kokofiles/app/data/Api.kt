@@ -1,5 +1,6 @@
 package com.kokofiles.app.data
 
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
@@ -18,7 +19,20 @@ import java.util.concurrent.TimeUnit
  * The KFiles API over OkHttp. One client for the app; a bearer token from pairing.
  * Everything suspends off the main thread.
  */
-class Api(var baseUrl: String, var token: String?) {
+/**
+ * io is where the network work runs, and it is a parameter for one reason: a screen's
+ * LaunchedEffect that resumes from a worker hands the composition back to that worker. On a
+ * device the effect resumes on the main dispatcher and nothing notices; in a Compose test the
+ * rule applies pending changes on whatever thread resumed the continuation, and a view is then
+ * touched from a coroutines worker (run 52541345191's smoke test threw exactly that on
+ * sharesScreenRenders, with no app frame in the stack). A test that wants to say what a screen
+ * renders should not be the thing that moves the composition, so it passes its own dispatcher.
+ */
+class Api(
+    var baseUrl: String,
+    var token: String?,
+    private val io: CoroutineDispatcher = Dispatchers.IO,
+) {
 
     private val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
     private val client = OkHttpClient.Builder()
@@ -45,7 +59,7 @@ class Api(var baseUrl: String, var token: String?) {
         return b
     }
 
-    private suspend fun <T> send(request: Request, parse: (String) -> T): T = withContext(Dispatchers.IO) {
+    private suspend fun <T> send(request: Request, parse: (String) -> T): T = withContext(io) {
         client.newCall(request).execute().use { response ->
             val body = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
@@ -60,7 +74,7 @@ class Api(var baseUrl: String, var token: String?) {
         val body = json.encodeToString(LoginRequest.serializer(), LoginRequest(username, password))
             .toRequestBody("application/json".toMediaType())
         val request = builder("/api/auth/login").post(body).build()
-        val cookie = withContext(Dispatchers.IO) {
+        val cookie = withContext(io) {
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) throw ApiException(response.code, "login", "That password did not work.")
                 response.header("set-cookie")?.substringBefore(";") ?: ""
@@ -134,7 +148,7 @@ class Api(var baseUrl: String, var token: String?) {
     fun fileUrl(id: String): String = url("/api/files/$id")
 
     /** The bytes of a file, for saving it on the device. */
-    suspend fun fileBytes(id: String): ByteArray = withContext(Dispatchers.IO) {
+    suspend fun fileBytes(id: String): ByteArray = withContext(io) {
         val request = builder("/api/files/$id").get().build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw ApiException(response.code, "http_${response.code}", response.message)
@@ -147,7 +161,7 @@ class Api(var baseUrl: String, var token: String?) {
         send(builder("/api/settings/stats").get().build()) { json.decodeFromString(StatsDto.serializer(), it) }
 
     /** The metadata archive: every record as JSON and CSV, the site's Export all. */
-    suspend fun exportAllBytes(): ByteArray = withContext(Dispatchers.IO) {
+    suspend fun exportAllBytes(): ByteArray = withContext(io) {
         val request = builder("/api/settings/export-all").get().build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw ApiException(response.code, "http_${response.code}", response.message)
@@ -160,7 +174,7 @@ class Api(var baseUrl: String, var token: String?) {
      * it; the app holds it in memory to hand it to Downloads, which is why the
      * screen asks for a size estimate before starting.
      */
-    suspend fun backupAllBytes(): ByteArray = withContext(Dispatchers.IO) {
+    suspend fun backupAllBytes(): ByteArray = withContext(io) {
         val request = builder("/api/backup/all").get().build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw ApiException(response.code, "http_${response.code}", response.message)
@@ -174,7 +188,7 @@ class Api(var baseUrl: String, var token: String?) {
         }
 
     /** The bytes of a folder as a zip, the same archive the site's Zip button gives. */
-    suspend fun folderZipBytes(id: String): ByteArray = withContext(Dispatchers.IO) {
+    suspend fun folderZipBytes(id: String): ByteArray = withContext(io) {
         val request = builder("/api/folders/$id/zip").get().build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw ApiException(response.code, "http_${response.code}", response.message)
