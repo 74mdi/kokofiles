@@ -288,6 +288,13 @@ fn open_in_default_app(path: &std::path::Path) -> Result<(), String> {
             return Ok(());
         }
     }
+    spawn_opener(path)
+}
+
+/// Hand one thing to the desktop's opener: a path to open in its default app, or a URL to
+/// open in the browser. `KF_OPEN_WITH` names the program, which is how a headless run can
+/// stand in for a browser.
+fn spawn_opener(target: impl AsRef<std::ffi::OsStr>) -> Result<(), String> {
     let mut command = match std::env::var("KF_OPEN_WITH") {
         Ok(program) if !program.is_empty() => std::process::Command::new(program),
         _ if cfg!(target_os = "windows") => {
@@ -298,10 +305,31 @@ fn open_in_default_app(path: &std::path::Path) -> Result<(), String> {
         _ if cfg!(target_os = "macos") => std::process::Command::new("open"),
         _ => std::process::Command::new("xdg-open"),
     };
-    match command.arg(path).spawn() {
+    match command.arg(target).spawn() {
         Ok(_) => Ok(()),
         Err(err) => Err(err.to_string()),
     }
+}
+
+/// Open a share link in the browser, the way the web's share row does (shares.ts:54).
+///
+/// Only http and https reach the opener. The URL comes from the server, but a client that
+/// hands any string to `xdg-open` hands it a program launcher as well, and a share link is
+/// the one place in this app where a URL is not typed by the person.
+fn open_url(url: &str) -> Result<(), String> {
+    let trimmed = url.trim();
+    if !(trimmed.starts_with("http://") || trimmed.starts_with("https://")) {
+        return Err(format!("{trimmed} is not a web address."));
+    }
+    if let Ok(record) = std::env::var("KF_OPEN_RECORD") {
+        if !record.is_empty() {
+            let record = std::path::PathBuf::from(record);
+            let _ = std::fs::create_dir_all(&record);
+            let _ = std::fs::write(record.join("opened.path"), trimmed);
+            return Ok(());
+        }
+    }
+    spawn_opener(trimmed)
 }
 
 /// Where a previewed file is written before the desktop opens it: a directory of the
@@ -11358,6 +11386,18 @@ fn wire_more(ui: &AppWindow, ctx: &Arc<Ctx>) {
     {
         let ui = ui.clone_strong();
         let ctx = ctx.clone();
+        logic.on_open_link(move |url| {
+            let base = ui.global::<State>().get_server().to_string();
+            let full = crate::format::absolute_url(&base, &url);
+            match open_url(&full) {
+                Ok(()) => {}
+                Err(err) => toast(&ui, &ctx, &format!("Could not open the link: {err}"), true),
+            }
+        });
+    }
+    {
+        let ui = ui.clone_strong();
+        let ctx = ctx.clone();
         logic.on_copy_text(move |text| {
             match arboard::Clipboard::new()
                 .and_then(|mut clipboard| clipboard.set_text(text.to_string()))
@@ -12393,6 +12433,20 @@ mod layout_tests {
     /// A column that moves between rows is a problem, and one that holds is not. The
     /// first case is 0.1.54's share table, where a short name pulled the copy button from
     /// 1076 px to 545 on its own row.
+    /// A share URL reaches the opener only if it is a web address. The URL comes from the
+    /// server, and `xdg-open` will happily run what it is given, so the scheme is checked
+    /// here rather than trusted. The accepted path is proved by a live run with
+    /// KF_OPEN_RECORD, which writes the URL that would have been opened.
+    #[test]
+    fn only_a_web_address_reaches_the_opener() {
+        assert!(open_url("javascript:alert(1)").is_err());
+        assert!(open_url("/etc/passwd").is_err());
+        assert!(open_url("file:///etc/passwd").is_err());
+        assert!(open_url("  ").is_err());
+        let err = open_url("javascript:alert(1)").unwrap_err();
+        assert!(err.contains("is not a web address"), "{err}");
+    }
+
     #[test]
     fn a_column_that_moves_between_rows_is_a_problem() {
         let moved = vec![

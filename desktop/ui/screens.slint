@@ -369,6 +369,8 @@ export component SharesPage inherits Rectangle {
                         if (!Theme.compact-table) : MonoText { text: share.expires; width: 110px; horizontal-alignment: right; }
                         if (!Theme.compact-table) : MonoText { text: "\{share.downloads}"; width: 96px; horizontal-alignment: right; }
                         IconButton { label: "Copy link"; cell-height: Theme.row-height + 12px; icon: @image-url("../assets/icons/copy.svg"); clicked => { Logic.copy-link(share.url); } }
+                        // The web's second action, and the reason a share exists: open it.
+                        IconButton { label: "Open link"; cell-height: Theme.row-height + 12px; icon: @image-url("../assets/icons/chevron.svg"); clicked => { Logic.open-link(share.url); } }
                         IconButton { label: "Revoke link"; cell-height: Theme.row-height + 12px; icon: @image-url("../assets/icons/trash.svg"); clicked => { Logic.revoke-share(index); } }
                     }
                     Rectangle { y: parent.height - 1px; height: 1px; width: 100%; background: Theme.line; }
