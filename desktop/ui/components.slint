@@ -286,7 +286,11 @@ export component Field inherits Rectangle {
             font-size: 13px;
             color: Theme.fg;
             input-type: root.password ? InputType.password : InputType.text;
-            edited => { root.text = input.text; root.edited(input.text); }
+            // The typed value travels out through the callback only. Writing it back
+            // into `root.text` used to replace the parent's binding on the first
+            // keystroke, and from then on nothing the app set reached the box: a
+            // cleared search left the word on screen while the list showed everything.
+            edited => { root.edited(input.text); }
             changed has-focus => {
                 if (input.has-focus && root.select-on-open && !root.opened-once) {
                     root.opened-once = true;
@@ -307,6 +311,16 @@ export component Field inherits Rectangle {
             font-size: 13px;
             color: Theme.muted;
             vertical-alignment: center;
+        }
+    }
+
+    // The widget keeps its own copy of what was typed, so a binding alone cannot bring a
+    // later value back to the screen. Whenever the app hands one down - a cleared search,
+    // a field filled from code - it is put into the widget here, and only when it differs,
+    // so typing never moves the caret.
+    changed text => {
+        if (input.text != root.text) {
+            input.text = root.text;
         }
     }
 
