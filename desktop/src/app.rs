@@ -5202,7 +5202,7 @@ fn confirm_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                         let a = api.new_folder("/", &keep).unwrap_or_default();
                         let b = api.new_folder("/", &gone).unwrap_or_default();
                         let token = api
-                            .create_token(&token_name, "/")
+                            .create_token(&token_name, "/", 0, 0)
                             .map(|(t, _)| t.id)
                             .unwrap_or_default();
                         let made_all = !a.is_empty() && !b.is_empty() && !token.is_empty();
@@ -10742,9 +10742,16 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
         } else {
             typed_folder.clone()
         };
+        // An empty or unreadable field is no limit, the way the web reads it: a number
+        // that is not a number must not become a cap of zero bytes, which would refuse
+        // every upload.
+        let max_mb: i64 = field_value(ui, "max_mb").trim().parse().unwrap_or(0);
+        let expires_hours: i64 = field_value(ui, "expires_hours").trim().parse().unwrap_or(0);
+        let max_bytes = max_mb.max(0) * 1024 * 1024;
+        let expires_hours = expires_hours.max(0);
         spawn(
             ui,
-            move || maker.create_token(&token_name, &folder),
+            move || maker.create_token(&token_name, &folder, max_bytes, expires_hours),
             move |ui, result| {
                 ui.global::<State>().set_sheet_checking(false);
                 match result {
@@ -11560,9 +11567,16 @@ fn wire_actions(ui: &AppWindow, ctx: &Arc<Ctx>) {
                 "Bots upload with POST /hook/<token>.",
                 "Create",
                 false,
+                // The web's form asks four things (webhooks.ts:205-207): a name, the
+                // folder the bot uploads into, a size cap and an expiry. This form asked
+                // two, so a token made from the desktop could not be capped or given an
+                // expiry at all - two limits the server accepts and the page beside it
+                // offers. Both are optional: an empty field sends 0, which is no limit.
                 vec![
                     form_field("name", "NAME", "", "Camera", "text", &[]),
                     form_field("path", "FOLDER", "/", "/backups", "text", &[]),
+                    form_field("max_mb", "MAX SIZE (MB)", "", "No cap", "text", &[]),
+                    form_field("expires_hours", "EXPIRES (HOURS)", "", "Never", "text", &[]),
                 ],
             );
         });

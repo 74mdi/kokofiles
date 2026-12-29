@@ -712,7 +712,16 @@ impl Api {
 
     /// The token and its secret. The secret is only ever sent once, by this call: the
     /// server stores a hash, so a client that drops it has made a token nobody can use.
-    pub fn create_token(&self, name: &str, path: &str) -> Result<(Token, String)> {
+    /// Create an inbound token. `max_bytes` and `expires_hours` are the two limits the
+    /// web's form offers (webhooks.ts:205-207) and the server accepts; 0 means no limit,
+    /// which is what the web sends for an empty field.
+    pub fn create_token(
+        &self,
+        name: &str,
+        path: &str,
+        max_bytes: i64,
+        expires_hours: i64,
+    ) -> Result<(Token, String)> {
         #[derive(Deserialize)]
         struct Resp {
             token: Token,
@@ -720,7 +729,12 @@ impl Api {
         }
         let resp: Resp = self.json_post(
             "/api/webhooks/tokens",
-            &serde_json::json!({ "name": name, "path": path }),
+            &serde_json::json!({
+                "name": name,
+                "path": path,
+                "max_bytes": max_bytes,
+                "expires_hours": expires_hours,
+            }),
         )?;
         Ok((resp.token, resp.secret))
     }
