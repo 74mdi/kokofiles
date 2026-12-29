@@ -1,6 +1,7 @@
 package com.kokofiles.app.ui
 
 import android.util.Log
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
@@ -350,6 +351,10 @@ fun ConnectScreen(prefs: Prefs, onPaired: () -> Unit) {
 fun FilesScreen(
     api: Api,
     prefs: Prefs,
+    // A phone is the width where a row has no room to spend on decoration. The default is
+    // the phone shape so a test that composes this screen on its own sees what a person
+    // holding the phone sees.
+    wide: Boolean = false,
     onPickUpload: () -> Unit,
     uploadLabel: String,
     // Defaulted so a test can compose the screen on its own; the app passes the
@@ -416,6 +421,15 @@ fun FilesScreen(
         }
     }
 
+    // Back inside a folder goes up one level, which is what every file browser does and what
+    // the breadcrumb's own up control already does. There was no handler here, so Back from a
+    // subfolder left the screen and closed the app: the evidence run reported "that Back
+    // closed the app instead of closing a screen" coming out of Archive and out of the empty
+    // folder. At the root the handler is off, so Back leaves the app the way the system
+    // expects it to.
+    BackHandler(enabled = path != "/") {
+        path = path.trimEnd('/').substringBeforeLast('/').ifEmpty { "/" }
+    }
     LaunchedEffect(path, sort) { refresh() }
     // A finished upload changes the listing, so the list reloads itself instead of
     // waiting for a tab switch that may never come.
@@ -840,8 +854,12 @@ fun FilesScreen(
                         KfCheck(key in selected, context.getString(R.string.files_select_named, folder.name)) { on ->
                             selected = if (on) selected + key else selected - key
                         }
-                        Box(Modifier.width(tokens.space6.dp), contentAlignment = Alignment.Center) {
-                            Icon(painterResource(R.drawable.kf_folder), contentDescription = null, tint = tokens.muted, modifier = Modifier.size(tokens.space4.dp))
+                        // The folder glyph is decoration too: at a phone width the name is
+                        // what the row is for, and the site drops the same glyph under 640 px.
+                        if (wide) {
+                            Box(Modifier.width(tokens.space6.dp), contentAlignment = Alignment.Center) {
+                                Icon(painterResource(R.drawable.kf_folder), contentDescription = null, tint = tokens.muted, modifier = Modifier.size(tokens.space4.dp))
+                            }
                         }
                         KfFileName(
                             folder.name,
@@ -865,16 +883,23 @@ fun FilesScreen(
                         KfCheck(file.id in selected, context.getString(R.string.files_select_named, file.name)) { on ->
                             selected = if (on) selected + file.id else selected - file.id
                         }
-                        // The file's own icon is drawn first and the thumbnail, when the
-                        // server has one, covers it. Asking for the picture and drawing
-                        // nothing until it arrived left the column empty: a hole beside six
-                        // rows that carry a glyph reads as a row that failed to load (run
-                        // 52310170456, 1-files.png - photo-of-the-roof.jpg with nothing
-                        // where every neighbour has its icon), and on a server without
-                        // ffmpeg the picture never comes at all. Underneath, there is never
-                        // a moment without something in the column.
+                        // Where the row has room, the file's own icon is drawn first and the
+                        // thumbnail covers it. Asking for the picture and drawing nothing until
+                        // it arrived left the column empty: a hole beside six rows that carry a
+                        // glyph reads as a row that failed to load (run 52310170456, 1-files.png
+                        // - photo-of-the-roof.jpg with nothing where every neighbour has its
+                        // icon), and on a server without ffmpeg the picture never comes at all.
+                        // Underneath, there is never a moment without something in the column.
+                        // On a phone the type glyph goes and the thumbnail stays: the glyph is
+                        // decoration that costs the name the width it is read in (the site drops
+                        // it under 640 px for the same reason), and a thumbnail is the file
+                        // itself rather than a label for it. A row with no thumbnail starts at
+                        // the name, which is where the width comes from.
+                        if (wide || file.thumb) {
                         Box(Modifier.width(tokens.space6.dp), contentAlignment = Alignment.Center) {
+                            if (wide) {
                             Icon(painterResource(R.drawable.kf_file), contentDescription = null, tint = tokens.muted, modifier = Modifier.size(tokens.space4.dp))
+                            }
                             // The thumb route needs the same bearer token as every other
                             // call, so the request carries it.
                             if (file.thumb) {
@@ -889,6 +914,7 @@ fun FilesScreen(
                                     modifier = Modifier.size(tokens.space6.dp).clip(RoundedCornerShape(2.dp)),
                                 )
                             }
+                        }
                         }
                         // The row opens the file itself when the app can show it, and
                         // the facts sheet when it cannot. Before this the biggest target

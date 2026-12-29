@@ -467,6 +467,7 @@ fun KFilesRoot(prefs: Prefs) {
                 ) { current -> when (current) {
                     Tab.Files -> FilesScreen(
                         api, prefs,
+                        wide = wide,
                         onOpenFile = { viewing = it },
                         onPickUpload = { picker.launch(arrayOf("*/*")) },
                         uploadLabel = stringResource(R.string.upload),
