@@ -11786,7 +11786,18 @@ fn wire_actions(ui: &AppWindow, ctx: &Arc<Ctx>) {
                 &ui,
                 move || api.test_endpoint(&id),
                 move |ui, result| match result {
-                    Ok(()) => toast(ui, &ctx2, "Test event sent", false),
+                    // Same two sentences the web uses. "Test event sent" was a claim the
+                    // client could not keep: the route reports the endpoint's answer, and
+                    // example.com refusing the ping still counted as sent.
+                    Ok(ping) if ping.ok => {
+                        toast(ui, &ctx2, &format!("Ping delivered ({})", ping.status), false)
+                    }
+                    Ok(ping) => toast(
+                        ui,
+                        &ctx2,
+                        &format!("Ping failed ({}). The endpoint did not accept it.", ping.status),
+                        true,
+                    ),
                     Err(err) => toast(ui, &ctx2, &human_detail(&err), true),
                 },
             );

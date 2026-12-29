@@ -553,6 +553,13 @@ pub struct Endpoint {
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
+/// What an endpoint said to a test ping: the HTTP status it answered with, and whether
+/// that status was a success. Zero status means the request never got an answer.
+pub struct PingOutcome {
+    pub ok: bool,
+    pub status: i64,
+}
+
 pub struct Delivery {
     #[serde(default)]
     pub id: String,
@@ -790,9 +797,24 @@ impl Api {
         Ok(())
     }
 
-    pub fn test_endpoint(&self, id: &str) -> Result<()> {
-        self.post_empty(&format!("/api/webhooks/endpoints/{}/test", encode(id)))?;
-        Ok(())
+    pub fn test_endpoint(&self, id: &str) -> Result<PingOutcome> {
+        // The route answers 200 with { ok, status, error } whatever the endpoint did, so
+        // the outcome is in the body, not in the status code. The web reads it the same way
+        // and says "Ping delivered (204)" or "Ping failed (404)".
+        #[derive(Deserialize)]
+        struct Resp {
+            #[serde(default)]
+            ok: bool,
+            #[serde(default)]
+            status: i64,
+        }
+        let body = self.post_empty(&format!("/api/webhooks/endpoints/{}/test", encode(id)))?;
+        let resp: Resp = serde_json::from_slice(&body).map_err(|err| ApiError {
+            status: 0,
+            code: "decode".into(),
+            message: err.to_string(),
+        })?;
+        Ok(PingOutcome { ok: resp.ok, status: resp.status })
     }
 
     pub fn endpoint_log(&self, id: &str) -> Result<Vec<Delivery>> {
