@@ -473,7 +473,13 @@ back_to_list() {
       # of this check believed it was already on the list and pressed no Back at all (run
       # 52382618485, where the next three steps then looked for rows inside the viewer). What
       # only the list lacks is the viewer's Close and the sheet's Move to trash.
+      # And it has to be the Files list, not any screen that happens to carry a row control:
+      # the Shares screen has "More about this link" on every row and no Close and no Move to
+      # trash, so this check called it the list and pressed nothing. Run 52615415460 then ran
+      # the whole PDF block on the Shares screen, where there is no search box. What the Files
+      # list has and the Shares screen does not is its own search field.
       if grep -q 'content-desc="More about ' "$OUT/ui-back.xml" \
+        && grep -qF 'Search this folder' "$OUT/ui-back.xml" \
         && ! grep -q 'content-desc="Close"' "$OUT/ui-back.xml" \
         && ! grep -q 'Move to trash' "$OUT/ui-back.xml"; then
         return 0
@@ -1083,25 +1089,38 @@ select_bar_shot() {
 # fixture by scrolling to it: the fixture moved, the list grew, and the step broke.
 FILTER_WHY=""
 filter_to() {
-  local want=$1
+  local want=$1 try
   FILTER_WHY=""
   # On Files, explicitly: the step that came before this one left the app wherever it left it,
   # and finding the screen by habit is the same defect as finding a row by habit (run
   # 52530961126 read the Settings screen here).
-  ensure_nav_bar
-  tap_label "Files" >/dev/null 2>&1 || true
-  sleep 2
-  scroll_to_top
-  sleep 1
-  if ! tap_label "Search this folder"; then
-    FILTER_WHY="no search box on the screen the app was showing, so the list could not be narrowed to $want"
-    echo "filter: $FILTER_WHY"
-    return 1
-  fi
-  sleep 1
-  adb shell input text "$want"
-  sleep 2
-  return 0
+  #
+  # Three tries, and the reason is run 52615415460: a tap on the Files label that lands while
+  # the app is mid-transition leaves it where it was, and this step trusted that the tap had
+  # worked. It then blamed a missing search box for what was a missing screen, and the whole
+  # PDF block ran against the Shares screen. Each try now says which screen it was actually
+  # looking at, so the next failure cannot read as the same sentence either way.
+  for try in 1 2 3; do
+    ensure_nav_bar
+    tap_label "Files" >/dev/null 2>&1 || true
+    sleep 2
+    scroll_to_top
+    sleep 1
+    if tap_label "Search this folder"; then
+      sleep 1
+      adb shell input text "$want"
+      sleep 2
+      return 0
+    fi
+    adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+    adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-filter.xml" || true
+    FILTER_WHY="no search box for $want after $try try/tries; the screen was: $(bash scripts/android-dump-is-app.sh --names "$OUT/ui-filter.xml" 2>/dev/null | tr '\n' ' ')"
+    press_back "filter"
+    sleep 1
+  done
+  echo "filter: $FILTER_WHY"
+  return 1
 }
 
 # And back to the whole folder, so the next step sees the list it expects.
