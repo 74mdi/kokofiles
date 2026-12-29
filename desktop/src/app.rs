@@ -9744,6 +9744,21 @@ fn apply_settings(ui: &AppWindow, stats: &Stats, me: &Me) {
         },
     ];
     state.set_storage_stats(ModelRc::new(VecModel::from(storage_rows)));
+    // The On disk figure above is stored_bytes + trash_bytes, so it is larger than the
+    // filesystem until the trash is emptied. The web says which part the trash holds and
+    // when it comes back (settings.ts:191); without that line the desktop shows a number
+    // nobody can reconcile. Nothing in the trash means nothing to explain, and the line
+    // goes away rather than reading "0 bytes held by 0 items".
+    let trash_note = if me.storage.trash_bytes > 0.0 && me.storage.trash_files > 0 {
+        format!(
+            "On disk includes {} held by {} in the trash, freed when the retention runs out or you empty it.",
+            crate::format::format_bytes(me.storage.trash_bytes),
+            plural(me.storage.trash_files as usize, "item"),
+        )
+    } else {
+        String::new()
+    };
+    state.set_storage_trash_note(trash_note.into());
     let type_rows: Vec<crate::StatItem> = stats
         .by_type
         .iter()
