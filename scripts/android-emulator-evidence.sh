@@ -39,6 +39,13 @@ if ! python3 scripts/android-frame-check.py selftest; then
   exit 1
 fi
 
+# And the rectangle check's own test, for the same reason and one more: its findings were
+# being thrown away by a pipe, so a check that found seven things on one run reported none.
+if ! bash scripts/android-rect-check-test.sh; then
+  echo "RECT CHECK FAILED: the rectangle check cannot fail on a screen it should, stopping before any capture"
+  exit 1
+fi
+
 seed_server() {
 # a little content, so the app's screens show files and folders
 COOKIE=$(curl -s -i -X POST -H 'content-type: application/json' -d '{"password":"benchpass"}' \
@@ -618,7 +625,15 @@ rect_check() {
   RECT_CHECKED=$((RECT_CHECKED + 1))
   # Quoted: unquoted, "LINKS ANYONE CAN OPEN" split into four arguments and the checker
   # was told to require the single word "LINKS", which failed every Shares screen.
-  if python3 scripts/android-rect-check.py "$OUT/ui-$name.xml" "$w" "$h" "$name" "--expect=$LABELS" "${must:+--require=$must}" | tee -a "$OUT/rect-findings.txt"; then
+  # The checker's status, not tee's. Piping it into tee made the pipeline's status the last
+  # command's, so the checker returned 1 into nothing: run 52449788983 printed seven findings
+  # and reported "failed=0". A finding now reaches RECT_FAIL, which the summary reads.
+  local out rc=0
+  out=$(python3 scripts/android-rect-check.py "$OUT/ui-$name.xml" "$w" "$h" "$name" "--expect=$LABELS" "${must:+--require=$must}") || rc=$?
+  if [ -n "$out" ]; then
+    printf '%s\n' "$out" | tee -a "$OUT/rect-findings.txt"
+  fi
+  if [ "$rc" = "0" ]; then
     return 0
   fi
   RECT_FAIL=$((RECT_FAIL + 1))
@@ -1072,19 +1087,24 @@ shoot_tabs() {
         echo "could not open the image's sheet"
       fi
       # Try again, proven by making the fetch fail and then letting it succeed: the sweep
-      # trashes the photo while its viewer is open, so the retry's request is a 404 and the
-      # screen has to say the server did not send the file, with the status it got. Then the
-      # file is restored and the retry is pressed again, which must draw the photo. That is
-      # the whole control: it says what failed, and pressing it really fetches again.
+      # trashes the photo while its row's sheet is open, so the viewer's first request is a
+      # 404 and the screen has to say the server did not send the file, with the status it
+      # got. Then the file is restored and the retry is pressed again, which must draw the
+      # photo. That is the whole control: it says what failed, and pressing it really fetches.
       if [ -z "$prefix" ] && [ -n "$RETRY_ID" ]; then
         if scroll_until_label "zz-photo-retry.jpg" 8; then
           sleep 1
           if tap_desc "More about zz-photo-retry.jpg"; then
             sleep 2
+            # Trash it with the sheet open and before the viewer asks for the bytes: the
+            # sheet already holds the row's facts, so Open still works and the viewer's first
+            # fetch is the one that fails. Trashing after the viewer had drawn proved nothing
+            # and found no Try again to press, because the screen had succeeded
+            # (run 52450170319).
+            curl -s -b "$COOKIE" -X DELETE "http://127.0.0.1:8787/api/files/$RETRY_ID" >/dev/null || true
+            sleep 1
             if tap_label "Open"; then
               sleep 3
-              curl -s -b "$COOKIE" -X DELETE "http://127.0.0.1:8787/api/files/$RETRY_ID" >/dev/null || true
-              sleep 1
               if tap_label "Try again"; then
                 sleep 3
                 capture "file-image-retry" "zz-photo-retry.jpg"

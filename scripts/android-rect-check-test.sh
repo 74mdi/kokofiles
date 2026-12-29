@@ -1,0 +1,115 @@
+#!/usr/bin/env bash
+# The rectangle check's own test, before any run trusts it with a screen.
+#
+# It went wrong in both directions and both were invisible. The harness piped the checker
+# into `tee`, so the pipeline's status was tee's and every finding it printed was thrown
+# away: run 52449788983 recorded seven findings and reported "failed=0". And the overlap
+# rule compared every text node with every other one, so a panel drawn over the list made
+# the panel's title "overlap" the row behind it - six of those seven findings were that.
+# A check that cannot fail, and a check that fails on the dump's shape, are both worthless,
+# so each rule is proven here with a dump built for it.
+set -u
+CHECK="$(dirname "$0")/android-rect-check.py"
+DIR=$(mktemp -d)
+pass=0; fail=0
+LBL="Files,Shares,Connect,Trash,Settings,Webhooks,Backups,Design,Storage,New link,Upload,Folder,Zip,Name,Share,Move to,Continue,Dismiss"
+
+# usage: expect <fail|ok> <name> <file> [extra args...]
+expect() {
+  local want=$1 name=$2 file=$3
+  shift 3
+  local out rc
+  out=$(python3 "$CHECK" "$file" 1080 2400 "$name" "--expect=$LBL" "$@" 2>&1); rc=$?
+  if [ "$want" = ok ] && [ "$rc" = 0 ]; then
+    echo "rect check test ok: $name passes"
+    pass=$((pass + 1))
+  elif [ "$want" = fail ] && [ "$rc" != 0 ]; then
+    echo "rect check test ok: $name fails - $(echo "$out" | head -1)"
+    pass=$((pass + 1))
+  else
+    echo "rect check test FAILED: $name was expected to $want (exit $rc)"
+    echo "$out" | sed 's/^/    /' | head -4
+    fail=$((fail + 1))
+  fi
+}
+
+# Two labels in one container, on top of each other: the rule this test exists for.
+cat > "$DIR/overlap.xml" <<'XML'
+<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
+<hierarchy rotation="0">
+  <node class="android.widget.FrameLayout" bounds="[0,0][1080,2400]" package="com.kokofiles.app.debug">
+    <node class="android.widget.LinearLayout" bounds="[0,300][1080,420]">
+      <node text="Archive" bounds="[243,321][475,405]" package="com.kokofiles.app.debug" />
+      <node text="Share" bounds="[175,343][354,427]" package="com.kokofiles.app.debug" />
+    </node>
+  </node>
+</hierarchy>
+XML
+expect fail "two labels in one row on top of each other" "$DIR/overlap.xml"
+
+# The same two rects in different containers: a panel over the list. This is the shape of
+# every viewer and sheet dump, and it is not a finding.
+cat > "$DIR/panel.xml" <<'XML'
+<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
+<hierarchy rotation="0">
+  <node class="android.widget.FrameLayout" bounds="[0,0][1080,2400]" package="com.kokofiles.app.debug">
+    <node class="android.widget.LinearLayout" bounds="[0,0][1080,2400]">
+      <node text="Archive" bounds="[243,321][475,405]" package="com.kokofiles.app.debug" />
+    </node>
+    <node class="android.widget.LinearLayout" bounds="[0,300][1080,420]">
+      <node text="Share" bounds="[175,343][354,427]" package="com.kokofiles.app.debug" />
+    </node>
+  </node>
+</hierarchy>
+XML
+expect ok "a panel's label over a list row" "$DIR/panel.xml"
+
+# A label wider than the screen: the check that found the selection bar clipped to "Mo".
+cat > "$DIR/edge.xml" <<'XML'
+<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
+<hierarchy rotation="0">
+  <node class="android.widget.FrameLayout" bounds="[0,0][1080,2400]" package="com.kokofiles.app.debug">
+    <node class="android.widget.LinearLayout" bounds="[0,2000][1080,2100]">
+      <node text="Files" bounds="[900,2010][1200,2090]" package="com.kokofiles.app.debug" />
+    </node>
+  </node>
+</hierarchy>
+XML
+expect fail "a label past the right edge" "$DIR/edge.xml"
+
+# An ellipsis the app drew itself on a label that is not one of the screen's.
+cat > "$DIR/trunc.xml" <<'XML'
+<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
+<hierarchy rotation="0">
+  <node class="android.widget.FrameLayout" bounds="[0,0][1080,2400]" package="com.kokofiles.app.debug">
+    <node class="android.widget.LinearLayout" bounds="[0,300][1080,400]">
+      <node text="Settin…" bounds="[20,310][300,390]" package="com.kokofiles.app.debug" />
+    </node>
+  </node>
+</hierarchy>
+XML
+expect fail "an ellipsised label" "$DIR/trunc.xml"
+
+# A label the screen must carry and does not.
+cat > "$DIR/missing.xml" <<'XML'
+<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
+<hierarchy rotation="0">
+  <node class="android.widget.FrameLayout" bounds="[0,0][1080,2400]" package="com.kokofiles.app.debug">
+    <node text="Files" bounds="[20,20][300,90]" package="com.kokofiles.app.debug" />
+  </node>
+</hierarchy>
+XML
+expect fail "a required label that is not there" "$DIR/missing.xml" "--require=Trash"
+
+# A dump with no text is not a screen, and every rule above would pass on it.
+cat > "$DIR/nothing.xml" <<'XML'
+<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
+<hierarchy rotation="0">
+  <node class="android.widget.FrameLayout" bounds="[0,0][1080,2400]" package="com.kokofiles.app.debug" />
+</hierarchy>
+XML
+expect fail "a dump with no text at all" "$DIR/nothing.xml"
+
+rm -rf "$DIR"
+echo "rect check test passed: $pass of $((pass + fail))"
+[ "$fail" = 0 ]

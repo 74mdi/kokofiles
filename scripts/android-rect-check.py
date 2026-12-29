@@ -100,17 +100,29 @@ def main():
                         findings.append(("PREFIX", f"{text!r} (label is {want!r})", box))
                         break
             texts.append((text, box))
+        # Two labels drawn on top of each other share the container that lays them out. A
+        # label from a panel drawn over the list does not share a container with the row it
+        # covers, and the dump keeps both: comparing every text with every other text made
+        # the viewer's own title "overlap" the row behind it, and the selection bar overlap
+        # the folder underneath it, seven findings on one run that were the dump's shape
+        # rather than anything on the screen.
+        siblings = [(text, box)] + [
+            ((c.get("text") or "").strip(), rect(c))
+            for c in node
+            if (c.get("text") or "").strip() and rect(c)
+        ]
+        for i in range(len(siblings)):
+            for j in range(i + 1, len(siblings)):
+                (ta, ba), (tb, bb) = siblings[i], siblings[j]
+                if not ta or not tb:
+                    continue
+                shared = overlap(ba, bb)
+                if shared and shared > 0.2 * min(area(ba), area(bb)):
+                    findings.append(("OVERLAP", f"{ta!r} / {tb!r}", ba))
         for child in node:
             walk(child, scrollable)
 
     walk(root, False)
-
-    for i in range(len(texts)):
-        for j in range(i + 1, len(texts)):
-            (ta, ba), (tb, bb) = texts[i], texts[j]
-            shared = overlap(ba, bb)
-            if shared and shared > 0.2 * min(area(ba), area(bb)):
-                findings.append(("OVERLAP", f"{ta!r} / {tb!r}", ba))
 
     # A label the screen is known to carry and that no node shows: the control is missing,
     # not shortened. Without this a dump of the wrong screen, or a screen whose control was
