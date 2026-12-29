@@ -1,0 +1,71 @@
+# Evidence rules
+
+The rules the emulator harness learned the hard way. Every one of them cost a run, and most
+of them cost two. Read this before writing the next helper: the harness decides whether
+anything else in this repo is true, and on 2026-12-28 it produced five red runs in a row
+while the app underneath it did not change at all.
+
+`scripts/android-emulator-evidence.sh` is the harness. The run ids below are
+`gh run view <id>` on this repo.
+
+---
+
+**A scroll helper never taps.** `scroll_to_label` pressed the control it was looking for, so
+every caller that then tapped it was double-tapping: the first tap opened the sheet, the
+second could not find the row it had already opened, and the run said "could not open the
+storage row" (52408133643, losing `font200-settings-storage`). A helper that scrolls returns
+when the thing is on screen and presses nothing: `scroll_until_label`, `scroll_until_desc`.
+If a step wants a tap it does the tap itself, on the next line, where the order is visible.
+
+**A marker has to be unique to the screen you think you are on.** A filename is on every
+screen that concerns the file: the list row, the facts sheet, the viewer. The list frame was
+required to show `photo-of-the-roof-broken.jpg` and it passed on the file's own facts sheet
+(52363197535). The image viewer dumps the list behind it, so "More about design-notes.md" is
+in the viewer's own dump, and a Back guard believed it was already on the list and pressed no
+Back at all (52382618485). What a screen *lacks* is as good a marker as what it has: the
+list is the screen with rows, no `Close`, and no `Move to trash`. Assert both directions.
+
+**A check that cannot fail is not a check, and neither is one a good frame cannot pass.** A
+run reported `checked=0`, `not-in-front=51` and then `TEST GATE PASSED` with thirty captures
+"verified" (52319668603): it could not have failed. Its mirror: `trove-files-grid` was kept
+as unverified while being a good picture of the grid, because the capture demanded the name of
+the row that had just been tapped and a grid puts that file below the fold (52390851805). Both
+turn a picture into a word. Prove every new assertion red on the tree that is missing the fix
+before you trust it green.
+
+**Nothing presses Back without looking first.** A Back pressed at the app's root closes the
+app, and every step after it runs on the launcher: three steps in 52372999102, the Trove grid
+frame in 52382618485. `press_back` dumps, refuses when the app is not in front, presses, then
+checks the app is still there and starts it again if the press closed it, saying so.
+
+**A tool that can only produce one answer is not a measurement.** Without ffmpeg the server
+answers every thumbnail request 503, so the probe measured the missing tool and the image
+cards drew glyphs (52363197535); on the web the same absence produced a grid frame of six
+glyphs that reads exactly like a grid that renders nothing (52400098799). The run aborts at
+startup when ffmpeg is missing, and the web capture fails when no card holds a thumbnail,
+because an empty well and an absent tool are the same picture.
+
+**A capture path you have not validated cannot support a colour claim.** The desktop client
+read its pixels big-endian where the format said LSBFirst and spent weeks describing a
+monochrome app as having a blue accent. Our frame checks read PNGs with a hand-written
+decoder, the same class of code. `android-frame-check.py selftest` builds pictures with known
+values through every filter type, decodes them with the same code, and refuses on a mismatch.
+Structure, text and geometry survive that bug; colour does not.
+
+**Every frame the run promises is asserted by name.** A step that silently does nothing
+shrinks the evidence while every counter stays at zero: 52329588824 came back green with two
+of its four selection frames missing. `EXPECTED_FRAMES` is the list, and a missing frame is a
+red run.
+
+**Order the steps so every assertion is downstream of everything it depends on.** A check
+placed above the thing it checks reports a finding about the product (52372999102).
+
+**The app has to be in front before a press, a scroll or a capture, and the dump is the
+authority.** `dumpsys window` opens with the last ANR's focus lines and lags the screen; a
+uiautomator dump names the package it came from. A step that scrolls whatever is in front is
+not a finding about the app: `scroll_until_*` say "the app was not in front while looking
+for …" and hand that sentence back to the caller.
+
+**A run that measured nothing is red.** `checked=0` is a failure, not a pass, and a sweep
+step that cannot reach its screen fails the run with a sentence naming it rather than
+counting zero.
