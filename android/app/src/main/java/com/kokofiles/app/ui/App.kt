@@ -98,9 +98,12 @@ import kotlinx.serialization.json.Json
 /** The payload is cached as the server sent it, so the phone can parse it offline. */
 private val appJson = Json { ignoreUnknownKeys = true }
 
-// The bar is the site's bar: five flat destinations, no indicator background.
-// Webhooks and Backups are not in it: the site keeps Webhooks behind Settings
-// and has no Backups screen at all, so the app reaches both from Settings.
+// The bar is the site's bar: flat destinations, no indicator background, in the
+// site's order. Backups is the one destination the site does not have at all - its
+// backup is a download button inside Settings - so the app reaches Backups from
+// Settings. scripts/nav-parity.py reads this list and the site's and refuses when
+// they differ, because this comment said the site kept Webhooks behind Settings
+// while the site's bar had it, and nothing noticed for months.
 private enum class Tab(@StringRes val labelRes: Int) {
     Files(R.string.tab_files),
     Shares(R.string.tab_shares),
@@ -118,6 +121,7 @@ enum class NavGlyph(val res: Int) {
     Shares(R.drawable.kf_share),
     Connect(R.drawable.kf_phone),
     Trash(R.drawable.kf_trash),
+    Webhooks(R.drawable.kf_webhook),
     Settings(R.drawable.kf_settings),
 }
 
@@ -140,7 +144,11 @@ private fun FlatNavBar(
     // for "Conne…" and "Settin…" and nothing else. Every other word on the screen still
     // follows the person's text scale.
     val density = androidx.compose.ui.platform.LocalDensity.current
-    val labelScale = density.fontScale.coerceAtMost(1.3f)
+    // How far a label may grow depends on how many labels there are: the cap exists to keep
+    // a word whole on one line, and a sixth destination takes a sixth of the width instead
+    // of a fifth. At 360dp that is 56dp a label after padding, and "Webhooks" at 1.3x is
+    // about 60dp, so six items cap at 1.15x where five capped at 1.3x.
+    val labelScale = density.fontScale.coerceAtMost(if (items.size >= 6) 1.15f else 1.3f)
     val labelSize = (10f * labelScale / density.fontScale).sp
     Column(Modifier.fillMaxWidth().background(tokens.bg)) {
         Divider(color = tokens.line, thickness = 1.dp)
@@ -183,7 +191,7 @@ private fun FlatNavBar(
     }
 }
 
-/** The same five destinations as a column, for a window with a side to put them on. */
+/** The same destinations as a column, for a window with a side to put them on. */
 @Composable
 private fun FlatNavRail(
     items: List<Triple<Tab, NavGlyph, String>>,
@@ -401,11 +409,11 @@ fun KFilesRoot(prefs: Prefs) {
         // said 360dp in a 1280x720 window on the device, so the rail never appeared.
         BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 600.dp
-        // Back follows the bar, not a fixed destination: Webhooks and Backups live
-        // behind Settings, so back returns there; a primary tab returns to Files, which
-        // is where the app opens. Back used to send every one of them to Settings.
+        // Back follows the bar, not a fixed destination: a primary tab returns to Files,
+        // which is where the app opens, and Backups - the one destination reached from
+        // Settings - returns there. Back used to send every one of them to Settings.
         BackHandler(enabled = paired && tab != Tab.Files) {
-            tab = if (tab == Tab.Webhooks || tab == Tab.Backups) Tab.Settings else Tab.Files
+            tab = if (tab == Tab.Backups) Tab.Settings else Tab.Files
         }
         // Back closes the viewer before it leaves the screen it was opened from.
         BackHandler(enabled = viewing != null) { viewing = null }
@@ -414,11 +422,12 @@ fun KFilesRoot(prefs: Prefs) {
         val items = listOf(
             Triple(Tab.Files, NavGlyph.Files, stringResource(Tab.Files.labelRes)),
             Triple(Tab.Shares, NavGlyph.Shares, stringResource(Tab.Shares.labelRes)),
+            Triple(Tab.Webhooks, NavGlyph.Webhooks, stringResource(Tab.Webhooks.labelRes)),
             Triple(Tab.Connect, NavGlyph.Connect, stringResource(Tab.Connect.labelRes)),
             Triple(Tab.Trash, NavGlyph.Trash, stringResource(Tab.Trash.labelRes)),
             Triple(Tab.Settings, NavGlyph.Settings, stringResource(Tab.Settings.labelRes)),
         )
-        // The five destinations move to the side when the window is wide enough to have
+        // The destinations move to the side when the window is wide enough to have
         // a side. At 1280x720 the bar across the bottom left room for exactly one row of
         // files, which is worse than the phone.
         Scaffold(
