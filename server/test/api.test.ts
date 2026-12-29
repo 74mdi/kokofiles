@@ -138,11 +138,51 @@ describe("shares", () => {
     expect((await fetch(`${c.base}/api/share/${slug}?password=sesame`)).status).toBe(200);
   });
 
+  // Three ways a link stops working, three answers: the sender turned it off, it timed
+  // out, or the file behind it is gone. The page says which, so a person holding the link
+  // knows whether to ask the sender for a new one. A slug that never existed stays the
+  // generic answer, which tells a stranger nothing about what is in the account.
   test("revoked links stop working", async () => {
     const list = await c.call("GET", "/api/files?path=/photos");
     const made = await c.call("POST", "/api/shares", { file_id: list.json.files[0].id });
     await c.call("DELETE", `/api/shares/${made.json.share.id}`);
-    expect((await fetch(`${c.base}/api/share/${made.json.share.slug}`)).status).toBe(404);
+    const res = await fetch(`${c.base}/api/share/${made.json.share.slug}`);
+    expect(res.status).toBe(410);
+    expect((await res.json()).error).toBe("revoked");
+  });
+
+  test("an expired link says it expired", async () => {
+    const list = await c.call("GET", "/api/files?path=/photos");
+    const made = await c.call("POST", "/api/shares", { file_id: list.json.files[0].id, expires_hours: 0.0001 });
+    const slug = made.json.share.slug;
+    let res = await fetch(`${c.base}/api/share/${slug}`);
+    for (let i = 0; i < 30 && res.status === 200; i++) {
+      await Bun.sleep(100);
+      res = await fetch(`${c.base}/api/share/${slug}`);
+    }
+    expect(res.status).toBe(410);
+    expect((await res.json()).error).toBe("expired");
+  });
+
+  test("a link to a trashed file says the file is gone", async () => {
+    const up = await c.call("POST", "/api/files/raw?path=/&name=gone.txt", bytesOf("gone soon\n"));
+    const made = await c.call("POST", "/api/shares", { file_id: up.json.file.id });
+    const slug = made.json.share.slug;
+    expect((await fetch(`${c.base}/api/share/${slug}`)).status).toBe(200);
+    expect((await c.call("DELETE", `/api/files/${up.json.file.id}`)).status).toBe(200);
+    const res = await fetch(`${c.base}/api/share/${slug}`);
+    expect(res.status).toBe(404);
+    expect((await res.json()).error).toBe("gone");
+    // The link has to be revoked before the file can be purged for good, and a purged
+    // file would otherwise sit in the trash and change what a later test sees there.
+    expect((await c.call("DELETE", `/api/shares/${made.json.share.id}`)).status).toBe(200);
+    expect((await c.call("DELETE", `/api/trash/${up.json.file.id}`)).status).toBe(200);
+  });
+
+  test("a slug nobody made is not found", async () => {
+    const res = await fetch(`${c.base}/api/share/never-made-this-one`);
+    expect(res.status).toBe(404);
+    expect((await res.json()).error).toBe("not_found");
   });
 });
 
