@@ -394,15 +394,62 @@ where
 /// own string ("io: Connection refused (os error 111)") is not a sentence to put in
 /// front of a person; it is evidence, and it goes behind a deliberate step.
 /// The detail line for a failure, in words rather than the HTTP library's settings.
+/// Whether the failure happened on this machine rather than at the server. Status 0 is
+/// used for both, and the two are different facts: a request that never left says check the
+/// server, and a client that could not read an answer it was given, or could not write a
+/// file, says nothing about the server at all. Reporting the second as the first is what the
+/// row menu's Share link did for every file in the app - a sheet that had never sent
+/// anything told the person the connection failed.
+fn local_failure(code: &str) -> bool {
+    matches!(
+        code,
+        "decode" | "write" | "read" | "no_folder_id" | "probe" | "worker" | "gone"
+    )
+}
+
 pub fn human_detail(err: &crate::api::ApiError) -> String {
     if err.status != 0 {
         return err.message.clone();
     }
-    let message = err.message.to_lowercase();
-    if message.contains("timeout") || message.contains("timed out") {
-        "The server did not answer in time.".to_string()
-    } else {
-        "The connection failed.".to_string()
+    match err.code.as_str() {
+        // The server answered and this client could not read the answer: the two are not
+        // speaking the same shape, which is a version question, not a dead network.
+        "decode" => "The server's answer was not in the form this client reads.".to_string(),
+        // The machine's own disk, said as what to check. The operating system's words
+        // ("Permission denied (os error 13)") are kept in the error's message for whoever
+        // reads a log, not put in front of the person.
+        "write" => {
+            "The file could not be saved to this machine. Check that the folder still exists and that you can write to it."
+                .to_string()
+        }
+        "read" => {
+            // A download that stopped partway says where it stopped, and that sentence is
+            // worth more than any general one.
+            if err.message.starts_with("The download stopped") {
+                err.message.clone()
+            } else {
+                "The file could not be read from this machine.".to_string()
+            }
+        }
+        // The folder was made - the server said so - and its answer did not name it, so
+        // there is nothing to select. The message behind this says which field was missing.
+        "no_folder_id" => "The folder was made, but the server did not say which one. Reload to see it.".to_string(),
+        // The Settings check that uploads a file and reads it back. Its own message names
+        // the file it could not find, which is code talk; this says what the check did.
+        "probe" => "The check did not finish: the file it uploaded was not in the folder afterwards.".to_string(),
+        // Already a sentence: the archive's download stopped before it finished.
+        "worker" => err.message.clone(),
+        // Written where it was found, and already plain: "That file is not on the server
+        // any more."
+        "gone" => err.message.clone(),
+        _ => {
+            let message = err.message.to_lowercase();
+            if message.contains("timeout") || message.contains("timed out") {
+                "The server did not answer in time.".to_string()
+            } else {
+                "The connection failed.".to_string()
+            }
+        }
     }
 }
 
@@ -422,7 +469,14 @@ pub fn explain(err: &crate::api::ApiError) -> (String, String) {
         format!("The server answered {}: {}", err.status, err.message)
     };
     let sentence = match err.status {
-        0 => "Couldn't reach the server. It may be down, or this machine can't see it.",
+        0 => {
+            // A failure of this machine's own has already been said in full by the detail,
+            // so it is the sentence and there is no second line to put under it.
+            if local_failure(&err.code) {
+                return (detail, String::new());
+            }
+            "Couldn't reach the server. It may be down, or this machine can't see it."
+        }
         401 | 403 => "The server didn't accept this session. Sign in again.",
         404 => "That isn't on the server any more.",
         409 => "Something else changed it first. Reload and try again.",
@@ -5538,8 +5592,12 @@ fn fixture_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                     std::thread::spawn(move || {
                         let folder = api.new_folder("/", &folder_name).unwrap_or_default();
                         let endpoint = api
-                            .create_endpoint(&endpoint_name, "https://example.invalid/fixture-probe")
-                            .map(|e| e.id)
+                            .create_endpoint(
+                                &endpoint_name,
+                                "https://example.invalid/fixture-probe",
+                                &["*".to_string()],
+                            )
+                            .map(|(e, _secret)| e.id)
                             .unwrap_or_default();
                         // A device is paired the way a phone pairs: ask for a code, then
                         // claim that code with a name of this run's own.
@@ -7685,9 +7743,11 @@ fn press_audit_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                             }
                         }
                     }
-                    if let Ok(endpoint) =
-                        ctx.api.create_endpoint("probe endpoint", "https://example.com/probe")
-                    {
+                    if let Ok((endpoint, _secret)) = ctx.api.create_endpoint(
+                        "probe endpoint",
+                        "https://example.com/probe",
+                        &["*".to_string()],
+                    ) {
                         *made_endpoint.lock().expect("state") = endpoint.id.clone();
                     }
                     *mark.lock().expect("state") = seen();
@@ -9719,9 +9779,12 @@ fn apply_trash(ui: &AppWindow, trash: &Trash) {
             } else {
                 "a folder in it is still there"
             };
+            // The path, because that is the string the row above prints: the trash row
+            // reads "/restored" and a sentence reading "restored" looks like two folders.
+            // The web's heldSentence uses path for the same reason (trash.ts:15-17).
             format!(
                 " The folder \"{}\" stays until it is empty, because {}.",
-                one.name, why
+                one.path, why
             )
         }
         n => format!(" {} stay until they are empty.", plural(n, "folder")),
@@ -10797,6 +10860,37 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
         refuse(ui, "name", "A folder name cannot contain a slash.");
         return;
     }
+    // A link to nothing is never sent. Both doors into the share sheet are checked here,
+    // before anything leaves the machine: the Shares page's own sheet fills a FILE field,
+    // and the row menu's Share link opens the same sheet about the row it was clicked on,
+    // with that row's id as the target and no field at all. Until this existed the row
+    // menu's door read the empty field, missed, and reported the miss as "Couldn't reach
+    // the server" - the network blamed for a value the client had never put in its own
+    // sheet. Now the sheet stays open and says what it is missing instead.
+    let share_target_id: String = if kind == crate::SheetKind::ShareNew {
+        let found = if share_file.is_empty() {
+            let from_row = sheet_target.clone();
+            if from_row.is_empty() {
+                None
+            } else {
+                Some(from_row)
+            }
+        } else {
+            share_files
+                .iter()
+                .find(|(label, _)| label == &share_file)
+                .map(|(_, id)| id.clone())
+        };
+        match found {
+            Some(id) => id,
+            None => {
+                refuse(ui, "file", "Pick a file to share.");
+                return;
+            }
+        }
+    } else {
+        String::new()
+    };
     // A typed destination is checked before anything moves. The sheet used to hand the
     // server whatever had been typed, so a typo closed the sheet as if the move had
     // worked and the files went nowhere. An empty field still means the root, which is
@@ -10870,6 +10964,74 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
         return;
     }
 
+    // An endpoint's signing secret is sent once and never again: GET
+    // /api/webhooks/endpoints does not return it, so an endpoint created here with the
+    // sheet closed is one nobody can verify a delivery from. This arm keeps the sheet open
+    // while the request is out and then shows the secret where the form was, the way a new
+    // token does and the way the web does (webhooks.ts:272-282).
+    if kind == crate::SheetKind::EndpointNew {
+        if state.get_sheet_checking() {
+            return;
+        }
+        state.set_sheet_checking(true);
+        let maker = api.clone();
+        let after = ctx.clone();
+        let endpoint_name = if name.trim().is_empty() {
+            "endpoint".to_string()
+        } else {
+            name.clone()
+        };
+        let endpoint_url = field_value(ui, "url");
+        // The events this endpoint is subscribed to. The web's sheet asks, defaulting to
+        // "*" (webhooks.ts:257); this one asked nothing and sent three, so the other three
+        // the server knows about could not be chosen from here at all.
+        let events: Vec<String> = {
+            let typed = field_value(ui, "events");
+            let picked: Vec<String> = typed
+                .split(',')
+                .map(|one| one.trim().to_string())
+                .filter(|one| !one.is_empty())
+                .collect();
+            if picked.is_empty() {
+                vec!["*".to_string()]
+            } else {
+                picked
+            }
+        };
+        spawn(
+            ui,
+            move || maker.create_endpoint(&endpoint_name, &endpoint_url, &events),
+            move |ui, result| {
+                ui.global::<State>().set_sheet_checking(false);
+                match result {
+                    Ok((_endpoint, secret)) => {
+                        // The secret, and the web's own snippet for checking a delivery
+                        // against it, so the two clients say the same thing.
+                        let body = format!(
+                            "{secret}\n\n// node\nimport {{ createHmac, timingSafeEqual }} from \"node:crypto\";\nconst expected = \"v1,\" + createHmac(\"sha256\", Buffer.from(secret.slice(6), \"base64\"))\n  .update(id + \".\" + ts + \".\" + rawBody).digest(\"base64\");\ntimingSafeEqual(Buffer.from(expected), Buffer.from(signature));"
+                        );
+                        ui.global::<State>().set_token_curl(body.into());
+                        open_form(
+                            ui,
+                            crate::SheetKind::EndpointMade,
+                            "Endpoint added",
+                            "Verify deliveries with this secret. It cannot be shown again.",
+                            "Done",
+                            false,
+                            Vec::new(),
+                        );
+                        load_view(ui, &after);
+                    }
+                    // The URL is what the server refuses (a private address, a scheme it
+                    // will not deliver to), so the refusal belongs under that field with
+                    // the server's own words, not in a toast over a closed sheet.
+                    Err(err) => refuse(ui, "url", &human_detail(&err)),
+                }
+            },
+        );
+        return;
+    }
+
     if kind == crate::SheetKind::Move {
         // The move sheet stays open while the destination is checked, so a second press
         // arrived while the first was still out and moved the selection twice - counted
@@ -10904,7 +11066,6 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
     }
     let password = field_value(ui, "password");
     let expires = field_value(ui, "expires");
-    let url = field_value(ui, "url");
 
     let work: Box<dyn FnOnce() -> Result<String, crate::api::ApiError> + Send> = match kind {
         crate::SheetKind::NewFolder => Box::new(move || {
@@ -10940,26 +11101,15 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
         }),
         crate::SheetKind::ShareNew => Box::new(move || {
             let hours = hours_for(&expires);
-            // The file that was chosen in the sheet, not whichever row the page behind it
-            // happened to hold first.
-            let id = share_files
-                .iter()
-                .find(|(label, _)| label == &share_file)
-                .map(|(_, id)| id.clone())
-                .ok_or_else(|| crate::api::ApiError {
-                    status: 0,
-                    code: "gone".into(),
-                    message: "That file is not on the server any more.".into(),
-                })?;
+            // The file this sheet is about, resolved before the closure ran: the sheet
+            // will not submit without one, so nothing here can reach the server with an
+            // empty id and no failure has to be invented for that case.
+            let id = share_target_id.clone();
             let share = api.create_share(&id, hours, &password)?;
             Ok(format!("Link created: /s/{}", share.slug))
         }),
         // Tokens never come through here: the secret is sent once and never again, so the
         // create path opens its own sheet with the curl in it. See the TokenNew arm above.
-        crate::SheetKind::EndpointNew => Box::new(move || {
-            api.create_endpoint(&name, &url)?;
-            Ok("Endpoint created".to_string())
-        }),
         crate::SheetKind::Accent => Box::new(move || {
             api.save_settings(&serde_json::json!({ "accent": name }))?;
             Ok("Accent saved".to_string())
@@ -11338,11 +11488,15 @@ fn wire_more(ui: &AppWindow, ctx: &Arc<Ctx>) {
                     return;
                 };
                 *ctx.sheet_target.lock().expect("state") = row.id.to_string();
+                // The file's name, because this sheet has no file field: without it the
+                // sheet was about an unnamed file and the person could not tell which of
+                // two rows with the same size it would hand out a link to.
+                let about = format!("Share “{}”. Anyone with the link can open it.", row.name);
                 open_form(
                     &ui,
                     crate::SheetKind::ShareNew,
                     "Share link",
-                    "Anyone with the link can open it.",
+                    &about,
                     "Create link",
                     false,
                     vec![
@@ -11902,7 +12056,9 @@ fn wire_actions(ui: &AppWindow, ctx: &Arc<Ctx>) {
                 &ui,
                 crate::SheetKind::EndpointNew,
                 "New outbound endpoint",
-                "Signed events are POSTed to this URL.",
+                // The six events the server knows, named here because there is nowhere else
+                // in the desktop that says which ones exist: the field below takes them.
+                "Signed events are POSTed to this URL. Events: file.uploaded, file.downloaded, file.deleted, share.created, upload.failed, backup.completed.",
                 "Create",
                 false,
                 vec![
@@ -11912,6 +12068,15 @@ fn wire_actions(ui: &AppWindow, ctx: &Arc<Ctx>) {
                         "URL",
                         "https://",
                         "https://example.com/hook",
+                        "text",
+                        &[]),
+                    // The web's field, defaulting to every event the way its "*" does
+                    // (webhooks.ts:257). Empty means all of them, not none.
+                    form_field(
+                        "events",
+                        "EVENTS (* OR COMMA SEPARATED)",
+                        "*",
+                        "*",
                         "text",
                         &[],
                     ),

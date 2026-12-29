@@ -463,7 +463,7 @@ export component SheetOverlay inherits Rectangle {
                 // A token's secret is shown here and nowhere else, so this sheet is the
                 // one place the curl exists: the web says the same sentence and prints the
                 // same line (webhooks.ts:229-236).
-                if (State.sheet == SheetKind.token-made) : Rectangle {
+                if (State.sheet == SheetKind.token-made || State.sheet == SheetKind.endpoint-made) : Rectangle {
                     background: Theme.surface2;
                     border-radius: Theme.radius;
                     height: 240px;
@@ -652,12 +652,12 @@ export component SheetOverlay inherits Rectangle {
                 // Details is read-only, and the web's details sheet has Done alone
                 // (files.ts:497). A Cancel beside Done on a sheet that changed nothing
                 // asks the person to choose between two buttons that do the same thing.
-                if (State.sheet != SheetKind.preview && State.sheet != SheetKind.token-made && State.sheet != SheetKind.details) : Btn {
+                if (State.sheet != SheetKind.preview && State.sheet != SheetKind.token-made && State.sheet != SheetKind.endpoint-made && State.sheet != SheetKind.details) : Btn {
                     horizontal-stretch: 0;
                     text: "Cancel";
                     clicked => { Logic.sheet-close(); }
                 }
-                if (State.sheet == SheetKind.token-made) : Btn {
+                if (State.sheet == SheetKind.token-made || State.sheet == SheetKind.endpoint-made) : Btn {
                     horizontal-stretch: 0;
                     text: "Copy";
                     clicked => { Logic.copy-text(State.token-curl); }
