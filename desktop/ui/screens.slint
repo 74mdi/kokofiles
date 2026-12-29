@@ -456,12 +456,48 @@ export component WebhooksPage inherits Rectangle {
             }
             if (State.tokens.length > 0) : Card {
                 for token[index] in State.tokens : Rectangle {
-                    height: Theme.row-height;
+                    // A narrow row stacks: the name and its line, then the four actions
+                    // under them. They used to be dropped at this width - the wide row's
+                    // RowActions is inside the wide branch - so a narrow window could not
+                    // curl, log, pause or delete a token at all, while the web's row wraps
+                    // its buttons onto a second line and keeps every one of them.
+                    height: Theme.compact-table ? 92px : Theme.row-height;
                     // Debug only: the row's own rectangle, and the layout's, so a run can
                     // say which of the two is the one that is too narrow.
                     out property <string> row-at: "\{Probe.tick}:\{self.visible ? 1 : 0}:\{State.view-tag}:\{self.absolute-position.x / 1px},\{self.absolute-position.y / 1px},\{self.width / 1px},\{self.height / 1px}";
                     changed row-at => { Probe.node("TokenRow|" + self.row-at); }
-                    HorizontalLayout {
+                    if (Theme.compact-table) : VerticalLayout {
+                        padding-left: 12px; padding-right: 12px; padding-top: 8px; padding-bottom: 8px;
+                        spacing: 4px;
+                        alignment: start;
+                        VerticalLayout {
+                            alignment: start;
+                            spacing: 0px;
+                            Text { text: token.name; font-family: Theme.font-ui; font-size: 13px; color: Theme.fg; overflow: elide; }
+                            HorizontalLayout {
+                                spacing: 6px;
+                                alignment: start;
+                                Dot {}
+                                MonoText {
+                                    text: token.detail;
+                                    font-size: 11px;
+                                    color: token.live ? Theme.fg : Theme.muted;
+                                    overflow: elide;
+                                    horizontal-stretch: 1;
+                                }
+                            }
+                        }
+                        RowActions {
+                            actions: [{ text: "Curl", danger: false, danger-quiet: false }, { text: "Log", danger: false, danger-quiet: false }, { text: token.enabled ? "Pause" : "Resume", danger: false, danger-quiet: false }, { text: "Delete", danger: false, danger-quiet: false }];
+                            chosen(action) => {
+                                if (action == 0) { Logic.token-curl(index); }
+                                if (action == 1) { Logic.token-log(index); }
+                                if (action == 2) { Logic.toggle-token(index); }
+                                if (action == 3) { Logic.delete-token(index); }
+                            }
+                        }
+                    }
+                    if (!Theme.compact-table) : HorizontalLayout {
                         out property <string> lay-at: "\{Probe.tick}:\{self.visible ? 1 : 0}:\{State.view-tag}:\{self.absolute-position.x / 1px},\{self.absolute-position.y / 1px},\{self.width / 1px},\{self.height / 1px}";
                         changed lay-at => { Probe.node("TokenLayout|" + self.lay-at); }
                         // Fills the row so its buttons land on the row's centre line.
