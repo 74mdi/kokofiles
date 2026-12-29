@@ -70,7 +70,13 @@ jobs:
       - name: Run on the emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          # 35 rather than 34, once, on purpose: on the API 34 google_apis image the launcher's
+          # search process died with SIGILL in run 52625136260, the app kept losing the
+          # foreground to it, and the instrumented suite executed zero tests. A crash in the
+          # system launcher is not something this app can fix, so the image is the variable
+          # worth moving. If this image is stable, keep it; if it is not, the answer is a
+          # different image again rather than another run on this one.
+          api-level: 35
           target: google_apis
           arch: x86_64
           profile: pixel_6
