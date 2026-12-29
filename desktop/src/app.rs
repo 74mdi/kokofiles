@@ -12478,14 +12478,16 @@ pub fn downloads_dir() -> PathBuf {
 /// `../../.ssh/authorized_keys` would be written three folders above the one it was meant
 /// for. Only the last path part survives, and a name with nothing left in it becomes
 /// "download".
+///
+/// A leading dot is part of the name. It was trimmed away, so downloading `.env` wrote a
+/// file called `env` - a name that means nothing to the program that reads it, and the
+/// one place the two clients disagreed: the web's row link carries `download={file.name}`
+/// and the server's `content-disposition` carries the name as stored, so a browser saves
+/// `.env` as `.env`. Only a name that is nothing but dots is refused, because `.` and
+/// `..` are the folders themselves.
 pub fn safe_file_name(name: &str) -> String {
-    let last = name
-        .rsplit(['/', '\\'])
-        .next()
-        .unwrap_or("")
-        .trim()
-        .trim_start_matches('.');
-    if last.is_empty() {
+    let last = name.rsplit(['/', '\\']).next().unwrap_or("").trim();
+    if last.is_empty() || last.chars().all(|c| c == '.') {
         "download".to_string()
     } else {
         last.to_string()
@@ -12941,6 +12943,16 @@ mod download_tests {
         assert_eq!(safe_file_name("plain.pdf"), "plain.pdf");
         assert_eq!(safe_file_name(""), "download");
         assert_eq!(safe_file_name(".."), "download");
+        assert_eq!(safe_file_name("."), "download");
+    }
+
+    #[test]
+    fn a_dotfile_keeps_its_leading_dot() {
+        // `.env` saved as `env` is a different file to whatever reads it, and the web
+        // client saves the name as stored, so the two clients disagreed on one download.
+        assert_eq!(safe_file_name(".env"), ".env");
+        assert_eq!(safe_file_name(".hidden-note.txt"), ".hidden-note.txt");
+        assert_eq!(safe_file_name("../../.env"), ".env");
     }
 
     #[test]
