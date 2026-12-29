@@ -564,7 +564,9 @@ component FilesPage inherits Rectangle {
         // and offers the way out, above the rows it is talking about.
         if (State.rows.length > 0 && State.applied-query != "") : HorizontalLayout {
             spacing: 10px;
-            height: 24px;
+            // The button is taller than a text line; at 24 px it reached into the table's
+            // header and looked like part of it.
+            height: 32px;
             alignment: start;
             MonoText {
                 text: "Showing \{State.rows.length} " + (State.rows.length == 1 ? "match" : "matches") + " for “" + State.applied-query + "”";
