@@ -3349,6 +3349,13 @@ private suspend fun loadPdf(file: FileDto, api: Api, cacheDir: File): PdfPreview
                 copy.delete()
                 return@withContext PdfPreview.NotDrawn(R.string.files_preview_pdf_failed)
             }
+            if (renderer.pageCount < 1) {
+                // A document with no pages cannot be drawn, and rendering page 0 of it would
+                // throw: the viewer would sit on "Loading the file" for ever.
+                runCatching { renderer.close() }
+                copy.delete()
+                return@withContext PdfPreview.NotDrawn(R.string.files_preview_pdf_failed)
+            }
             PdfPreview.Open(PdfDoc(copy, renderer))
         } catch (e: Exception) {
             runCatching { copy.delete() }
@@ -3399,6 +3406,7 @@ fun FilePreview(file: FileDto, api: Api, prefs: Prefs, onDismiss: () -> Unit) {
             drawn = loadPreviewImage(file, api)
         }
         if (isPdf(file)) {
+            pageBitmap = null
             pdf = PdfPreview.Loading
             page = 0
             pdf = loadPdf(file, api, context.cacheDir)
@@ -3412,8 +3420,11 @@ fun FilePreview(file: FileDto, api: Api, prefs: Prefs, onDismiss: () -> Unit) {
         }
     }
 
-    // The renderer and the cache copy belong to the viewer, so they go when it does.
-    DisposableEffect(file.id) {
+    // The renderer and the cache copy belong to the viewer, so they go when it does - and the
+    // effect is keyed on the document, not on the file id. Keyed on the id it captured the value
+    // the state had at first composition, which was Loading, so nothing was ever closed: the
+    // renderer and the temp file would have leaked on every retry and every file.
+    DisposableEffect(pdf) {
         onDispose { (pdf as? PdfPreview.Open)?.doc?.close() }
     }
 
