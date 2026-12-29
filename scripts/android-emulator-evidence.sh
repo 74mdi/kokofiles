@@ -857,7 +857,7 @@ deep_sweep() {
 # set when it is called.
 text_sweep() {
   local prefix=$1 pair label name
-  for pair in "Files:files:Name" "Shares:shares:LINKS ANYONE CAN OPEN" "Connect:connect:Connect server" "Trash:trash:Trash" "Settings:settings:Design"; do
+  for pair in "Files:files:Name" "Shares:shares:LINKS ANYONE CAN OPEN" "Webhooks:webhooks:No tokens yet" "Connect:connect:Connect server" "Trash:trash:Trash" "Settings:settings:Design"; do
     label=$(echo "$pair" | cut -d: -f1)
     name=$(echo "$pair" | cut -d: -f2)
     must=$(echo "$pair" | cut -d: -f3)
@@ -874,7 +874,9 @@ text_sweep() {
   done
   tap_label "Settings" >/dev/null 2>&1 || true
   sleep 2
-  for pair in "Webhooks:webhooks" "Backups:backups"; do
+  # Webhooks left this list when it joined the bar; Backups is the only destination the
+  # site does not have, so it is the only one still reached from Settings.
+  for pair in "Backups:backups"; do
     label=${pair%%:*}; name=${pair##*:}
     scroll_until_label "$label" >/dev/null 2>&1 || true
     sleep 1
@@ -997,7 +999,7 @@ ensure_nav_bar() {
 
 shoot_tabs() {
   local prefix=$1
-  for pair in "Files:files:Name" "Shares:shares:LINKS ANYONE CAN OPEN" "Connect:connect:Connect server" "Trash:trash:Trash"; do
+  for pair in "Files:files:Name" "Shares:shares:LINKS ANYONE CAN OPEN" "Webhooks:webhooks:No tokens yet" "Connect:connect:Connect server" "Trash:trash:Trash"; do
     label=$(echo "$pair" | cut -d: -f1)
     name=$(echo "$pair" | cut -d: -f2)
     want=$(echo "$pair" | cut -d: -f3)
@@ -1326,12 +1328,10 @@ shoot_settings() {
   sleep 1
   adb exec-out screencap -p > "$OUT/${prefix}settings-storage.png"
   echo "captured ${prefix}settings-storage.png"
-  # Scroll until the row is actually on screen. tap_label alone only sees what is
-  # already composed, and the two swipes above leave the page part way down, so the
-  # tap missed and the capture photographed Settings under the Webhooks name.
-  scroll_to_label "Webhooks" || echo "no Webhooks row in Settings"
-  sleep 2
-  capture "${prefix}webhooks" "No tokens yet"
+  # The Webhooks row is still in Settings, but the screen is the bar's now, and it is
+  # photographed from the bar by shoot_tabs and text_sweep. Scrolling to the word here
+  # would stop at the bar's own copy of it, which is always on screen, and the capture
+  # would photograph Settings under the Webhooks name.
   # Back through the bar, not the Back key: the app switches tabs rather than
   # stacking them, so Back from a tab leaves the app and every later tap fails.
   tap_label "Settings" || true
@@ -1621,29 +1621,34 @@ sleep 4
 # "Design" is only on Settings, so each assertion names one screen.
 back_probe "Trash" "Upload" "back-from-trash" "the Files screen"
 back_probe "Settings" "Upload" "back-from-settings" "the Files screen"
+# Webhooks joined the bar, so Back from it follows the rule every primary tab follows and
+# lands on Files. Before this it was reached from Settings and Back went to Settings, which
+# is why this probe used to assert "Design".
+back_probe "Webhooks" "Upload" "back-from-webhooks" "the Files screen"
+# Backups is the one destination the site does not have, so it is the one still reached from
+# Settings, and Back from it has to land there. "Camera backup" is only on Backups and
+# "Design" only on Settings, so the assertion names one screen each way.
 tap_label "Settings" >/dev/null 2>&1 || true
 sleep 2
-# The row is below the fold, and tap_label only sees what is already composed, so the
-# tap used to miss and the whole probe reported SKIPPED without ever testing back.
-scroll_until_label "Webhooks" >/dev/null 2>&1 || true
+scroll_until_label "Backups" >/dev/null 2>&1 || true
 sleep 1
-if tap_label "Webhooks"; then
+if tap_label "Backups"; then
   sleep 2
-  press_back "webhooks screen"
+  press_back "backups screen"
   sleep 2
   adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
-  adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-back-webhooks.xml" || true
-  adb exec-out screencap -p > "$OUT/back-from-webhooks.png" || true
-  if grep -qF "Design" "$OUT/ui-back-webhooks.xml"; then
-    echo "BACK PROBE PASS: back from Webhooks showed [Design] (back-from-webhooks.png)"
+  adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-back-backups.xml" || true
+  adb exec-out screencap -p > "$OUT/back-from-backups.png" || true
+  if grep -qF "Design" "$OUT/ui-back-backups.xml"; then
+    echo "BACK PROBE PASS: back from Backups showed [Design] (back-from-backups.png)"
   else
-    echo "BACK PROBE FAIL: back from Webhooks did not show [Design] (back-from-webhooks.png)"
+    echo "BACK PROBE FAIL: back from Backups did not show [Design] (back-from-backups.png)"
     BACK_FAIL=1
   fi
 else
-  echo "BACK PROBE SKIPPED: could not open Webhooks from Settings"
-  skip_proof "back probe (Webhooks from Settings)"
+  echo "BACK PROBE SKIPPED: could not open Backups from Settings"
+  skip_proof "back probe (Backups from Settings)"
 fi
 tap_label "Files" >/dev/null 2>&1 || true
 sleep 2
@@ -1981,7 +1986,7 @@ fi
 # said "could not select a row" in a sentence and the gate only counted what had run. This
 # list does not depend on any step remembering to be honest, and it is every frame both known
 # good runs wrote (52253008022 and 52329588824) plus the four this batch added.
-EXPECTED_FRAMES="files-360 files-360-grid files-image-rows trove-files-image-rows file-details file-text-preview files-grid folder-trail trove-file-details trove-file-text-preview 0-files-empty 0-paired 1-files back-from-settings back-from-trash back-from-webhooks backups connect file-image-preview files font200-backups font200-connect font200-empty-folder font200-file-details font200-file-preview font200-files font200-new-folder font200-selection font200-settings-storage font200-settings font200-share font200-shares font200-sort font200-trash font200-webhooks pair-wrong-code perf-1000-files perf-1000-midscroll perf-cap-notice resume-before-drop resume-dropped resume-finished settings-storage settings shared-file-files shares trash trove-0-files-empty trove-backups trove-connect trove-file-image-preview trove-files trove-font200-backups trove-font200-connect trove-font200-files trove-font200-settings trove-font200-shares trove-font200-trash trove-font200-webhooks trove-settings-storage trove-settings trove-shares trove-trash trove-webhooks webhooks file-big-preview file-empty-preview selection selection-scrolled"
+EXPECTED_FRAMES="files-360 files-360-grid files-image-rows trove-files-image-rows file-details file-text-preview files-grid folder-trail trove-file-details trove-file-text-preview 0-files-empty 0-paired 1-files back-from-backups back-from-settings back-from-trash back-from-webhooks backups connect file-image-preview files font200-backups font200-connect font200-empty-folder font200-file-details font200-file-preview font200-files font200-new-folder font200-selection font200-settings-storage font200-settings font200-share font200-shares font200-sort font200-trash font200-webhooks pair-wrong-code perf-1000-files perf-1000-midscroll perf-cap-notice resume-before-drop resume-dropped resume-finished settings-storage settings shared-file-files shares trash trove-0-files-empty trove-backups trove-connect trove-file-image-preview trove-files trove-font200-backups trove-font200-connect trove-font200-files trove-font200-settings trove-font200-shares trove-font200-trash trove-font200-webhooks trove-settings-storage trove-settings trove-shares trove-trash trove-webhooks webhooks file-big-preview file-empty-preview selection selection-scrolled"
 MISSING_FRAMES=""
 for expected in $EXPECTED_FRAMES; do
   [ -s "$OUT/$expected.png" ] || MISSING_FRAMES="$MISSING_FRAMES $expected"
