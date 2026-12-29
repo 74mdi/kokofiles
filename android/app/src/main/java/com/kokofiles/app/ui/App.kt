@@ -85,8 +85,12 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kokofiles.app.R
@@ -198,9 +202,31 @@ private fun FlatNavRail(
     current: Tab,
     tokens: KFilesTokens,
     onPick: (Tab) -> Unit,
+    maxWidth: Dp,
 ) {
+    // A rail has a column and a wide window has room beside it, so its labels grow with the
+    // person's text scale instead of being cut: at 200% text a fixed 88dp rail had room for
+    // "Webh…", "Conne…" and "Settin…" and nothing else, which is a destination nobody can
+    // read. The width is measured from the widest label in the style the labels are drawn in,
+    // so a label is ellipsised only when keeping it whole would take more than a third of the
+    // window. The bar below cannot do this - it divides the width it has - which is why the
+    // bar caps how far its labels grow instead.
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    val labelsKey = items.joinToString("|") { it.third }
+    val railWidth = remember(labelsKey, tokens.ui, density.fontScale, maxWidth) {
+        val style = TextStyle(
+            fontFamily = tokens.ui, fontSize = 10.sp, letterSpacing = 0.2.sp,
+            fontWeight = FontWeight.Medium,
+        )
+        val widest = items.maxOf {
+            measurer.measure(AnnotatedString(it.third), style, maxLines = 1).size.width
+        }
+        val room = minOf(maxWidth / 3, 220.dp).coerceAtLeast(88.dp)
+        with(density) { (widest.toDp() + 20.dp).coerceIn(88.dp, room) }
+    }
     Row(Modifier.fillMaxHeight()) {
-        Column(Modifier.width(88.dp).fillMaxHeight().background(tokens.bg)) {
+        Column(Modifier.width(railWidth).fillMaxHeight().background(tokens.bg)) {
             for ((target, glyph, label) in items) {
                 val active = current == target
                 val tint = if (active) tokens.fg else tokens.muted
@@ -440,7 +466,10 @@ fun KFilesRoot(prefs: Prefs) {
         ) { padding ->
             Row(Modifier.fillMaxSize().padding(padding), horizontalArrangement = Arrangement.Center) {
             if (paired && wide) {
-                FlatNavRail(items = items, current = tab, tokens = tokens, onPick = { tab = it })
+                FlatNavRail(
+                    items = items, current = tab, tokens = tokens, onPick = { tab = it },
+                    maxWidth = maxWidth,
+                )
             }
             Column(Modifier.widthIn(max = 600.dp).fillMaxHeight()) {
                 if (!paired) {
