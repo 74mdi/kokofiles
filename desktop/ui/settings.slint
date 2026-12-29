@@ -328,7 +328,7 @@ export component SettingsPage inherits Rectangle {
                 options: ["7", "14", "30", "90"];
                 labels: ["7 days", "14 days", "30 days", "90 days"];
                 value: "\{State.auto-clean-days}";
-                picked(v) => { Logic.set-auto-clean-days(v.to-number()); }
+                picked(v) => { Logic.set-auto-clean-days(v); }
             }
         }
         if (State.load-error == "" && !State.list_loading && State.win-w > 480px) : SettingRow {
@@ -338,7 +338,7 @@ export component SettingsPage inherits Rectangle {
                 options: ["7", "14", "30", "90"];
                 labels: ["7 days", "14 days", "30 days", "90 days"];
                 value: "\{State.auto-clean-days}";
-                picked(v) => { Logic.set-auto-clean-days(v.to-number()); }
+                picked(v) => { Logic.set-auto-clean-days(v); }
             }
         }
         Rectangle { height: 8px; background: transparent; }

@@ -12107,7 +12107,15 @@ fn wire_rest(ui: &AppWindow, ctx: &Arc<Ctx>) {
     {
         let ui = ui.clone_strong();
         let ctx = ctx.clone();
-        logic.on_set_auto_clean_days(move |days| save_auto_clean_days(&ui, &ctx, days));
+        logic.on_set_auto_clean_days(move |value| {
+            // A string from the segmented control; anything that is not a number is not a
+            // choice this row can produce, so it is ignored rather than sent as zero.
+            if let Ok(days) = value.to_string().parse::<i32>() {
+                if days > 0 {
+                    save_auto_clean_days(&ui, &ctx, days);
+                }
+            }
+        });
     }
     {
         let ui = ui.clone_strong();

@@ -462,7 +462,9 @@ export global Logic {
     callback clear-accent();
     callback set-density(string);
     callback set-motion(string);
-    callback set-auto-clean-days(int);
+    // The segmented control hands over the option it was given, as a string; Rust parses it
+    // because this Slint build's string has no to-number.
+    callback set-auto-clean-days(string);
     callback export-all();
     callback backup-all();
     callback accent-typed(string);
