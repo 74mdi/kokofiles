@@ -53,6 +53,16 @@ if ! bash scripts/android-nav-shape-test.sh; then
   exit 1
 fi
 
+# And the label-fit check. A destination's name that does not fit its column is drawn with an
+# ellipsis, and every other check in this run stays green: the label is a text node, in a
+# column, in the right order, and the dump still carries the whole word. At 200% text a fixed
+# 88dp rail drew "Webh...", "Conne..." and "Settin..." and nothing said so. The width is the
+# only tell, so the check has to be able to read it and to refuse a dump it cannot.
+if ! bash scripts/android-nav-fit-test.sh; then
+  echo "NAV FIT CHECK FAILED: the label-fit check cannot fail on a rail that clips a name, stopping before any capture"
+  exit 1
+fi
+
 seed_server() {
 # a little content, so the app's screens show files and folders
 COOKIE=$(curl -s -i -X POST -H 'content-type: application/json' -d '{"password":"benchpass"}' \
@@ -1612,6 +1622,8 @@ capture "files-rail" "Name"
 if [ -f "$OUT/ui-files-rail.xml" ]; then
   python3 scripts/android-nav-shape.py "$OUT/ui-files-rail.xml" "$RAIL_W" "$RAIL_H" rail \
     || sweep_miss "the wide window drew a bottom bar, not a rail"
+  python3 scripts/android-nav-fit.py "$OUT/ui-files-rail.xml" 12 \
+    || sweep_miss "a destination's name is cut off in the rail"
 fi
 # Two more screens from the rail, so this is not one screen's accident.
 if tap_label "Webhooks"; then
@@ -1643,6 +1655,11 @@ capture "files-rail-200" "Name"
 if [ -f "$OUT/ui-files-rail-200.xml" ]; then
   python3 scripts/android-nav-shape.py "$OUT/ui-files-rail-200.xml" "$RAIL_W" "$RAIL_H" rail \
     || sweep_miss "at 200% text the wide window drew a bottom bar, not a rail"
+  # And whether each name still fits the column it is in: a name clipped to "Webh..." is a
+  # destination nobody can read, and the shape check cannot see it. 12px is the rail's 4dp of
+  # padding on each side at this pass's 240dpi.
+  python3 scripts/android-nav-fit.py "$OUT/ui-files-rail-200.xml" 12 \
+    || sweep_miss "at 200% text a destination's name is cut off in the rail"
 fi
 adb shell settings put system font_scale 1.0 >/dev/null 2>&1 || true
 sleep 2
