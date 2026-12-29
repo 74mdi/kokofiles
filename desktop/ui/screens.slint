@@ -295,7 +295,11 @@ export component SharesPage inherits Rectangle {
                             // way nothing inside the name can move a column: a short name
                             // used to pull EXPIRES, DOWNLOADS and both buttons left with it,
                             // which is how 0.1.54 shipped a broken table.
-                            width: parent.width - (Theme.compact-table ? 128px : 388px);
+                            // 170 at the narrow width, for the same reason as 388 wide:
+                            // the action column holds three 34 px buttons now, and the
+                            // compact value was still the 128 that fitted two. At 760 the
+                            // revoke button fell off the end of every row.
+                            width: parent.width - (Theme.compact-table ? 170px : 388px);
                             alignment: center;
                             spacing: 1px;
                             HorizontalLayout {
