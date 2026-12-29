@@ -641,6 +641,9 @@ pub struct Trash {
 pub struct HeldFolder {
     #[serde(default)]
     pub name: String,
+    /// What the trash row prints, so the sentence names the folder with the same string.
+    #[serde(default)]
+    pub path: String,
     #[serde(default)]
     pub files: i64,
     #[serde(default)]

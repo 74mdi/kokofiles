@@ -117,7 +117,7 @@ export const api = {
     retention_days: number;
     // Folders past the retention that the sweep will not take because something in them is
     // live; the page names these rather than hedging its sentence for everyone.
-    held_folders: { id: string; name: string; files: number; folders: number }[];
+    held_folders: { id: string; name: string; path: string; files: number; folders: number }[];
   }>("/api/trash"),
   restore: (id: string) => post<{ ok: boolean }>(`/api/trash/${id}/restore`),
   purge: (id: string) => del<{ ok: boolean }>(`/api/trash/${id}`),
