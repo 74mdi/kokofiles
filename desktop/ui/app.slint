@@ -558,17 +558,27 @@ component FilesPage inherits Rectangle {
         // and offers the way out, above the rows it is talking about.
         if (State.rows.length > 0 && State.applied-query != "") : HorizontalLayout {
             spacing: 10px;
-            // The button is taller than a text line; at 24 px it reached into the table's
-            // header and looked like part of it.
-            height: 32px;
+            // The strip is taller than the button so the button does not sit flush on the
+            // table's header and read as part of it: at the table's own edge its border and
+            // the header's rule merged into one line.
+            height: 40px;
             alignment: start;
             MonoText {
                 text: "Showing \{State.rows.length} " + (State.rows.length == 1 ? "match" : "matches") + " for “" + State.applied-query + "”";
                 font-size: 11px;
                 vertical-alignment: center;
             }
+            // Drawn as a control, not as a label: raised fill, a close glyph, and the same
+            // 13 px label every other button in the app carries. This strip is the only way
+            // back out of a search a person forgot they started, and it used to read like a
+            // caption beside the count.
             Btn {
                 text: "Clear search";
+                raised: true;
+                height: 32px;
+                icon: @image-url("../assets/icons/close.svg");
+                has-icon: true;
+                accessible-name: "Clear search";
                 clicked => { State.query = ""; Logic.search(""); }
             }
         }
