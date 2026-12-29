@@ -10703,6 +10703,22 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
     let ctx = ctx.clone();
     let path = ctx.path.lock().expect("state").clone();
     let sel: Vec<String> = ctx.sel.lock().expect("state").iter().cloned().collect();
+    // A share link points at a file, and a folder id is not one: the server answers 404
+    // "No such file." for it. The share action walked the raw selection, so one folder
+    // ticked beside a file stopped the loop at the folder and the file got no link, with
+    // an error that named neither. The web filters its selection to file ids before it
+    // offers to share (files.ts:592) and this is the same filter; the trash confirm below
+    // still takes folders, so it keeps the unfiltered list.
+    let share_ids: Vec<String> = {
+        let selected = ctx.sel.lock().expect("state");
+        ctx.rows
+            .lock()
+            .expect("state")
+            .iter()
+            .filter(|row| !row.is_folder && selected.contains(row.id.as_str()))
+            .map(|row| row.id.to_string())
+            .collect()
+    };
     let name = field_value(ui, "name");
     // The file the new-link sheet is about, by the label the dropdown shows. It carries the
     // path, so it names exactly one row.
@@ -10857,10 +10873,10 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
         }),
         crate::SheetKind::Share => Box::new(move || {
             let hours = hours_for(&expires);
-            for id in &sel {
+            for id in &share_ids {
                 api.create_share(id, hours, &password)?;
             }
-            Ok(format!("{} created", plural(sel.len(), "link")))
+            Ok(format!("{} created", plural(share_ids.len(), "link")))
         }),
         crate::SheetKind::ShareNew => Box::new(move || {
             let hours = hours_for(&expires);
@@ -11234,9 +11250,13 @@ fn wire_more(ui: &AppWindow, ctx: &Arc<Ctx>) {
             });
         }
         logic.on_share_selection(move || {
-            let count = ctx.sel.lock().expect("state").len();
+            // The bar disables Share for a folder-only selection, but a mixed one reached
+            // this handler and the sheet counted folders as links it could make. The count
+            // here is files only, and with none of them the sheet does not open: the web
+            // says why in one sentence (files.ts:588-591).
+            let count = selection_counts(&ctx).0;
             if count == 0 {
-                toast(&ui, &ctx, "Select a file first", true);
+                toast(&ui, &ctx, "A share link points at one file.", true);
                 return;
             }
             open_form(
