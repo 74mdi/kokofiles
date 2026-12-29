@@ -111,8 +111,12 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
   // Zip archives the folder on screen, not the ticked rows (the folder row's own
   // "Download as zip" is what names a folder). With rows ticked it greys out and says
   // why, rather than quietly archiving something other than what the screen says.
-  const zipLink = h("a", { class: "kf-btn md:order-4", href: api.folderZipUrl(listing.folder.id), download: "" },
-    icon("download", 14), "Zip");
+  const zipLink = h("a", {
+    class: "kf-btn md:order-4",
+    href: api.folderZipUrl(listing.folder.id),
+    download: "",
+    "aria-describedby": "kf-selection-hint",
+  }, icon("download", 14), "Zip");
   zipLink.addEventListener("click", (ev) => {
     if (selection.size === 0) return;
     ev.preventDefault();
@@ -203,7 +207,12 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
     // folders in the selection Share and Move have nothing to act on. They say so
     // instead of doing nothing at all, and Trash handles both kinds.
     const files = fileIds.length > 0;
-    const hint = files ? null : "A folder has no share link and cannot be moved from here. Trash still works on it.";
+    // Zip archives the folder on screen, so it is off while rows are ticked. A keyboard
+    // user tabs to a link that swallows clicks, so the reason has to reach them too: it
+    // rides in the bar's hint, which the Zip link points at with aria-describedby.
+    const hint = files
+      ? "Zip archives the folder you are in, so it is off while rows are ticked."
+      : "A folder has no share link and cannot be moved from here. Zip archives the folder you are in, so it is off while rows are ticked. Trash still works on it.";
     selectionBar.append(
       h("div", { class: "kf-card px-3 py-2 flex flex-wrap items-center gap-2" },
         h("span", { class: "kf-label" }, `${selection.size} selected`),
@@ -211,13 +220,13 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
         h("button", {
           class: "kf-btn",
           disabled: !files,
-          "aria-describedby": hint ? "kf-selection-hint" : null,
+          "aria-describedby": files ? null : "kf-selection-hint",
           onClick: () => openShare(),
         }, icon("share", 14), "Share"),
         h("button", {
           class: "kf-btn",
           disabled: !files,
-          "aria-describedby": hint ? "kf-selection-hint" : null,
+          "aria-describedby": files ? null : "kf-selection-hint",
           onClick: () => openMove(),
         }, "Move to…"),
         h("button", { class: "kf-btn kf-btn-danger", onClick: async () => {
@@ -232,7 +241,7 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
           await refresh();
         } }, icon("trash", 14), "Trash"),
       ),
-      ...(hint ? [h("p", { id: "kf-selection-hint", class: "kf-mono text-[11px] mt-1", style: "color: var(--kf-muted)" }, hint)] : []),
+      h("p", { id: "kf-selection-hint", class: "kf-mono text-[11px] mt-1", style: "color: var(--kf-muted)" }, hint),
     );
   }
 

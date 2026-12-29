@@ -725,8 +725,8 @@ component FilesPage inherits Rectangle {
                     // the bar keeps its height, and the two disabled buttons stop being a
                     // control that does nothing without saying why.
                     text: State.selected-files > 0
-                        ? "\{State.selected-count} SELECTED"
-                        : "\{State.selected-count} SELECTED  ·  A folder has no share link and cannot be moved from here. Trash still works on it.";
+                        ? "\{State.selected-count} SELECTED  ·  Zip archives the folder you are in, so it is off while rows are ticked."
+                        : "\{State.selected-count} SELECTED  ·  A folder has no share link and cannot be moved from here. Zip archives the folder you are in, so it is off while rows are ticked. Trash still works on it.";
                     font-size: 11px;
                     vertical-alignment: center;
                 }
