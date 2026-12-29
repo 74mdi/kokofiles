@@ -255,6 +255,33 @@ scroll_to_desc() {
   return 1
 }
 
+# Scroll until a label is on screen, without pressing it. scroll_to_label taps as its test,
+# and every caller that taps afterwards was therefore double-tapping: run 52408133643 opened
+# the storage sheet inside the scroll and then reported "could not open the storage row",
+# because the second tap could not find the row the scroll had already opened. Same rule as
+# scroll_until_desc, for text instead of a description.
+scroll_until_label() {
+  local want=$1 tries=${2:-6} i size w h
+  SCROLL_WHY=""
+  size=$(adb shell wm size | sed 's/.*: //')
+  w=${size%x*}; h=${size#*x}
+  for ((i = 0; i < tries; i++)); do
+    adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+    adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-scroll.xml" || true
+    if grep -qF "text=\"$want\"" "$OUT/ui-scroll.xml"; then return 0; fi
+    if ! app_in_front "$OUT/ui-scroll.xml"; then
+      SCROLL_WHY="the app was not in front while looking for $want, the screen was $(bash scripts/android-dump-is-app.sh --names "$OUT/ui-scroll.xml" | tr '\n' ' ')"
+      echo "sweep: $SCROLL_WHY"
+      return 1
+    fi
+    adb shell input swipe $((w / 2)) $((h * 4 / 5)) $((w / 2)) $((h * 2 / 5)) 300
+    sleep 1
+  done
+  SCROLL_WHY="could not bring $want into view in $tries swipes"
+  return 1
+}
+
 # Scroll until a control described like this is on screen, without pressing it. tap_desc
 # finds and taps in one step, which is wrong when the point is to photograph the list that
 # holds the row: run 52363197535 captured the row's facts sheet under the name of the list.
@@ -702,7 +729,7 @@ deep_sweep() {
   ensure_nav_bar
   tap_label "Settings" >/dev/null 2>&1 || true
   sleep 2
-  scroll_to_label "Storage" >/dev/null 2>&1 || true
+  scroll_until_label "Storage" >/dev/null 2>&1 || true
   sleep 1
   if tap_label "Storage"; then
     sleep 2
@@ -795,7 +822,7 @@ text_sweep() {
   sleep 2
   for pair in "Webhooks:webhooks" "Backups:backups"; do
     label=${pair%%:*}; name=${pair##*:}
-    scroll_to_label "$label" >/dev/null 2>&1 || true
+    scroll_until_label "$label" >/dev/null 2>&1 || true
     sleep 1
     if tap_label "$label"; then
       sleep 2
@@ -1436,7 +1463,7 @@ tap_label "Settings" >/dev/null 2>&1 || true
 sleep 2
 # The row is below the fold, and tap_label only sees what is already composed, so the
 # tap used to miss and the whole probe reported SKIPPED without ever testing back.
-scroll_to_label "Webhooks" >/dev/null 2>&1 || true
+scroll_until_label "Webhooks" >/dev/null 2>&1 || true
 sleep 1
 if tap_label "Webhooks"; then
   sleep 2
