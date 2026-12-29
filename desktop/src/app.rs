@@ -9719,9 +9719,12 @@ fn apply_trash(ui: &AppWindow, trash: &Trash) {
             } else {
                 "a folder in it is still there"
             };
+            // The path, because that is the string the row above prints: the trash row
+            // reads "/restored" and a sentence reading "restored" looks like two folders.
+            // The web's heldSentence uses path for the same reason (trash.ts:15-17).
             format!(
                 " The folder \"{}\" stays until it is empty, because {}.",
-                one.name, why
+                one.path, why
             )
         }
         n => format!(" {} stay until they are empty.", plural(n, "folder")),
