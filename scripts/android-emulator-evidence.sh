@@ -1061,12 +1061,21 @@ select_bar_shot() {
 # Narrow the Files list to one file by typing its name into the app's own search box, so a
 # step does not depend on where the row sits. Three red runs came from setup that reached a
 # fixture by scrolling to it: the fixture moved, the list grew, and the step broke.
+FILTER_WHY=""
 filter_to() {
   local want=$1
+  FILTER_WHY=""
+  # On Files, explicitly: the step that came before this one left the app wherever it left it,
+  # and finding the screen by habit is the same defect as finding a row by habit (run
+  # 52530961126 read the Settings screen here).
+  ensure_nav_bar
+  tap_label "Files" >/dev/null 2>&1 || true
+  sleep 2
   scroll_to_top
   sleep 1
   if ! tap_label "Search this folder"; then
-    echo "filter: no search box on this screen, cannot narrow to $want"
+    FILTER_WHY="no search box on the screen the app was showing, so the list could not be narrowed to $want"
+    echo "filter: $FILTER_WHY"
     return 1
   fi
   sleep 1
@@ -1395,7 +1404,7 @@ shoot_tabs() {
           fi
           clear_filter "real-doc.pdf"
         else
-          sweep_miss "could not narrow the list to real-doc.pdf"
+          sweep_miss "${FILTER_WHY:-could not narrow the list to real-doc.pdf}"
         fi
         # The third sentence: a real image format, cut short.
         if filter_to "truncated-photo.png"; then
@@ -1417,7 +1426,7 @@ shoot_tabs() {
           fi
           clear_filter "truncated-photo.png"
         else
-          sweep_miss "could not narrow the list to truncated-photo.png"
+          sweep_miss "${FILTER_WHY:-could not narrow the list to truncated-photo.png}"
         fi
         # The file that is not a PDF at all.
         if filter_to "receipt-0042.pdf"; then
@@ -1439,7 +1448,7 @@ shoot_tabs() {
           fi
           clear_filter "receipt-0042.pdf"
         else
-          sweep_miss "could not narrow the list to receipt-0042.pdf"
+          sweep_miss "${FILTER_WHY:-could not narrow the list to receipt-0042.pdf}"
         fi
       fi
       scroll_to_top
