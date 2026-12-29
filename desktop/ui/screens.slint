@@ -208,7 +208,7 @@ export component SharesPage inherits Rectangle {
     background: Theme.bg;
     // The page's own width, the same sum Files uses: the window minus whatever the rail
     // takes. A name column needs a bound in page units.
-    property <length> page-width: State.win-w - (Theme.hidden-rail ? 0px : Theme.compact-rail ? 56px : Theme.rail-width);
+    property <length> page-width: State.win-w - (Theme.hidden-rail ? 0px : Theme.compact-rail ? Theme.compact-rail-width : Theme.rail-width);
     // The page is taller than a small window, so it scrolls as a whole. Without
     // this the rows past the fold were laid out below the bottom edge with no way
     // to reach them: at 320x400 Trash ran to y 2956 in a 400 px window.
