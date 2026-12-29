@@ -64,6 +64,28 @@ batch) is what settled it after three failed property changes, because it compar
 component in two places: 273 px in a share row, 63 px on the devices page, at the same
 window width.
 
+## Typing goes nowhere until the window has focus
+
+Found 2026-12-29 while trying to rename a folder to a name that already existed, and it
+cost a wrong conclusion first: a rename that "succeeded" with the old name in the field.
+
+**What happened.** `xdotool type "Photos 2025"` into the rename sheet's field left the
+field reading `Invoices-2026`. A click in the field and `ctrl+a` did select the text, so
+the sheet looked focused. It was not: with no window manager running, nothing had set X
+input focus, `xdotool getwindowfocus` answered `1` (none), and the keystrokes were dropped.
+`xdotool windowfocus <window-id>` first, and the same type command lands.
+
+**Why it is worth a note.** The failure is invisible in the frame. A capture of a sheet
+with an untouched field looks exactly like a capture of a sheet that ignored the input, and
+the next press submits the old value - here a rename to the folder's own name, which the
+server accepted and the client toasted as "Renamed". The rule: set focus on the window
+before typing anything, and if a field reads what it read before, suspect the harness
+before the client.
+
+**The check.** After `xdotool windowfocus`, typing into the same field produced
+`Photos 2025` and the sheet refused it with "A folder called Photos 2025 already exists
+there." - the behaviour that was being tested in the first place.
+
 ## Open: the badge cannot sit beside the *word* while the name elides
 
 Measured on a branch build, 760 px, with a probed name (`ProbedText` in `components.slint`):
