@@ -169,6 +169,9 @@ describe("what the trash page is told", () => {
     const named = held.find((f) => f.name === "named-folder");
     expect(named).toBeDefined();
     expect(named!.files).toBe(1);
+    // The path, because that is the string the trash row prints: the sentence has to name
+    // the folder with the same words the person is looking at.
+    expect((named as { path?: string }).path).toBe("/named-folder");
   });
 
   test("nothing is named once the folder is gone", async () => {

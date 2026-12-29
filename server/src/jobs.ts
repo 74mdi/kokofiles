@@ -184,7 +184,7 @@ export function purgeableFolders(app: App, cutoff: number): FolderRow[] {
 /** The trashed folders that are past the retention and are still here because something in
  *  them is live. The Trash page names these, and only these, so the sentence it shows is
  *  true of the trash in front of the person reading it. */
-export function heldFolders(app: App, cutoff: number): { id: string; name: string; files: number; folders: number }[] {
+export function heldFolders(app: App, cutoff: number): { id: string; name: string; path: string; files: number; folders: number }[] {
   const going = new Set(purgeableFolders(app, cutoff).map((f) => f.id));
   return app.db
     .query<FolderRow, [number]>("SELECT * FROM folders WHERE deleted_at IS NOT NULL AND deleted_at < ?")
@@ -198,7 +198,9 @@ export function heldFolders(app: App, cutoff: number): { id: string; name: strin
              (SELECT count(*) FROM folders WHERE user_id = ? AND deleted_at IS NULL AND (id = ? OR path LIKE ?)) AS folders`,
         )
         .get(f.user_id, f.user_id, f.id, `${f.path}/%`, f.user_id, f.id, `${f.path}/%`);
-      return { id: f.id, name: f.name, files: live?.files ?? 0, folders: live?.folders ?? 0 };
+      // `path` is what the trash row prints, so the sentence can name the folder with the
+      // same string the person is looking at; `name` alone read as a different folder.
+      return { id: f.id, name: f.name, path: f.path, files: live?.files ?? 0, folders: live?.folders ?? 0 };
     });
 }
 

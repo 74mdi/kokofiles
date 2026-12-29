@@ -7,12 +7,14 @@ import { absoluteTime, confirmDialog, countOf, emptyState, formatBytes, h, icon,
  *  that is not going to clear, because a person skimming reads the promise and misses the
  *  exception. The server sends these from the same rule the sweep uses, so the page cannot
  *  name a folder the sweep would have taken. */
-function heldSentence(held: { name: string; files: number; folders: number }[]): string {
+function heldSentence(held: { name: string; path: string; files: number; folders: number }[]): string {
   if (held.length === 0) return "";
   if (held.length > 1) return `${countOf(held.length, "folder")} stay until they are empty.`;
   const one = held[0];
   const why = one.files > 0 ? "a file in it was restored" : "a folder in it is still there";
-  return `The folder "${one.name}" stays until it is empty, because ${why}.`;
+  // The path, because that is the string the row above prints: "restored" and "/restored"
+  // in one view read as two folders.
+  return `The folder "${one.path}" stays until it is empty, because ${why}.`;
 }
 
 export async function trashView(outlet: HTMLElement): Promise<void> {
