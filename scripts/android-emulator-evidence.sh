@@ -108,7 +108,7 @@ while n < 5 * 1024 * 1024:
 sys.stdout.write("".join(buf))
 PYLOG
 : > /tmp/notes-empty.txt
-for f in design-notes.md budget-2026.csv receipt-0042.pdf photo-of-the-roof.jpg server.log; do
+for f in design-notes.md budget-2026.csv receipt-0042.pdf real-doc.pdf truncated-photo.png photo-of-the-roof.jpg server.log; do
   curl -s -b "$COOKIE" -X POST --data-binary "@/tmp/$f" "http://127.0.0.1:8787/api/files/raw?path=/&name=$f" >/dev/null
 done
 # A zero-byte body is refused by the raw endpoint ("Empty body."), and the seed said nothing
@@ -184,10 +184,11 @@ curl -s -b "$COOKIE" -X POST --data-binary "@/tmp/photo-of-the-roof-broken.jpg" 
 for d in Archive Receipts; do
   curl -s -b "$COOKIE" -X POST -H 'content-type: application/json' -d "{\"path\":\"/\",\"name\":\"$d\"}" http://127.0.0.1:8787/api/folders >/dev/null
 done
-# The two files the PDF and decode sentences need, inside Archive: the root list is what every
-# other step scrolls through, and three more rows there cost the run two frames and a sheet.
-curl -s -b "$COOKIE" -X POST --data-binary "@/tmp/real-doc.pdf" "http://127.0.0.1:8787/api/files/raw?path=/Archive&name=real-doc.pdf" >/dev/null
-curl -s -b "$COOKIE" -X POST --data-binary "@/tmp/truncated-photo.png" "http://127.0.0.1:8787/api/files/raw?path=/Archive&name=truncated-photo.png" >/dev/null
+# The two files the PDF and decode sentences need. They are in the root, and the steps reach
+# them through the app's own search box rather than by scrolling to a row: a step that depends
+# on where a row sits breaks the next time a fixture is added, which is what happened twice.
+curl -s -b "$COOKIE" -X POST --data-binary "@/tmp/real-doc.pdf" "http://127.0.0.1:8787/api/files/raw?path=/&name=real-doc.pdf" >/dev/null
+curl -s -b "$COOKIE" -X POST --data-binary "@/tmp/truncated-photo.png" "http://127.0.0.1:8787/api/files/raw?path=/&name=truncated-photo.png" >/dev/null
 # one share, so the Shares screen has a row to show instead of only an empty state
 FILE_ID=$(curl -s -b "$COOKIE" "http://127.0.0.1:8787/api/files?path=/" \
   | python3 -c "import json,sys; d=json.load(sys.stdin); print(next((f['id'] for f in d.get('files', []) if f['name']=='budget-2026.csv'), ''))")
@@ -234,14 +235,6 @@ for f in design-notes.md budget-2026.csv receipt-0042.pdf photo-of-the-roof.jpg 
     SEED_MISSING="$SEED_MISSING $f"
   fi
 done
-ARCHIVE_MISSING=""
-for f in real-doc.pdf truncated-photo.png; do
-  curl -s -b "$COOKIE" "http://127.0.0.1:8787/api/files?path=/Archive" | grep -q "\"$f\"" || ARCHIVE_MISSING="$ARCHIVE_MISSING $f"
-done
-if [ -n "$ARCHIVE_MISSING" ]; then
-  echo "SEED FAILED: Archive does not have$ARCHIVE_MISSING, so the PDF and decode steps have nothing to open"
-  SEED_FAIL=$((SEED_FAIL + 1))
-fi
 if [ -n "$SEED_MISSING" ]; then
   echo "SEED FAILED: the server does not have$SEED_MISSING"
   SEED_FAIL=$((SEED_FAIL + 1))
@@ -377,24 +370,35 @@ scroll_to_desc() {
 # because the second tap could not find the row the scroll had already opened. Same rule as
 # scroll_until_desc, for text instead of a description.
 scroll_until_label() {
-  local want=$1 tries=${2:-6} i size w h
+  local want=$1 tries=${2:-6} i size w h dir
   SCROLL_WHY=""
   size=$(adb shell wm size | sed 's/.*: //')
   w=${size%x*}; h=${size#*x}
-  for ((i = 0; i < tries; i++)); do
-    adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
-    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
-    adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-scroll.xml" || true
-    if grep -qF "text=\"$want\"" "$OUT/ui-scroll.xml"; then return 0; fi
-    if ! app_in_front "$OUT/ui-scroll.xml"; then
-      SCROLL_WHY="the app was not in front while looking for $want, the screen was $(bash scripts/android-dump-is-app.sh --names "$OUT/ui-scroll.xml" | tr '\n' ' ')"
-      echo "sweep: $SCROLL_WHY"
-      return 1
-    fi
-    adb shell input swipe $((w / 2)) $((h * 4 / 5)) $((w / 2)) $((h * 2 / 5)) 300
-    sleep 1
+  # Down first, then back up. It used to swipe one way only and treat "not found" as "keep
+  # going down", so a row above the fold could never be found and the failure read as a
+  # missing element rather than a wrong direction: two runs lost the PDF frames to a row at
+  # the top of a list that was already at the bottom (52512172947, 52521785579). Both
+  # directions, bounded, and the message says which label it never saw.
+  for dir in down up; do
+    for ((i = 0; i < tries; i++)); do
+      adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
+      adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+      adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-scroll.xml" || true
+      if grep -qF "text=\"$want\"" "$OUT/ui-scroll.xml"; then return 0; fi
+      if ! app_in_front "$OUT/ui-scroll.xml"; then
+        SCROLL_WHY="the app was not in front while looking for $want, the screen was $(bash scripts/android-dump-is-app.sh --names "$OUT/ui-scroll.xml" | tr '\n' ' ')"
+        echo "sweep: $SCROLL_WHY"
+        return 1
+      fi
+      if [ "$dir" = down ]; then
+        adb shell input swipe $((w / 2)) $((h * 4 / 5)) $((w / 2)) $((h * 2 / 5)) 300
+      else
+        adb shell input swipe $((w / 2)) $((h * 2 / 5)) $((w / 2)) $((h * 4 / 5)) 300
+      fi
+      sleep 1
+    done
   done
-  SCROLL_WHY="could not bring $want into view in $tries swipes"
+  SCROLL_WHY="could not bring $want into view in $tries swipes each way"
   return 1
 }
 
@@ -1054,6 +1058,37 @@ select_bar_shot() {
 # A sheet, a dialog or a folder's own screen can be over the bar, and then the tab's
 # label is simply not in the dump: trove-shares failed twice with "could not tap Shares"
 # for that reason. Back closes the sheet; it is only pressed when the bar is missing.
+# Narrow the Files list to one file by typing its name into the app's own search box, so a
+# step does not depend on where the row sits. Three red runs came from setup that reached a
+# fixture by scrolling to it: the fixture moved, the list grew, and the step broke.
+filter_to() {
+  local want=$1
+  scroll_to_top
+  sleep 1
+  if ! tap_label "Search this folder"; then
+    echo "filter: no search box on this screen, cannot narrow to $want"
+    return 1
+  fi
+  sleep 1
+  adb shell input text "$want"
+  sleep 2
+  return 0
+}
+
+# And back to the whole folder, so the next step sees the list it expects.
+clear_filter() {
+  local n=${#1} i
+  if ! tap_label "$1"; then
+    return 0
+  fi
+  sleep 1
+  adb shell input keyevent KEYCODE_MOVE_END >/dev/null 2>&1 || true
+  for ((i = 0; i < n; i++)); do
+    adb shell input keyevent 67 >/dev/null 2>&1 || true
+  done
+  sleep 2
+}
+
 ensure_nav_bar() {
   local i
   # Back is not a way back into the app: at the launcher it does nothing. A run that had
@@ -1333,73 +1368,59 @@ shoot_tabs() {
       # show a page and the pager has to work; receipt-0042.pdf is random bytes and has to be
       # refused in a sentence rather than a blank screen.
       if [ -z "$prefix" ]; then
-        # The PDF and the truncated image are seeded inside Archive, so the root list every
-        # other step scrolls through keeps the length it had: three more rows there cost run
-        # 52503456961 two frames and a sheet.
-        # Back to the top of the list before looking for Archive. scroll_until_label only
-        # swipes one way, and the steps before this one leave the list at the bottom: it looked
-        # for a row at the top by scrolling further down (runs 52512172947 and 52521785579).
-        scroll_to_top
-        sleep 1
-        scroll_until_label "Archive" 4 >/dev/null 2>&1 || true
-        sleep 1
-        if tap_label "Archive"; then
-          sleep 2
-          if scroll_until_label "real-doc.pdf" 4; then
-            sleep 1
-            if tap_desc "More about real-doc.pdf"; then
-              sleep 2
-              if tap_label "Open"; then
-                sleep 4
-                capture "file-pdf-preview" "Page 1 of 2"
-                frame_check "file-pdf-preview drawn" variety-frac "$OUT/file-pdf-preview.png" 0.10 0.12 0.90 0.60 25 || true
-                if tap_label "Next page"; then
-                  sleep 3
-                  capture "file-pdf-page-2" "Page 2 of 2"
-                  frame_check "file-pdf-page-2 drawn" variety-frac "$OUT/file-pdf-page-2.png" 0.10 0.12 0.90 0.60 25 || true
-                else
-                  sweep_miss "the PDF viewer offered no Next page"
-                fi
-                back_to_list || sweep_miss "coming back from the PDF viewer left the app"
+        # A PDF the app draws itself, and a PDF it cannot open. Reached through the app's own
+        # search box, not by scrolling to a row: the setup for these three steps broke twice on
+        # where the row sat, and a test whose setup depends on list order breaks again the next
+        # time a fixture is added.
+        if filter_to "real-doc.pdf"; then
+          if tap_desc "More about real-doc.pdf"; then
+            sleep 2
+            if tap_label "Open"; then
+              sleep 4
+              capture "file-pdf-preview" "Page 1 of 2"
+              frame_check "file-pdf-preview drawn" variety-frac "$OUT/file-pdf-preview.png" 0.10 0.12 0.90 0.60 25 || true
+              if tap_label "Next page"; then
+                sleep 3
+                capture "file-pdf-page-2" "Page 2 of 2"
+                frame_check "file-pdf-page-2 drawn" variety-frac "$OUT/file-pdf-page-2.png" 0.10 0.12 0.90 0.60 25 || true
               else
-                sweep_miss "the PDF's sheet offered no Open"
+                sweep_miss "the PDF viewer offered no Next page"
               fi
+              back_to_list || sweep_miss "coming back from the PDF viewer left the app"
             else
-              sweep_miss "could not open the PDF's sheet"
+              sweep_miss "the PDF's sheet offered no Open"
             fi
           else
-            sweep_miss "could not reach real-doc.pdf in Archive"
+            sweep_miss "could not open the PDF's sheet"
           fi
-          # The third sentence: a real image format, cut short.
-          if scroll_until_label "truncated-photo.png" 4; then
-            sleep 1
-            if tap_desc "More about truncated-photo.png"; then
-              sleep 2
-              if tap_label "Open"; then
-                sleep 4
-                capture "file-truncated-preview" "truncated-photo.png"
-                if ! grep -qiF "could not decode it" "$OUT/ui-file-truncated-preview.xml" 2>/dev/null; then
-                  echo "IMAGE SENTENCE FAILED: a truncated image did not get the decode sentence (file-truncated-preview.png)"
-                  IMAGE_FAIL=$((IMAGE_FAIL + 1))
-                fi
-                back_to_list || sweep_miss "coming back from the truncated image's viewer left the app"
-              else
-                sweep_miss "the truncated image's sheet offered no Open"
-              fi
-            else
-              sweep_miss "could not open the truncated image's sheet"
-            fi
-          else
-            sweep_miss "could not reach truncated-photo.png in Archive"
-          fi
-          press_back "folder"
-          sleep 2
+          clear_filter "real-doc.pdf"
         else
-          sweep_miss "could not open Archive, so the PDF and the truncated image were not opened"
+          sweep_miss "could not narrow the list to real-doc.pdf"
         fi
-        # The file that is not a PDF at all, in the root.
-        if scroll_until_label "receipt-0042.pdf" 8; then
-          sleep 1
+        # The third sentence: a real image format, cut short.
+        if filter_to "truncated-photo.png"; then
+          if tap_desc "More about truncated-photo.png"; then
+            sleep 2
+            if tap_label "Open"; then
+              sleep 4
+              capture "file-truncated-preview" "truncated-photo.png"
+              if ! grep -qiF "could not decode it" "$OUT/ui-file-truncated-preview.xml" 2>/dev/null; then
+                echo "IMAGE SENTENCE FAILED: a truncated image did not get the decode sentence (file-truncated-preview.png)"
+                IMAGE_FAIL=$((IMAGE_FAIL + 1))
+              fi
+              back_to_list || sweep_miss "coming back from the truncated image's viewer left the app"
+            else
+              sweep_miss "the truncated image's sheet offered no Open"
+            fi
+          else
+            sweep_miss "could not open the truncated image's sheet"
+          fi
+          clear_filter "truncated-photo.png"
+        else
+          sweep_miss "could not narrow the list to truncated-photo.png"
+        fi
+        # The file that is not a PDF at all.
+        if filter_to "receipt-0042.pdf"; then
           if tap_desc "More about receipt-0042.pdf"; then
             sleep 2
             if tap_label "Open"; then
@@ -1416,8 +1437,9 @@ shoot_tabs() {
           else
             sweep_miss "could not open the not-a-PDF file's sheet"
           fi
+          clear_filter "receipt-0042.pdf"
         else
-          sweep_miss "could not reach receipt-0042.pdf in the list"
+          sweep_miss "could not narrow the list to receipt-0042.pdf"
         fi
       fi
       scroll_to_top
