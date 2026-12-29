@@ -435,6 +435,10 @@ fun KFilesRoot(prefs: Prefs) {
         // said 360dp in a 1280x720 window on the device, so the rail never appeared.
         BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 600.dp
+        // Read here: BoxWithConstraintsScope is a layout scope marker, so its maxWidth cannot
+        // be named from inside the Row below - the compiler refuses it, which is how the first
+        // attempt at this failed to build.
+        val windowWidth = maxWidth
         // Back follows the bar, not a fixed destination: a primary tab returns to Files,
         // which is where the app opens, and Backups - the one destination reached from
         // Settings - returns there. Back used to send every one of them to Settings.
@@ -468,7 +472,7 @@ fun KFilesRoot(prefs: Prefs) {
             if (paired && wide) {
                 FlatNavRail(
                     items = items, current = tab, tokens = tokens, onPick = { tab = it },
-                    maxWidth = maxWidth,
+                    maxWidth = windowWidth,
                 )
             }
             Column(Modifier.widthIn(max = 600.dp).fillMaxHeight()) {
