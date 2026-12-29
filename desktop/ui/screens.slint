@@ -326,7 +326,15 @@ export component SharesPage inherits Rectangle {
                                     color: Theme.fg;
                                     vertical-alignment: center;
                                     overflow: elide;
-                                    width: min(natural.preferred-width, root.page-width - 282px);
+                                    // The name is bounded by the column it sits in, not by
+                                    // the page. page-width minus 282 was the wide layout's
+                                    // arithmetic; at 800 the other columns still claim their
+                                    // 388 and the name was allowed 462, so a long name ran
+                                    // under EXPIRES, DOWNLOADS and the password badge. The
+                                    // sum now is the one the row uses: the page, minus the
+                                    // body's 64 px, the row's 24, the other columns' 388 or
+                                    // 170, and 96 for the badge and its gap when there is one.
+                                    width: min(natural.preferred-width, root.page-width - 88px - (Theme.compact-table ? 170px : 388px) - (share.password ? 96px : 0px));
                                 }
                                 // The badge hugs the name. Without this it takes the slack the elided
                                 // name leaves and spans most of the row at a narrow width,
