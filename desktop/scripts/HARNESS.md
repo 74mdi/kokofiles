@@ -38,6 +38,16 @@ then goes nowhere and every frame is identical. Before any press-and-compare seq
     PID=$(xdotool getwindowpid "$(xdotool search --name '^KFiles$' | head -1)")
     ps -o pid,stat,cmd -p "$PID"     # must be S or Ssl, never Z or Zs
 
+## Two more ways a press goes to the wrong place
+- A control that opens a link spawns the desktop's opener (`xdg-open` here), and the browser
+  it starts maps its own window above the app. Every press after that lands in the browser
+  while the app's frame stays frozen: it reads exactly like a dead UI. Before pressing
+  anything else, check for the browser and close it:
+  `ps -eo pid,cmd | grep '[f]irefox-esr'` then kill it and `xdotool windowfocus <app win>`.
+- Read the icon coordinates off a fresh frame instead of carrying them between runs. On the
+  Shares page the row's three icons sit at x=652, 686 and 740 in an 800x600 window; a press
+  at 720 lands between the chevron and the trash, and reads as an inert control.
+
 ## What a press proves
 A changed frame proves the press landed; an identical frame proves nothing unless a control
 press in the same session, immediately before, changed something. The strongest available
