@@ -53,7 +53,9 @@ export async function sharesView(outlet: HTMLElement): Promise<void> {
         h("button", { class: "kf-btn kf-icon-btn kf-btn-quiet", "aria-label": "Copy link", onClick: async () => { await copyAndSay(url, "Link copied"); } }, icon("copy", 14)),
         h("a", { class: "kf-btn kf-icon-btn kf-btn-quiet", href: url, target: "_blank", rel: "noopener", "aria-label": "Open link" }, icon("chevron", 14)),
         h("button", { class: "kf-btn kf-icon-btn kf-btn-quiet", "aria-label": "Revoke link", onClick: async () => {
-          if (!(await confirmDialog("Revoke link", "Anyone holding this link loses access immediately.", "Revoke"))) return;
+          // Nine of twelve links can point at the same file, so the dialog names which
+          // one: the file, and the /s/ path that tells this link from its neighbours.
+          if (!(await confirmDialog("Revoke this link", `The link /s/${share.slug} to ${share.name} stops working immediately for anyone holding it.`, "Revoke"))) return;
           await api.revokeShare(share.id);
           toast("Link revoked");
           const again = await api.shares();

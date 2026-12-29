@@ -11469,12 +11469,19 @@ fn wire_more(ui: &AppWindow, ctx: &Arc<Ctx>) {
                 return;
             };
             *ctx.sheet_target.lock().expect("state") = share.id.to_string();
+            // Twelve links can point at the same file, so the sheet names which one: the
+            // file, and the /s/ path that tells this link from its neighbours. Same
+            // sentence the web uses (web/src/views/shares.ts).
+            let slug = share.url.rsplit("/s/").next().unwrap_or("");
             confirm_sheet(
                 &ui,
                 &ctx,
                 "revoke-share",
-                "Revoke link",
-                "Anyone holding this link loses access immediately.",
+                "Revoke this link",
+                &format!(
+                    "The link /s/{} to {} stops working immediately for anyone holding it.",
+                    slug, share.name
+                ),
                 "Revoke",
             );
         });
