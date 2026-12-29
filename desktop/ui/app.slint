@@ -185,6 +185,10 @@ component Rail inherits Rectangle {
             // switch with no label on it.
             RailLink {
                 text: "Design";
+                // The seventh destination, below the separator, had no caption of its own
+                // to fall back on: short-text defaults to "" and the compact rail drew an
+                // icon with nothing under it.
+                short-text: "Design";
                 icon: @image-url("../assets/icons/grid.svg");
                 current: State.view == View.settings;
                 clicked => { Logic.navigate(View.settings); }
