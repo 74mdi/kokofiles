@@ -339,8 +339,8 @@ export component SettingsPage inherits Rectangle {
         // what the web does (settings.ts:200-212 row(label, detail, control)). This page
         // collected the four buttons in one line at the bottom instead, so "Empty trash"
         // and the red button under it were related only by counting.
-        if (State.load-error == "" && !root.narrow) : SettingRow { title: "Export all"; hint: "A zip of the metadata index: every file record as JSON and CSV."; Btn { text: "Export all"; clicked => { Logic.export-all(); } } }
-        if (State.load-error == "" && root.narrow) : SettingRowNarrow { title: "Export all"; hint: "A zip of the metadata index: every file record as JSON and CSV."; Btn { text: "Export all"; width: 100%; clicked => { Logic.export-all(); } } }
+        if (State.load-error == "" && !root.narrow) : SettingRow { title: "Export all"; hint: "A zip of the metadata index: every file and folder record as JSON and CSV, with your shares, webhook tokens, webhook endpoints and paired devices."; Btn { text: "Export all"; clicked => { Logic.export-all(); } } }
+        if (State.load-error == "" && root.narrow) : SettingRowNarrow { title: "Export all"; hint: "A zip of the metadata index: every file and folder record as JSON and CSV, with your shares, webhook tokens, webhook endpoints and paired devices."; Btn { text: "Export all"; width: 100%; clicked => { Logic.export-all(); } } }
         if (State.load-error == "" && !root.narrow) : SettingRow { title: "Backup all files"; hint: "Every stored file in one streaming zip, saved to your Downloads folder."; Btn { text: "Backup all files"; clicked => { Logic.backup-all(); } } }
         if (State.load-error == "" && root.narrow) : SettingRowNarrow { title: "Backup all files"; hint: "Every stored file in one streaming zip, saved to your Downloads folder."; Btn { text: "Backup all files"; width: 100%; clicked => { Logic.backup-all(); } } }
         Rectangle { height: 8px; background: transparent; }
