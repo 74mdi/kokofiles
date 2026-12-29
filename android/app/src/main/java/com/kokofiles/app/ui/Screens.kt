@@ -92,8 +92,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.unit.dp
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
 import coil.request.ImageRequest
 import coil.compose.AsyncImage
+import androidx.compose.ui.graphics.asImageBitmap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.draw.clip
 import com.kokofiles.app.data.WebhookHitDto
@@ -3224,6 +3230,52 @@ private fun isText(file: FileDto): Boolean {
 private fun previewable(file: FileDto): Boolean = isImage(file) || isText(file)
 
 /**
+ * What the viewer has to show for an image, and why when it cannot.
+ *
+ * The old viewer handed the URL to an image library and, on any error at all, printed
+ * "It may not be an image" - a claim about the file the app had never established. Run
+ * 52441205867 showed a good seeded photo over that sentence. The app now fetches the
+ * bytes itself, so it knows which of three things happened: the server did not send
+ * them, they arrived and are not an image this app draws, or they arrived as an image
+ * and the decoder refused them. Each gets its own sentence, and none of them blames a
+ * file for a failure the app cannot attribute.
+ */
+sealed interface PreviewImage {
+    data object Loading : PreviewImage
+    class Drawn(val bitmap: Bitmap) : PreviewImage
+    class NotDrawn(val sentence: Int, val args: Array<out Any> = emptyArray()) : PreviewImage
+}
+
+/** Fetches and decodes one image for the viewer. Never throws: every failure is a state. */
+private suspend fun loadPreviewImage(file: FileDto, api: Api): PreviewImage {
+    val bytes = try {
+        api.fileBytes(file.id)
+    } catch (e: Api.ApiException) {
+        return PreviewImage.NotDrawn(R.string.files_preview_fetch_failed_status, arrayOf(e.status))
+    } catch (e: Exception) {
+        return PreviewImage.NotDrawn(R.string.files_preview_fetch_failed)
+    }
+    if (bytes.isEmpty()) return PreviewImage.NotDrawn(R.string.files_preview_fetch_failed)
+    val decoded = withContext(Dispatchers.IO) {
+        try {
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        } catch (e: OutOfMemoryError) {
+            null
+        } catch (e: Exception) {
+            null
+        }
+    }
+    if (decoded != null) return PreviewImage.Drawn(decoded)
+    // The bytes are here and the decoder said no. Which sentence is honest depends on
+    // what the bytes are, not on what the name says.
+    return if (ImageSniff.looksLikeImage(bytes)) {
+        PreviewImage.NotDrawn(R.string.files_preview_decode_failed)
+    } else {
+        PreviewImage.NotDrawn(R.string.files_preview_not_an_image)
+    }
+}
+
+/**
  * The file itself, full screen, drawn in the app's own window.
  *
  * The web client opens an image or a text file in the page; the app could only list a
@@ -3248,7 +3300,15 @@ fun FilePreview(file: FileDto, api: Api, prefs: Prefs, onDismiss: () -> Unit) {
     var totalBytes by remember(file.id) { mutableStateOf(0L) }
     var cutShort by remember(file.id) { mutableStateOf(false) }
     var failed by remember(file.id) { mutableStateOf(false) }
-    var imageFailed by remember(file.id) { mutableStateOf(false) }
+    var attempt by remember(file.id) { mutableStateOf(0) }
+    var drawn by remember(file.id) { mutableStateOf<PreviewImage>(PreviewImage.Loading) }
+
+    LaunchedEffect(file.id, attempt) {
+        if (isImage(file)) {
+            drawn = PreviewImage.Loading
+            drawn = loadPreviewImage(file, api)
+        }
+    }
 
     LaunchedEffect(file.id) {
         if (!isImage(file)) {
@@ -3290,18 +3350,15 @@ fun FilePreview(file: FileDto, api: Api, prefs: Prefs, onDismiss: () -> Unit) {
                     },
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (imageFailed) {
-                        Text(context.getString(R.string.files_preview_not_drawn, file.name), style = kfText())
-                    } else {
-                        AsyncImage(
-                            model = ImageRequest.Builder(context)
-                                .data(api.fileUrl(file.id))
-                                .addHeader("Authorization", "Bearer " + (prefs.token ?: ""))
-                                .crossfade(true)
-                                .build(),
+                    when (val state = drawn) {
+                        PreviewImage.Loading -> Text(
+                            context.getString(R.string.files_preview_loading),
+                            style = kfText(),
+                        )
+                        is PreviewImage.Drawn -> Image(
+                            bitmap = state.bitmap.asImageBitmap(),
                             contentDescription = file.name,
                             contentScale = ContentScale.Fit,
-                            onError = { imageFailed = true },
                             modifier = Modifier.fillMaxSize().graphicsLayer {
                                 scaleX = scale
                                 scaleY = scale
@@ -3309,6 +3366,19 @@ fun FilePreview(file: FileDto, api: Api, prefs: Prefs, onDismiss: () -> Unit) {
                                 translationY = pan.y
                             },
                         )
+                        is PreviewImage.NotDrawn -> Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(t.space2.dp),
+                        ) {
+                            Text(
+                                context.getString(state.sentence, file.name, *state.args),
+                                style = kfText(),
+                            )
+                            KfBtn(
+                                context.getString(R.string.files_preview_retry),
+                                onClick = { attempt += 1 },
+                            )
+                        }
                     }
                 }
                 else -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {

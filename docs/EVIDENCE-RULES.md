@@ -90,3 +90,9 @@ for …" and hand that sentence back to the caller.
 **A run that measured nothing is red.** `checked=0` is a failure, not a pass, and a sweep
 step that cannot reach its screen fails the run with a sentence naming it rather than
 counting zero.
+**A threshold is a claim too, so measure it against a frame that must fail.** The viewer's
+drawn check counted distinct colours in the region where the photo should be and asked for at
+least 40. Run 52441205867's failed viewer measured 42: a blank screen passing a check written
+to catch blank screens, by one colour. The drawn frame of the same screen measured 776. The
+number now comes from those two frames instead of a round figure, and the selftest builds a
+flat picture and a gradient and proves the counter separates them before any run uses it.

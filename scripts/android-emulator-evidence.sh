@@ -585,7 +585,9 @@ rect_check() {
   # What the dump cannot see: a word Compose drew clipped or ellipsised. The dump reports
   # the string the app was given ("Connect") even when the pixels show "Conne…", so the
   # app logs every text component whose layout overflowed and the log is read here.
-  adb logcat -c >/dev/null 2>&1 || true
+  # main, system and events only: the crash buffer is not cleared, because a crash is
+  # the one thing here that a later clear would erase before anything read it.
+  adb logcat -b main -b system -b events -c >/dev/null 2>&1 || true
   size=$(adb shell wm size 2>/dev/null | tr -d '\r' | sed -n 's/.*: //p' | head -1)
   w=${size%x*}; h=${size#*x}
   case "$w$h" in
@@ -1034,14 +1036,22 @@ shoot_tabs() {
         if tap_label "Open"; then
           sleep 3
           capture "${prefix}file-image-preview" "photo-of-the-roof.jpg"
-          if grep -qi "could not be drawn" "$OUT/ui-${prefix}file-image-preview.xml" 2>/dev/null; then
-            echo "IMAGE VIEWER FAILED: the seeded image could not be drawn (${prefix}file-image-preview.png)"
+          # What the viewer says when it cannot draw, and what it must not say. Run 52441205867
+          # printed "It may not be an image" over a real seeded PNG: the app had not
+          # established that and was guessing at the file. The failure states are now three
+          # sentences that are each true in one case, plus a Try again control, so this step
+          # fails when either appears for a file that is a real image.
+          if grep -qiF "Try again" "$OUT/ui-${prefix}file-image-preview.xml" 2>/dev/null; then
+            echo "IMAGE VIEWER FAILED: the seeded image came back as a failure state (${prefix}file-image-preview.png)"
+            sed -n 's/.*text="\([^"]*\)".*/  the viewer says: \1/p' "$OUT/ui-${prefix}file-image-preview.xml" | head -3
             IMAGE_FAIL=$((IMAGE_FAIL + 1))
           fi
           frame_check "${prefix}file-image-preview bars" bars "$OUT/${prefix}file-image-preview.png" || true
-          # The seeded photo is a gradient, so a viewer that drew nothing is one colour
-          # where the picture should be. An empty area has no words for the text check.
-          frame_check "${prefix}file-image-preview drawn" variety "$OUT/${prefix}file-image-preview.png" 40 300 680 1400 40 || true
+          # The seeded photo is a gradient, so a viewer that drew nothing is one colour where
+          # the picture should be, and an empty area has no words for the text check. The
+          # threshold is 200 because the failed frame of run 52441205867 measured 42 colours
+          # and the drawn frame 776: at 40 a screen showing nothing passed by one colour.
+          frame_check "${prefix}file-image-preview drawn" variety-frac "$OUT/${prefix}file-image-preview.png" 0.06 0.21 0.94 0.62 200 || true
         else
           echo "the image's sheet offered no Open"
         fi
@@ -1111,6 +1121,33 @@ shoot_tabs() {
         fi
       else
         sweep_miss "${prefix}files-image-rows: ${SCROLL_WHY:-could not bring the two image rows into view}"
+      fi
+      # The other half of the same promise, once, in the ordinary pass: a file whose bytes
+      # are not an image gets the sentence that says so, and a way to try again. The seeded
+      # broken image is random bytes under a .jpg name, so this is the one screen where
+      # "not an image" is a claim the app established rather than guessed.
+      if [ -z "$prefix" ]; then
+        if tap_desc "More about photo-of-the-roof-broken.jpg"; then
+          sleep 2
+          if tap_label "Open"; then
+            sleep 3
+            capture "file-broken-preview" "photo-of-the-roof-broken.jpg"
+            if ! grep -qiF "is not an image this app can draw" "$OUT/ui-file-broken-preview.xml" 2>/dev/null; then
+              echo "IMAGE SENTENCE FAILED: a file that is not an image did not say so (file-broken-preview.png)"
+              sed -n 's/.*text="\([^"]*\)".*/  the viewer says: \1/p' "$OUT/ui-file-broken-preview.xml" | head -3
+              IMAGE_FAIL=$((IMAGE_FAIL + 1))
+            fi
+            if ! grep -qiF "Try again" "$OUT/ui-file-broken-preview.xml" 2>/dev/null; then
+              echo "IMAGE RETRY FAILED: the not-an-image screen offered no way to try again (file-broken-preview.png)"
+              IMAGE_FAIL=$((IMAGE_FAIL + 1))
+            fi
+            back_to_list || sweep_miss "coming back from the not-an-image viewer left the app"
+          else
+            sweep_miss "the broken image's sheet offered no Open"
+          fi
+        else
+          sweep_miss "could not open the broken image's sheet"
+        fi
       fi
       scroll_to_top
       select_bar_shot "${prefix}selection"
@@ -1899,7 +1936,7 @@ if [ "$FRAME_FAIL" != "0" ]; then
   STATUS=1
 fi
 if [ "$IMAGE_FAIL" != "0" ]; then
-  echo "IMAGE VIEWER FAILED: $IMAGE_FAIL capture(s) show a viewer that drew nothing for a real image"
+  echo "IMAGE VIEWER FAILED: $IMAGE_FAIL finding(s) about the viewer - a real image came back as a failure, or a file that is not an image was not told so"
   STATUS=1
 fi
 if [ "$SWEEP_FAIL" != "0" ]; then

@@ -99,6 +99,23 @@ def dominant(img, y0, y1, step=4):
     return max(counts.items(), key=lambda kv: kv[1])[0]
 
 
+def colours_in(img, x0, y0, x1, y1, step=6):
+    """How many distinct colours a region holds, quantised to five bits a channel.
+
+    This is the one check that can tell a drawn picture from an empty area, and it is
+    only as good as its threshold: run 52441205867's failed viewer measured 41 colours
+    where the drawn one measured 442, and the threshold was 40, so a screen showing
+    nothing passed by a single colour.
+    """
+    width, height, _, _ = img
+    seen = set()
+    for y in range(max(0, int(y0)), min(height, int(y1)), step):
+        for x in range(max(0, int(x0)), min(width, int(x1)), step):
+            r, g, b = pixel(img, x, y)
+            seen.add((r >> 3, g >> 3, b >> 3))
+    return len(seen)
+
+
 def near(a, b, tolerance=12):
     return all(abs(x - y) <= tolerance for x, y in zip(a, b))
 
@@ -193,6 +210,22 @@ def selftest():
             print(f"  at ({x},{y}) wanted {want} and read {got}")
         print("  nothing this run captures can be used for a colour claim until this is fixed")
         return 1
+    # And the variety counter, on pictures whose answer is known: a flat screen and a
+    # gradient. The viewer's drawn check is this counter with a threshold, so the counter
+    # has to separate the two cases before any frame is measured with it.
+    flat_path = os.path.join(tempfile.mkdtemp(), "flat.png")
+    open(flat_path, "wb").write(build_png(300, 300, [(0, [(18, 18, 20)] * 300) for _ in range(300)], colour=2))
+    flat_n = colours_in(read_png(flat_path), 0, 0, 300, 300)
+    grad_path = os.path.join(tempfile.mkdtemp(), "gradient.png")
+    grad_rows = [(0, [(x % 256, y % 256, 140) for x in range(300)]) for y in range(300)]
+    open(grad_path, "wb").write(build_png(300, 300, grad_rows, colour=2))
+    grad_n = colours_in(read_png(grad_path), 0, 0, 300, 300)
+    if flat_n > 5 or grad_n < 200:
+        print(f"FRAME DECODER FAILED: the variety counter read {flat_n} colours from a flat "
+              f"picture and {grad_n} from a gradient, so it cannot tell them apart")
+        return 1
+    print(f"FRAME VARIETY OK: a flat picture counts {flat_n} colours and a gradient {grad_n}, "
+          f"and the viewer's drawn check asks for 200")
     print(f"FRAME DECODER OK: {len(rows) * 4 + 2} known pixel(s) read back exactly "
           f"across filter types 0-4 and RGBA")
     return 0
@@ -230,6 +263,21 @@ def main(argv):
         if ok:
             print(f"FRAME BARS OK {path}: both bands are the screen's colour {screen}")
         return 0 if ok else 1
+    if mode == "variety-frac":
+        if len(argv) < 8:
+            print("usage: android-frame-check.py variety-frac <png> <x0> <y0> <x1> <y1> <min-colours> (fractions of width/height)", file=sys.stderr)
+            return 2
+        path = argv[2]
+        fx0, fy0, fx1, fy1 = (float(v) for v in argv[3:7])
+        want = int(argv[7])
+        img = read_png(path)
+        width, height, _, _ = img
+        seen = colours_in(img, width * fx0, height * fy0, width * fx1, height * fy1)
+        if seen < want:
+            print(f"FRAME VARIETY FAIL {path}: {seen} colours in the region, expected at least {want}")
+            return 1
+        print(f"FRAME VARIETY OK {path}: {seen} colours in the region")
+        return 0
     if mode == "variety":
         if len(argv) < 8:
             print("usage: android-frame-check.py variety <png> <x0> <y0> <x1> <y1> <min-colours>", file=sys.stderr)
@@ -237,16 +285,11 @@ def main(argv):
         path = argv[2]
         x0, y0, x1, y1, want = (int(v) for v in argv[3:8])
         img = read_png(path)
-        width, height, _, _ = img
-        seen = set()
-        for y in range(max(0, y0), min(height, y1), 6):
-            for x in range(max(0, x0), min(width, x1), 6):
-                r, g, b = pixel(img, x, y)
-                seen.add((r >> 3, g >> 3, b >> 3))
-        if len(seen) < want:
-            print(f"FRAME VARIETY FAIL {path}: {len(seen)} colours in the region, expected at least {want}")
+        seen = colours_in(img, x0, y0, x1, y1)
+        if seen < want:
+            print(f"FRAME VARIETY FAIL {path}: {seen} colours in the region, expected at least {want}")
             return 1
-        print(f"FRAME VARIETY OK {path}: {len(seen)} colours in the region")
+        print(f"FRAME VARIETY OK {path}: {seen} colours in the region")
         return 0
     print(f"unknown mode: {mode}", file=sys.stderr)
     return 2

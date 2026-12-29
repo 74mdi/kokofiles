@@ -399,7 +399,11 @@
     <string name="files_preview_truncated">Showing the first %1$s of %2$s. Download the file to see all of it.</string>
     <string name="files_preview_empty">This file is empty</string>
     <string name="files_preview_failed">Could not open %1$s</string>
-    <string name="files_preview_not_drawn">%1$s could not be drawn. It may not be an image.</string>
+    <string name="files_preview_fetch_failed">%1$s could not be fetched from the server.</string>
+    <string name="files_preview_fetch_failed_status">%1$s could not be fetched from the server (HTTP %2$d).</string>
+    <string name="files_preview_decode_failed">%1$s arrived, but this app could not decode it.</string>
+    <string name="files_preview_not_an_image">%1$s is not an image this app can draw.</string>
+    <string name="files_preview_retry">Try again</string>
     <string name="files_download_as_zip">Download as zip</string>
     <string name="files_share_link">Share link</string>
     <string name="files_create_link">Create link</string>
