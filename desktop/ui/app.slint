@@ -709,52 +709,63 @@ component FilesPage inherits Rectangle {
         // Rust with no control reaching them, and there was no way to trash a selection
         // at all. The web's bar reads "6 SELECTED" on the left and carries Share,
         // "Move to…" and a danger Trash on the right (files.ts:183-206).
-        if (State.selected-count > 0) : Rectangle {
-            height: 44px;
-            border-width: 1px;
-            border-color: Theme.line;
-            border-radius: Theme.radius;
-            background: Theme.surface;
-            HorizontalLayout {
-                padding-left: 12px;
-                padding-right: 6px;
-                spacing: 8px;
-                MonoText {
-                    // The web prints the reason under the bar when the selection is
-                    // folders only (files.ts:177-181). It rides on the count line here so
-                    // the bar keeps its height, and the two disabled buttons stop being a
-                    // control that does nothing without saying why.
-                    text: State.selected-files > 0
-                        ? "\{State.selected-count} SELECTED"
-                        : "\{State.selected-count} SELECTED  ·  A folder has no share link and cannot be moved from here. Trash still works on it.";
-                    font-size: 11px;
-                    vertical-alignment: center;
+        if (State.selected-count > 0) : VerticalLayout {
+            spacing: 4px;
+            Rectangle {
+                height: 44px;
+                border-width: 1px;
+                border-color: Theme.line;
+                border-radius: Theme.radius;
+                background: Theme.surface;
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 6px;
+                    spacing: 8px;
+                    MonoText {
+                        // The count only. The reason moved to its own line under the bar, the
+                        // way the web prints it (files.ts:177-181): inside the row it made the
+                        // bar's minimum width wider than an 800 px window, and Share, Move and
+                        // Trash were pushed off the right edge with no scroll to reach them.
+                        text: "\{State.selected-count} SELECTED";
+                        font-size: 11px;
+                        vertical-alignment: center;
+                    }
+                    Rectangle { horizontal-stretch: 1; background: transparent; }
+                    // A share link points at a file, so a folders-only selection cannot use
+                    // either of these. The web disables them rather than hiding them.
+                    Btn {
+                        horizontal-stretch: 0;
+                        text: "Share";
+                        icon: @image-url("../assets/icons/share.svg");
+                        has-icon: true;
+                        enabled: State.selected-files > 0;
+                        clicked => { Logic.share-selection(); }
+                    }
+                    Btn {
+                        horizontal-stretch: 0;
+                        text: "Move to…";
+                        enabled: State.selected-files > 0;
+                        clicked => { Logic.move-selection(); }
+                    }
+                    Btn {
+                        horizontal-stretch: 0;
+                        text: "Trash";
+                        danger: true;
+                        icon: @image-url("../assets/icons/trash.svg");
+                        has-icon: true;
+                        clicked => { Logic.trash-selection(); }
+                    }
                 }
-                Rectangle { horizontal-stretch: 1; background: transparent; }
-                // A share link points at a file, so a folders-only selection cannot use
-                // either of these. The web disables them rather than hiding them.
-                Btn {
-                    horizontal-stretch: 0;
-                    text: "Share";
-                    icon: @image-url("../assets/icons/share.svg");
-                    has-icon: true;
-                    enabled: State.selected-files > 0;
-                    clicked => { Logic.share-selection(); }
-                }
-                Btn {
-                    horizontal-stretch: 0;
-                    text: "Move to…";
-                    enabled: State.selected-files > 0;
-                    clicked => { Logic.move-selection(); }
-                }
-                Btn {
-                    horizontal-stretch: 0;
-                    text: "Trash";
-                    danger: true;
-                    icon: @image-url("../assets/icons/trash.svg");
-                    has-icon: true;
-                    clicked => { Logic.trash-selection(); }
-                }
+            }
+            // Wrapping, not hidden: the reason is what makes the greyed Zip honest, so it
+            // stays at every width and takes as many lines as it needs.
+            Text {
+                text: State.selected-files > 0
+                    ? "Zip archives the folder you are in, so it is off while rows are ticked."
+                    : "A folder has no share link and cannot be moved from here. Zip archives the folder you are in, so it is off while rows are ticked. Trash still works on it.";
+                wrap: word-wrap;
+                font-size: 11px;
+                color: Theme.muted;
             }
         }
 

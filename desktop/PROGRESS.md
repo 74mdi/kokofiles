@@ -121,3 +121,14 @@ was saved under the desktop's own name, with the desktop's sidecar beside it. Th
 now picks the window whose process is `kfiles-desktop` and refuses when there is none, and
 the rule is to kill or `xdotool windowraise` the occluder first. If a frame looks stale,
 change the page to force a repaint rather than trusting a second capture of the same view.
+
+**A scripted edit can delete what it did not mean to.** While changing two `enabled:` lines in
+`app.slint` a python `split`/join on the line `enabled: !State.file-busy;` was rebuilt from
+the first three pieces only, so everything after the third match - 900 lines of the file -
+was dropped. The edit looked successful: the two intended lines were correct, `git diff
+--stat` was read past, and the loss only surfaced when CI failed the Slint compile. The
+guard belongs in the script, not in the reviewer: count the file's lines before and after,
+and refuse to write when the delta is not the one the edit intends (`-1 +3`, say), plus
+assert the tail you expect is still there. After any scripted edit of a file this size,
+`git diff --stat` must show the same order of magnitude as the change you meant to make; a
+diff that is bigger than the edit is the tell.
