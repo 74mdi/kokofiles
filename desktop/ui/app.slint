@@ -286,16 +286,12 @@ component LoginPage inherits Rectangle {
 
 component FilesPage inherits Rectangle {
     background: Theme.bg;
-    // Typing filters the folder. It used to wait for Enter, which meant a person typed a
-    // word and then had to know to press a key before anything happened; the web does the
-    // same, so both are being changed together. One request per pause, not one per key:
-    // the timer restarts on every keystroke and searches when it runs out. Enter still
-    // searches at once, because that is the habit the box has taught for a year.
-    type-watch := Timer {
-        interval: 250ms;
-        running: false;
-        triggered => { Logic.search(State.query); }
-    }
+    // Typing filters the folder. The box used to sit there until Enter was pressed, so a
+    // person typed a word and nothing happened until they knew to press a key. Every
+    // keystroke now asks for a search, and the client's own 250 ms debounce (app.rs,
+    // on_search) turns a burst of them into one request - which is also what the search
+    // probe counts. Enter still searches at once, because that is the habit the box has
+    // taught for a year.
     // The web takes a drop over the whole content area (web/src/views/files.ts:380) and
     // says so in a dashed box. Here the area is the page, and the box is the page's own
     // border while a drag is over it.
@@ -425,7 +421,7 @@ component FilesPage inherits Rectangle {
                 placeholder: State.win-w <= 640px ? "Search" : "Search this folder";
                 text: State.query;
                 horizontal-stretch: 1;
-                edited(t) => { State.query = t; type-watch.restart(); }
+                edited(t) => { State.query = t; Logic.search(State.query); }
                 accepted => { Logic.search(State.query); }
             }
             if (State.searching) : MonoText {
@@ -505,7 +501,7 @@ component FilesPage inherits Rectangle {
                     placeholder: State.win-w <= 480px ? "Search" : "Search this folder";
                     text: State.query;
                     horizontal-stretch: 1;
-                    edited(t) => { State.query = t; type-watch.restart(); }
+                    edited(t) => { State.query = t; Logic.search(State.query); }
                     accepted => { Logic.search(State.query); }
                 }
                 if (State.searching) : MonoText {
