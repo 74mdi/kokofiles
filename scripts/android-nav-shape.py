@@ -54,10 +54,18 @@ def main():
     def fits(choice):
         xs = [p[0] for p in choice]
         ys = [p[1] for p in choice]
+        # In the site's order, which is the other half of what this app promises: the labels
+        # are DESTINATIONS' order left to right in a bar and top to bottom in a rail.
+        ordered_x = all(a < b for a, b in zip(xs, xs[1:]))
+        ordered_y = all(a < b for a, b in zip(ys, ys[1:]))
         if want == "bar":
-            return min(ys) > height * 0.75 and min(xs) < width * 0.35 and max(xs) > width * 0.65
+            return min(ys) > height * 0.75 and min(xs) < width * 0.35 and max(xs) > width * 0.65 and ordered_x
         if want == "rail":
-            return max(xs) < width * 0.30 and (max(ys) - min(ys)) > height * 0.25
+            # A rail is a column at the left, and the app packs its items at the top: the six
+            # labels sat between y=188 and y=608 of a 2400px window in run 52483929455, and a
+            # rule that demanded they span a quarter of the height called the real rail a
+            # failure. What makes it a rail is one narrow column, in order, top to bottom.
+            return max(xs) < width * 0.30 and (max(xs) - min(xs)) < width * 0.10 and ordered_y
         return False
 
     import itertools

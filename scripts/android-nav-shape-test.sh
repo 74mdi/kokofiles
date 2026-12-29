@@ -36,17 +36,23 @@ cat > "$DIR/rail.xml" <<'XML'
   <node class="android.widget.FrameLayout" bounds="[0,0][1280,800]" package="com.kokofiles.app.debug">
     <node text="Files" bounds="[60,40][200,90]" package="com.kokofiles.app.debug" />
     <node class="android.widget.LinearLayout" bounds="[0,0][180,800]" package="com.kokofiles.app.debug">
-      <node text="Files" bounds="[20,60][160,120]" package="com.kokofiles.app.debug" />
-      <node text="Shares" bounds="[20,180][160,240]" package="com.kokofiles.app.debug" />
-      <node text="Webhooks" bounds="[20,300][160,360]" package="com.kokofiles.app.debug" />
-      <node text="Connect" bounds="[20,420][160,480]" package="com.kokofiles.app.debug" />
-      <node text="Trash" bounds="[20,540][160,600]" package="com.kokofiles.app.debug" />
-      <node text="Settings" bounds="[20,660][160,720]" package="com.kokofiles.app.debug" />
+      <node text="Files" bounds="[20,40][160,100]" package="com.kokofiles.app.debug" />
+      <node text="Shares" bounds="[20,120][160,180]" package="com.kokofiles.app.debug" />
+      <node text="Webhooks" bounds="[20,200][160,260]" package="com.kokofiles.app.debug" />
+      <node text="Connect" bounds="[20,280][160,340]" package="com.kokofiles.app.debug" />
+      <node text="Trash" bounds="[20,360][160,420]" package="com.kokofiles.app.debug" />
+      <node text="Settings" bounds="[20,440][160,500]" package="com.kokofiles.app.debug" />
     </node>
   </node>
 </hierarchy>
 XML
 expect ok "the wide window's rail" "$DIR/rail.xml" rail
+
+# The rail packed at the top, as the app really draws it, and the same column with two
+# destinations swapped: the order is half of what the two bars promise, so a rail out of
+# order is a failure even though every label is present and in a column.
+sed 's/text="Shares" bounds="\[20,120\]\[160,180\]"/text="Shares" bounds="[20,200][160,260]"/; s/text="Webhooks" bounds="\[20,200\]\[160,260\]"/text="Webhooks" bounds="[20,120][160,180]"/' "$DIR/rail.xml" > "$DIR/rail-swapped.xml"
+expect fail "a rail with two destinations swapped" "$DIR/rail-swapped.xml" rail
 expect fail "the wide window's rail" "$DIR/rail.xml" bar
 
 # A phone window: the same six words in a row along the bottom.
