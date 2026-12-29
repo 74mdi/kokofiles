@@ -927,6 +927,42 @@ component FilesPage inherits Rectangle {
             has-action: true;
             acted => { Logic.upload(); }
         }
+        // The page has always taken a dropped file, and nothing on it ever said so: the
+        // only sign was a border while a drag was already over the window, which is no
+        // help to someone who never tried. The web draws this box under the list
+        // (files.ts:348-355) with the folder the drop lands in, and the sentence about a
+        // transfer that continues where the last one stopped. Slint has no dashed border,
+        // so the box is the page's own 1 px rule rather than the web's dashed outline.
+        if (State.load-error == "" && !State.list-loading) : Rectangle {
+            height: drop-hint.preferred-height + 24px;
+            border-width: 1px;
+            border-color: Theme.line;
+            border-radius: Theme.radius;
+            background: transparent;
+            drop-hint := VerticalLayout {
+                x: 12px;
+                y: 12px;
+                width: parent.width - 24px;
+                spacing: 2px;
+                alignment: start;
+                Text {
+                    // At the top level there is no folder to name, and "upload to /" reads
+                    // like a listing of one slash.
+                    text: State.path == "/" ? "Drop files to upload here" : "Drop files to upload to " + State.path;
+                    font-family: Theme.font-ui;
+                    font-size: 13px;
+                    color: Theme.fg;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: "If the connection drops, drop the same file here again. It continues from the last chunk the server kept.";
+                    font-family: Theme.font-ui;
+                    font-size: 12px;
+                    color: Theme.muted;
+                    wrap: word-wrap;
+                }
+            }
+        }
     }
 
     // Drawn last, so the menu sits over the table rather than under it.
