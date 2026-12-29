@@ -434,7 +434,18 @@ back_to_list() {
       # of this check believed it was already on the list and pressed no Back at all (run
       # 52382618485, where the next three steps then looked for rows inside the viewer). What
       # only the list lacks is the viewer's Close and the sheet's Move to trash.
+      # And it has to be the Files list, not any screen that happens to carry a row control:
+      # the Shares screen has "More about this link" on every row and no Close and no Move to
+      # trash, so this check called it the list and pressed nothing. Run 52615415460 then ran
+      # the whole PDF block on the Shares screen, where there is no search box. What the Files
+      # list has and the Shares screen does not is its own search field.
+      # Not the search field: in a healthy run's ui-back.xml the list is scrolled and the field
+      # is not in the dump at all (runs 52554082851 and 52604115173 both returned 0 for it), so
+      # requiring it made this refuse a screen it was already on. What separates the Files list
+      # from the Shares screen, which is the one other screen with a row control, is that the
+      # Shares rows are "More about this link".
       if grep -q 'content-desc="More about ' "$OUT/ui-back.xml" \
+        && ! grep -q 'content-desc="More about this link"' "$OUT/ui-back.xml" \
         && ! grep -q 'content-desc="Close"' "$OUT/ui-back.xml" \
         && ! grep -q 'Move to trash' "$OUT/ui-back.xml"; then
         return 0
@@ -1036,6 +1047,59 @@ select_bar_shot() {
 # A sheet, a dialog or a folder's own screen can be over the bar, and then the tab's
 # label is simply not in the dump: trove-shares failed twice with "could not tap Shares"
 # for that reason. Back closes the sheet; it is only pressed when the bar is missing.
+# Narrow the Files list to one file by typing its name into the app's own search box, so a
+# step does not depend on where the row sits. Three red runs came from setup that reached a
+# fixture by scrolling to it: the fixture moved, the list grew, and the step broke.
+FILTER_WHY=""
+filter_to() {
+  local want=$1 try
+  FILTER_WHY=""
+  # On Files, explicitly: the step that came before this one left the app wherever it left it,
+  # and finding the screen by habit is the same defect as finding a row by habit (run
+  # 52530961126 read the Settings screen here).
+  #
+  # Three tries, and the reason is run 52615415460: a tap on the Files label that lands while
+  # the app is mid-transition leaves it where it was, and this step trusted that the tap had
+  # worked. It then blamed a missing search box for what was a missing screen, and the whole
+  # PDF block ran against the Shares screen. Each try now says which screen it was actually
+  # looking at, so the next failure cannot read as the same sentence either way.
+  for try in 1 2 3; do
+    ensure_nav_bar
+    tap_label "Files" >/dev/null 2>&1 || true
+    sleep 2
+    scroll_to_top
+    sleep 1
+    if tap_label "Search this folder"; then
+      sleep 1
+      adb shell input text "$want"
+      sleep 2
+      return 0
+    fi
+    adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+    adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-filter.xml" || true
+    FILTER_WHY="no search box for $want after $try try/tries; the screen was: $(bash scripts/android-dump-is-app.sh --screen "$OUT/ui-filter.xml" 2>/dev/null)"
+    press_back "filter"
+    sleep 1
+  done
+  echo "filter: $FILTER_WHY"
+  return 1
+}
+
+# And back to the whole folder, so the next step sees the list it expects.
+clear_filter() {
+  local n=${#1} i
+  if ! tap_label "$1"; then
+    return 0
+  fi
+  sleep 1
+  adb shell input keyevent KEYCODE_MOVE_END >/dev/null 2>&1 || true
+  for ((i = 0; i < n; i++)); do
+    adb shell input keyevent 67 >/dev/null 2>&1 || true
+  done
+  sleep 2
+}
+
 ensure_nav_bar() {
   local i
   # Back is not a way back into the app: at the launcher it does nothing. A run that had
