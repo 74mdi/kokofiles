@@ -10133,6 +10133,13 @@ fn resolve_folder(api: &Api, from: &str, typed: &str) -> Result<String, String> 
     })
 }
 
+// #rrggbb, the only shape the settings endpoint keeps. Anything else it stores as an empty
+// accent, which is how a typo used to erase the colour that was set.
+fn is_hex_colour(value: &str) -> bool {
+    let v = value.trim();
+    v.len() == 7 && v.starts_with('#') && v[1..].chars().all(|c| c.is_ascii_hexdigit())
+}
+
 fn refuse(ui: &AppWindow, key: &str, why: &str) {
     let state = ui.global::<State>();
     let mut fields: Vec<crate::FormField> = state.get_fields().iter().collect();
@@ -10859,6 +10866,21 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
     if kind == crate::SheetKind::NewFolder && name.contains('/') {
         refuse(ui, "name", "A folder name cannot contain a slash.");
         return;
+    }
+    // A colour is only saved when it is one. The server stores an empty accent for anything
+    // that is not #rrggbb, so typing "zzz" used to clear the accent a person had and answer
+    // "Accent saved": a value they never chose, gone without a word. The sheet stays open
+    // and the sentence lands under the field, the way the name sheets answer.
+    if kind == crate::SheetKind::Accent {
+        let typed = name.trim();
+        if typed.is_empty() {
+            refuse(ui, "name", "Fill this in first.");
+            return;
+        }
+        if !is_hex_colour(typed) {
+            refuse(ui, "name", "A hex value looks like #18181b.");
+            return;
+        }
     }
     // The first field is what the sheet is about (the same rule the panel used to apply by
     // disabling its button). It is checked here so the press is answered: the sheet stays
@@ -12429,10 +12451,19 @@ fn wire_rest(ui: &AppWindow, ctx: &Arc<Ctx>) {
         let ui = ui.clone_strong();
         logic.on_set_accent(move || {
             let current = ui.global::<State>().get_accent().to_string();
-            let value = if current.is_empty() {
-                "#18181b".to_string()
-            } else {
-                current
+            // The field starts empty when no accent is set. It used to start at #18181b, so
+            // opening the sheet to look and pressing Save gave a person an accent they had
+            // never chosen: looking turned into committing. The placeholder carries the
+            // colour actually in effect (the design's own accent) instead, so an empty field
+            // still says what the page is drawing.
+            let in_effect = {
+                let drawn = ui.global::<crate::Theme>().get_accent().color();
+                format!(
+                    "#{:02x}{:02x}{:02x}",
+                    drawn.red(),
+                    drawn.green(),
+                    drawn.blue()
+                )
             };
             open_form(
                 &ui,
@@ -12441,7 +12472,7 @@ fn wire_rest(ui: &AppWindow, ctx: &Arc<Ctx>) {
                 "A hex value, used only for selection, focus and active indicators.",
                 "Save",
                 false,
-                vec![form_field("name", "HEX", &value, "#18181b", "text", &[])],
+                vec![form_field("name", "HEX", &current, &in_effect, "text", &[])],
             );
         });
     }
