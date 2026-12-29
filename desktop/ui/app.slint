@@ -35,23 +35,32 @@ component RailLink inherits Rectangle {
     border-radius: Theme.radius;
     background: root.current || touch.has-hover ? Theme.surface2 : transparent;
     animate background { duration: Theme.fast(); }
-    if (Theme.compact-rail) : VerticalLayout {
-        padding-top: 5px;
-        padding-bottom: 4px;
-        spacing: 2px;
-        // Centred on the rail's own width, so the word sits under the middle of its
-        // icon instead of hanging off to one side of it.
-        alignment: center;
-        RowIcon { source: root.icon; size: 16px; column: 16px; tint: root.current ? Theme.fg : Theme.muted; }
+    if (Theme.compact-rail) : Rectangle {
+        // Placed, not laid out. Two attempts at centring through a layout's `alignment`
+        // changed nothing: both frames came back pixel-identical to the uncentred one, so
+        // the icon and the word still sat at the item's left edge with a 14 px spread
+        // between captions. Each child now takes its own centre line from the item's
+        // width, which is arithmetic the probe can check instead of a layout rule.
+        RowIcon {
+            x: (root.width - self.width) / 2;
+            y: 6px;
+            // Stated, because a positioned child with no height takes the item's whole
+            // height: the icon centred itself in all 48 px and the caption landed on top
+            // of it.
+            height: 16px;
+            source: root.icon;
+            size: 16px;
+            column: 16px;
+            tint: root.current ? Theme.fg : Theme.muted;
+        }
         Text {
+            x: (root.width - self.width) / 2;
+            y: 26px;
             text: root.short-text;
             font-family: Theme.font-ui;
             font-size: 9px;
             font-weight: root.current ? 500 : 400;
             color: root.current ? Theme.fg : Theme.muted;
-            // Its own width, not the layout's: a Text given the whole width centres its
-            // glyphs in that width, which put every caption a few pixels left of the
-            // icon above it. Sized to the word, the layout's own centring lines the two up.
         }
     }
     if (!Theme.compact-rail) : HorizontalLayout {
