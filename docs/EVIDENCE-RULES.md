@@ -25,6 +25,19 @@ in the viewer's own dump, and a Back guard believed it was already on the list a
 Back at all (52382618485). What a screen *lacks* is as good a marker as what it has: the
 list is the screen with rows, no `Close`, and no `Move to trash`. Assert both directions.
 
+**A frame proves what is drawn, not that it responds.** The desktop client's "Raw error" label
+in the Webhooks log was drawn exactly where it belonged, in the right font, under the right
+row - and clicking it closed the sheet instead of opening the error, because a bare Text
+beside a bare TouchArea left the touch area with no width and the press fell through to the
+sheet's scrim. No picture could have caught it: the defect was invisible by construction. So
+click every control you photograph and assert the result the click was supposed to produce.
+A control that looks right and does nothing is worse than one that looks wrong, because a
+reviewer signs it off. Its companion from the same batch: a row that grew to hold the
+disclosure printed its line through the next row's title, and that one the frame caught at a
+glance. A frame catches what is drawn wrong; a click catches what is drawn right and does not
+work, and neither alone is enough. On the phone side the same shape appears as a press that
+lands on the wrong element, which is exactly what the Back findings were.
+
 **A check that cannot fail is not a check, and neither is one a good frame cannot pass.** A
 run reported `checked=0`, `not-in-front=51` and then `TEST GATE PASSED` with thirty captures
 "verified" (52319668603): it could not have failed. Its mirror: `trove-files-grid` was kept
@@ -51,6 +64,14 @@ monochrome app as having a blue accent. Our frame checks read PNGs with a hand-w
 decoder, the same class of code. `android-frame-check.py selftest` builds pictures with known
 values through every filter type, decodes them with the same code, and refuses on a mismatch.
 Structure, text and geometry survive that bug; colour does not.
+
+**A clone that fails fsck is not a clone to push from.** The whole method here is "the tree
+the run measured is the tree that shipped", and a corrupt object breaks that chain quietly, in
+the direction of looking fine: on 2026-12-29 a working clone carried two bad objects, the
+rebase and push failed, and the fix was a fresh clone whose trees verified identical to the
+run's. Run `git fsck --full` before trusting a working tree, and when it reports anything,
+throw the clone away rather than repairing it. A clone costs a minute; a commit nobody can
+reproduce costs the record.
 
 **Every frame the run promises is asserted by name.** A step that silently does nothing
 shrinks the evidence while every counter stays at zero: 52329588824 came back green with two
