@@ -795,18 +795,25 @@ impl Api {
         Ok(self.json::<Resp>("/api/webhooks/endpoints")?.endpoints)
     }
 
-    pub fn create_endpoint(&self, name: &str, url: &str) -> Result<Endpoint> {
+    /// The endpoint and its signing secret. Like a token's secret this is the only time the
+    /// server sends it - GET /api/webhooks/endpoints never returns it (webhooks.ts:274) - so a
+    /// client that drops it has made an endpoint nobody can verify a delivery from.
+    pub fn create_endpoint(
+        &self,
+        name: &str,
+        url: &str,
+        events: &[String],
+    ) -> Result<(Endpoint, String)> {
         #[derive(Deserialize)]
         struct Resp {
             endpoint: Endpoint,
-            #[allow(dead_code)]
             secret: String,
         }
-        Ok(self.json_post::<Resp>(
+        let resp: Resp = self.json_post(
             "/api/webhooks/endpoints",
-            &serde_json::json!({ "name": name, "url": url, "events": ["file.uploaded", "file.deleted", "share.created"] }),
-        )?
-        .endpoint)
+            &serde_json::json!({ "name": name, "url": url, "events": events }),
+        )?;
+        Ok((resp.endpoint, resp.secret))
     }
 
     pub fn delete_endpoint(&self, id: &str) -> Result<()> {

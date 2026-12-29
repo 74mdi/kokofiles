@@ -10958,6 +10958,74 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
         return;
     }
 
+    // An endpoint's signing secret is sent once and never again: GET
+    // /api/webhooks/endpoints does not return it, so an endpoint created here with the
+    // sheet closed is one nobody can verify a delivery from. This arm keeps the sheet open
+    // while the request is out and then shows the secret where the form was, the way a new
+    // token does and the way the web does (webhooks.ts:272-282).
+    if kind == crate::SheetKind::EndpointNew {
+        if state.get_sheet_checking() {
+            return;
+        }
+        state.set_sheet_checking(true);
+        let maker = api.clone();
+        let after = ctx.clone();
+        let endpoint_name = if name.trim().is_empty() {
+            "endpoint".to_string()
+        } else {
+            name.clone()
+        };
+        let endpoint_url = field_value(ui, "url");
+        // The events this endpoint is subscribed to. The web's sheet asks, defaulting to
+        // "*" (webhooks.ts:257); this one asked nothing and sent three, so the other three
+        // the server knows about could not be chosen from here at all.
+        let events: Vec<String> = {
+            let typed = field_value(ui, "events");
+            let picked: Vec<String> = typed
+                .split(',')
+                .map(|one| one.trim().to_string())
+                .filter(|one| !one.is_empty())
+                .collect();
+            if picked.is_empty() {
+                vec!["*".to_string()]
+            } else {
+                picked
+            }
+        };
+        spawn(
+            ui,
+            move || maker.create_endpoint(&endpoint_name, &endpoint_url, &events),
+            move |ui, result| {
+                ui.global::<State>().set_sheet_checking(false);
+                match result {
+                    Ok((_endpoint, secret)) => {
+                        // The secret, and the web's own snippet for checking a delivery
+                        // against it, so the two clients say the same thing.
+                        let body = format!(
+                            "{secret}\n\n// node\nimport {{ createHmac, timingSafeEqual }} from \"node:crypto\";\nconst expected = \"v1,\" + createHmac(\"sha256\", Buffer.from(secret.slice(6), \"base64\"))\n  .update(id + \".\" + ts + \".\" + rawBody).digest(\"base64\");\ntimingSafeEqual(Buffer.from(expected), Buffer.from(signature));"
+                        );
+                        ui.global::<State>().set_token_curl(body.into());
+                        open_form(
+                            ui,
+                            crate::SheetKind::EndpointMade,
+                            "Endpoint added",
+                            "Verify deliveries with this secret. It cannot be shown again.",
+                            "Done",
+                            false,
+                            Vec::new(),
+                        );
+                        load_view(ui, &after);
+                    }
+                    // The URL is what the server refuses (a private address, a scheme it
+                    // will not deliver to), so the refusal belongs under that field with
+                    // the server's own words, not in a toast over a closed sheet.
+                    Err(err) => refuse(ui, "url", &human_detail(&err)),
+                }
+            },
+        );
+        return;
+    }
+
     if kind == crate::SheetKind::Move {
         // The move sheet stays open while the destination is checked, so a second press
         // arrived while the first was still out and moved the selection twice - counted
@@ -11037,10 +11105,6 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
         }),
         // Tokens never come through here: the secret is sent once and never again, so the
         // create path opens its own sheet with the curl in it. See the TokenNew arm above.
-        crate::SheetKind::EndpointNew => Box::new(move || {
-            api.create_endpoint(&name, &url)?;
-            Ok("Endpoint created".to_string())
-        }),
         crate::SheetKind::Accent => Box::new(move || {
             api.save_settings(&serde_json::json!({ "accent": name }))?;
             Ok("Accent saved".to_string())
@@ -11987,7 +12051,9 @@ fn wire_actions(ui: &AppWindow, ctx: &Arc<Ctx>) {
                 &ui,
                 crate::SheetKind::EndpointNew,
                 "New outbound endpoint",
-                "Signed events are POSTed to this URL.",
+                // The six events the server knows, named here because there is nowhere else
+                // in the desktop that says which ones exist: the field below takes them.
+                "Signed events are POSTed to this URL. Events: file.uploaded, file.downloaded, file.deleted, share.created, upload.failed, backup.completed.",
                 "Create",
                 false,
                 vec![
@@ -11997,6 +12063,15 @@ fn wire_actions(ui: &AppWindow, ctx: &Arc<Ctx>) {
                         "URL",
                         "https://",
                         "https://example.com/hook",
+                        "text",
+                        &[]),
+                    // The web's field, defaulting to every event the way its "*" does
+                    // (webhooks.ts:257). Empty means all of them, not none.
+                    form_field(
+                        "events",
+                        "EVENTS (* OR COMMA SEPARATED)",
+                        "*",
+                        "*",
                         "text",
                         &[],
                     ),

@@ -33,6 +33,9 @@ export enum SheetKind {
     // The sheet a new token opens: its secret is shown once, so the curl carrying it is
     // the whole body and there is nothing to edit.
     token-made,
+    // The sheet a new endpoint opens, for the same reason: its signing secret is sent once
+    // and GET never returns it, so the body is the secret and there is nothing to edit.
+    endpoint-made,
     endpoint-new,
     accent,
 }
