@@ -12423,7 +12423,7 @@ pub fn upload_once(server: &str, local: &std::path::Path, remote: &str) -> Resul
 
 #[cfg(test)]
 mod layout_tests {
-    use super::{column_problems, rect_problems, Rect};
+    use super::{column_problems, open_url, rect_problems, Rect};
 
     /// tick, visible, view, name, x, y, w, h.
     fn r(name: &str, x: f32, y: f32, w: f32, h: f32) -> Rect {
