@@ -103,11 +103,108 @@ def near(a, b, tolerance=12):
     return all(abs(x - y) <= tolerance for x, y in zip(a, b))
 
 
+
+def build_png(width, height, rows, colour=2):
+    """A PNG built here, with the values this test already knows.
+
+    Each row is (filter_type, pixels). Encoding is the inverse of what read_png does, so a
+    decoder that gets a filter or a channel order wrong comes back with different numbers.
+    """
+    channels = {0: 1, 2: 3, 4: 2, 6: 4}[colour]
+    raw = bytearray()
+    prev = bytearray(width * channels)
+    for f, pixels in rows:
+        line = bytearray()
+        for p in pixels:
+            line += bytes(p if isinstance(p, (bytes, bytearray)) else p)
+        enc = bytearray(len(line))
+        for i in range(len(line)):
+            a = line[i - channels] if i >= channels else 0
+            b = prev[i]
+            c = prev[i - channels] if i >= channels else 0
+            if f == 0:
+                pred = 0
+            elif f == 1:
+                pred = a
+            elif f == 2:
+                pred = b
+            elif f == 3:
+                pred = (a + b) >> 1
+            else:
+                pa, pb, pc = abs(b - c), abs(a - c), abs(a + b - 2 * c)
+                pred = a if (pa <= pb and pa <= pc) else (b if pb <= pc else c)
+            enc[i] = (line[i] - pred) & 0xFF
+        raw.append(f)
+        raw += enc
+        prev = line
+
+    def chunk(tag, data):
+        return (struct.pack(">I", len(data)) + tag + data
+                + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF))
+
+    return (b"\x89PNG\r\n\x1a\n"
+            + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, colour, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(bytes(raw), 9))
+            + chunk(b"IEND", b""))
+
+
+def selftest():
+    """Decode pictures whose values are known, before trusting a single frame.
+
+    The desktop client read its pixels big-endian where the format said LSBFirst and spent
+    weeks describing a monochrome app as having a blue accent: every frame was shifted and
+    nothing said so. The same failure here would show up as a band that matches when it does
+    not, or a viewer that looks drawn when it is flat. So: build a picture with known values
+    through every filter type this decoder claims, read it back with the same code the frames
+    go through, and refuse to continue when a value is not the value that went in.
+    """
+    import os, tempfile
+    known = [(255, 0, 0), (0, 255, 0), (0, 0, 255), (10, 200, 30)]
+    rows = [
+        (0, known),
+        (1, [(200, 50, 25), (1, 2, 3), (250, 251, 252), (7, 8, 9)]),
+        (2, [(9, 9, 9), (10, 10, 10), (11, 11, 11), (12, 12, 12)]),
+        (3, [(1, 2, 3), (4, 5, 6), (7, 8, 9), (10, 11, 12)]),
+        (4, [(30, 40, 50), (60, 70, 80), (90, 100, 110), (120, 130, 140)]),
+    ]
+    path = os.path.join(tempfile.mkdtemp(), "known-rgb.png")
+    open(path, "wb").write(build_png(4, len(rows), rows, colour=2))
+    img = read_png(path)
+    bad = []
+    for y, (_, pixels) in enumerate(rows):
+        for x, want in enumerate(pixels):
+            got = pixel(img, x, y)
+            if tuple(want) != tuple(got):
+                bad.append((y, x, tuple(want), tuple(got)))
+
+    # Alpha must never be read as a colour: four channels, a value in each, and the first
+    # three are the ones that come back.
+    path2 = os.path.join(tempfile.mkdtemp(), "known-rgba.png")
+    open(path2, "wb").write(build_png(2, 1, [(0, [(200, 50, 25, 128), (10, 20, 30, 255)])], colour=6))
+    img2 = read_png(path2)
+    for x, want in enumerate([(200, 50, 25), (10, 20, 30)]):
+        got = pixel(img2, x, 0)
+        if tuple(want) != tuple(got):
+            bad.append((0, x, tuple(want), tuple(got)))
+
+    if bad:
+        print("FRAME DECODER FAILED: a known picture did not come back as itself")
+        for y, x, want, got in bad[:6]:
+            print(f"  at ({x},{y}) wanted {want} and read {got}")
+        print("  nothing this run captures can be used for a colour claim until this is fixed")
+        return 1
+    print(f"FRAME DECODER OK: {len(rows) * 4 + 2} known pixel(s) read back exactly "
+          f"across filter types 0-4 and RGBA")
+    return 0
+
+
 def main(argv):
     if len(argv) < 2:
         print(__doc__)
         return 2
     mode = argv[1]
+    if mode == "selftest":
+        return selftest()
     if mode == "bars":
         if len(argv) < 3:
             print("usage: android-frame-check.py bars <png> [band-fraction, default 0.08]", file=sys.stderr)

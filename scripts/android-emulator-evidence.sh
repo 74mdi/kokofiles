@@ -29,6 +29,16 @@ if ! command -v ffmpeg >/dev/null 2>&1; then
   exit 1
 fi
 
+# The frames are read with a hand-written PNG decoder in scripts/android-frame-check.py, and a
+# decoder that gets a channel or a filter wrong shifts every picture it reports on: the desktop
+# client spent weeks describing a monochrome app as having a blue accent for exactly this. The
+# selftest builds pictures whose values are known and reads them back through the same code, so
+# a run that cannot decode honestly stops here instead of producing frames nobody can vouch for.
+if ! python3 scripts/android-frame-check.py selftest; then
+  echo "FRAME DECODER FAILED: this run cannot vouch for the colour in its own frames, stopping before any capture"
+  exit 1
+fi
+
 seed_server() {
 # a little content, so the app's screens show files and folders
 COOKIE=$(curl -s -i -X POST -H 'content-type: application/json' -d '{"password":"benchpass"}' \
@@ -1371,6 +1381,17 @@ else
 fi
 resume_test || true
 
+# What the device list says a device is, from the list itself rather than from the app's
+# screen: the app's own pairing made a row, and a claim that sends no platform makes another.
+# The server used to fill that field with "android" for every claim that said nothing, which
+# is why every device read Android whatever it was.
+PAIR_PROBE_COOKIE=$(curl -s -i -X POST -H 'content-type: application/json' -d '{"password":"benchpass"}' \
+  http://127.0.0.1:8787/api/auth/login | awk 'tolower($1)=="set-cookie:"{print $2}' | cut -d';' -f1)
+PAIR_FAIL=0
+if ! python3 scripts/android-pair-probe.py http://127.0.0.1:8787 "$PAIR_PROBE_COOKIE"; then
+  PAIR_FAIL=1
+fi
+
 shoot_tabs ""
 
 # The web client's phone layout is 360 dp wide and every app frame so far is 411 dp: 1080 px
@@ -1844,6 +1865,10 @@ fi
 echo "CAPTURES verified=$CAPTURES_OK unverified=${CAPTURES_UNVERIFIED:-none}"
 if [ -n "$CAPTURES_UNVERIFIED" ]; then
   echo "CAPTURES UNVERIFIED: $CAPTURES_UNVERIFIED - the screen each was meant to show was not on screen"
+  STATUS=1
+fi
+if [ "$PAIR_FAIL" != "0" ]; then
+  echo "PAIR PLATFORM FAILED: the device list does not say what each device is, so the platform on a row is not evidence"
   STATUS=1
 fi
 if [ "$SHARE_FAIL" != "0" ]; then
