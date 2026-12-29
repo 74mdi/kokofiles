@@ -79,12 +79,19 @@ export component LogsSheet inherits Rectangle {
                     content-height: rows.preferred-height;
                     rows := VerticalLayout {
                         spacing: 2px;
-                        for row in State.logs : Rectangle {
-                            height: 46px;
+                        for row[index] in State.logs : Rectangle {
+                            // The height follows what the row draws. 46 px is the title
+                            // and the sentence; a row that offers the disclosure adds the
+                            // 16 px line it sits on and its own spacing, which is 66; an
+                            // open row adds the 60 px box the error wraps in. The first
+                            // attempt kept every row at 46 and the "Raw error" line was
+                            // drawn through the next row's title.
+                            height: row.open ? 130px : (row.error != "" && !row.ok ? 66px : 46px);
                             VerticalLayout {
                                 padding-left: 10px;
                                 padding-right: 10px;
-                                alignment: center;
+                                alignment: start;
+                                padding-top: 6px;
                                 spacing: 2px;
                                 Text {
                                     text: row.title;
@@ -94,6 +101,43 @@ export component LogsSheet inherits Rectangle {
                                     overflow: elide;
                                 }
                                 MonoText { text: row.detail; font-size: 11px; color: Theme.muted; overflow: elide; }
+                                // Only a failed delivery with text to show gets the
+                                // disclosure. A row with nothing behind it draws nothing,
+                                // so the toggle is never a control that opens an empty box.
+                                if (row.error != "" && !row.ok) : HorizontalLayout {
+                                    height: 16px;
+                                    // The label needs its own box with a touch area on it.
+                                    // A bare Text beside a bare TouchArea in a layout gave
+                                    // the touch area no width, so a click on the words fell
+                                    // through to the sheet's scrim and closed the sheet
+                                    // instead of opening the error.
+                                    Rectangle {
+                                        width: toggle-label.preferred-width + 8px;
+                                        height: 16px;
+                                        background: transparent;
+                                        toggle-label := Text {
+                                            text: row.open ? "Hide raw error" : "Raw error";
+                                            font-family: Theme.font-mono;
+                                            font-size: 11px;
+                                            color: Theme.muted;
+                                            vertical-alignment: center;
+                                            width: 100%;
+                                        }
+                                        TouchArea { clicked => { Logic.toggle-log-row(index); } }
+                                    }
+                                }
+                                if (row.open) : Rectangle {
+                                    height: 60px;
+                                    clip: true;
+                                    Text {
+                                        text: row.error;
+                                        font-family: Theme.font-mono;
+                                        font-size: 11px;
+                                        color: Theme.muted;
+                                        wrap: word-wrap;
+                                        width: 100%;
+                                    }
+                                }
                             }
                         }
                     }

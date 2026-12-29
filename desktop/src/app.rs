@@ -11385,6 +11385,17 @@ fn wire_more(ui: &AppWindow, ctx: &Arc<Ctx>) {
     }
     {
         let ui = ui.clone_strong();
+        logic.on_toggle_log_row(move |index| {
+            let state = ui.global::<State>();
+            let mut rows: Vec<crate::LogItem> = state.get_logs().iter().collect();
+            if let Some(row) = rows.get_mut(index.max(0) as usize) {
+                row.open = !row.open;
+                state.set_logs(ModelRc::new(VecModel::from(rows)));
+            }
+        });
+    }
+    {
+        let ui = ui.clone_strong();
         let ctx = ctx.clone();
         logic.on_open_link(move |url| {
             let base = ui.global::<State>().get_server().to_string();
@@ -11670,6 +11681,10 @@ fn wire_actions(ui: &AppWindow, ctx: &Arc<Ctx>) {
                                 )
                                 .into(),
                                 ok: hit.status < 400,
+                                // An inbound hit is one request: there is no delivery
+                                // error behind it, so the row has nothing to disclose.
+                                error: "".into(),
+                                open: false,
                             })
                             .collect();
                         let state = ui.global::<State>();
@@ -11791,6 +11806,15 @@ fn wire_actions(ui: &AppWindow, ctx: &Arc<Ctx>) {
                                 )
                                 .into(),
                                 ok: d.last_status.map(|s| s < 400).unwrap_or(false),
+                                // The web offers the raw text only on a delivery that did
+                                // not arrive (webhooks.ts:171-179); the same rule here, and
+                                // the disclosure is closed until a person asks for it.
+                                error: if d.state == "delivered" {
+                                    "".into()
+                                } else {
+                                    d.last_error.clone().unwrap_or_default().into()
+                                },
+                                open: false,
                             })
                             .collect();
                         let state = ui.global::<State>();
