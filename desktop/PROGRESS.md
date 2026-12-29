@@ -146,3 +146,14 @@ centres can be measured: icons at 31.5, captions 31.0 to 32.0, in a 0..62 rail.
 The habit: after a layout fix, compare the new frame's sha256 with the old one. Identical
 bytes mean the change is a no-op, whatever the code says. Then measure the boxes - icon
 centre, caption centre, highlight edges - and only merge when the numbers say one axis.
+
+## Pushing to a URL does not move `origin/main`
+
+`git push https://x-access-token:...@github.com/... main` writes the commit to the server
+and prints the ref update, but it does not move `refs/remotes/origin/main`: that ref is
+moved by a push to the named remote or by a fetch. On 2026-12-29 a `git reset --hard
+origin/main` a few minutes after such a push reset main to the previous release and left
+two local commits off it, because `origin/main` still pointed there. Nothing was lost - the
+tag and the reflog held them - but the order to trust is: push, then `git fetch origin
+main`, then read `origin/main`. After that, `git reset --hard origin/main` means what it
+says.
