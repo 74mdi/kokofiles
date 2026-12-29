@@ -10139,7 +10139,24 @@ fn picker_list(ui: &AppWindow, ctx: &Arc<Ctx>, dir: &std::path::Path) {
     let mut entries: Vec<_> = std::fs::read_dir(dir)
         .map(|rd| rd.filter_map(|e| e.ok()).collect::<Vec<_>>())
         .unwrap_or_default();
-    entries.sort_by_key(|e| !e.path().is_dir());
+    if !ui.global::<State>().get_picker_show_hidden() {
+        // A dot-entry is a configuration directory far more often than a file someone
+        // means to upload, and the listing had no way to leave it out.
+        entries.retain(|entry| !entry.file_name().to_string_lossy().starts_with('.'));
+    }
+    // A directory read hands entries back in whatever order the filesystem keeps them,
+    // so the picker listed a home folder as .bun, .mozilla, .rustup, .local, .config,
+    // Downloads, .vault, .cache - a list nobody can scan. Folders first, the way the
+    // Files table sorts, then names in the order they are read.
+    entries.sort_by(|a, b| {
+        let (a_dir, b_dir) = (a.path().is_dir(), b.path().is_dir());
+        b_dir.cmp(&a_dir).then_with(|| {
+            a.file_name()
+                .to_string_lossy()
+                .to_lowercase()
+                .cmp(&b.file_name().to_string_lossy().to_lowercase())
+        })
+    });
     for entry in entries.into_iter().take(500) {
         let path = entry.path();
         let is_dir = path.is_dir();
@@ -11472,6 +11489,16 @@ fn wire_more(ui: &AppWindow, ctx: &Arc<Ctx>) {
                 let parent = parent.to_path_buf();
                 picker_list(&ui, &ctx, &parent);
             }
+        });
+    }
+    {
+        let ui = ui.clone_strong();
+        let ctx = ctx.clone();
+        logic.on_picker_hidden(move || {
+            let show = !ui.global::<State>().get_picker_show_hidden();
+            ui.global::<State>().set_picker_show_hidden(show);
+            let dir = ctx.picker_dir.lock().expect("state").clone();
+            picker_list(&ui, &ctx, &dir);
         });
     }
     {

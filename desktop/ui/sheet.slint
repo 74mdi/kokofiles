@@ -554,7 +554,34 @@ export component SheetOverlay inherits Rectangle {
                 // The file picker: a directory listing with the same rows as Files.
                 if (State.sheet == SheetKind.picker) : VerticalLayout {
                     spacing: 6px;
-                    MonoText { text: State.picker-path; font-size: 11px; overflow: elide; }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        MonoText { text: State.picker-path; font-size: 11px; overflow: elide; horizontal-stretch: 1; }
+                        // Dot-entries are left out of the listing until this is ticked, and
+                        // the word says which way the switch goes rather than naming a
+                        // state nobody can see.
+                        Rectangle {
+                            height: 22px;
+                            width: 122px;
+                            background: transparent;
+                            TouchArea { mouse-cursor: pointer; clicked => { Logic.picker-hidden(); } }
+                            HorizontalLayout {
+                                spacing: 4px;
+                                Check {
+                                    checked: State.picker-show-hidden;
+                                    label: "Show hidden entries";
+                                    toggled(v) => { Logic.picker-hidden(); }
+                                }
+                                Text {
+                                    text: "Show hidden";
+                                    font-family: Theme.font-ui;
+                                    font-size: 11px;
+                                    color: Theme.muted;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                    }
                     Card {
                         // A whole number of 30 px rows plus the count line under them. The
                         // 320 cap left a part row, and that row's own text was reported as

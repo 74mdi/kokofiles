@@ -348,6 +348,10 @@ export global State {
     in-out property <[PickItem]> picker: [];
     in-out property <string> picker-path: "/";
     in-out property <int> picker-count: 0;
+    // Dot-entries stay out of the picker until they are asked for, the way a desktop
+    // file chooser hides them: a home folder opened as nine system directories before
+    // the first folder anyone wanted.
+    in-out property <bool> picker-show-hidden: false;
     in-out property <string> preview-kind: "none";
     in-out property <image> preview-image;
     in-out property <string> preview-text: "";
@@ -485,6 +489,7 @@ export global Logic {
     callback picker-open(string);
     callback picker-toggle(int);
     callback picker-up();
+    callback picker-hidden();
 }
 
 // Where a control landed, reported by the control itself. The screenshot run drains
