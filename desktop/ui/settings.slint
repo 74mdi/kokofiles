@@ -309,7 +309,14 @@ export component SettingsPage inherits Rectangle {
         // The On disk figure counts what the trash still holds. The web puts a sentence
         // under the card saying so (settings.ts:191); the desktop showed the larger
         // number with nothing to account for it.
-        if (State.storage-trash-note != "") : Subtitle { text: State.storage-trash-note; }
+        if (State.storage-trash-note != "") : Subtitle {
+            text: State.storage-trash-note;
+            // Measured on the first build of this line: it drew the first line of the
+            // sentence and cut the second mid-word, because the element the conditional
+            // generates took one line's height. A wrapped Text knows the height it needs at
+            // the width it is given, so ask for that instead of the one-line default.
+            min-height: self.preferred-height;
+        }
         Rectangle { height: 8px; background: transparent; }
         if (State.load-error == "" && !State.list_loading) : Label { text: "BY TYPE"; }
         if (State.load-error == "") : Card {
