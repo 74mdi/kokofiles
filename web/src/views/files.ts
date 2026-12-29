@@ -108,6 +108,11 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
         return;
       }
       query = asked;
+      // The address keeps saying what is on screen, as it does after Enter, without
+      // re-entering the view: a reload comes back to the same filtered folder, and the
+      // back button is not filled with one entry per letter.
+      const here = `/files${path === "/" ? "" : path}${asked ? `?q=${encodeURIComponent(asked)}` : ""}`;
+      if (location.pathname + location.search !== here) history.replaceState(null, "", here);
       selection.clear();
       renderSelection();
       renderList();
@@ -418,8 +423,10 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
         `Showing the first ${shownItems} of ${allItems} items. Move some into folders to see the rest.`)
     : null;
 
-  // The notice sits above the list: below two thousand rows, nobody reads it.
-  content.append(...[capNotice, pinned, viewState.mode === "list" ? table : grid].filter(Boolean) as Node[]);
+  // The notice sits above the list: below two thousand rows, nobody reads it. Replaced,
+  // not appended: a search redraws this list in place, and appending drew the new rows
+  // under the old ones - two tables, the first of them answering a question nobody asked.
+  content.replaceChildren(...[capNotice, pinned, viewState.mode === "list" ? table : grid].filter(Boolean) as Node[]);
   if (listing.files.length === 0 && listing.folders.length === 0) {
     content.replaceChildren(emptyState(
       query ? "No matches here" : "This folder is empty",
