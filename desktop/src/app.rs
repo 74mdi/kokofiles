@@ -5592,8 +5592,12 @@ fn fixture_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                     std::thread::spawn(move || {
                         let folder = api.new_folder("/", &folder_name).unwrap_or_default();
                         let endpoint = api
-                            .create_endpoint(&endpoint_name, "https://example.invalid/fixture-probe")
-                            .map(|e| e.id)
+                            .create_endpoint(
+                                &endpoint_name,
+                                "https://example.invalid/fixture-probe",
+                                &["*".to_string()],
+                            )
+                            .map(|(e, _secret)| e.id)
                             .unwrap_or_default();
                         // A device is paired the way a phone pairs: ask for a code, then
                         // claim that code with a name of this run's own.
@@ -7739,9 +7743,11 @@ fn press_audit_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                             }
                         }
                     }
-                    if let Ok(endpoint) =
-                        ctx.api.create_endpoint("probe endpoint", "https://example.com/probe")
-                    {
+                    if let Ok((endpoint, _secret)) = ctx.api.create_endpoint(
+                        "probe endpoint",
+                        "https://example.com/probe",
+                        &["*".to_string()],
+                    ) {
                         *made_endpoint.lock().expect("state") = endpoint.id.clone();
                     }
                     *mark.lock().expect("state") = seen();
@@ -11060,7 +11066,6 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
     }
     let password = field_value(ui, "password");
     let expires = field_value(ui, "expires");
-    let url = field_value(ui, "url");
 
     let work: Box<dyn FnOnce() -> Result<String, crate::api::ApiError> + Send> = match kind {
         crate::SheetKind::NewFolder => Box::new(move || {
