@@ -399,6 +399,10 @@ export global Logic {
     callback zip-folder();
     callback open-preview(int);
     callback share-row(int);
+    // The web's share row opens the link in a new tab beside Copy (shares.ts:53-54). This
+    // client could copy a link it would not open, so the one thing a share is for was the
+    // one thing the row would not do.
+    callback open-link(string);
     callback clear-uploads();
     callback upload-paths();
     // A drop from the file manager: the web client accepts one over the whole content
