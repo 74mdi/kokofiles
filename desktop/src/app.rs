@@ -10948,17 +10948,27 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
             Ok("Accent saved".to_string())
         }),
         crate::SheetKind::Confirm => Box::new(move || {
-            match confirm.as_str() {
-                "trash-file" => api.trash_file(&target)?,
+            // Every confirm says what it did. Everything here used to fall through to one
+            // word, "Done", so a person who moved six rows to the trash, revoked a link and
+            // emptied the trash read the same word for all three and could not tell which
+            // had happened. The words are the ones the web client uses for the same actions
+            // (files.ts:564, files.ts:586, shares.ts:60, connect.ts:99).
+            let done: String = match confirm.as_str() {
+                "trash-file" => {
+                    api.trash_file(&target)?;
+                    "Moved to trash".to_string()
+                }
                 "trash-selection" => {
                     let rows = rows_ctx.rows.lock().expect("state").clone();
                     let mut files: Vec<String> = Vec::new();
+                    let mut folders = 0usize;
                     for id in &sel {
                         let Some(row) = rows.iter().find(|r| r.id.as_str() == id.as_str()) else {
                             continue;
                         };
                         if row.is_folder {
                             api.trash_folder(id)?;
+                            folders += 1;
                         } else {
                             files.push(id.clone());
                         }
@@ -10966,13 +10976,44 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
                     if !files.is_empty() {
                         api.batch(&files, "delete", None)?;
                     }
+                    // "2 files and 1 folder", not "3 files": a mixed selection counted as
+                    // files would name rows that are not files.
+                    let mut what = Vec::new();
+                    if !files.is_empty() {
+                        what.push(plural(files.len(), "file"));
+                    }
+                    if folders > 0 {
+                        what.push(plural(folders, "folder"));
+                    }
+                    format!("Moved {} to the trash", what.join(" and "))
                 }
-                "trash-folder" => api.trash_folder(&target)?,
-                "revoke-share" => api.revoke_share(&target)?,
-                "delete-token" => api.delete_token(&target)?,
-                "delete-endpoint" => api.delete_endpoint(&target)?,
-                "revoke-device" => api.revoke_device(&target)?,
-                "purge" => api.purge(&target)?,
+                "trash-folder" => {
+                    api.trash_folder(&target)?;
+                    "Folder moved to trash".to_string()
+                }
+                "revoke-share" => {
+                    api.revoke_share(&target)?;
+                    "Link revoked".to_string()
+                }
+                "delete-token" => {
+                    api.delete_token(&target)?;
+                    "Token deleted".to_string()
+                }
+                "delete-endpoint" => {
+                    api.delete_endpoint(&target)?;
+                    "Endpoint deleted".to_string()
+                }
+                "revoke-device" => {
+                    api.revoke_device(&target)?;
+                    "Device revoked".to_string()
+                }
+                // A plain success says nothing here: the trash page's box is for the
+                // server's reason when it kept something back, and the caller names the
+                // outcome in a toast (see `finish_sheet`).
+                "purge" => {
+                    api.purge(&target)?;
+                    String::new()
+                }
                 "backup-all" => {
                     let bytes = api.download_path("/api/backup/all")?;
                     let note = match write_download("kfiles-backup.zip", &bytes) {
@@ -10987,10 +11028,11 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
                     if let Some(note) = api.empty_trash()? {
                         return Ok(note);
                     }
+                    String::new()
                 }
-                _ => {}
-            }
-            Ok("Done".to_string())
+                _ => "Done".to_string(),
+            };
+            Ok(done)
         }),
         _ => Box::new(|| Ok(String::new())),
     };
@@ -11003,8 +11045,23 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
             // gone in three seconds: the sentence names the file that stayed and what to
             // do about it.
             if action == "empty-trash" || action == "purge" {
-                ui.global::<State>()
-                    .set_trash_notice(message.clone().into());
+                // The red box belongs to the reason it did not empty, in the server's words.
+                // A plain success has no reason to give, so the box comes down and the
+                // outcome is named in a toast, the way the web's trash page does it
+                // (trash.ts:34 for the empty, trash.ts:68 for one item deleted for good).
+                // It used to stay up and read "Done", in the colour of a failure.
+                if message.is_empty() {
+                    ui.global::<State>().set_trash_notice("".into());
+                    let done = if action == "empty-trash" {
+                        "Trash emptied"
+                    } else {
+                        "Deleted"
+                    };
+                    toast(ui, &ctx, done, false);
+                } else {
+                    ui.global::<State>()
+                        .set_trash_notice(message.clone().into());
+                }
             } else if !message.is_empty() {
                 toast(ui, &ctx, &message, false);
             }
