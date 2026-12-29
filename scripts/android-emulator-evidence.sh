@@ -958,8 +958,9 @@ select_bar_shot() {
   fi
 }
 
-# The bar is Files, Shares, Connect, Trash, Settings. Webhooks and Backups are
-# reached from Settings, so the same two functions capture them in both designs.
+# The bar is Files, Shares, Webhooks, Connect, Trash, Settings - the site's own list, in the
+# site's order, which scripts/nav-parity.py checks. Backups is the one screen reached from
+# Settings, so the same two functions capture it in both designs.
 # Every screen the bar carries, in both designs. The set is symmetric on purpose:
 # a beside pair needs the same screen from both designs, and a screen captured in
 # one design only is a hole nobody notices until the comparison.
@@ -1328,10 +1329,10 @@ shoot_settings() {
   sleep 1
   adb exec-out screencap -p > "$OUT/${prefix}settings-storage.png"
   echo "captured ${prefix}settings-storage.png"
-  # The Webhooks row is still in Settings, but the screen is the bar's now, and it is
-  # photographed from the bar by shoot_tabs and text_sweep. Scrolling to the word here
-  # would stop at the bar's own copy of it, which is always on screen, and the capture
-  # would photograph Settings under the Webhooks name.
+  # Webhooks is the bar's now and is photographed from the bar by shoot_tabs and text_sweep.
+  # The Settings row that used to open it is gone, and so is the scroll to the word: with a
+  # bar label carrying it, scrolling would stop at the bar's own copy, which is always on
+  # screen, and the capture would photograph Settings under the Webhooks name.
   # Back through the bar, not the Back key: the app switches tabs rather than
   # stacking them, so Back from a tab leaves the app and every later tap fails.
   tap_label "Settings" || true
