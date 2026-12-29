@@ -516,6 +516,7 @@ fn apply_me(ui: &AppWindow, ctx: &Arc<Ctx>, me: &Me) {
     state.set_scale(me.settings.scale.clone().into());
     state.set_density(me.settings.density.clone().into());
     state.set_motion(me.settings.reduced_motion.clone().into());
+    state.set_auto_clean_days(me.settings.auto_clean_days as i32);
     state.set_accent(me.settings.accent.clone().into());
     state.set_accent_label(if me.settings.accent.is_empty() {
         "design default".into()
@@ -10622,6 +10623,24 @@ fn save_setting(ui: &AppWindow, ctx: &Arc<Ctx>, key: &str, value: String) {
     );
 }
 
+/// The trash retention is a number in the API, so it cannot go through save_setting: that
+/// path sends `{key: value}` with the value as a string, and the server only accepts a
+/// number here. A string would come back 200 with the old value still stored.
+fn save_auto_clean_days(ui: &AppWindow, ctx: &Arc<Ctx>, days: i32) {
+    let api = ctx.api.clone();
+    let ctx = ctx.clone();
+    let state = ui.global::<State>();
+    state.set_auto_clean_days(days);
+    spawn(
+        ui,
+        move || api.save_settings(&serde_json::json!({ "auto_clean_days": days })),
+        move |ui, result| match result {
+            Ok(()) => load_view(ui, &ctx),
+            Err(err) => toast(ui, &ctx, &human_detail(&err), true),
+        },
+    );
+}
+
 fn hours_for(label: &str) -> Option<i64> {
     match label {
         "1 hour" => Some(1),
@@ -12084,6 +12103,19 @@ fn wire_rest(ui: &AppWindow, ctx: &Arc<Ctx>) {
         let ui = ui.clone_strong();
         let ctx = ctx.clone();
         logic.on_set_density(move |value| save_setting(&ui, &ctx, "density", value.to_string()));
+    }
+    {
+        let ui = ui.clone_strong();
+        let ctx = ctx.clone();
+        logic.on_set_auto_clean_days(move |value| {
+            // A string from the segmented control; anything that is not a number is not a
+            // choice this row can produce, so it is ignored rather than sent as zero.
+            if let Ok(days) = value.to_string().parse::<i32>() {
+                if days > 0 {
+                    save_auto_clean_days(&ui, &ctx, days);
+                }
+            }
+        });
     }
     {
         let ui = ui.clone_strong();
