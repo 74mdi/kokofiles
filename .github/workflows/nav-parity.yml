@@ -1,0 +1,33 @@
+name: nav parity
+
+# The two clients' bars have to agree, and a deliberate difference has to be written down
+# with a reason. The app's bar was a hand-written list of five while the site's had six, and
+# the comment explaining the gap asserted something about the site that the site's source
+# contradicted. Nothing compared the lists, so nothing noticed.
+#
+# Its own workflow, because neither web.yml nor android.yml watches both files: a change to
+# one list would otherwise run nothing at all. No build, no dependencies, a few seconds.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["**"]
+    paths:
+      - "web/src/main.ts"
+      - "android/app/src/main/java/com/kokofiles/app/ui/App.kt"
+      - "android/app/src/main/res/values/strings.xml"
+      - "scripts/nav-parity.py"
+      - "scripts/nav-exceptions.json"
+      - ".github/workflows/nav-parity.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  bars-agree:
+    name: the app's bar and the site's bar
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compare the two bars
+        run: python3 scripts/nav-parity.py
