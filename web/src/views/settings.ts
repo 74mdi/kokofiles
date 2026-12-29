@@ -180,6 +180,14 @@ export async function settingsView(outlet: HTMLElement): Promise<void> {
         ? h("p", { class: "kf-subtitle mt-2" },
             `On disk includes ${formatBytes(store.storage.trash_bytes ?? 0)} held by ${countOf(store.storage.trash_files ?? 0, "item")} in the trash, freed when the retention runs out or you empty it.`)
         : null,
+      // The retention itself, where the sentence above already talks about it. The hint
+      // writes the number out rather than leaving it to which button looks pressed, so a
+      // value set through the API (45 days, say) is still on the screen.
+      row("Empty trash after", `A trashed item is removed for good ${store.settings.auto_clean_days} days after it is deleted.`, segmented("Trash retention",
+        [7, 14, 30, 90].map((days) => ({ value: String(days), label: `${days} days` })),
+        String(store.settings.auto_clean_days),
+        (value) => save({ auto_clean_days: Number(value) }, "trash retention"),
+      )),
       statsFailure
         ? h("p", { class: "kf-subtitle mt-2" }, "The breakdown by file type is missing because that read failed.")
         : null,
