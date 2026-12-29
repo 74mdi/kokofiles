@@ -10860,6 +10860,19 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
         refuse(ui, "name", "A folder name cannot contain a slash.");
         return;
     }
+    // The first field is what the sheet is about (the same rule the panel used to apply by
+    // disabling its button). It is checked here so the press is answered: the sheet stays
+    // open, keeps what was typed, and the sentence lands under the field that is empty.
+    {
+        let fields: Vec<crate::FormField> = ui.global::<State>().get_fields().iter().collect();
+        if let Some(first) = fields.first() {
+            if first.kind != "options" && first.value.trim().is_empty() {
+                let key = first.key.to_string();
+                refuse(ui, &key, "Fill this in first.");
+                return;
+            }
+        }
+    }
     // A link to nothing is never sent. Both doors into the share sheet are checked here,
     // before anything leaves the machine: the Shares page's own sheet fills a FILE field,
     // and the row menu's Share link opens the same sheet about the row it was clicked on,

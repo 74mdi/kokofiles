@@ -198,6 +198,11 @@ export component SheetOverlay inherits Rectangle {
     }
 
     panel := Rectangle {
+        // A press inside the panel belongs to the panel. Without this it fell through to
+        // the scrim behind and closed the sheet, which is how a press on a disabled
+        // primary button threw away everything typed above it. Behind the content, so
+        // fields and buttons still get their own presses first.
+        TouchArea { clicked => { } }
         // The body's height is arithmetic we own, not a number a layout hands back. A
         // layout's preferred height follows the height it is given, so every formula built
         // on it inherited the panel's own size and the body could never be taller than its
@@ -681,7 +686,10 @@ export component SheetOverlay inherits Rectangle {
                     text: State.sheet-checking ? "Checking\u{2026}" : State.sheet-primary;
                     primary: !State.sheet-danger;
                     danger: State.sheet-danger;
-                    enabled: !root.primary-empty && !State.sheet-checking;
+                    // Live even when the first field is empty: a press has to answer,
+                    // and the answer is the sentence under that field. A disabled button
+                    // said nothing and, worse, let the press close the sheet.
+                    enabled: !State.sheet-checking;
                     clicked => { Logic.sheet-submit(); }
                 }
             }
