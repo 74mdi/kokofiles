@@ -112,6 +112,12 @@ if [ -n "$FILE_ID" ]; then
 else
   echo "no budget-2026.csv id, Shares will only show its empty state"
 fi
+# One more copy of the real photo, for the retry proof and nothing else: the sweep trashes it
+# while its viewer is open, so the next fetch is a 404, then restores it so the retry after
+# that can succeed. It is named to sort last, because a row added above the two image rows
+# would push one of them out of the frame that has to show both.
+curl -s -b "$COOKIE" -X POST --data-binary "@/tmp/photo-of-the-roof.jpg" \
+  "http://127.0.0.1:8787/api/files/raw?path=/&name=zz-photo-retry.jpg" >/dev/null
 echo "seeded the site's four files, two folders and one share"
 # Why an image row has or has not got a picture, measured rather than guessed: the thumb
 # route, asked with the session cookie the way the app asks with its token, and whether
@@ -120,6 +126,12 @@ PHOTO_ID=$(curl -s -b "$COOKIE" "http://127.0.0.1:8787/api/files?path=/" \
   | python3 -c "import json,sys; d=json.load(sys.stdin); print(next((f['id'] for f in d.get('files', []) if f['name']=='photo-of-the-roof.jpg'), ''))")
 BROKEN_ID=$(curl -s -b "$COOKIE" "http://127.0.0.1:8787/api/files?path=/" \
   | python3 -c "import json,sys; d=json.load(sys.stdin); print(next((f['id'] for f in d.get('files', []) if f['name']=='photo-of-the-roof-broken.jpg'), ''))")
+RETRY_ID=$(curl -s -b "$COOKIE" "http://127.0.0.1:8787/api/files?path=/" \
+  | python3 -c "import json,sys; d=json.load(sys.stdin); print(next((f['id'] for f in d.get('files', []) if f['name']=='zz-photo-retry.jpg'), ''))")
+if [ -z "$RETRY_ID" ]; then
+  echo "SEED FAILED: zz-photo-retry.jpg was not seeded, so the viewer's retry cannot be proven"
+  SEED_FAIL=$((SEED_FAIL + 1))
+fi
 echo "ffmpeg: $(command -v ffmpeg || echo missing)"
 if [ -n "$PHOTO_ID" ]; then
   echo "thumb probe [good image]: $(curl -s -o /tmp/thumb-good -w '%{http_code} %{size_download}B' -b "$COOKIE" "http://127.0.0.1:8787/api/files/$PHOTO_ID/thumb")"
@@ -140,7 +152,7 @@ if [ -n "$SEED_MISSING" ]; then
   echo "SEED FAILED: the server does not have$SEED_MISSING"
   SEED_FAIL=$((SEED_FAIL + 1))
 else
-  echo "seeded and read back seven files, including a zero-byte one and one image that cannot be decoded"
+  echo "seeded and read back seven files, including a zero-byte one and one image that cannot be decoded, plus the copy the retry proof trashes"
 fi
 }
 
@@ -1059,6 +1071,63 @@ shoot_tabs() {
       else
         echo "could not open the image's sheet"
       fi
+      # Try again, proven by making the fetch fail and then letting it succeed: the sweep
+      # trashes the photo while its viewer is open, so the retry's request is a 404 and the
+      # screen has to say the server did not send the file, with the status it got. Then the
+      # file is restored and the retry is pressed again, which must draw the photo. That is
+      # the whole control: it says what failed, and pressing it really fetches again.
+      if [ -z "$prefix" ] && [ -n "$RETRY_ID" ]; then
+        if scroll_until_label "zz-photo-retry.jpg" 8; then
+          sleep 1
+          if tap_desc "More about zz-photo-retry.jpg"; then
+            sleep 2
+            if tap_label "Open"; then
+              sleep 3
+              curl -s -b "$COOKIE" -X DELETE "http://127.0.0.1:8787/api/files/$RETRY_ID" >/dev/null || true
+              sleep 1
+              if tap_label "Try again"; then
+                sleep 3
+                capture "file-image-retry" "zz-photo-retry.jpg"
+                if ! grep -qiF "could not be fetched from the server" "$OUT/ui-file-image-retry.xml" 2>/dev/null; then
+                  echo "IMAGE RETRY FAILED: after the server refused the file the viewer did not say so (file-image-retry.png)"
+                  sed -n 's/.*text="\([^"]*\)".*/  the viewer says: \1/p' "$OUT/ui-file-image-retry.xml" | head -3
+                  IMAGE_FAIL=$((IMAGE_FAIL + 1))
+                fi
+                if ! grep -qiF "404" "$OUT/ui-file-image-retry.xml" 2>/dev/null; then
+                  echo "IMAGE RETRY FAILED: the viewer did not report the status the server gave (file-image-retry.png)"
+                  IMAGE_FAIL=$((IMAGE_FAIL + 1))
+                fi
+                # Now put the file back. The retry is pressed again, and the only honest
+                # outcome is the photo itself: a control that says it will try again and
+                # then does not is a label.
+                curl -s -b "$COOKIE" -X POST "http://127.0.0.1:8787/api/trash/$RETRY_ID/restore" >/dev/null || true
+                sleep 1
+                if tap_label "Try again"; then
+                  sleep 4
+                  capture "file-image-retry-drawn" "zz-photo-retry.jpg"
+                  if grep -qiF "Try again" "$OUT/ui-file-image-retry-drawn.xml" 2>/dev/null; then
+                    echo "IMAGE RETRY FAILED: the retry after the file came back still shows a failure (file-image-retry-drawn.png)"
+                    IMAGE_FAIL=$((IMAGE_FAIL + 1))
+                  fi
+                  frame_check "file-image-retry-drawn drawn" variety-frac "$OUT/file-image-retry-drawn.png" 0.06 0.21 0.94 0.62 200 || true
+                else
+                  sweep_miss "the viewer's retry was gone after the file came back"
+                fi
+              else
+                sweep_miss "the viewer offered no Try again to press"
+              fi
+              back_to_list || sweep_miss "coming back from the retried viewer left the app"
+            else
+              sweep_miss "the retry photo's sheet offered no Open"
+            fi
+          else
+            sweep_miss "could not open the retry photo's sheet"
+          fi
+        else
+          sweep_miss "could not reach zz-photo-retry.jpg in the list"
+        fi
+      fi
+
       # A large text file. The whole file used to be decoded and laid out in one Text and
       # nothing said it was long, which is the gap alpha.21 shipped with; the notice is the
       # promise, so the capture requires it and the run is red without it.
