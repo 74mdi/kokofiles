@@ -552,7 +552,6 @@ pub struct Endpoint {
     pub created_at: i64,
 }
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 /// What an endpoint said to a test ping: the HTTP status it answered with, and whether
 /// that status was a success. Zero status means the request never got an answer.
 pub struct PingOutcome {
@@ -560,6 +559,7 @@ pub struct PingOutcome {
     pub status: i64,
 }
 
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Delivery {
     #[serde(default)]
     pub id: String,
@@ -814,7 +814,10 @@ impl Api {
             code: "decode".into(),
             message: err.to_string(),
         })?;
-        Ok(PingOutcome { ok: resp.ok, status: resp.status })
+        Ok(PingOutcome {
+            ok: resp.ok,
+            status: resp.status,
+        })
     }
 
     pub fn endpoint_log(&self, id: &str) -> Result<Vec<Delivery>> {
