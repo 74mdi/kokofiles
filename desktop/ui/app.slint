@@ -557,16 +557,31 @@ component FilesPage inherits Rectangle {
 
         if (State.cap-notice != "") : MonoText { text: State.cap-notice; font-size: 11px; }
 
+        // A filtered list has to say that it is filtered. The line used to appear only
+        // while the box held something the rows were not fetched for, so the moment a search
+        // landed it disappeared and left a short list with no record of why - the web keeps
+        // the query in its URL and always has one. It names the query, counts what came back
+        // and offers the way out, above the rows it is talking about.
+        if (State.rows.length > 0 && State.applied-query != "") : HorizontalLayout {
+            spacing: 10px;
+            height: 24px;
+            alignment: start;
+            MonoText {
+                text: "Showing \{State.rows.length} " + (State.rows.length == 1 ? "match" : "matches") + " for “" + State.applied-query + "”";
+                font-size: 11px;
+                vertical-alignment: center;
+            }
+            Btn {
+                text: "Clear search";
+                clicked => { State.query = ""; Logic.search(""); }
+            }
+        }
         // The rows on screen were fetched for applied-query. When the box holds something
         // else - a search still out, or one that failed and left the old rows standing -
         // they are not the answer to what is typed, so the page says which question they
         // do answer instead of letting them look like one.
-        if (State.rows.length > 0 && State.applied-query != State.query) : MonoText {
-            // An empty applied query is the whole folder, not a search: "results for “”"
-            // would be nonsense.
-            text: State.applied-query == ""
-                ? "Showing every file in this folder"
-                : "Showing results for “" + State.applied-query + "”";
+        if (State.rows.length > 0 && State.applied-query == "" && State.query != "") : MonoText {
+            text: "Showing every file in this folder";
             font-size: 11px;
         }
 
