@@ -21,20 +21,46 @@ import { Btn, Field, Icon, RowIcon, IconButton, Label, DisplayText, BodyText, Mo
 
 component RailLink inherits Rectangle {
     in property <string> text;
+    // What the compact rail writes under the icon. The web's narrow bar shortens
+    // "Connect phone" to "Connect" for the same reason: the word has to fit.
+    in property <string> short-text;
     in property <image> icon;
     in property <bool> current: false;
     callback clicked;
-    height: Theme.trove ? 38px : 34px;
+    // The compact rail stacks the name under the icon instead of dropping it: an
+    // icon-only rail was this client's own invention, and the web's narrow bar writes
+    // every destination out. It keeps the name at every width the rail is drawn at,
+    // which is what the desktop has and a phone does not.
+    height: Theme.compact-rail ? 48px : (Theme.trove ? 38px : 34px);
     border-radius: Theme.radius;
     background: root.current || touch.has-hover ? Theme.surface2 : transparent;
     animate background { duration: Theme.fast(); }
-    HorizontalLayout {
-        padding-left: Theme.compact-rail ? 0px : 10px;
-        padding-right: Theme.compact-rail ? 0px : 10px;
-        spacing: Theme.compact-rail ? 0px : 10px;
-        alignment: Theme.compact-rail ? center : start;
+    if (Theme.compact-rail) : VerticalLayout {
+        padding-top: 5px;
+        padding-bottom: 4px;
+        spacing: 2px;
+        // Centred on the rail's own width, so the word sits under the middle of its
+        // icon instead of hanging off to one side of it.
+        alignment: center;
         RowIcon { source: root.icon; size: 16px; column: 16px; tint: root.current ? Theme.fg : Theme.muted; }
-        if (!Theme.compact-rail) : Text {
+        Text {
+            text: root.short-text;
+            font-family: Theme.font-ui;
+            font-size: 9px;
+            font-weight: root.current ? 500 : 400;
+            color: root.current ? Theme.fg : Theme.muted;
+            // Its own width, not the layout's: a Text given the whole width centres its
+            // glyphs in that width, which put every caption a few pixels left of the
+            // icon above it. Sized to the word, the layout's own centring lines the two up.
+        }
+    }
+    if (!Theme.compact-rail) : HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 10px;
+        alignment: start;
+        RowIcon { source: root.icon; size: 16px; column: 16px; tint: root.current ? Theme.fg : Theme.muted; }
+        Text {
             text: root.text;
             font-family: Theme.font-ui;
             font-size: 13px;
@@ -68,7 +94,7 @@ component RailLink inherits Rectangle {
 }
 
 component Rail inherits Rectangle {
-    width: Theme.compact-rail ? 56px : Theme.rail-width;
+    width: Theme.compact-rail ? Theme.compact-rail-width : Theme.rail-width;
     background: Theme.bg;
     Rectangle {
         x: parent.width - 1px; y: 0px; width: 1px; height: 100%;
@@ -103,12 +129,12 @@ component Rail inherits Rectangle {
 
         VerticalLayout {
             spacing: 2px;
-            RailLink { text: "Files"; icon: @image-url("../assets/icons/files.svg"); current: State.view == View.files; clicked => { Logic.files-root(); } }
-            RailLink { text: "Shares"; icon: @image-url("../assets/icons/share.svg"); current: State.view == View.shares; clicked => { Logic.navigate(View.shares); } }
-            RailLink { text: "Webhooks"; icon: @image-url("../assets/icons/webhook.svg"); current: State.view == View.webhooks; clicked => { Logic.navigate(View.webhooks); } }
-            RailLink { text: "Connect phone"; icon: @image-url("../assets/icons/phone.svg"); current: State.view == View.connect; clicked => { Logic.navigate(View.connect); } }
-            RailLink { text: "Trash"; icon: @image-url("../assets/icons/trash.svg"); current: State.view == View.trash; clicked => { Logic.navigate(View.trash); } }
-            RailLink { text: "Settings"; icon: @image-url("../assets/icons/settings.svg"); current: State.view == View.settings; clicked => { Logic.navigate(View.settings); } }
+            RailLink { text: "Files"; short-text: "Files"; icon: @image-url("../assets/icons/files.svg"); current: State.view == View.files; clicked => { Logic.files-root(); } }
+            RailLink { text: "Shares"; short-text: "Shares"; icon: @image-url("../assets/icons/share.svg"); current: State.view == View.shares; clicked => { Logic.navigate(View.shares); } }
+            RailLink { text: "Webhooks"; short-text: "Webhooks"; icon: @image-url("../assets/icons/webhook.svg"); current: State.view == View.webhooks; clicked => { Logic.navigate(View.webhooks); } }
+            RailLink { text: "Connect phone"; short-text: "Connect"; icon: @image-url("../assets/icons/phone.svg"); current: State.view == View.connect; clicked => { Logic.navigate(View.connect); } }
+            RailLink { text: "Trash"; short-text: "Trash"; icon: @image-url("../assets/icons/trash.svg"); current: State.view == View.trash; clicked => { Logic.navigate(View.trash); } }
+            RailLink { text: "Settings"; short-text: "Settings"; icon: @image-url("../assets/icons/settings.svg"); current: State.view == View.settings; clicked => { Logic.navigate(View.settings); } }
         }
 
         VerticalLayout {
@@ -269,7 +295,7 @@ component FilesPage inherits Rectangle {
     }
     // The web's grid is `grid-cols-2 sm:grid-cols-3 lg:grid-cols-4`: the breakpoints are
     // on the window and this page starts at the rail's edge.
-    property <length> page-width: State.win-w - (Theme.hidden-rail ? 0px : Theme.compact-rail ? 56px : Theme.rail-width);
+    property <length> page-width: State.win-w - (Theme.hidden-rail ? 0px : Theme.compact-rail ? Theme.compact-rail-width : Theme.rail-width);
     property <int> grid-cols: root.page-width >= 804px ? 4 : root.page-width >= 356px ? 3 : 2;
     // A GridLayout sizes each column to its content, so the cards came out 285, 336 and
     // 342 wide and two of them touched. The width is worked out once instead.
