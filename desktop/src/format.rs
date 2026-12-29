@@ -258,3 +258,76 @@ mod platform_tests {
         assert_ne!(platform_name("ios"), "ios");
     }
 }
+
+/// Why a webhook delivery did not arrive, in a sentence rather than a raw error.
+///
+/// The web says this before it offers the raw text (webhooks.ts:191-201), and the desktop
+/// said neither: a dead delivery read "dead · 3 attempts" with a truncated error string on
+/// the line under it, which tells a bot owner nothing they can act on. The wording is the
+/// web's, word for word, so the two clients say the same thing about the same delivery.
+pub fn delivery_reason(state: &str, last_status: Option<i64>, last_error: Option<&str>) -> String {
+    if let Some(status) = last_status {
+        if status >= 400 {
+            return format!("The target answered HTTP {status}.");
+        }
+    }
+    let raw = last_error.unwrap_or("").to_lowercase();
+    if raw.contains("timed out") || raw.contains("timeout") || raw.contains("aborted") {
+        return "The target did not answer in time.".to_string();
+    }
+    if raw.contains("refused") || raw.contains("econnrefused") {
+        return "The target refused the connection.".to_string();
+    }
+    if raw.contains("enotfound") || raw.contains("getaddrinfo") {
+        return "The target's host name could not be found.".to_string();
+    }
+    if !raw.is_empty() {
+        // The catch-all is the one case the sentence cannot describe, so it carries the
+        // raw text rather than dropping it: a delivery that failed for a reason this
+        // function does not know still tells the person what the target said. Every other
+        // branch above names the fact, and the web keeps the raw text behind a disclosure
+        // on all of them; this is the one row where losing it would lose the only clue.
+        return format!("The target could not be reached ({raw}).");
+    }
+    format!("The delivery {state}.")
+}
+
+#[cfg(test)]
+mod delivery_tests {
+    use super::delivery_reason;
+
+    #[test]
+    fn a_failed_delivery_says_what_happened() {
+        assert_eq!(
+            delivery_reason("dead", Some(500), Some("HTTP 500")),
+            "The target answered HTTP 500."
+        );
+        assert_eq!(
+            delivery_reason("dead", None, Some("operation timed out")),
+            "The target did not answer in time."
+        );
+        assert_eq!(
+            delivery_reason("dead", None, Some("connect ECONNREFUSED 1.2.3.4:443")),
+            "The target refused the connection."
+        );
+        assert_eq!(
+            delivery_reason("dead", None, Some("getaddrinfo ENOTFOUND bot.example")),
+            "The target's host name could not be found."
+        );
+        assert_eq!(
+            delivery_reason("dead", None, Some("something else entirely")),
+            "The target could not be reached (something else entirely)."
+        );
+        // A state with nothing else to say still says the state, the way the web's last
+        // branch does.
+        assert_eq!(
+            delivery_reason("pending", None, None),
+            "The delivery pending."
+        );
+        // A status under 400 is not a failure and must not be dressed as one.
+        assert_eq!(
+            delivery_reason("delivered", Some(204), None),
+            "The delivery delivered."
+        );
+    }
+}
