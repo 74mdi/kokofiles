@@ -159,6 +159,11 @@ export struct LogItem {
     title: string,
     detail: string,
     ok: bool,
+    // The delivery's own error text, shown behind a disclosure on a row that failed. The
+    // web keeps it there (webhooks.ts:175-179): the sentence says what happened, and the
+    // exact words are one click away for the bot owner who needs them.
+    error: string,
+    open: bool,
 }
 
 export global State {
@@ -399,6 +404,8 @@ export global Logic {
     callback zip-folder();
     callback open-preview(int);
     callback share-row(int);
+    // Opens and closes the raw error under one row of the log sheet.
+    callback toggle-log-row(int);
     // The web's share row opens the link in a new tab beside Copy (shares.ts:53-54). This
     // client could copy a link it would not open, so the one thing a share is for was the
     // one thing the row would not do.

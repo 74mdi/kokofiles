@@ -79,12 +79,17 @@ export component LogsSheet inherits Rectangle {
                     content-height: rows.preferred-height;
                     rows := VerticalLayout {
                         spacing: 2px;
-                        for row in State.logs : Rectangle {
-                            height: 46px;
+                        for row[index] in State.logs : Rectangle {
+                            // A row with its raw error open is taller by the box that
+                            // holds it: 46 px is the title and the sentence, and the
+                            // error gets its own 60 px, which is three lines at 11 px
+                            // mono and enough for the server's text in practice.
+                            height: row.open ? 112px : 46px;
                             VerticalLayout {
                                 padding-left: 10px;
                                 padding-right: 10px;
-                                alignment: center;
+                                alignment: start;
+                                padding-top: 6px;
                                 spacing: 2px;
                                 Text {
                                     text: row.title;
@@ -94,6 +99,32 @@ export component LogsSheet inherits Rectangle {
                                     overflow: elide;
                                 }
                                 MonoText { text: row.detail; font-size: 11px; color: Theme.muted; overflow: elide; }
+                                // Only a failed delivery with text to show gets the
+                                // disclosure. A row with nothing behind it draws nothing,
+                                // so the toggle is never a control that opens an empty box.
+                                if (row.error != "" && !row.ok) : HorizontalLayout {
+                                    height: 16px;
+                                    Text {
+                                        text: row.open ? "Hide raw error" : "Raw error";
+                                        font-family: Theme.font-mono;
+                                        font-size: 11px;
+                                        color: Theme.muted;
+                                        vertical-alignment: center;
+                                    }
+                                    TouchArea { clicked => { Logic.toggle-log-row(index); } }
+                                }
+                                if (row.open) : Rectangle {
+                                    height: 60px;
+                                    clip: true;
+                                    Text {
+                                        text: row.error;
+                                        font-family: Theme.font-mono;
+                                        font-size: 11px;
+                                        color: Theme.muted;
+                                        wrap: word-wrap;
+                                        width: 100%;
+                                    }
+                                }
                             }
                         }
                     }
