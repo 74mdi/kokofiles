@@ -10797,6 +10797,37 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
         refuse(ui, "name", "A folder name cannot contain a slash.");
         return;
     }
+    // A link to nothing is never sent. Both doors into the share sheet are checked here,
+    // before anything leaves the machine: the Shares page's own sheet fills a FILE field,
+    // and the row menu's Share link opens the same sheet about the row it was clicked on,
+    // with that row's id as the target and no field at all. Until this existed the row
+    // menu's door read the empty field, missed, and reported the miss as "Couldn't reach
+    // the server" - the network blamed for a value the client had never put in its own
+    // sheet. Now the sheet stays open and says what it is missing instead.
+    let share_target_id: String = if kind == crate::SheetKind::ShareNew {
+        let found = if share_file.is_empty() {
+            let from_row = sheet_target.clone();
+            if from_row.is_empty() {
+                None
+            } else {
+                Some(from_row)
+            }
+        } else {
+            share_files
+                .iter()
+                .find(|(label, _)| label == &share_file)
+                .map(|(_, id)| id.clone())
+        };
+        match found {
+            Some(id) => id,
+            None => {
+                refuse(ui, "file", "Pick a file to share.");
+                return;
+            }
+        }
+    } else {
+        String::new()
+    };
     // A typed destination is checked before anything moves. The sheet used to hand the
     // server whatever had been typed, so a typo closed the sheet as if the move had
     // worked and the files went nowhere. An empty field still means the root, which is
@@ -10940,17 +10971,10 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
         }),
         crate::SheetKind::ShareNew => Box::new(move || {
             let hours = hours_for(&expires);
-            // The file that was chosen in the sheet, not whichever row the page behind it
-            // happened to hold first.
-            let id = share_files
-                .iter()
-                .find(|(label, _)| label == &share_file)
-                .map(|(_, id)| id.clone())
-                .ok_or_else(|| crate::api::ApiError {
-                    status: 0,
-                    code: "gone".into(),
-                    message: "That file is not on the server any more.".into(),
-                })?;
+            // The file this sheet is about, resolved before the closure ran: the sheet
+            // will not submit without one, so nothing here can reach the server with an
+            // empty id and no failure has to be invented for that case.
+            let id = share_target_id.clone();
             let share = api.create_share(&id, hours, &password)?;
             Ok(format!("Link created: /s/{}", share.slug))
         }),
@@ -11338,11 +11362,15 @@ fn wire_more(ui: &AppWindow, ctx: &Arc<Ctx>) {
                     return;
                 };
                 *ctx.sheet_target.lock().expect("state") = row.id.to_string();
+                // The file's name, because this sheet has no file field: without it the
+                // sheet was about an unnamed file and the person could not tell which of
+                // two rows with the same size it would hand out a link to.
+                let about = format!("Share “{}”. Anyone with the link can open it.", row.name);
                 open_form(
                     &ui,
                     crate::SheetKind::ShareNew,
                     "Share link",
-                    "Anyone with the link can open it.",
+                    &about,
                     "Create link",
                     false,
                     vec![
