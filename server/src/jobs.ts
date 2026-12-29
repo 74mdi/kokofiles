@@ -6,6 +6,7 @@ import { zipToFile, type ZipEntry } from "./zip.ts";
 import { existsSync, mkdirSync, readdirSync, statSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { intactBlobPath, type FileRow } from "./http/common.ts";
+import { readSettings } from "./http/settings.ts";
 
 export function startJobs(app: App) {
   const db = app.db;
@@ -40,13 +41,7 @@ export function startJobs(app: App) {
     // below claimed the pass had happened and bought five minutes of not retrying.
 
     // trash auto-clean
-    const days = app.cfg.storage.trash_retention_days;
-    if (days > 0) {
-      const cutoff = t - days * 86400;
-      const old = db.query<FileRow, [number]>("SELECT * FROM files WHERE deleted_at IS NOT NULL AND deleted_at < ?").all(cutoff);
-      for (const f of old) db.query("DELETE FROM files WHERE id = ?").run(f.id);
-      if (old.length) console.log(`[kfiles] trash auto-clean removed ${countOf(old.length, "file")}`);
-    }
+    cleanTrash(app, t);
 
     const removed = collectUnreferencedBlobs(app);
     if (removed) console.log(`[kfiles] blob GC removed ${countOf(removed, "unreferenced blob")}`);
@@ -106,6 +101,24 @@ export function startJobs(app: App) {
   return {
     stop() { stopped = true; clearInterval(timer); },
   };
+}
+
+/** Delete the trashed files that are older than the retention the settings name.
+ *
+ *  The number comes from `readSettings`, which is the same value `/api/trash` reports as
+ *  `retention_days` and the same one both Settings pages show, so the sentence a person
+ *  reads and the sweep that deletes are never two different numbers. The setting falls
+ *  back to the server's `storage.trash_retention_days` config, and a setting that has been
+ *  set wins over it. Exported so the rule can be driven without waiting for the timer.
+ */
+export function cleanTrash(app: App, at: number = now()): number {
+  const days = readSettings(app).auto_clean_days;
+  if (days <= 0) return 0;
+  const cutoff = at - days * 86400;
+  const old = app.db.query<FileRow, [number]>("SELECT * FROM files WHERE deleted_at IS NOT NULL AND deleted_at < ?").all(cutoff);
+  for (const f of old) app.db.query("DELETE FROM files WHERE id = ?").run(f.id);
+  if (old.length) console.log(`[kfiles] trash auto-clean removed ${countOf(old.length, "file")}`);
+  return old.length;
 }
 
 /** Delete stored blobs no file row points at, leaving anything newer than the grace window

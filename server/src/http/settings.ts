@@ -30,7 +30,16 @@ const DEFAULT_SETTINGS: Settings = {
 };
 
 export function readSettings(app: App): Settings {
-  return { ...DEFAULT_SETTINGS, ...getJsonSetting<Partial<Settings>>(app.db, "settings", {}) };
+  // The retention default comes from the server's own config, not from the constant
+  // above: a server started with storage.trash_retention_days = 7 cleaned the trash
+  // after seven days while this endpoint and the trash page both said thirty, because
+  // the setting was stored, documented, and read by nothing. A stored auto_clean_days
+  // still wins over the config, which is the order docs/API.md states.
+  return {
+    ...DEFAULT_SETTINGS,
+    auto_clean_days: app.cfg.storage.trash_retention_days,
+    ...getJsonSetting<Partial<Settings>>(app.db, "settings", {}),
+  };
 }
 
 export function registerSettingsRoutes(app: App): void {

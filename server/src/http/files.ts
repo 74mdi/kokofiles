@@ -5,6 +5,7 @@ import { breadcrumbs, createFolder, ensureFolder, fileJson, folderByPath, folder
 import { errorResponse, jsonResponse, mimeFor, normalisePath, now, safeName } from "../util.ts";
 import { rmSync, existsSync } from "node:fs";
 import { thumbFor } from "../thumbs.ts";
+import { readSettings } from "./settings.ts";
 import { zipStream, type ZipEntry } from "../zip.ts";
 import { isTextMime } from "../util.ts";
 
@@ -308,7 +309,9 @@ export function registerFileRoutes(app: App): void {
     return jsonResponse({
       files: files.map((f) => ({ ...fileJson(f, f.folder_path), deleted_at: f.deleted_at })),
       folders: folders.map((f) => ({ ...folderJson(f), deleted_at: f.deleted_at })),
-      retention_days: app.cfg.storage.trash_retention_days,
+      // The same number the cleaner uses (readSettings falls back to the config), so the
+      // sentence on the trash page and the sweep that deletes are never two numbers.
+      retention_days: readSettings(app).auto_clean_days,
     });
   }
 

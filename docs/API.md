@@ -95,7 +95,7 @@ stopping for. `serverFingerprint` in `server/src/http/pair.ts` is where it is de
 | Method | Path | Notes |
 | --- | --- | --- |
 | GET | `/api/settings` | Settings plus storage totals. |
-| PATCH | `/api/settings` | `{ design, theme, scale, accent, density, reduced_motion, auto_clean_days }`. |
+| PATCH | `/api/settings` | `{ design, theme, scale, accent, density, reduced_motion, auto_clean_days }`. `auto_clean_days` (1-365) is how long a trashed item stays before the cleaner removes it for good. It is the value the cleaner uses and the value `/api/trash` reports as `retention_days`; when it has never been set, both fall back to the server's `storage.trash_retention_days` config. A setting that has been set wins over the config. |
 | GET | `/api/design.json` | Both design token sets. No session needed: the sign-in screen uses it. |
 | GET | `/api/settings/stats` | Storage by folder and by type. |
 | GET | `/api/settings/export-all` | Zip of the metadata index: `index.json` plus CSV per table. |
