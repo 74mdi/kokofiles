@@ -6,6 +6,7 @@ import { errorResponse, jsonResponse, mimeFor, normalisePath, now, safeName } fr
 import { rmSync, existsSync } from "node:fs";
 import { thumbFor } from "../thumbs.ts";
 import { readSettings } from "./settings.ts";
+import { heldFolders } from "../jobs.ts";
 import { zipStream, type ZipEntry } from "../zip.ts";
 import { isTextMime } from "../util.ts";
 
@@ -301,6 +302,7 @@ export function registerFileRoutes(app: App): void {
 
   function trashList(ctx: Ctx): Response | Promise<Response> {
     const user = requireUser(ctx.user);
+    const retention = readSettings(app).auto_clean_days;
     const files = db.query<FileRow & { folder_path: string }, [string]>(
       `SELECT f.*, d.path AS folder_path FROM files f JOIN folders d ON d.id = f.folder_id
        WHERE f.user_id = ? AND f.deleted_at IS NOT NULL ORDER BY f.deleted_at DESC LIMIT 500`,
@@ -311,7 +313,11 @@ export function registerFileRoutes(app: App): void {
       folders: folders.map((f) => ({ ...folderJson(f), deleted_at: f.deleted_at })),
       // The same number the cleaner uses (readSettings falls back to the config), so the
       // sentence on the trash page and the sweep that deletes are never two numbers.
-      retention_days: readSettings(app).auto_clean_days,
+      retention_days: retention,
+      // Folders past the retention that the sweep will not take, because something in them
+      // is live: a file restored out of a trashed folder keeps the folder here. The page
+      // names these, and only these, instead of hedging the sentence for everyone.
+      held_folders: heldFolders(app, now() - retention * 86400),
     });
   }
 

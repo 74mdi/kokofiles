@@ -2,10 +2,23 @@
 import { api } from "../api.ts";
 import { absoluteTime, confirmDialog, countOf, emptyState, formatBytes, h, icon, relativeTime, toast } from "../ui.ts";
 
+/** The folders past the clearing day that are still here, and why. Said only when there
+ *  are any, and as a sentence of its own: the clearing promise is not attached to a folder
+ *  that is not going to clear, because a person skimming reads the promise and misses the
+ *  exception. The server sends these from the same rule the sweep uses, so the page cannot
+ *  name a folder the sweep would have taken. */
+function heldSentence(held: { name: string; files: number; folders: number }[]): string {
+  if (held.length === 0) return "";
+  if (held.length > 1) return `${countOf(held.length, "folder")} stay until they are empty.`;
+  const one = held[0];
+  const why = one.files > 0 ? "a file in it was restored" : "a folder in it is still there";
+  return `The folder "${one.name}" stays until it is empty, because ${why}.`;
+}
+
 export async function trashView(outlet: HTMLElement): Promise<void> {
   const data = await api.trash();
 
-  const render = (state: { files: typeof data.files; folders: typeof data.folders; retention_days: number }) => {
+  const render = (state: { files: typeof data.files; folders: typeof data.folders; retention_days: number; held_folders?: typeof data.held_folders }) => {
     outlet.replaceChildren(
       h("header", { class: "mb-5 flex flex-wrap items-start justify-between gap-x-4 gap-y-2" },
         h("div", {},
@@ -80,10 +93,18 @@ export async function trashView(outlet: HTMLElement): Promise<void> {
       h("p", { class: "kf-mono text-[11px] mt-4", style: "color: var(--kf-muted)" },
         state.files.length + state.folders.length === 0
           ? `Nothing to clear. Deleted items are kept ${state.retention_days} days, then removed for good.`
-          : `${[
-              state.files.length ? countOf(state.files.length, "file") : "",
-              state.folders.length ? countOf(state.folders.length, "folder") : "",
-            ].filter(Boolean).join(" and ")} in the trash · cleared ${state.retention_days} days after deletion`),
+          : (() => {
+              const counts = [
+                state.files.length ? countOf(state.files.length, "file") : "",
+                state.folders.length ? countOf(state.folders.length, "folder") : "",
+              ].filter(Boolean).join(" and ");
+              const held = heldSentence(state.held_folders ?? []);
+              // With something held, the clearing promise is not attached to it: the line
+              // says what is in the trash, then which folder stays and why.
+              return held
+                ? `${counts} in the trash. ${held}`
+                : `${counts} in the trash · cleared ${state.retention_days} days after deletion`;
+            })()),
     );
   };
 

@@ -5,7 +5,7 @@ import { countOf, now, uid } from "./util.ts";
 import { zipToFile, type ZipEntry } from "./zip.ts";
 import { existsSync, mkdirSync, readdirSync, statSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { intactBlobPath, type FileRow } from "./http/common.ts";
+import { intactBlobPath, type FileRow, type FolderRow } from "./http/common.ts";
 import { readSettings } from "./http/settings.ts";
 
 export function startJobs(app: App) {
@@ -117,8 +117,89 @@ export function cleanTrash(app: App, at: number = now()): number {
   const cutoff = at - days * 86400;
   const old = app.db.query<FileRow, [number]>("SELECT * FROM files WHERE deleted_at IS NOT NULL AND deleted_at < ?").all(cutoff);
   for (const f of old) app.db.query("DELETE FROM files WHERE id = ?").run(f.id);
-  if (old.length) console.log(`[kfiles] trash auto-clean removed ${countOf(old.length, "file")}`);
+  const folders = purgeEmptyTrashedFolders(app, cutoff);
+  if (old.length || folders) {
+    const parts = [countOf(old.length, "file"), countOf(folders, "folder")].filter((p) => !p.startsWith("0 "));
+    console.log(`[kfiles] trash auto-clean removed ${parts.join(" and ")}`);
+  }
   return old.length;
+}
+
+/** Delete the trashed folder rows that are as old as the retention and have nothing live
+ *  left under them.
+ *
+ *  The sentence on the Trash page counts folders as well as files ("4 files and 1 folder in
+ *  the trash, cleared 7 days after deletion"), so a folder that outlives the retention makes
+ *  that sentence false. Three conditions, and each of them has been the difference between
+ *  deleting a row and deleting something a person can still see:
+ *
+ *  - the folder's own `deleted_at` is older than the cutoff, so it went to the trash then;
+ *  - nothing under it has a live row of either kind - not just no live files, no live rows
+ *    at all, which covers a file that was restored out of a trashed folder;
+ *  - no folder row under it is still there, deleted or not, so a folder is only removed once
+ *    everything beneath it has gone. Candidates are walked deepest first for that reason.
+ *
+ *  Deleting the row does not touch the stored bytes: the blob GC frees those once no file
+ *  row points at them.
+ */
+function purgeEmptyTrashedFolders(app: App, cutoff: number): number {
+  let removed = 0;
+  for (const folder of purgeableFolders(app, cutoff)) {
+    app.db.query("DELETE FROM folders WHERE id = ?").run(folder.id);
+    removed++;
+  }
+  return removed;
+}
+
+/** The trashed folders that are past the retention and may go: nothing live under them and
+ *  no folder row under them at all. Deepest path first, so a child is decided before its
+ *  parent. Shared with /api/trash, which reports the ones that are past the retention and
+ *  are NOT in this list - those are held, and the page has to say so. */
+export function purgeableFolders(app: App, cutoff: number): FolderRow[] {
+  const candidates = app.db
+    .query<FolderRow, [number]>("SELECT * FROM folders WHERE deleted_at IS NOT NULL AND deleted_at < ?")
+    .all(cutoff)
+    .sort((a, b) => b.path.length - a.path.length);
+  const going = new Set<string>();
+  const out: FolderRow[] = [];
+  for (const folder of candidates) {
+    const live = app.db
+      .query<{ files: number; folders: number }, [string, string, string, string, string, string, string]>(
+        `SELECT
+           (SELECT count(*) FROM files WHERE user_id = ? AND deleted_at IS NULL AND folder_id IN (SELECT id FROM folders WHERE user_id = ? AND (id = ? OR path LIKE ?))) AS files,
+           (SELECT count(*) FROM folders WHERE user_id = ? AND deleted_at IS NULL AND (id = ? OR path LIKE ?)) AS folders`,
+      )
+      .get(folder.user_id, folder.user_id, folder.id, `${folder.path}/%`, folder.user_id, folder.id, `${folder.path}/%`);
+    if (!live || live.files > 0 || live.folders > 0) continue;
+    // A child that is going in this same pass does not hold its parent back; a child that is
+    // staying - too young, or held itself - does.
+    const children = app.db.query<{ id: string }, [string]>("SELECT id FROM folders WHERE parent_id = ?").all(folder.id);
+    if (children.some((c) => !going.has(c.id))) continue;
+    going.add(folder.id);
+    out.push(folder);
+  }
+  return out;
+}
+
+/** The trashed folders that are past the retention and are still here because something in
+ *  them is live. The Trash page names these, and only these, so the sentence it shows is
+ *  true of the trash in front of the person reading it. */
+export function heldFolders(app: App, cutoff: number): { id: string; name: string; files: number; folders: number }[] {
+  const going = new Set(purgeableFolders(app, cutoff).map((f) => f.id));
+  return app.db
+    .query<FolderRow, [number]>("SELECT * FROM folders WHERE deleted_at IS NOT NULL AND deleted_at < ?")
+    .all(cutoff)
+    .filter((f) => !going.has(f.id))
+    .map((f) => {
+      const live = app.db
+        .query<{ files: number; folders: number }, [string, string, string, string, string, string, string]>(
+          `SELECT
+             (SELECT count(*) FROM files WHERE user_id = ? AND deleted_at IS NULL AND folder_id IN (SELECT id FROM folders WHERE user_id = ? AND (id = ? OR path LIKE ?))) AS files,
+             (SELECT count(*) FROM folders WHERE user_id = ? AND deleted_at IS NULL AND (id = ? OR path LIKE ?)) AS folders`,
+        )
+        .get(f.user_id, f.user_id, f.id, `${f.path}/%`, f.user_id, f.id, `${f.path}/%`);
+      return { id: f.id, name: f.name, files: live?.files ?? 0, folders: live?.folders ?? 0 };
+    });
 }
 
 /** Delete stored blobs no file row points at, leaving anything newer than the grace window
