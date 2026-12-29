@@ -1336,9 +1336,12 @@ shoot_tabs() {
         # The PDF and the truncated image are seeded inside Archive, so the root list every
         # other step scrolls through keeps the length it had: three more rows there cost run
         # 52503456961 two frames and a sheet.
-        # Scroll to the row before tapping it: the step before this one left the list part way
-        # down, so "Archive" was not composed and the tap found nothing (run 52512172947).
-        scroll_until_label "Archive" 8 >/dev/null 2>&1 || true
+        # Back to the top of the list before looking for Archive. scroll_until_label only
+        # swipes one way, and the steps before this one leave the list at the bottom: it looked
+        # for a row at the top by scrolling further down (runs 52512172947 and 52521785579).
+        scroll_to_top
+        sleep 1
+        scroll_until_label "Archive" 4 >/dev/null 2>&1 || true
         sleep 1
         if tap_label "Archive"; then
           sleep 2
