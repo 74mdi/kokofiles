@@ -14,6 +14,7 @@ import com.kokofiles.app.ui.SharesScreen
 import com.kokofiles.app.ui.TransfersScreen
 import com.kokofiles.app.ui.TrashScreen
 import com.kokofiles.app.ui.WebhooksScreen
+import kotlinx.coroutines.Dispatchers
 import com.kokofiles.app.ui.theme.KFilesTheme
 import org.junit.Rule
 import org.junit.Test
@@ -38,7 +39,13 @@ class ScreenSmokeTest {
 
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val prefs = Prefs(context)
-    private val offline = Api("http://127.0.0.1:9", null)
+    // Unconfined, so the screen's own effect never resumes from a coroutines worker. The
+    // Compose test rule applies pending changes on whatever thread resumed a continuation, and
+    // a view touched from a worker is a CalledFromWrongThreadException: run 52541345191 threw
+    // exactly that on sharesScreenRenders, and the stack named no app frame at all - the apply
+    // was the rule's, on the worker that finished Api's withContext(Dispatchers.IO). The port
+    // is closed, so every call fails at once and nothing is blocked by running it inline.
+    private val offline = Api("http://127.0.0.1:9", null, Dispatchers.Unconfined)
 
     private fun composeScreen(block: @androidx.compose.runtime.Composable () -> Unit) {
         compose.setContent { KFilesTheme(design = prefs.design, theme = prefs.theme) { block() } }
