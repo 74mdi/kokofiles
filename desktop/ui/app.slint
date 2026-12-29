@@ -190,7 +190,11 @@ component Rail inherits Rectangle {
                 // icon with nothing under it.
                 short-text: "Design";
                 icon: @image-url("../assets/icons/grid.svg");
-                current: State.view == View.settings;
+                // No `current` here, on purpose. This item opens Settings, whose own item
+                // above already marks that page: two items claiming the same page drew two
+                // selected rows at once, measured on a frame of 0.1.70 as highlight bands at
+                // y290..337 and y532..579 of the 800 px rail. One destination gets one marker,
+                // and the marker belongs to the page's own name rather than to a shortcut into it.
                 clicked => { Logic.navigate(View.settings); }
             }
         }
