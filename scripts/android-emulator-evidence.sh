@@ -176,16 +176,18 @@ for off in offsets[1:]:
 out += (f"trailer\n<< /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n").encode("latin-1")
 sys.stdout.buffer.write(bytes(out))
 PYPDF
-curl -s -b "$COOKIE" -X POST --data-binary "@/tmp/real-doc.pdf" "http://127.0.0.1:8787/api/files/raw?path=/&name=real-doc.pdf" >/dev/null
 # A real image format that is cut short: the bytes say PNG, the decoder refuses it, and that
 # is the one sentence of the viewer's three that no fixture had ever produced.
 head -c 120 /tmp/photo-of-the-roof.jpg > /tmp/truncated-photo.png
-curl -s -b "$COOKIE" -X POST --data-binary "@/tmp/truncated-photo.png" "http://127.0.0.1:8787/api/files/raw?path=/&name=truncated-photo.png" >/dev/null
 head -c 40000 /dev/urandom > /tmp/photo-of-the-roof-broken.jpg
 curl -s -b "$COOKIE" -X POST --data-binary "@/tmp/photo-of-the-roof-broken.jpg" "http://127.0.0.1:8787/api/files/raw?path=/&name=photo-of-the-roof-broken.jpg" >/dev/null
 for d in Archive Receipts; do
   curl -s -b "$COOKIE" -X POST -H 'content-type: application/json' -d "{\"path\":\"/\",\"name\":\"$d\"}" http://127.0.0.1:8787/api/folders >/dev/null
 done
+# The two files the PDF and decode sentences need, inside Archive: the root list is what every
+# other step scrolls through, and three more rows there cost the run two frames and a sheet.
+curl -s -b "$COOKIE" -X POST --data-binary "@/tmp/real-doc.pdf" "http://127.0.0.1:8787/api/files/raw?path=/Archive&name=real-doc.pdf" >/dev/null
+curl -s -b "$COOKIE" -X POST --data-binary "@/tmp/truncated-photo.png" "http://127.0.0.1:8787/api/files/raw?path=/Archive&name=truncated-photo.png" >/dev/null
 # one share, so the Shares screen has a row to show instead of only an empty state
 FILE_ID=$(curl -s -b "$COOKIE" "http://127.0.0.1:8787/api/files?path=/" \
   | python3 -c "import json,sys; d=json.load(sys.stdin); print(next((f['id'] for f in d.get('files', []) if f['name']=='budget-2026.csv'), ''))")
@@ -227,11 +229,19 @@ fi
 # to sit above the broken image's upload, so it reported that file missing on a run where the
 # upload had not been attempted yet.
 SEED_MISSING=""
-for f in design-notes.md budget-2026.csv receipt-0042.pdf real-doc.pdf truncated-photo.png photo-of-the-roof.jpg photo-of-the-roof-broken.jpg server.log notes-empty.txt; do
+for f in design-notes.md budget-2026.csv receipt-0042.pdf photo-of-the-roof.jpg photo-of-the-roof-broken.jpg server.log notes-empty.txt; do
   if ! curl -s -b "$COOKIE" "http://127.0.0.1:8787/api/files?path=/" | grep -q "\"$f\""; then
     SEED_MISSING="$SEED_MISSING $f"
   fi
 done
+ARCHIVE_MISSING=""
+for f in real-doc.pdf truncated-photo.png; do
+  curl -s -b "$COOKIE" "http://127.0.0.1:8787/api/files?path=/Archive" | grep -q "\"$f\"" || ARCHIVE_MISSING="$ARCHIVE_MISSING $f"
+done
+if [ -n "$ARCHIVE_MISSING" ]; then
+  echo "SEED FAILED: Archive does not have$ARCHIVE_MISSING, so the PDF and decode steps have nothing to open"
+  SEED_FAIL=$((SEED_FAIL + 1))
+fi
 if [ -n "$SEED_MISSING" ]; then
   echo "SEED FAILED: the server does not have$SEED_MISSING"
   SEED_FAIL=$((SEED_FAIL + 1))
@@ -1323,32 +1333,64 @@ shoot_tabs() {
       # show a page and the pager has to work; receipt-0042.pdf is random bytes and has to be
       # refused in a sentence rather than a blank screen.
       if [ -z "$prefix" ]; then
-        if scroll_until_label "real-doc.pdf" 8; then
-          sleep 1
-          if tap_desc "More about real-doc.pdf"; then
-            sleep 2
-            if tap_label "Open"; then
-              sleep 4
-              capture "file-pdf-preview" "Page 1 of 2"
-              frame_check "file-pdf-preview drawn" variety-frac "$OUT/file-pdf-preview.png" 0.10 0.12 0.90 0.60 25 || true
-              if tap_label "Next page"; then
-                sleep 3
-                capture "file-pdf-page-2" "Page 2 of 2"
-                frame_check "file-pdf-page-2 drawn" variety-frac "$OUT/file-pdf-page-2.png" 0.10 0.12 0.90 0.60 25 || true
+        # The PDF and the truncated image are seeded inside Archive, so the root list every
+        # other step scrolls through keeps the length it had: three more rows there cost run
+        # 52503456961 two frames and a sheet.
+        if tap_label "Archive"; then
+          sleep 2
+          if scroll_until_label "real-doc.pdf" 4; then
+            sleep 1
+            if tap_desc "More about real-doc.pdf"; then
+              sleep 2
+              if tap_label "Open"; then
+                sleep 4
+                capture "file-pdf-preview" "Page 1 of 2"
+                frame_check "file-pdf-preview drawn" variety-frac "$OUT/file-pdf-preview.png" 0.10 0.12 0.90 0.60 25 || true
+                if tap_label "Next page"; then
+                  sleep 3
+                  capture "file-pdf-page-2" "Page 2 of 2"
+                  frame_check "file-pdf-page-2 drawn" variety-frac "$OUT/file-pdf-page-2.png" 0.10 0.12 0.90 0.60 25 || true
+                else
+                  sweep_miss "the PDF viewer offered no Next page"
+                fi
+                back_to_list || sweep_miss "coming back from the PDF viewer left the app"
               else
-                sweep_miss "the PDF viewer offered no Next page"
+                sweep_miss "the PDF's sheet offered no Open"
               fi
-              back_to_list || sweep_miss "coming back from the PDF viewer left the app"
             else
-              sweep_miss "the PDF's sheet offered no Open"
+              sweep_miss "could not open the PDF's sheet"
             fi
           else
-            sweep_miss "could not open the PDF's sheet"
+            sweep_miss "could not reach real-doc.pdf in Archive"
           fi
+          # The third sentence: a real image format, cut short.
+          if scroll_until_label "truncated-photo.png" 4; then
+            sleep 1
+            if tap_desc "More about truncated-photo.png"; then
+              sleep 2
+              if tap_label "Open"; then
+                sleep 4
+                capture "file-truncated-preview" "truncated-photo.png"
+                if ! grep -qiF "could not decode it" "$OUT/ui-file-truncated-preview.xml" 2>/dev/null; then
+                  echo "IMAGE SENTENCE FAILED: a truncated image did not get the decode sentence (file-truncated-preview.png)"
+                  IMAGE_FAIL=$((IMAGE_FAIL + 1))
+                fi
+                back_to_list || sweep_miss "coming back from the truncated image's viewer left the app"
+              else
+                sweep_miss "the truncated image's sheet offered no Open"
+              fi
+            else
+              sweep_miss "could not open the truncated image's sheet"
+            fi
+          else
+            sweep_miss "could not reach truncated-photo.png in Archive"
+          fi
+          press_back "folder"
+          sleep 2
         else
-          sweep_miss "could not reach real-doc.pdf in the list"
+          sweep_miss "could not open Archive, so the PDF and the truncated image were not opened"
         fi
-        # The file that is not a PDF at all.
+        # The file that is not a PDF at all, in the root.
         if scroll_until_label "receipt-0042.pdf" 8; then
           sleep 1
           if tap_desc "More about receipt-0042.pdf"; then
@@ -1369,28 +1411,6 @@ shoot_tabs() {
           fi
         else
           sweep_miss "could not reach receipt-0042.pdf in the list"
-        fi
-        # And the third sentence: a real image format, cut short.
-        if scroll_until_label "truncated-photo.png" 8; then
-          sleep 1
-          if tap_desc "More about truncated-photo.png"; then
-            sleep 2
-            if tap_label "Open"; then
-              sleep 4
-              capture "file-truncated-preview" "truncated-photo.png"
-              if ! grep -qiF "could not decode it" "$OUT/ui-file-truncated-preview.xml" 2>/dev/null; then
-                echo "IMAGE SENTENCE FAILED: a truncated image did not get the decode sentence (file-truncated-preview.png)"
-                IMAGE_FAIL=$((IMAGE_FAIL + 1))
-              fi
-              back_to_list || sweep_miss "coming back from the truncated image's viewer left the app"
-            else
-              sweep_miss "the truncated image's sheet offered no Open"
-            fi
-          else
-            sweep_miss "could not open the truncated image's sheet"
-          fi
-        else
-          sweep_miss "could not reach truncated-photo.png in the list"
         fi
       fi
       scroll_to_top
