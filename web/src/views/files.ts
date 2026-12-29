@@ -18,7 +18,7 @@ const viewState: { mode: ViewMode; sort: string; dir: "asc" | "desc" } = { mode:
 const listed = new Set<string>();
 
 export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchParams }, path: string): Promise<void> {
-  const query = ctx.query.get("q") ?? "";
+  let query = ctx.query.get("q") ?? "";
   let listing: Listing;
   try {
     listing = await api.list(path, { q: query, sort: viewState.sort, dir: viewState.dir });
@@ -89,6 +89,35 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
     class: "kf-input w-full", type: "search", placeholder: "Search this folder", value: query, "aria-label": "Search files",
     onKeydown: (e: KeyboardEvent) => { if (e.key === "Enter") void nav(`/files${path === "/" ? "" : path}?q=${encodeURIComponent(searchInput.value)}`); },
   }) as HTMLInputElement;
+
+  // Typing filters the folder. It used to wait for Enter, so a person typed a word and
+  // nothing happened until they knew to press a key. The desktop client does the same and
+  // both are changed together. One request per pause rather than one per key, and Enter
+  // still searches at once, so the habit the box has taught keeps working.
+  let searchTimer = 0;
+  searchInput.addEventListener("input", () => {
+    window.clearTimeout(searchTimer);
+    searchTimer = window.setTimeout(async () => {
+      const asked = searchInput.value;
+      try {
+        listing = await api.list(path, { q: asked, sort: viewState.sort, dir: viewState.dir });
+      } catch {
+        // The rows keep what they have and the box keeps what was typed: a search that
+        // failed is not a reason to empty the screen. Enter asks again and shows the
+        // error page if it is still failing.
+        return;
+      }
+      query = asked;
+      // The address keeps saying what is on screen, as it does after Enter, without
+      // re-entering the view: a reload comes back to the same filtered folder, and the
+      // back button is not filled with one entry per letter.
+      const here = `/files${path === "/" ? "" : path}${asked ? `?q=${encodeURIComponent(asked)}` : ""}`;
+      if (location.pathname + location.search !== here) history.replaceState(null, "", here);
+      selection.clear();
+      renderSelection();
+      renderList();
+    }, 250);
+  });
 
   const sortSelect = h("select", {
     class: "kf-select md:order-2", "aria-label": "Sort by", style: "width:132px;flex:0 0 132px",
@@ -333,6 +362,10 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
     return card;
   }
 
+  // The list, drawn from `listing`. It is a function so a search can redraw it in place:
+  // re-entering the whole view would rebuild the search input and take the caret with it,
+  // which is how a second letter would land nowhere.
+  function renderList(): void {
   const table = h("div", { class: "kf-card overflow-hidden" },
     h("div", { class: "kf-row kf-table-head hidden md:flex", style: "min-height:32px; background: var(--kf-surface-2)" },
       selectAll,
@@ -367,18 +400,6 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
     ...listing.files.map(gridCard),
   );
 
-  // The drop area is an instruction, not a control: the whole content area accepts a drop.
-  // Its second line used to describe chunk size and hashing, which is the server's
-  // business; what a person needs to know is that a broken upload picks up again.
-  const drop = h("div", { class: "kf-drop mt-3" },
-    // At the top level there is no path to name, and "upload to /" reads like a directory
-    // listing of one slash.
-    h("p", { class: "text-[13px]" },
-      path === "/" ? "Drop files to upload here" : "Drop files to upload to ",
-      path === "/" ? null : h("span", { class: "kf-mono" }, path)),
-    h("p", { class: "text-[12px] mt-1" }, "If the connection drops, drop the same file here again. It continues from the last chunk the server kept."),
-  );
-
   const pinned = listing.folders.length > 0
     ? h("div", { class: "kf-pinned trove-only" },
         ...listing.folders.slice(0, 4).map((folder) =>
@@ -402,8 +423,10 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
         `Showing the first ${shownItems} of ${allItems} items. Move some into folders to see the rest.`)
     : null;
 
-  // The notice sits above the list: below two thousand rows, nobody reads it.
-  content.append(...[capNotice, pinned, viewState.mode === "list" ? table : grid].filter(Boolean) as Node[]);
+  // The notice sits above the list: below two thousand rows, nobody reads it. Replaced,
+  // not appended: a search redraws this list in place, and appending drew the new rows
+  // under the old ones - two tables, the first of them answering a question nobody asked.
+  content.replaceChildren(...[capNotice, pinned, viewState.mode === "list" ? table : grid].filter(Boolean) as Node[]);
   if (listing.files.length === 0 && listing.folders.length === 0) {
     content.replaceChildren(emptyState(
       query ? "No matches here" : "This folder is empty",
@@ -411,6 +434,20 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
       h("button", { class: "kf-btn kf-btn-primary", onClick: () => pickFiles() }, icon("upload", 14), "Upload files"),
     ));
   }
+  }
+  renderList();
+  // The drop area is an instruction, not a control: the whole content area accepts a drop.
+  // Its second line used to describe chunk size and hashing, which is the server's
+  // business; what a person needs to know is that a broken upload picks up again.
+  const drop = h("div", { class: "kf-drop mt-3" },
+    // At the top level there is no path to name, and "upload to /" reads like a directory
+    // listing of one slash.
+    h("p", { class: "text-[13px]" },
+      path === "/" ? "Drop files to upload here" : "Drop files to upload to ",
+      path === "/" ? null : h("span", { class: "kf-mono" }, path)),
+    h("p", { class: "text-[12px] mt-1" }, "If the connection drops, drop the same file here again. It continues from the last chunk the server kept."),
+  );
+
 
   // drag and drop over the whole content area
   const onDragOver = (e: DragEvent) => { e.preventDefault(); drop.dataset.active = "true"; };
