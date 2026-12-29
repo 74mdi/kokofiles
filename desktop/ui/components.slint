@@ -115,6 +115,11 @@ export component Btn inherits Rectangle {
     in property <string> text;
     in property <bool> primary: false;
     in property <bool> quiet: false;
+    // A button that sits on a strip of the page rather than alone in a row: the plain
+    // variant fills with the page's own surface, so on a dark design it has only its
+    // 1 px border to say it is a control and reads as a label. This one fills with the
+    // raised tone the table header uses, which is a visible step in both designs.
+    in property <bool> raised: false;
     in property <bool> danger: false;
     in property <bool> pressed: false;
     in property <bool> square: false;
@@ -138,7 +143,10 @@ export component Btn inherits Rectangle {
     border-radius: Theme.radius;
     border-width: root.quiet ? 0px : 1px;
     border-color: root.primary || root.pressed ? Theme.accent : (root.hovered ? Theme.muted : Theme.line);
-    background: root.primary || root.pressed ? Theme.accent : (root.quiet ? transparent : (root.hovered ? Theme.surface2 : Theme.surface));
+    background: root.primary || root.pressed ? Theme.accent
+        : root.quiet ? transparent
+        : root.raised ? (root.hovered ? Theme.line : Theme.surface2)
+        : (root.hovered ? Theme.surface2 : Theme.surface);
     opacity: root.enabled ? 1.0 : 0.45;
 
     animate background { duration: Theme.fast(); }
