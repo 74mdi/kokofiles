@@ -402,10 +402,15 @@ fun FilesScreen(
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
-    var sort by rememberSaveable { mutableStateOf("name") }
+    // Read from the prefs, not from a default: the sort and the list's shape are the person's
+    // choice and they outlive the app. rememberSaveable kept them across a rotation and dropped
+    // them the moment the app was closed.
+    var sort by rememberSaveable { mutableStateOf(prefs.fileSort) }
     // List is the default, the same as the site. The toggle sits in the toolbar,
     // where the site keeps it.
-    var gridView by rememberSaveable { mutableStateOf(false) }
+    var gridView by rememberSaveable { mutableStateOf(prefs.fileGrid) }
+    LaunchedEffect(sort) { prefs.fileSort = sort }
+    LaunchedEffect(gridView) { prefs.fileGrid = gridView }
     var sortOpen by remember { mutableStateOf(false) }
     // selection holds file ids and "folder:<id>" entries, the same shape the site uses
     var selected by rememberSaveable { mutableStateOf<Set<String>>(emptySet()) }

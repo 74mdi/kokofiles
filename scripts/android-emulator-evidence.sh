@@ -1097,6 +1097,37 @@ shoot_tabs() {
     fi
     # Files has two views; the grid is the one that used to exist only on the site.
     if [ "$name" = "files" ]; then
+      # The sort outlives the app, not just the rotation. It was rememberSaveable, which kept
+      # the choice across a rotation and dropped it on every launch, so a person who reads
+      # their files newest-first said so again every time. Set it, kill the app, bring it back:
+      # the toolbar has to still say Modified, and the dump says so as well as the frame.
+      if [ -z "$prefix" ]; then
+        if tap_label "Name"; then
+          sleep 1
+          if tap_label "Modified"; then
+            sleep 2
+            capture "${prefix}files-sort-modified" "Modified"
+            adb shell am force-stop "$PKG" >/dev/null 2>&1 || true
+            sleep 1
+            adb shell am start -W -n "$PKG/com.kokofiles.app.MainActivity" >/dev/null 2>&1 || true
+            sleep 4
+            capture "${prefix}files-sort-kept" "Modified"
+            if ! grep -qF 'text="Modified"' "$OUT/ui-${prefix}files-sort-kept.xml" 2>/dev/null; then
+              sweep_miss "the sort the person chose was gone after the app was restarted (files-sort-kept.png)"
+            fi
+            # Back to the order every step behind this one was written against.
+            if tap_label "Modified"; then
+              sleep 1
+              tap_label "Name" || sweep_miss "could not put the sort back to Name"
+            fi
+            sleep 2
+          else
+            sweep_miss "the sort menu offered no Modified"
+          fi
+        else
+          sweep_miss "the Files toolbar offered no sort control"
+        fi
+      fi
       # A long file name is ellipsised in the row, so the only way to know the app can
       # tell you the whole name is to open the row and read the dialog.
       # by text, not by description: the name is a Text node whose string is the whole
@@ -2158,7 +2189,7 @@ fi
 # said "could not select a row" in a sentence and the gate only counted what had run. This
 # list does not depend on any step remembering to be honest, and it is every frame both known
 # good runs wrote (52253008022 and 52329588824) plus the four this batch added.
-EXPECTED_FRAMES="files-360 files-360-grid files-image-rows trove-files-image-rows file-details file-text-preview files-grid folder-trail trove-file-details trove-file-text-preview 0-files-empty 0-paired 1-files back-from-backups back-from-settings back-from-trash back-from-webhooks files-dark files-light-restored files-rail files-rail-200 settings-rail webhooks-dark webhooks-rail backups connect file-image-preview files font200-backups font200-connect font200-empty-folder font200-file-details font200-file-preview font200-files font200-new-folder font200-selection font200-settings-storage font200-settings font200-share font200-shares font200-sort font200-trash font200-webhooks pair-wrong-code perf-1000-files perf-1000-midscroll perf-cap-notice resume-before-drop resume-dropped resume-finished settings-storage settings shared-file-files shares trash trove-0-files-empty trove-backups trove-connect trove-file-image-preview trove-files trove-font200-backups trove-font200-connect trove-font200-files trove-font200-settings trove-font200-shares trove-font200-trash trove-font200-webhooks trove-settings-storage trove-settings trove-shares trove-trash trove-webhooks webhooks file-big-preview file-empty-preview selection selection-scrolled"
+EXPECTED_FRAMES="files-360 files-360-grid files-image-rows trove-files-image-rows file-details file-text-preview files-grid folder-trail trove-file-details trove-file-text-preview 0-files-empty 0-paired 1-files back-from-backups back-from-settings back-from-trash back-from-webhooks files-dark files-light-restored files-rail files-rail-200 settings-rail webhooks-dark webhooks-rail backups connect file-image-preview files files-sort-kept files-sort-modified font200-backups font200-connect font200-empty-folder font200-file-details font200-file-preview font200-files font200-new-folder font200-selection font200-settings-storage font200-settings font200-share font200-shares font200-sort font200-trash font200-webhooks pair-wrong-code perf-1000-files perf-1000-midscroll perf-cap-notice resume-before-drop resume-dropped resume-finished settings-storage settings shared-file-files shares trash trove-0-files-empty trove-backups trove-connect trove-file-image-preview trove-files trove-font200-backups trove-font200-connect trove-font200-files trove-font200-settings trove-font200-shares trove-font200-trash trove-font200-webhooks trove-settings-storage trove-settings trove-shares trove-trash trove-webhooks webhooks file-big-preview file-empty-preview selection selection-scrolled"
 MISSING_FRAMES=""
 for expected in $EXPECTED_FRAMES; do
   [ -s "$OUT/$expected.png" ] || MISSING_FRAMES="$MISSING_FRAMES $expected"

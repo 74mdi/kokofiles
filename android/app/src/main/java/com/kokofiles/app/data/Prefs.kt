@@ -29,6 +29,21 @@ class Prefs(context: Context) {
         get() = sp.getString("device_name", android.os.Build.MODEL ?: "Android device") ?: "Android device"
         set(value) = sp.edit { putString("device_name", value) }
 
+    /**
+     * How the file list is sorted, and whether it is a list or a grid.
+     *
+     * These were rememberSaveable, which survives a rotation and loses the choice the moment
+     * the app is closed: a person who reads their files newest-first had to say so on every
+     * launch. The site keeps both in the same two words.
+     */
+    var fileSort: String
+        get() = sp.getString("file_sort", "name") ?: "name"
+        set(value) = sp.edit { putString("file_sort", value) }
+
+    var fileGrid: Boolean
+        get() = sp.getBoolean("file_grid", false)
+        set(value) = sp.edit { putBoolean("file_grid", value) }
+
     var design: String
         get() = sp.getString("design", "ink") ?: "ink"
         set(value) = sp.edit { putString("design", value) }
