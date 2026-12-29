@@ -478,8 +478,13 @@ back_to_list() {
       # trash, so this check called it the list and pressed nothing. Run 52615415460 then ran
       # the whole PDF block on the Shares screen, where there is no search box. What the Files
       # list has and the Shares screen does not is its own search field.
+      # Not the search field: in a healthy run's ui-back.xml the list is scrolled and the field
+      # is not in the dump at all (runs 52554082851 and 52604115173 both returned 0 for it), so
+      # requiring it made this refuse a screen it was already on. What separates the Files list
+      # from the Shares screen, which is the one other screen with a row control, is that the
+      # Shares rows are "More about this link".
       if grep -q 'content-desc="More about ' "$OUT/ui-back.xml" \
-        && grep -qF 'Search this folder' "$OUT/ui-back.xml" \
+        && ! grep -q 'content-desc="More about this link"' "$OUT/ui-back.xml" \
         && ! grep -q 'content-desc="Close"' "$OUT/ui-back.xml" \
         && ! grep -q 'Move to trash' "$OUT/ui-back.xml"; then
         return 0
@@ -1115,7 +1120,7 @@ filter_to() {
     adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
     adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
     adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-filter.xml" || true
-    FILTER_WHY="no search box for $want after $try try/tries; the screen was: $(bash scripts/android-dump-is-app.sh --names "$OUT/ui-filter.xml" 2>/dev/null | tr '\n' ' ')"
+    FILTER_WHY="no search box for $want after $try try/tries; the screen was: $(bash scripts/android-dump-is-app.sh --screen "$OUT/ui-filter.xml" 2>/dev/null)"
     press_back "filter"
     sleep 1
   done
