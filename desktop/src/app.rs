@@ -11459,6 +11459,21 @@ fn wire_more(ui: &AppWindow, ctx: &Arc<Ctx>) {
     {
         let ui = ui.clone_strong();
         let ctx = ctx.clone();
+        // A share path opens for anyone, so it is a link and says so. An API path is an
+        // address that answers 401 without this session; calling that a link promises the
+        // person a URL they can hand on when they cannot.
+        logic.on_copy_address(move |path| {
+            let base = ui.global::<State>().get_server().to_string();
+            let full = crate::format::absolute_url(&base, &path);
+            match arboard::Clipboard::new().and_then(|mut clipboard| clipboard.set_text(full)) {
+                Ok(()) => toast(&ui, &ctx, "Address copied", false),
+                Err(err) => toast(&ui, &ctx, &format!("Could not copy: {}", err), true),
+            }
+        });
+    }
+    {
+        let ui = ui.clone_strong();
+        let ctx = ctx.clone();
         logic.on_copy_link(move |path| {
             let base = ui.global::<State>().get_server().to_string();
             let full = crate::format::absolute_url(&base, &path);

@@ -620,7 +620,7 @@ export component SheetOverlay inherits Rectangle {
                 }
                 spacing: 8px;
                 Rectangle { horizontal-stretch: 1; background: transparent; }
-                // The preview sheet has no Cancel: the web's has Copy link and Download
+                // The preview sheet has no Cancel: the web's has Copy address and Download
                 // only, and its X closes it (files.ts:474-477).
                 // Details is read-only, and the web's details sheet has Done alone
                 // (files.ts:497). A Cancel beside Done on a sheet that changed nothing
@@ -637,8 +637,8 @@ export component SheetOverlay inherits Rectangle {
                 }
                 if (State.sheet == SheetKind.preview) : Btn {
                     horizontal-stretch: 0;
-                    text: "Copy link";
-                    clicked => { Logic.copy-link(State.preview-link); }
+                    text: "Copy address";
+                    clicked => { Logic.copy-address(State.preview-link); }
                 }
                 // A hash the sheet draws across two lines is one a person has to select
                 // by hand to use. The web's details sheet gets the same button.

@@ -507,7 +507,7 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
       title: file.name,
       body,
       actions: [
-        { label: "Copy link", onClick: async () => { await copyAndSay(location.origin + api.downloadUrl(file.id), "Link copied"); } },
+        { label: "Copy address", onClick: async () => { await copyAndSay(location.origin + api.downloadUrl(file.id), "Address copied"); } },
         { label: "Download", primary: true, onClick: () => { location.href = api.downloadUrl(file.id); } },
       ],
     });
@@ -550,7 +550,7 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
         h("div", { class: "flex flex-wrap gap-2" },
           h("button", { class: "kf-btn", onClick: () => { close(); openPreview(file); } }, icon("play", 14), "Preview"),
           h("a", { class: "kf-btn", href: api.downloadUrl(file.id), download: file.name }, icon("download", 14), "Download"),
-          h("button", { class: "kf-btn", onClick: async () => { await copyAndSay(location.origin + api.downloadUrl(file.id), "Link copied"); } }, icon("copy", 14), "Copy link"),
+          h("button", { class: "kf-btn", onClick: async () => { await copyAndSay(location.origin + api.downloadUrl(file.id), "Address copied"); } }, icon("copy", 14), "Copy address"),
           // The other three buttons in this sheet close it first; this one opened a second
           // sheet on top, so a phone showed the share form with the actions sheet's own
           // Cancel and Save name clipped underneath it, and two dialogs claimed to be modal.

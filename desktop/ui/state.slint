@@ -351,7 +351,7 @@ export global State {
     in-out property <string> preview-kind: "none";
     in-out property <image> preview-image;
     in-out property <string> preview-text: "";
-    // The preview sheet's Copy link target, the way the web builds it:
+    // The preview sheet's Copy address target, the way the web builds it:
     // `${location.origin}${api.downloadUrl(id)}` (files.ts:475).
     in-out property <string> preview-link: "";
     // The pairing code as the server draws it. The page tells a person to scan a QR, so
@@ -429,8 +429,12 @@ export global Logic {
     callback new-share();
     callback revoke-share(int);
     callback copy-text(string);
-    // A path the API returned, made into a link on this server before it is copied.
+    // A share path, made into a link on this server before it is copied. Only a share
+    // path opens for someone who is not signed in, so only this one is called a link.
     callback copy-link(string);
+    // An API path, made into an address on this server before it is copied. It answers
+    // 401 without the owner's session, so it is an address and is not called a link.
+    callback copy-address(string);
 
     // Webhooks
     callback new-token();

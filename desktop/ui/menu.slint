@@ -318,7 +318,7 @@ export component RowMenu inherits Rectangle {
             if State.row-menu-is-folder : SortRow { text: "Download as zip"; picked => { State.row-menu-open = false; Logic.download-row(State.row-menu-index); } }
             if !State.row-menu-is-folder : SortRow { text: "Preview"; picked => { State.row-menu-open = false; Logic.open-preview(State.row-menu-index); } }
             if !State.row-menu-is-folder : SortRow { text: "Download"; picked => { State.row-menu-open = false; Logic.download-row(State.row-menu-index); } }
-            if !State.row-menu-is-folder : SortRow { text: "Copy link"; picked => { State.row-menu-open = false; Logic.copy-link(State.preview-link); } }
+            if !State.row-menu-is-folder : SortRow { text: "Copy address"; picked => { State.row-menu-open = false; Logic.copy-address(State.preview-link); } }
             if !State.row-menu-is-folder : SortRow { text: "Share link"; picked => { State.row-menu-open = false; Logic.share-row(State.row-menu-index); } }
             SortRow { text: "Rename"; picked => { State.row-menu-open = false; Logic.rename-row(State.row-menu-index); } }
             SortRow { text: "Move to trash"; picked => { State.row-menu-open = false; Logic.trash-row(State.row-menu-index); } }
