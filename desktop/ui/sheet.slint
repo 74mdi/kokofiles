@@ -80,11 +80,13 @@ export component LogsSheet inherits Rectangle {
                     rows := VerticalLayout {
                         spacing: 2px;
                         for row[index] in State.logs : Rectangle {
-                            // A row with its raw error open is taller by the box that
-                            // holds it: 46 px is the title and the sentence, and the
-                            // error gets its own 60 px, which is three lines at 11 px
-                            // mono and enough for the server's text in practice.
-                            height: row.open ? 112px : 46px;
+                            // The height follows what the row draws. 46 px is the title
+                            // and the sentence; a row that offers the disclosure adds the
+                            // 16 px line it sits on and its own spacing, which is 66; an
+                            // open row adds the 60 px box the error wraps in. The first
+                            // attempt kept every row at 46 and the "Raw error" line was
+                            // drawn through the next row's title.
+                            height: row.open ? 130px : (row.error != "" && !row.ok ? 66px : 46px);
                             VerticalLayout {
                                 padding-left: 10px;
                                 padding-right: 10px;
