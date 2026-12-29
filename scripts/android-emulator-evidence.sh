@@ -46,6 +46,13 @@ if ! bash scripts/android-rect-check-test.sh; then
   exit 1
 fi
 
+# And the nav-shape check, which is what tells a bottom bar from a left rail: the six labels
+# are the same words in both, so only where they sit can answer it.
+if ! bash scripts/android-nav-shape-test.sh; then
+  echo "NAV SHAPE CHECK FAILED: the bar/rail check cannot tell the two shapes apart, stopping before any capture"
+  exit 1
+fi
+
 seed_server() {
 # a little content, so the app's screens show files and folders
 COOKIE=$(curl -s -i -X POST -H 'content-type: application/json' -d '{"password":"benchpass"}' \
@@ -1587,6 +1594,85 @@ ensure_nav_bar
 tap_label "Files" >/dev/null 2>&1 || true
 sleep 2
 
+# The rail. The app draws it at 600dp and wider, and every frame this harness had ever taken
+# was a phone frame, so the first thing a tablet sees had never been photographed or checked.
+# Density 240 puts this panel at 720dp wide; the six destinations are the same six words in
+# both shapes, so the dump is read by where they sit (scripts/android-nav-shape.py), not by
+# what they say.
+adb shell wm density 240 >/dev/null 2>&1 || true
+sleep 3
+adb shell am force-stop "$PKG" >/dev/null 2>&1 || true
+adb shell am start -W -n "$PKG/com.kokofiles.app.MainActivity" >/dev/null 2>&1 || true
+sleep 4
+RAIL_DENSITY=$(adb shell wm density | tail -1 | sed 's/.*: //' | tr -d '\r')
+RAIL_PANEL=$(adb shell wm size | tail -1 | sed 's/.*: //' | tr -d '\r')
+RAIL_W=${RAIL_PANEL%x*}; RAIL_H=${RAIL_PANEL#*x}
+echo "rail: ${RAIL_PANEL} at density ${RAIL_DENSITY} = $(( RAIL_W * 160 / ${RAIL_DENSITY:-1} )) dp wide"
+capture "files-rail" "Name"
+if [ -f "$OUT/ui-files-rail.xml" ]; then
+  python3 scripts/android-nav-shape.py "$OUT/ui-files-rail.xml" "$RAIL_W" "$RAIL_H" rail \
+    || sweep_miss "the wide window drew a bottom bar, not a rail"
+fi
+# Two more screens from the rail, so this is not one screen's accident.
+if tap_label "Webhooks"; then
+  sleep 2
+  capture "webhooks-rail" "No tokens yet"
+else
+  sweep_miss "could not open Webhooks from the rail"
+fi
+if tap_label "Settings"; then
+  sleep 2
+  capture "settings-rail" "Design"
+  if [ -f "$OUT/ui-settings-rail.xml" ]; then
+    python3 scripts/android-nav-shape.py "$OUT/ui-settings-rail.xml" "$RAIL_W" "$RAIL_H" rail \
+      || sweep_miss "the rail was not the rail on Settings"
+  fi
+else
+  sweep_miss "could not open Settings from the rail"
+fi
+adb shell wm density reset >/dev/null 2>&1 || true
+sleep 3
+adb shell am force-stop "$PKG" >/dev/null 2>&1 || true
+adb shell am start -W -n "$PKG/com.kokofiles.app.MainActivity" >/dev/null 2>&1 || true
+sleep 4
+ensure_nav_bar
+tap_label "Files" >/dev/null 2>&1 || true
+sleep 2
+
+# The dark theme. The app has carried the design since the first build and no run had ever
+# photographed it, so "the app has a dark theme" was a claim nothing measured. The switch is
+# the Theme row in Settings; the frames are then measured by mean luma, and the switch is put
+# back to System with a frame that proves the light screen came back.
+tap_label "Settings" >/dev/null 2>&1 || true
+sleep 2
+if tap_label "Dark"; then
+  sleep 3
+  tap_label "Files" >/dev/null 2>&1 || true
+  sleep 3
+  capture "files-dark" "Name"
+  frame_check "files-dark darkness" darkness "$OUT/files-dark.png" 0.06 0.15 0.94 0.75 dark 100 || true
+  if tap_label "Webhooks"; then
+    sleep 2
+    capture "webhooks-dark" "No tokens yet"
+    frame_check "webhooks-dark darkness" darkness "$OUT/webhooks-dark.png" 0.06 0.15 0.94 0.75 dark 100 || true
+  else
+    sweep_miss "could not open Webhooks in the dark theme"
+  fi
+  tap_label "Settings" >/dev/null 2>&1 || true
+  sleep 2
+  if tap_label "System"; then
+    sleep 3
+    tap_label "Files" >/dev/null 2>&1 || true
+    sleep 3
+    capture "files-light-restored" "Name"
+    frame_check "files-light-restored darkness" darkness "$OUT/files-light-restored.png" 0.06 0.15 0.94 0.75 light 150 || true
+  else
+    sweep_miss "could not put the theme back to System"
+  fi
+else
+  sweep_miss "no Dark button in Settings, the dark theme was not captured"
+fi
+
 # The same bar at 200% text. The scale is put back immediately: every capture after this
 # one is a 1.0 capture, and a forgotten font scale would quietly re-label them all.
 adb shell settings put system font_scale 2.0 >/dev/null 2>&1 || true
@@ -1987,7 +2073,7 @@ fi
 # said "could not select a row" in a sentence and the gate only counted what had run. This
 # list does not depend on any step remembering to be honest, and it is every frame both known
 # good runs wrote (52253008022 and 52329588824) plus the four this batch added.
-EXPECTED_FRAMES="files-360 files-360-grid files-image-rows trove-files-image-rows file-details file-text-preview files-grid folder-trail trove-file-details trove-file-text-preview 0-files-empty 0-paired 1-files back-from-backups back-from-settings back-from-trash back-from-webhooks backups connect file-image-preview files font200-backups font200-connect font200-empty-folder font200-file-details font200-file-preview font200-files font200-new-folder font200-selection font200-settings-storage font200-settings font200-share font200-shares font200-sort font200-trash font200-webhooks pair-wrong-code perf-1000-files perf-1000-midscroll perf-cap-notice resume-before-drop resume-dropped resume-finished settings-storage settings shared-file-files shares trash trove-0-files-empty trove-backups trove-connect trove-file-image-preview trove-files trove-font200-backups trove-font200-connect trove-font200-files trove-font200-settings trove-font200-shares trove-font200-trash trove-font200-webhooks trove-settings-storage trove-settings trove-shares trove-trash trove-webhooks webhooks file-big-preview file-empty-preview selection selection-scrolled"
+EXPECTED_FRAMES="files-360 files-360-grid files-image-rows trove-files-image-rows file-details file-text-preview files-grid folder-trail trove-file-details trove-file-text-preview 0-files-empty 0-paired 1-files back-from-backups back-from-settings back-from-trash back-from-webhooks files-dark files-light-restored files-rail settings-rail webhooks-dark webhooks-rail backups connect file-image-preview files font200-backups font200-connect font200-empty-folder font200-file-details font200-file-preview font200-files font200-new-folder font200-selection font200-settings-storage font200-settings font200-share font200-shares font200-sort font200-trash font200-webhooks pair-wrong-code perf-1000-files perf-1000-midscroll perf-cap-notice resume-before-drop resume-dropped resume-finished settings-storage settings shared-file-files shares trash trove-0-files-empty trove-backups trove-connect trove-file-image-preview trove-files trove-font200-backups trove-font200-connect trove-font200-files trove-font200-settings trove-font200-shares trove-font200-trash trove-font200-webhooks trove-settings-storage trove-settings trove-shares trove-trash trove-webhooks webhooks file-big-preview file-empty-preview selection selection-scrolled"
 MISSING_FRAMES=""
 for expected in $EXPECTED_FRAMES; do
   [ -s "$OUT/$expected.png" ] || MISSING_FRAMES="$MISSING_FRAMES $expected"
