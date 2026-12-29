@@ -282,7 +282,12 @@ pub fn delivery_reason(state: &str, last_status: Option<i64>, last_error: Option
         return "The target's host name could not be found.".to_string();
     }
     if !raw.is_empty() {
-        return "The target could not be reached.".to_string();
+        // The catch-all is the one case the sentence cannot describe, so it carries the
+        // raw text rather than dropping it: a delivery that failed for a reason this
+        // function does not know still tells the person what the target said. Every other
+        // branch above names the fact, and the web keeps the raw text behind a disclosure
+        // on all of them; this is the one row where losing it would lose the only clue.
+        return format!("The target could not be reached ({raw}).");
     }
     format!("The delivery {state}.")
 }
@@ -311,7 +316,7 @@ mod delivery_tests {
         );
         assert_eq!(
             delivery_reason("dead", None, Some("something else entirely")),
-            "The target could not be reached."
+            "The target could not be reached (something else entirely)."
         );
         // A state with nothing else to say still says the state, the way the web's last
         // branch does.
