@@ -353,14 +353,27 @@ scroll_to_label() {
 # drawn elided and the row is reached by "More about <name>" instead, which is the shape the
 # image step has used since it was added.
 scroll_to_desc() {
-  local want=$1 tries=${2:-6} i size w h
+  local want=$1 tries=${2:-6} i size w h dir
+  SCROLL_WHY=""
   size=$(adb shell wm size | sed 's/.*: //')
   w=${size%x*}; h=${size#*x}
-  for ((i = 0; i < tries; i++)); do
-    if tap_desc "$want"; then return 0; fi
-    adb shell input swipe $((w / 2)) $((h * 4 / 5)) $((w / 2)) $((h * 2 / 5)) 300
-    sleep 1
+  # Down first, then back up, for the same reason scroll_until_label does both: the row may be
+  # above the fold, and one-way scrolling can never find it. Run 52605887276 lost the empty-file
+  # frame, the two image rows and every step behind them because notes-empty.txt sat one row
+  # above a list the previous step had scrolled to the bottom, and the failure read as a screen
+  # that could not be opened.
+  for dir in down up; do
+    for ((i = 0; i < tries; i++)); do
+      if tap_desc "$want"; then return 0; fi
+      if [ "$dir" = down ]; then
+        adb shell input swipe $((w / 2)) $((h * 4 / 5)) $((w / 2)) $((h * 2 / 5)) 300
+      else
+        adb shell input swipe $((w / 2)) $((h * 2 / 5)) $((w / 2)) $((h * 4 / 5)) 300
+      fi
+      sleep 1
+    done
   done
+  SCROLL_WHY="could not bring $want into view in $tries swipes each way"
   return 1
 }
 
@@ -476,10 +489,12 @@ back_to_list() {
 }
 
 scroll_until_desc() {
-  local want=$1 tries=${2:-6} i size w h
+  local want=$1 tries=${2:-6} i size w h dir
   SCROLL_WHY=""
   size=$(adb shell wm size | sed 's/.*: //')
   w=${size%x*}; h=${size#*x}
+  # Both ways, like scroll_to_desc: a row above the fold is still a row.
+  for dir in down up; do
   for ((i = 0; i < tries; i++)); do
     adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
     adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
@@ -492,10 +507,15 @@ scroll_until_desc() {
       echo "sweep: $SCROLL_WHY"
       return 1
     fi
-    adb shell input swipe $((w / 2)) $((h * 4 / 5)) $((w / 2)) $((h * 2 / 5)) 300
+    if [ "$dir" = down ]; then
+      adb shell input swipe $((w / 2)) $((h * 4 / 5)) $((w / 2)) $((h * 2 / 5)) 300
+    else
+      adb shell input swipe $((w / 2)) $((h * 2 / 5)) $((w / 2)) $((h * 4 / 5)) 300
+    fi
     sleep 1
   done
-  SCROLL_WHY="could not bring $want into view in $tries swipes"
+  done
+  SCROLL_WHY="could not bring $want into view in $tries swipes each way"
   return 1
 }
 
