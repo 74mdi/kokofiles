@@ -106,14 +106,25 @@ export component LogsSheet inherits Rectangle {
                                 // so the toggle is never a control that opens an empty box.
                                 if (row.error != "" && !row.ok) : HorizontalLayout {
                                     height: 16px;
-                                    Text {
-                                        text: row.open ? "Hide raw error" : "Raw error";
-                                        font-family: Theme.font-mono;
-                                        font-size: 11px;
-                                        color: Theme.muted;
-                                        vertical-alignment: center;
+                                    // The label needs its own box with a touch area on it.
+                                    // A bare Text beside a bare TouchArea in a layout gave
+                                    // the touch area no width, so a click on the words fell
+                                    // through to the sheet's scrim and closed the sheet
+                                    // instead of opening the error.
+                                    Rectangle {
+                                        width: toggle-label.preferred-width + 8px;
+                                        height: 16px;
+                                        background: transparent;
+                                        toggle-label := Text {
+                                            text: row.open ? "Hide raw error" : "Raw error";
+                                            font-family: Theme.font-mono;
+                                            font-size: 11px;
+                                            color: Theme.muted;
+                                            vertical-alignment: center;
+                                            width: 100%;
+                                        }
+                                        TouchArea { clicked => { Logic.toggle-log-row(index); } }
                                     }
-                                    TouchArea { clicked => { Logic.toggle-log-row(index); } }
                                 }
                                 if (row.open) : Rectangle {
                                     height: 60px;
