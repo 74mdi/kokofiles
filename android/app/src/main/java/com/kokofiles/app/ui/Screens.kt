@@ -346,8 +346,6 @@ fun ConnectScreen(prefs: Prefs, onPaired: () -> Unit) {
     }
 }
 
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
-@Composable
 /**
  * What a device's platform is called on screen. The server records the word a client sent, or
  * "unknown" when it sent nothing - which is every device paired before the app sent the field,
@@ -362,6 +360,8 @@ private fun platformLabel(context: android.content.Context, raw: String): String
         else -> raw.replaceFirstChar { it.uppercase() }
     }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
 fun FilesScreen(
     api: Api,
     prefs: Prefs,
