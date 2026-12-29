@@ -132,3 +132,17 @@ and refuse to write when the delta is not the one the edit intends (`-1 +3`, say
 assert the tail you expect is still there. After any scripted edit of a file this size,
 `git diff --stat` must show the same order of magnitude as the change you meant to make; a
 diff that is bigger than the edit is the tell.
+
+**A fix that changes no pixels did nothing.** Centring the compact rail's caption took three
+builds. The first two produced frames byte-identical to the uncentred one - same sha256 - and
+that was the answer, not a coincidence: `alignment: center` inside a conditional had nothing
+to centre in, because a conditional is generated as an element of its own and `parent.width`
+there was the wrapper's width, which is only as wide as its content. Once the layout spanned
+the item, `RowIcon` - which sets `width` but not `height` - took all 48 px of the item as a
+positioned child and the caption landed on top of it. The version that works places both
+children explicitly at `(root.width - self.width) / 2` with a stated icon height, so the
+centres can be measured: icons at 31.5, captions 31.0 to 32.0, in a 0..62 rail.
+
+The habit: after a layout fix, compare the new frame's sha256 with the old one. Identical
+bytes mean the change is a no-op, whatever the code says. Then measure the boxes - icon
+centre, caption centre, highlight edges - and only merge when the numbers say one axis.
