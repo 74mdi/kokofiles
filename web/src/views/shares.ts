@@ -49,7 +49,11 @@ export async function sharesView(outlet: HTMLElement): Promise<void> {
         // timeUntil looks forward; relativeTime answers the past.
         share.revoked ? "revoked" : share.expires_at ? timeUntil(share.expires_at) : "no expiry"),
       h("div", { class: "kf-mono text-[12px] w-24 text-right hidden md:block" }, String(share.downloads)),
-      h("div", { class: "flex items-center gap-1" },
+      // A revoked link has no action left worth offering. Copy link put a URL on the
+      // clipboard that now 404s, Open link opened that 404, and Revoke asked to revoke
+      // something that already was. The row itself stays, because the server keeps it:
+      // it is the record that the link existed and when it stopped working.
+      share.revoked ? null : h("div", { class: "flex items-center gap-1" },
         h("button", { class: "kf-btn kf-icon-btn kf-btn-quiet", "aria-label": "Copy link", onClick: async () => { await copyAndSay(url, "Link copied"); } }, icon("copy", 14)),
         h("a", { class: "kf-btn kf-icon-btn kf-btn-quiet", href: url, target: "_blank", rel: "noopener", "aria-label": "Open link" }, icon("chevron", 14)),
         h("button", { class: "kf-btn kf-icon-btn kf-btn-quiet", "aria-label": "Revoke link", onClick: async () => {

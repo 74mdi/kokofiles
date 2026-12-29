@@ -179,24 +179,12 @@ component Rail inherits Rectangle {
                     clicked => { Logic.navigate(View.settings); }
                 }
             }
-            Rectangle { height: 1px; background: Theme.line; }
-            // One control per setting: the design is chosen in Settings, where each one
-            // is described, and the rail keeps a way in rather than a second copy of the
-            // switch with no label on it.
-            RailLink {
-                text: "Design";
-                // The seventh destination, below the separator, had no caption of its own
-                // to fall back on: short-text defaults to "" and the compact rail drew an
-                // icon with nothing under it.
-                short-text: "Design";
-                icon: @image-url("../assets/icons/grid.svg");
-                // No `current` here, on purpose. This item opens Settings, whose own item
-                // above already marks that page: two items claiming the same page drew two
-                // selected rows at once, measured on a frame of 0.1.70 as highlight bands at
-                // y290..337 and y532..579 of the 800 px rail. One destination gets one marker,
-                // and the marker belongs to the page's own name rather than to a shortcut into it.
-                clicked => { Logic.navigate(View.settings); }
-            }
+            // There was a "Design" item here, below a separator, and it opened Settings.
+            // A rail item names a destination, so this one promised a Design page that does
+            // not exist: the design cards live in Settings, under their own heading, and the
+            // Settings item above already goes there. One destination gets one item, and no
+            // item names a page the app does not have. If a Design page is ever built, its
+            // item belongs back here, pointing at it.
         }
     }
 }
