@@ -108,6 +108,21 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
   // field that scopes the list - then the batch action at the left gutter and the sort box
   // at the right. At md and up the two wrappers dissolve (`md:contents`) and the order
   // utilities put the row back the way it has always been: search, sort, toggle, Zip.
+  // Zip archives the folder on screen, not the ticked rows (the folder row's own
+  // "Download as zip" is what names a folder). With rows ticked it greys out and says
+  // why, rather than quietly archiving something other than what the screen says.
+  const zipLink = h("a", { class: "kf-btn md:order-4", href: api.folderZipUrl(listing.folder.id), download: "" },
+    icon("download", 14), "Zip");
+  zipLink.addEventListener("click", (ev) => {
+    if (selection.size === 0) return;
+    ev.preventDefault();
+  });
+  function syncZip(): void {
+    const off = selection.size > 0;
+    zipLink.setAttribute("aria-disabled", off ? "true" : "false");
+    zipLink.title = off ? "Zip archives the folder you are in. Clear the selection to use it." : "";
+  }
+
   const toolbar = h("div", { class: "flex flex-wrap items-center gap-2 mb-3" },
     // At 360 the search box was squeezed to 120px and its placeholder cut to "Search this
     // fol", while the sort select kept a fixed 132px. On a phone, finding the file is the
@@ -117,7 +132,7 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
       modeButton,
     ),
     h("div", { class: "flex w-full items-center justify-between gap-2 md:contents" },
-      h("a", { class: "kf-btn md:order-4", href: api.folderZipUrl(listing.folder.id), download: "" }, icon("download", 14), "Zip"),
+      zipLink,
       sortSelect,
     ),
   );
@@ -180,6 +195,7 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
   function renderSelection(): void {
     selectionBar.replaceChildren();
     outlet.classList.toggle("kf-selecting", selection.size > 0);
+    syncZip();
     if (selection.size === 0) return;
     const fileIds = [...selection].filter((s) => !s.startsWith("folder:"));
     const folderIds = [...selection].filter((s) => s.startsWith("folder:")).map((s) => s.slice("folder:".length));

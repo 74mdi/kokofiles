@@ -433,11 +433,14 @@ component FilesPage inherits Rectangle {
                 // square buttons is 216 in a 232 px column, and a labelled Zip pushed both
                 // it and the view toggle past the window edge.
                 text: State.win-w <= 400px ? "" : (State.zip-busy ? "Zipping..." : "Zip");
-                accessible-name: "Download this folder as a zip";
+                // Zip archives the folder on screen, not the ticked rows. With rows ticked it
+                // greys out rather than quietly archiving something other than what the
+                // screen says it will.
+                accessible-name: State.selected-count > 0 ? "Zip archives the folder on screen. Clear the selection to use it." : "Download this folder as a zip";
                 square: State.win-w <= 400px;
                 icon: @image-url("../assets/icons/download.svg");
                 has-icon: true;
-                enabled: !State.file-busy;
+                enabled: !State.file-busy && State.selected-count == 0;
                 clicked => { Logic.zip-folder(); }
             }
         }
@@ -498,11 +501,11 @@ component FilesPage inherits Rectangle {
                     // two square buttons is 216 in a 232 px column, and a labelled Zip
                     // pushed both it and the view toggle 40 px past the window edge.
                     text: State.win-w <= 400px ? "" : (State.zip-busy ? "Zipping..." : "Zip");
-                    accessible-name: "Download this folder as a zip";
+                    accessible-name: State.selected-count > 0 ? "Zip archives the folder on screen. Clear the selection to use it." : "Download this folder as a zip";
                     square: State.win-w <= 400px;
                     icon: @image-url("../assets/icons/download.svg");
                     has-icon: true;
-                    enabled: !State.file-busy;
+                    enabled: !State.file-busy && State.selected-count == 0;
                     clicked => { Logic.zip-folder(); }
                 }
             }

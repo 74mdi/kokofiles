@@ -374,9 +374,14 @@ body {
   background: var(--kf-surface-2);
   border-color: var(--kf-outline, var(--kf-muted));
 }
-.kf-btn:disabled {
+.kf-btn:disabled,
+.kf-btn[aria-disabled="true"] {
   opacity: 0.45;
   cursor: not-allowed;
+}
+.kf-btn[aria-disabled="true"]:hover {
+  background: var(--kf-surface);
+  border-color: var(--kf-line);
 }
 .kf-btn-primary {
   background: var(--kf-accent);
