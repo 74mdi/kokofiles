@@ -78,3 +78,58 @@ describe("the trash retention", () => {
     expect(await trashNames()).not.toContain("nine-days.txt");
   });
 });
+
+describe("the folders in the trash", () => {
+  /** A folder with one file in it, trashed, then backdated past the retention. */
+  async function trashedFolder(name: string, days: number): Promise<{ folderId: string; fileId: string }> {
+    await s.client.call("POST", "/api/folders", { path: "/", name });
+    const up = await s.client.raw(`/api/files/raw?path=%2F${encodeURIComponent(name)}&name=inside.txt`, { method: "POST", body: new TextEncoder().encode("inside") });
+    expect(up.status).toBe(201);
+    const listing = await s.client.call("GET", "/api/files?path=/");
+    const folderId = (listing.json.folders as { id: string; name: string }[]).find((f) => f.name === name)!.id;
+    const inside = await s.client.call("GET", `/api/files?path=%2F${encodeURIComponent(name)}`);
+    const fileId = (inside.json.files as { id: string; name: string }[]).find((f) => f.name === "inside.txt")!.id;
+    expect((await s.client.call("DELETE", `/api/folders/${folderId}`)).status).toBe(200);
+    const when = Math.floor(Date.now() / 1000) - days * DAY;
+    s.app.db.query("UPDATE folders SET deleted_at = ? WHERE id = ?").run(when, folderId);
+    s.app.db.query("UPDATE files SET deleted_at = ? WHERE id = ?").run(when, fileId);
+    return { folderId, fileId };
+  }
+
+  test("a folder older than the retention goes, and the file that was in it goes too", async () => {
+    await s.client.call("PATCH", "/api/settings", { auto_clean_days: 7 });
+    const { folderId, fileId } = await trashedFolder("old-folder", 9);
+    expect((await s.client.call("GET", "/api/trash")).json.folders.map((f: { id: string }) => f.id)).toContain(folderId);
+    cleanTrash(s.app);
+    const trash = await s.client.call("GET", "/api/trash");
+    expect(trash.json.folders.map((f: { id: string }) => f.id)).not.toContain(folderId);
+    expect(trash.json.files.map((f: { id: string }) => f.id)).not.toContain(fileId);
+    // The row is gone from the database, not merely hidden from the list.
+    expect(s.app.db.query("SELECT id FROM folders WHERE id = ?").get(folderId)).toBeNull();
+  });
+
+  test("a folder older than the retention stays while a file restored out of it is live", async () => {
+    const { folderId, fileId } = await trashedFolder("kept-folder", 9);
+    expect((await s.client.call("POST", `/api/trash/${fileId}/restore`)).status).toBe(200);
+    cleanTrash(s.app);
+    const trash = await s.client.call("GET", "/api/trash");
+    // The folder is still there, because deleting it would take a file a person can see.
+    expect(trash.json.folders.map((f: { id: string }) => f.id)).toContain(folderId);
+    expect(s.app.db.query("SELECT id FROM folders WHERE id = ?").get(folderId)).not.toBeNull();
+  });
+
+  test("a folder with a younger folder still under it stays", async () => {
+    await s.client.call("POST", "/api/folders", { path: "/", name: "parent-folder" });
+    await s.client.call("POST", "/api/folders", { path: "/parent-folder", name: "child-folder" });
+    const listing = await s.client.call("GET", "/api/files?path=/");
+    const parentId = (listing.json.folders as { id: string; name: string }[]).find((f) => f.name === "parent-folder")!.id;
+    expect((await s.client.call("DELETE", `/api/folders/${parentId}`)).status).toBe(200);
+    // The parent is old enough to go; the child is not, so the parent cannot go first.
+    const old = Math.floor(Date.now() / 1000) - 9 * DAY;
+    const young = Math.floor(Date.now() / 1000) - 1 * DAY;
+    s.app.db.query("UPDATE folders SET deleted_at = ? WHERE id = ?").run(old, parentId);
+    s.app.db.query("UPDATE folders SET deleted_at = ? WHERE parent_id = ?").run(young, parentId);
+    cleanTrash(s.app);
+    expect(s.app.db.query("SELECT id FROM folders WHERE id = ?").get(parentId)).not.toBeNull();
+  });
+});
