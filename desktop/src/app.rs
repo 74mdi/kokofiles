@@ -9704,18 +9704,42 @@ fn apply_trash(ui: &AppWindow, trash: &Trash) {
         .filter(|(n, _)| *n > 0)
         .map(|(n, word)| plural(*n, word))
         .collect();
+    // A folder past the clearing day that is still here says so, and says why: a sentence
+    // that hedges every time is a sentence people stop reading, so the clause is added only
+    // when the server names a held folder in the trash being shown.
+    // A sentence of its own, not a clause on the promise: a folder that is not going to
+    // clear must not be under a sentence that says it will. Nothing held means the line is
+    // exactly what it was.
+    let held = match trash.held_folders.len() {
+        0 => String::new(),
+        1 => {
+            let one = &trash.held_folders[0];
+            let why = if one.files > 0 {
+                "a file in it was restored"
+            } else {
+                "a folder in it is still there"
+            };
+            format!(
+                " The folder \"{}\" stays until it is empty, because {}.",
+                one.name, why
+            )
+        }
+        n => format!(" {} stay until they are empty.", plural(n, "folder")),
+    };
     state.set_trash_note(
         if parts.is_empty() {
             format!(
                 "Nothing to clear. Deleted items are kept {} days, then removed for good.",
                 trash.retention_days
             )
-        } else {
+        } else if held.is_empty() {
             format!(
                 "{} in the trash · cleared {} days after deletion",
                 parts.join(" and "),
                 trash.retention_days
             )
+        } else {
+            format!("{} in the trash.{}", parts.join(" and "), held)
         }
         .into(),
     );

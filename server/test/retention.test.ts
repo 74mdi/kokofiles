@@ -133,3 +133,54 @@ describe("the folders in the trash", () => {
     expect(s.app.db.query("SELECT id FROM folders WHERE id = ?").get(parentId)).not.toBeNull();
   });
 });
+
+describe("what the trash page is told", () => {
+  // Scoped to the folder under test: earlier cases leave their own folders in the trash, and
+  // an assertion about the whole list would be a test of their order rather than of this rule.
+  async function heldNames(): Promise<string[]> {
+    const page = await s.client.call("GET", "/api/trash");
+    return (page.json.held_folders as { name: string }[]).map((f) => f.name);
+  }
+
+  async function folderIdInTrash(name: string): Promise<string> {
+    const page = await s.client.call("GET", "/api/trash");
+    return (page.json.folders as { id: string; name: string }[]).find((f) => f.name === name)!.id;
+  }
+
+  test("a folder held past the retention is named, with the reason", async () => {
+    await s.client.call("PATCH", "/api/settings", { auto_clean_days: 7 });
+    await s.client.call("POST", "/api/folders", { path: "/", name: "named-folder" });
+    const up = await s.client.raw("/api/files/raw?path=%2Fnamed-folder&name=kept.txt", { method: "POST", body: new TextEncoder().encode("kept") });
+    expect(up.status).toBe(201);
+    const listing = await s.client.call("GET", "/api/files?path=/");
+    const folderId = (listing.json.folders as { id: string; name: string }[]).find((f) => f.name === "named-folder")!.id;
+    const inside = await s.client.call("GET", "/api/files?path=%2Fnamed-folder");
+    const fileId = (inside.json.files as { id: string; name: string }[]).find((f) => f.name === "kept.txt")!.id;
+    await s.client.call("DELETE", `/api/folders/${folderId}`);
+    await s.client.call("POST", `/api/trash/${fileId}/restore`);
+
+    // Not yet past the retention: nothing is held, so the page has nothing extra to say.
+    expect(await heldNames()).not.toContain("named-folder");
+
+    // Past the retention and still here, so the page names it and says why.
+    s.app.db.query("UPDATE folders SET deleted_at = ? WHERE id = ?").run(Math.floor(Date.now() / 1000) - 9 * DAY, folderId);
+    const page = await s.client.call("GET", "/api/trash");
+    const held = page.json.held_folders as { name: string; files: number }[];
+    const named = held.find((f) => f.name === "named-folder");
+    expect(named).toBeDefined();
+    expect(named!.files).toBe(1);
+  });
+
+  test("nothing is named once the folder is gone", async () => {
+    const folderId = await folderIdInTrash("named-folder");
+    // The file that was holding it, read from the database: the folder is in the trash, so a
+    // listing of its path is a 404 rather than a list.
+    const inside = s.app.db.query<{ id: string; deleted_at: number | null }, [string]>("SELECT id, deleted_at FROM files WHERE folder_id = ?").get(folderId);
+    expect(inside).not.toBeNull();
+    if (inside && inside.deleted_at === null) await s.client.call("DELETE", `/api/files/${inside.id}`);
+    s.app.db.query("UPDATE files SET deleted_at = ? WHERE folder_id = ?").run(Math.floor(Date.now() / 1000) - 9 * DAY, folderId);
+    cleanTrash(s.app);
+    expect(await heldNames()).not.toContain("named-folder");
+    expect(s.app.db.query("SELECT id FROM folders WHERE id = ?").get(folderId)).toBeNull();
+  });
+});

@@ -631,6 +631,20 @@ pub struct Trash {
     pub folders: Vec<TrashEntry>,
     #[serde(default)]
     pub retention_days: i64,
+    /// Folders past the retention the sweep will not take because something in them is live.
+    /// The sentence names these, and only these, instead of hedging for everyone.
+    #[serde(default)]
+    pub held_folders: Vec<HeldFolder>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct HeldFolder {
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub files: i64,
+    #[serde(default)]
+    pub folders: i64,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]

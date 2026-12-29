@@ -111,7 +111,14 @@ export const api = {
   trashFolder: (id: string) => del<{ ok: boolean }>(`/api/folders/${id}`),
   folderZipUrl: (id: string) => `/api/folders/${id}/zip`,
 
-  trash: () => get<{ files: (FileRow & { deleted_at: number })[]; folders: (FolderRow & { deleted_at: number })[]; retention_days: number }>("/api/trash"),
+  trash: () => get<{
+    files: (FileRow & { deleted_at: number })[];
+    folders: (FolderRow & { deleted_at: number })[];
+    retention_days: number;
+    // Folders past the retention that the sweep will not take because something in them is
+    // live; the page names these rather than hedging its sentence for everyone.
+    held_folders: { id: string; name: string; files: number; folders: number }[];
+  }>("/api/trash"),
   restore: (id: string) => post<{ ok: boolean }>(`/api/trash/${id}/restore`),
   purge: (id: string) => del<{ ok: boolean }>(`/api/trash/${id}`),
   emptyTrash: () => post<{ deleted: number }>("/api/trash/empty"),
