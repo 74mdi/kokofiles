@@ -102,3 +102,22 @@ design that keeps the badge at the row's end (which is where it is now, and wher
 devices page puts its revoked badge).
 
 Nothing was merged for this: the branch was deleted and 0.1.54 does not exist.
+
+## Capturing the desktop: two traps that make a frame lie
+
+Both were hit on 2026-12-29 while checking the folder zip.
+
+**A 24-bit capture decodes to nothing if the reader assumes 32.** The capture helper
+unpacked the X pixmap as four bytes per pixel. On this Xvfb screen the depth is 24, so
+every pixel came back with the channels shifted and the frame was a black rectangle whose
+sidecar looked perfectly correct. The helper now reads the pixmap's own bits-per-pixel and
+uses the same mask arithmetic for 24 and 32, and it proves itself before every capture by
+building a strip of four known swatches and decoding them back. A capture path that cannot
+fail visibly is worse than no capture.
+
+**An obscured window is captured as whatever is on top of it.** There is no backing store
+on this X server, so an occluding window - a Chrome window titled "KFiles" was enough -
+was saved under the desktop's own name, with the desktop's sidecar beside it. The helper
+now picks the window whose process is `kfiles-desktop` and refuses when there is none, and
+the rule is to kill or `xdotool windowraise` the occluder first. If a frame looks stale,
+change the page to force a repaint rather than trusting a second capture of the same view.
