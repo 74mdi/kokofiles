@@ -323,6 +323,10 @@ export global State {
     in-out property <string> motion: "auto";
     in-out property <[StatItem]> storage-stats: [];
     in-out property <[StatItem]> type-stats: [];
+    // The web's sentence under the storage card (settings.ts:191): the On disk figure
+    // counts what the trash still holds, and without the sentence the number is larger
+    // than the filesystem with nothing on the page to explain the difference.
+    in-out property <string> storage-trash-note: "";
 
     // Sheet
     in-out property <SheetKind> sheet: SheetKind.none;
