@@ -321,6 +321,9 @@ export global State {
     in-out property <string> accent-label: "Design default";
     in-out property <string> density: "comfortable";
     in-out property <string> motion: "auto";
+    // How long the trash keeps things. The server's number, so the Settings row, the Trash
+    // page's sentence and the cleaner cannot disagree; see readSettings in the server.
+    in-out property <int> auto-clean-days: 30;
     in-out property <[StatItem]> storage-stats: [];
     in-out property <[StatItem]> type-stats: [];
     // The web's sentence under the storage card (settings.ts:191): the On disk figure
@@ -459,6 +462,7 @@ export global Logic {
     callback clear-accent();
     callback set-density(string);
     callback set-motion(string);
+    callback set-auto-clean-days(int);
     callback export-all();
     callback backup-all();
     callback accent-typed(string);

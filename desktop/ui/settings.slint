@@ -317,6 +317,30 @@ export component SettingsPage inherits Rectangle {
             // the width it is given, so ask for that instead of the one-line default.
             min-height: self.preferred-height;
         }
+        // The retention the trash keeps to, where the sentence above already talks about
+        // it. The hint writes the number out rather than leaving it to whichever button
+        // looks pressed: a value set through the API (45 days, say) is not one of the four
+        // presets, and a control that showed only presets would hide it.
+        if (State.load-error == "" && !State.list_loading && State.win-w <= 480px) : SettingRowNarrow {
+            title: "Empty trash after";
+            hint: "A trashed item is removed for good \{State.auto-clean-days} days after it is deleted.";
+            SegmentedStack {
+                options: ["7", "14", "30", "90"];
+                labels: ["7 days", "14 days", "30 days", "90 days"];
+                value: "\{State.auto-clean-days}";
+                picked(v) => { Logic.set-auto-clean-days(v.to-number()); }
+            }
+        }
+        if (State.load-error == "" && !State.list_loading && State.win-w > 480px) : SettingRow {
+            title: "Empty trash after";
+            hint: "A trashed item is removed for good \{State.auto-clean-days} days after it is deleted.";
+            Segmented {
+                options: ["7", "14", "30", "90"];
+                labels: ["7 days", "14 days", "30 days", "90 days"];
+                value: "\{State.auto-clean-days}";
+                picked(v) => { Logic.set-auto-clean-days(v.to-number()); }
+            }
+        }
         Rectangle { height: 8px; background: transparent; }
         if (State.load-error == "" && !State.list_loading) : Label { text: "BY TYPE"; }
         if (State.load-error == "") : Card {
