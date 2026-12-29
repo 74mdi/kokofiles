@@ -322,6 +322,10 @@ press_back() {
   adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-pressback.xml" || true
   if ! app_in_front "$OUT/ui-pressback.xml"; then
     echo "back ($what): that Back closed the app instead of closing a screen, bringing it back"
+    adb logcat -b crash -d > "$OUT/crash-back-$what.txt" 2>/dev/null || true
+    if [ -s "$OUT/crash-back-$what.txt" ]; then
+      tail -6 "$OUT/crash-back-$what.txt" | sed 's/^/    /'
+    fi
     adb shell am start -W -n "$PKG/com.kokofiles.app.MainActivity" >/dev/null 2>&1 || true
     sleep 4
     return 1
@@ -629,6 +633,17 @@ capture() {
     # The app lost the foreground: bring it back rather than photograph whatever
     # replaced it. A cold start is cheap next to a screenshot that lies.
     echo "$name: the app is not in front, bringing it back"
+    # Why it left is the interesting part, and the crash buffer is the only place that says.
+    # Run 52441205867 lost the app between tapping Open on an image and the capture, the
+    # relaunch restored the viewer, and the viewer said the image could not be drawn - with
+    # nothing in the log to say whether the app crashed or the fetch raced the restart.
+    adb logcat -b crash -d > "$OUT/crash-$name.txt" 2>/dev/null || true
+    if [ -s "$OUT/crash-$name.txt" ]; then
+      echo "$name: the crash buffer says why the app left:"
+      tail -6 "$OUT/crash-$name.txt" | sed 's/^/    /'
+    else
+      echo "$name: the crash buffer is empty, so the app was not killed by an exception"
+    fi
     adb shell am start -W -n "$PKG/com.kokofiles.app.MainActivity" >/dev/null 2>&1 || true
     sleep 3
     clear_anr || true
