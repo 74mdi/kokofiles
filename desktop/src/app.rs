@@ -394,15 +394,62 @@ where
 /// own string ("io: Connection refused (os error 111)") is not a sentence to put in
 /// front of a person; it is evidence, and it goes behind a deliberate step.
 /// The detail line for a failure, in words rather than the HTTP library's settings.
+/// Whether the failure happened on this machine rather than at the server. Status 0 is
+/// used for both, and the two are different facts: a request that never left says check the
+/// server, and a client that could not read an answer it was given, or could not write a
+/// file, says nothing about the server at all. Reporting the second as the first is what the
+/// row menu's Share link did for every file in the app - a sheet that had never sent
+/// anything told the person the connection failed.
+fn local_failure(code: &str) -> bool {
+    matches!(
+        code,
+        "decode" | "write" | "read" | "no_folder_id" | "probe" | "worker" | "gone"
+    )
+}
+
 pub fn human_detail(err: &crate::api::ApiError) -> String {
     if err.status != 0 {
         return err.message.clone();
     }
-    let message = err.message.to_lowercase();
-    if message.contains("timeout") || message.contains("timed out") {
-        "The server did not answer in time.".to_string()
-    } else {
-        "The connection failed.".to_string()
+    match err.code.as_str() {
+        // The server answered and this client could not read the answer: the two are not
+        // speaking the same shape, which is a version question, not a dead network.
+        "decode" => "The server's answer was not in the form this client reads.".to_string(),
+        // The machine's own disk, said as what to check. The operating system's words
+        // ("Permission denied (os error 13)") are kept in the error's message for whoever
+        // reads a log, not put in front of the person.
+        "write" => {
+            "The file could not be saved to this machine. Check that the folder still exists and that you can write to it."
+                .to_string()
+        }
+        "read" => {
+            // A download that stopped partway says where it stopped, and that sentence is
+            // worth more than any general one.
+            if err.message.starts_with("The download stopped") {
+                err.message.clone()
+            } else {
+                "The file could not be read from this machine.".to_string()
+            }
+        }
+        // The folder was made - the server said so - and its answer did not name it, so
+        // there is nothing to select. The message behind this says which field was missing.
+        "no_folder_id" => "The folder was made, but the server did not say which one. Reload to see it.".to_string(),
+        // The Settings check that uploads a file and reads it back. Its own message names
+        // the file it could not find, which is code talk; this says what the check did.
+        "probe" => "The check did not finish: the file it uploaded was not in the folder afterwards.".to_string(),
+        // Already a sentence: the archive's download stopped before it finished.
+        "worker" => err.message.clone(),
+        // Written where it was found, and already plain: "That file is not on the server
+        // any more."
+        "gone" => err.message.clone(),
+        _ => {
+            let message = err.message.to_lowercase();
+            if message.contains("timeout") || message.contains("timed out") {
+                "The server did not answer in time.".to_string()
+            } else {
+                "The connection failed.".to_string()
+            }
+        }
     }
 }
 
@@ -422,7 +469,14 @@ pub fn explain(err: &crate::api::ApiError) -> (String, String) {
         format!("The server answered {}: {}", err.status, err.message)
     };
     let sentence = match err.status {
-        0 => "Couldn't reach the server. It may be down, or this machine can't see it.",
+        0 => {
+            // A failure of this machine's own has already been said in full by the detail,
+            // so it is the sentence and there is no second line to put under it.
+            if local_failure(&err.code) {
+                return (detail, String::new());
+            }
+            "Couldn't reach the server. It may be down, or this machine can't see it."
+        }
         401 | 403 => "The server didn't accept this session. Sign in again.",
         404 => "That isn't on the server any more.",
         409 => "Something else changed it first. Reload and try again.",
