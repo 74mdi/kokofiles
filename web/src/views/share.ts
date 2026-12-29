@@ -40,11 +40,24 @@ export async function shareView(outlet: HTMLElement, slug: string): Promise<void
       return;
     }
     if (!res.ok) {
-      // The title already says what happened; the line under it should say what to do
-      // instead of repeating the server's sentence word for word.
+      // Three different things end a link, and the server names which one it was: a link the
+      // sender turned off, one that ran out of time, and one whose file was deleted. The
+      // page used to fold all of them into "may have revoked it, or the file is gone",
+      // because a revoked slug answered 404 like a slug that never existed - the client
+      // could not tell them apart even though it had a sentence for each. The title says
+      // what happened; the line under it says what to do about it.
+      const code = String((body as { error?: string }).error ?? "");
+      const [title, line] =
+        code === "revoked"
+          ? ["This link was revoked", "The sender turned this link off. Ask them for a new one."]
+          : code === "expired"
+            ? ["This link has expired", "Ask the sender for a new link."]
+            : code === "gone"
+              ? ["The file is gone", "The file behind this link was deleted. Ask the sender for a new link."]
+              : ["This link is not available", "Check the address, or ask the sender for a new link."];
       card.append(
-        h("h1", { class: "kf-display text-[20px] mb-1" }, res.status === 410 ? "This link has expired" : "This link is not available"),
-        h("p", { class: "text-[12px]", style: "color: var(--kf-muted)" }, res.status === 410 ? "Ask the sender for a new link." : "The sender may have revoked it, or the file is gone. Ask them for a new link."),
+        h("h1", { class: "kf-display text-[20px] mb-1" }, title),
+        h("p", { class: "text-[12px]", style: "color: var(--kf-muted)" }, line),
       );
       return;
     }
