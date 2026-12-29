@@ -116,6 +116,25 @@ def colours_in(img, x0, y0, x1, y1, step=6):
     return len(seen)
 
 
+def mean_luma(img, x0, y0, x1, y1, step=6):
+    """How bright a region is, 0 to 255.
+
+    The dark theme was in the app and in no frame: a run could not say whether the design it
+    shipped was dark or whether the switch did anything. Mean luma is the crude question that
+    has a clear answer - a dark surface is under 40, a light one is over 200 - and the
+    selftest proves it on a black picture and a white one before any frame is measured.
+    """
+    width, height, _, _ = img
+    total = 0
+    count = 0
+    for y in range(max(0, int(y0)), min(height, int(y1)), step):
+        for x in range(max(0, int(x0)), min(width, int(x1)), step):
+            r, g, b = pixel(img, x, y)
+            total += (299 * r + 587 * g + 114 * b) // 1000
+            count += 1
+    return total / count if count else 0.0
+
+
 def near(a, b, tolerance=12):
     return all(abs(x - y) <= tolerance for x, y in zip(a, b))
 
@@ -226,6 +245,20 @@ def selftest():
         return 1
     print(f"FRAME VARIETY OK: a flat picture counts {flat_n} colours and a gradient {grad_n}, "
           f"and the viewer's drawn check asks for 200")
+
+    # And luma, on a black picture and a white one: the dark theme's check is this number
+    # against a threshold, so the number has to come back as the picture says.
+    black_path = os.path.join(tempfile.mkdtemp(), "black.png")
+    open(black_path, "wb").write(build_png(40, 40, [(0, [(14, 14, 16)] * 40) for _ in range(40)], colour=2))
+    white_path = os.path.join(tempfile.mkdtemp(), "white.png")
+    open(white_path, "wb").write(build_png(40, 40, [(0, [(246, 246, 244)] * 40) for _ in range(40)], colour=2))
+    black_luma = mean_luma(read_png(black_path), 0, 0, 40, 40)
+    white_luma = mean_luma(read_png(white_path), 0, 0, 40, 40)
+    if black_luma > 40 or white_luma < 200:
+        print(f"FRAME DECODER FAILED: luma read {black_luma:.0f} from a dark picture and "
+              f"{white_luma:.0f} from a light one, so a theme claim could not be checked")
+        return 1
+    print(f"FRAME DARKNESS OK: a dark picture reads {black_luma:.0f} and a light one {white_luma:.0f}")
     print(f"FRAME DECODER OK: {len(rows) * 4 + 2} known pixel(s) read back exactly "
           f"across filter types 0-4 and RGBA")
     return 0
@@ -263,6 +296,25 @@ def main(argv):
         if ok:
             print(f"FRAME BARS OK {path}: both bands are the screen's colour {screen}")
         return 0 if ok else 1
+    if mode == "darkness":
+        if len(argv) < 8:
+            print("usage: android-frame-check.py darkness <png> <x0> <y0> <x1> <y1> <dark|light> [threshold]", file=sys.stderr)
+            return 2
+        path = argv[2]
+        fx0, fy0, fx1, fy1 = (float(v) for v in argv[3:7])
+        want = argv[7]
+        limit = float(argv[8]) if len(argv) > 8 else (100.0 if want == "dark" else 150.0)
+        img = read_png(path)
+        width, height, _, _ = img
+        luma = mean_luma(img, width * fx0, height * fy0, width * fx1, height * fy1)
+        if want == "dark" and luma > limit:
+            print(f"FRAME DARKNESS FAIL {path}: mean luma {luma:.0f} is brighter than {limit:.0f}, so this is not a dark screen")
+            return 1
+        if want == "light" and luma < limit:
+            print(f"FRAME DARKNESS FAIL {path}: mean luma {luma:.0f} is darker than {limit:.0f}, so this is not a light screen")
+            return 1
+        print(f"FRAME DARKNESS OK {path}: mean luma {luma:.0f} is {want}")
+        return 0
     if mode == "variety-frac":
         if len(argv) < 8:
             print("usage: android-frame-check.py variety-frac <png> <x0> <y0> <x1> <y1> <min-colours> (fractions of width/height)", file=sys.stderr)
