@@ -48,7 +48,13 @@ export function registerShareRoutes(app: App): void {
   function publicShare(ctx: Ctx, download: boolean): Response | Promise<Response> {
     return (async () => {
       const share = db.query<ShareRow, [string]>("SELECT * FROM shares WHERE slug = ?").get(ctx.params.slug);
-      if (!share || share.revoked_at) return errorResponse(404, "not_found", "This link is not available.");
+      if (!share) return errorResponse(404, "not_found", "This link is not available.");
+      // A revoked link is its own fact, not a missing one: the sender turned it off, and a
+      // person holding it is owed that difference from "it expired" and from "the file is
+      // gone", because only the first means ask that person for a new one. 410 is what the
+      // web's share page already reads as "no longer usable" (share.ts), and the code says
+      // which of the three it was.
+      if (share.revoked_at) return errorResponse(410, "revoked", "The sender revoked this link.");
       if (share.expires_at && share.expires_at < now()) return errorResponse(410, "expired", "This link has expired.");
       if (share.password_hash) {
         const pw = ctx.url.searchParams.get("password") ?? ctx.req.headers.get("x-share-password");
@@ -62,7 +68,7 @@ export function registerShareRoutes(app: App): void {
       const file = db.query<{ id: string; name: string; size: number; mime: string; sha256: string }, [string]>(
         "SELECT id, name, size, mime, sha256 FROM files WHERE id = ? AND deleted_at IS NULL",
       ).get(share.file_id);
-      if (!file) return errorResponse(404, "not_found", "The file behind this link is gone.");
+      if (!file) return errorResponse(404, "gone", "The file behind this link is gone.");
       if (!download) {
         return jsonResponse({
           share: { slug: share.slug, expires_at: share.expires_at, downloads: share.downloads },
