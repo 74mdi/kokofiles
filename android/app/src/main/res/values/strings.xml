@@ -228,8 +228,6 @@
     <string name="motion_follow">Follow system</string>
     <string name="motion_reduce">Reduce</string>
     <string name="settings_more">More</string>
-    <string name="settings_webhooks">Webhooks</string>
-    <string name="settings_webhooks_hint">Tokens for bot uploads, and the events they send</string>
     <string name="settings_backups">Backups</string>
     <string name="settings_backups_hint">Camera backup, and uploads that resume</string>
     <string name="settings_open">Open</string>

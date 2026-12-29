@@ -502,11 +502,9 @@ fun KFilesRoot(prefs: Prefs) {
                     Tab.Settings -> SettingsScreen(
                         prefs = prefs,
                         onOpen = { name ->
-                            tab = when (name) {
-                                "webhooks" -> Tab.Webhooks
-                                "backups" -> Tab.Backups
-                                else -> Tab.Settings
-                            }
+                            // Backups is the only screen Settings opens; Webhooks left for
+                            // the bar, so a "webhooks" name here would be a dead route.
+                            tab = if (name == "backups") Tab.Backups else Tab.Settings
                         },
                         onChanged = { design = prefs.design; theme = prefs.theme; density = prefs.density; scale = prefs.scale; accent = prefs.accent },
                         onSignOut = { prefs.clear(); paired = false },

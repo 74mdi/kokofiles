@@ -2908,21 +2908,15 @@ fun SettingsScreen(
 
         Spacer(Modifier.height(28.dp))
 
-        // ---- the two screens the bar does not carry ----
+        // ---- the screen the bar does not carry ----
+        // Webhooks used to be here, reached from Settings because the bar did not carry it.
+        // The bar carries it now, and Back from it goes to Files the way every primary tab
+        // does, so a row here would lead somewhere Back does not return from: the site has
+        // no such row either.
         Text(context.getString(R.string.settings_more), style = kfDisplay(17), modifier = Modifier.padding(bottom = tokens.space3.dp))
         KfCard {
             // The row opens as well as the button: on a phone the whole row is the
             // target people aim at, and the button alone is a small hit area.
-            KfRow(onClick = { onOpen("webhooks") }) {
-                Column(Modifier.weight(1f)) {
-                    Text(context.getString(R.string.settings_webhooks), style = kfText())
-                    Text(
-                        context.getString(R.string.settings_webhooks_hint),
-                        style = TextStyle(fontFamily = tokens.ui, fontSize = 12.sp), color = tokens.muted,
-                    )
-                }
-                KfBtn(context.getString(R.string.settings_open)) { onOpen("webhooks") }
-            }
             KfRow(last = true, onClick = { onOpen("backups") }) {
                 Column(Modifier.weight(1f)) {
                     Text(context.getString(R.string.settings_backups), style = kfText())
