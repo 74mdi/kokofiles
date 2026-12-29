@@ -12016,14 +12016,20 @@ fn wire_rest(ui: &AppWindow, ctx: &Arc<Ctx>) {
                 return;
             };
             *ctx.sheet_target.lock().expect("state") = item.id.to_string();
-            confirm_sheet(
-                &ui,
-                &ctx,
-                "purge",
-                "Delete forever",
-                "It cannot be recovered.",
-                "Delete",
-            );
+            // The web names the row that is going, and for a folder it says the contents go
+            // with it (trash.ts:51, 71). This sheet said only "It cannot be recovered.", so
+            // a person who pressed Delete on a folder was never told that the files inside
+            // it were part of the same press - and the Files page already says exactly that
+            // when it moves a folder to the trash.
+            let message = if item.is_folder {
+                format!(
+                    "\u{201c}{}\u{201d} and everything in it cannot be recovered.",
+                    item.name
+                )
+            } else {
+                format!("\u{201c}{}\u{201d} cannot be recovered.", item.name)
+            };
+            confirm_sheet(&ui, &ctx, "purge", "Delete forever", &message, "Delete");
         });
     }
     {
