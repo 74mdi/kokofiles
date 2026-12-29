@@ -82,6 +82,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -94,6 +97,9 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.unit.dp
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.pdf.PdfRenderer
+import android.os.ParcelFileDescriptor
+import java.io.File
 import androidx.compose.foundation.Image
 import coil.request.ImageRequest
 import coil.compose.AsyncImage
@@ -3221,7 +3227,11 @@ private fun isText(file: FileDto): Boolean {
         .any { name.endsWith(it) }
 }
 
-private fun previewable(file: FileDto): Boolean = isImage(file) || isText(file)
+/** A PDF: the app draws its pages itself rather than handing it to another app. */
+private fun isPdf(file: FileDto): Boolean =
+    file.mime == "application/pdf" || file.name.lowercase().endsWith(".pdf")
+
+private fun previewable(file: FileDto): Boolean = isImage(file) || isText(file) || isPdf(file)
 
 /**
  * What the viewer has to show for an image, and why when it cannot.
@@ -3270,6 +3280,84 @@ private suspend fun loadPreviewImage(file: FileDto, api: Api): PreviewImage {
 }
 
 /**
+ * A PDF opened for the viewer, one page at a time.
+ *
+ * The platform's own renderer draws the pages, so nothing is handed to another app and no
+ * service is asked: the file arrives over the same authenticated request as any other, is
+ * written to the cache, and is drawn here. It closes the renderer and deletes the copy when
+ * the viewer goes away, because a viewer that leaves a temp file per PDF behind is a cache
+ * that grows forever.
+ */
+class PdfDoc(private val copy: File, private val renderer: PdfRenderer) {
+    val pageCount: Int = renderer.pageCount
+
+    fun render(index: Int, targetWidth: Int): Bitmap {
+        val page = renderer.openPage(index)
+        try {
+            val height = (targetWidth.toFloat() * page.height / page.width).toInt().coerceAtLeast(1)
+            val bitmap = Bitmap.createBitmap(targetWidth, height, Bitmap.Config.ARGB_8888)
+            // A PDF page has no background of its own, and a bitmap starts transparent: the
+            // page is drawn onto white, which is what the page is.
+            bitmap.eraseColor(android.graphics.Color.WHITE)
+            page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+            return bitmap
+        } finally {
+            page.close()
+        }
+    }
+
+    fun close() {
+        runCatching { renderer.close() }
+        runCatching { copy.delete() }
+    }
+}
+
+/** What the viewer has for a PDF: the open document, or the reason it could not open it. */
+sealed interface PdfPreview {
+    data object Loading : PdfPreview
+    class Open(val doc: PdfDoc) : PdfPreview
+    class NotDrawn(val sentence: Int, val args: Array<out Any> = emptyArray()) : PdfPreview
+}
+
+/**
+ * Fetches a PDF and opens it for drawing. Never throws: a file the platform's renderer will
+ * not open is a sentence on the screen, not a crash, and it is a different sentence from a
+ * file the server did not send.
+ */
+private suspend fun loadPdf(file: FileDto, api: Api, cacheDir: File): PdfPreview {
+    val bytes = try {
+        api.fileBytes(file.id)
+    } catch (e: Api.ApiException) {
+        return PdfPreview.NotDrawn(R.string.files_preview_fetch_failed_status, arrayOf(e.status))
+    } catch (e: Exception) {
+        return PdfPreview.NotDrawn(R.string.files_preview_fetch_failed)
+    }
+    if (bytes.isEmpty()) return PdfPreview.NotDrawn(R.string.files_preview_fetch_failed)
+    return withContext(Dispatchers.IO) {
+        val copy = try {
+            File.createTempFile("preview", ".pdf", cacheDir)
+        } catch (e: Exception) {
+            return@withContext PdfPreview.NotDrawn(R.string.files_preview_pdf_failed)
+        }
+        try {
+            copy.writeBytes(bytes)
+            val pfd = ParcelFileDescriptor.open(copy, ParcelFileDescriptor.MODE_READ_ONLY)
+            val renderer = try {
+                PdfRenderer(pfd)
+            } catch (e: Exception) {
+                runCatching { pfd.close() }
+                copy.delete()
+                return@withContext PdfPreview.NotDrawn(R.string.files_preview_pdf_failed)
+            }
+            PdfPreview.Open(PdfDoc(copy, renderer))
+        } catch (e: Exception) {
+            runCatching { copy.delete() }
+            PdfPreview.NotDrawn(R.string.files_preview_pdf_failed)
+        }
+    }
+}
+
+/**
  * The file itself, full screen, drawn in the app's own window.
  *
  * The web client opens an image or a text file in the page; the app could only list a
@@ -3296,12 +3384,37 @@ fun FilePreview(file: FileDto, api: Api, prefs: Prefs, onDismiss: () -> Unit) {
     var failed by remember(file.id) { mutableStateOf(false) }
     var attempt by remember(file.id) { mutableStateOf(0) }
     var drawn by remember(file.id) { mutableStateOf<PreviewImage>(PreviewImage.Loading) }
+    var pdf by remember(file.id) { mutableStateOf<PdfPreview>(PdfPreview.Loading) }
+    var page by remember(file.id) { mutableStateOf(0) }
+    var pageBitmap by remember(file.id) { mutableStateOf<Bitmap?>(null) }
+    // The page is drawn at the window's own width: a page rendered at a fixed 1080 would be
+    // soft on a wide window and wasteful on a phone.
+    val renderWidth = with(LocalDensity.current) {
+        LocalConfiguration.current.screenWidthDp.dp.roundToPx()
+    }.coerceIn(480, 2000)
 
     LaunchedEffect(file.id, attempt) {
         if (isImage(file)) {
             drawn = PreviewImage.Loading
             drawn = loadPreviewImage(file, api)
         }
+        if (isPdf(file)) {
+            pdf = PdfPreview.Loading
+            page = 0
+            pdf = loadPdf(file, api, context.cacheDir)
+        }
+    }
+
+    LaunchedEffect(pdf, page, renderWidth) {
+        val open = pdf as? PdfPreview.Open ?: return@LaunchedEffect
+        pageBitmap = withContext(Dispatchers.IO) {
+            runCatching { open.doc.render(page.coerceIn(0, open.doc.pageCount - 1), renderWidth) }.getOrNull()
+        }
+    }
+
+    // The renderer and the cache copy belong to the viewer, so they go when it does.
+    DisposableEffect(file.id) {
+        onDispose { (pdf as? PdfPreview.Open)?.doc?.close() }
     }
 
     LaunchedEffect(file.id) {
@@ -3372,6 +3485,60 @@ fun FilePreview(file: FileDto, api: Api, prefs: Prefs, onDismiss: () -> Unit) {
                                 context.getString(R.string.files_preview_retry),
                                 onClick = { attempt += 1 },
                             )
+                        }
+                    }
+                }
+                isPdf(file) -> Column(
+                    Modifier.fillMaxSize(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    val state = pdf
+                    val bitmap = pageBitmap
+                    if (state is PdfPreview.NotDrawn) {
+                        Text(
+                            context.getString(state.sentence, file.name, *state.args),
+                            style = kfText(),
+                        )
+                        Spacer(Modifier.height(t.space2.dp))
+                        KfBtn(
+                            context.getString(R.string.files_preview_retry),
+                            onClick = { attempt += 1 },
+                        )
+                    } else if (bitmap == null) {
+                        Text(context.getString(R.string.files_preview_loading), style = kfText())
+                    } else {
+                        val count = (state as? PdfPreview.Open)?.doc?.pageCount ?: 1
+                        Box(Modifier.weight(1f).fillMaxWidth().clipToBounds(), contentAlignment = Alignment.Center) {
+                            Image(
+                                bitmap = bitmap.asImageBitmap(),
+                                contentDescription = file.name,
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                        // A page counter and the two buttons only exist when there is more than
+                        // one page: one page is the whole document and a pager for it is noise.
+                        if (count > 1) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(top = t.space2.dp),
+                                horizontalArrangement = Arrangement.spacedBy(t.space2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                KfBtn(
+                                    context.getString(R.string.files_preview_previous_page),
+                                    modifier = Modifier.weight(1f),
+                                    center = true,
+                                ) { if (page > 0) page -= 1 }
+                                Text(
+                                    context.getString(R.string.files_preview_page, page + 1, count),
+                                    style = kfMono11(),
+                                )
+                                KfBtn(
+                                    context.getString(R.string.files_preview_next_page),
+                                    modifier = Modifier.weight(1f),
+                                    center = true,
+                                ) { if (page < count - 1) page += 1 }
+                            }
                         }
                     }
                 }

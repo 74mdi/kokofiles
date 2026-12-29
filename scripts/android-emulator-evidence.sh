@@ -121,6 +121,66 @@ curl -s -b "$COOKIE" -X POST -F "file=@/tmp/notes-empty.txt" \
 # An image the server cannot make a thumbnail of, on purpose: random bytes under a .jpg
 # name. Without one, "the row shows an icon" is equally consistent with the fallback having
 # worked and with the picture never having been asked for.
+# A real PDF, two pages, built here with a correct cross-reference table: the viewer draws
+# pages itself now, and "the app can preview a PDF" needs a PDF that is one. The seeded
+# receipt-0042.pdf is 90 KB of random bytes and stays that way, as the file the renderer has
+# to refuse.
+python3 - > /tmp/real-doc.pdf <<'PYPDF'
+import sys
+
+# A page of colour blocks, not one flat rectangle: the frame check counts distinct colours to
+# tell a drawn page from an empty area, and a page with two solid blocks has three colours in
+# it, which is the same picture an empty screen makes.
+def blocks(seed):
+    out = []
+    for i in range(60):
+        r = ((seed * 37 + i * 61) % 200 + 40) / 255
+        g = ((seed * 91 + i * 29) % 200 + 40) / 255
+        b = ((seed * 53 + i * 17) % 200 + 40) / 255
+        x = 40 + (i % 6) * 78
+        y = 30 + (i // 6) * 46
+        out.append((round(r, 3), round(g, 3), round(b, 3), x, y))
+    return out
+
+pages = [blocks(1), blocks(2)]
+objs = []
+def add(body):
+    objs.append(body if isinstance(body, bytes) else body.encode("latin-1"))
+    return len(objs)
+
+catalog = add("")            # 1, filled in below
+page_tree = add("")          # 2
+kids = []
+for rects in pages:
+    ops = []
+    for (r, g, b, x, y) in rects:
+        ops.append(f"{r} {g} {b} rg {x} {y} 80 60 re f")
+    body = "\n".join(ops)
+    content = add(f"<< /Length {len(body)} >>\nstream\n{body}\nendstream")
+    kids.append(add(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 520 620] "
+                    f"/Contents {content} 0 R >>"))
+objs[catalog - 1] = b"<< /Type /Catalog /Pages 2 0 R >>"
+objs[page_tree - 1] = ("<< /Type /Pages /Kids [" +
+                       " ".join(f"{k} 0 R" for k in kids) +
+                       f"] /Count {len(kids)} >>").encode("latin-1")
+out = bytearray(b"%PDF-1.4\n")
+offsets = [0]
+for i, body in enumerate(objs, start=1):
+    offsets.append(len(out))
+    out += f"{i} 0 obj\n".encode("latin-1") + body + b"\nendobj\n"
+xref = len(out)
+out += f"xref\n0 {len(objs) + 1}\n".encode("latin-1")
+out += b"0000000000 65535 f \n"
+for off in offsets[1:]:
+    out += f"{off:010d} 00000 n \n".encode("latin-1")
+out += (f"trailer\n<< /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n").encode("latin-1")
+sys.stdout.buffer.write(bytes(out))
+PYPDF
+curl -s -b "$COOKIE" -X POST --data-binary "@/tmp/real-doc.pdf" "http://127.0.0.1:8787/api/files/raw?path=/&name=real-doc.pdf" >/dev/null
+# A real image format that is cut short: the bytes say PNG, the decoder refuses it, and that
+# is the one sentence of the viewer's three that no fixture had ever produced.
+head -c 120 /tmp/photo-of-the-roof.jpg > /tmp/truncated-photo.png
+curl -s -b "$COOKIE" -X POST --data-binary "@/tmp/truncated-photo.png" "http://127.0.0.1:8787/api/files/raw?path=/&name=truncated-photo.png" >/dev/null
 head -c 40000 /dev/urandom > /tmp/photo-of-the-roof-broken.jpg
 curl -s -b "$COOKIE" -X POST --data-binary "@/tmp/photo-of-the-roof-broken.jpg" "http://127.0.0.1:8787/api/files/raw?path=/&name=photo-of-the-roof-broken.jpg" >/dev/null
 for d in Archive Receipts; do
@@ -167,7 +227,7 @@ fi
 # to sit above the broken image's upload, so it reported that file missing on a run where the
 # upload had not been attempted yet.
 SEED_MISSING=""
-for f in design-notes.md budget-2026.csv receipt-0042.pdf photo-of-the-roof.jpg photo-of-the-roof-broken.jpg server.log notes-empty.txt; do
+for f in design-notes.md budget-2026.csv receipt-0042.pdf real-doc.pdf truncated-photo.png photo-of-the-roof.jpg photo-of-the-roof-broken.jpg server.log notes-empty.txt; do
   if ! curl -s -b "$COOKIE" "http://127.0.0.1:8787/api/files?path=/" | grep -q "\"$f\""; then
     SEED_MISSING="$SEED_MISSING $f"
   fi
@@ -1258,6 +1318,81 @@ shoot_tabs() {
           sweep_miss "could not open the broken image's sheet"
         fi
       fi
+      # A PDF the app draws itself, and a PDF it cannot open. The viewer renders pages with the
+      # platform's renderer rather than handing the file to another app, so the frame has to
+      # show a page and the pager has to work; receipt-0042.pdf is random bytes and has to be
+      # refused in a sentence rather than a blank screen.
+      if [ -z "$prefix" ]; then
+        if scroll_until_label "real-doc.pdf" 8; then
+          sleep 1
+          if tap_desc "More about real-doc.pdf"; then
+            sleep 2
+            if tap_label "Open"; then
+              sleep 4
+              capture "file-pdf-preview" "Page 1 of 2"
+              frame_check "file-pdf-preview drawn" variety-frac "$OUT/file-pdf-preview.png" 0.10 0.12 0.90 0.60 25 || true
+              if tap_label "Next page"; then
+                sleep 3
+                capture "file-pdf-page-2" "Page 2 of 2"
+                frame_check "file-pdf-page-2 drawn" variety-frac "$OUT/file-pdf-page-2.png" 0.10 0.12 0.90 0.60 25 || true
+              else
+                sweep_miss "the PDF viewer offered no Next page"
+              fi
+              back_to_list || sweep_miss "coming back from the PDF viewer left the app"
+            else
+              sweep_miss "the PDF's sheet offered no Open"
+            fi
+          else
+            sweep_miss "could not open the PDF's sheet"
+          fi
+        else
+          sweep_miss "could not reach real-doc.pdf in the list"
+        fi
+        # The file that is not a PDF at all.
+        if scroll_until_label "receipt-0042.pdf" 8; then
+          sleep 1
+          if tap_desc "More about receipt-0042.pdf"; then
+            sleep 2
+            if tap_label "Open"; then
+              sleep 4
+              capture "file-notpdf-preview" "receipt-0042.pdf"
+              if ! grep -qiF "could not open it as a PDF" "$OUT/ui-file-notpdf-preview.xml" 2>/dev/null; then
+                echo "PDF SENTENCE FAILED: a file that is not a PDF was not refused in a sentence (file-notpdf-preview.png)"
+                IMAGE_FAIL=$((IMAGE_FAIL + 1))
+              fi
+              back_to_list || sweep_miss "coming back from the not-a-PDF viewer left the app"
+            else
+              sweep_miss "the not-a-PDF file's sheet offered no Open"
+            fi
+          else
+            sweep_miss "could not open the not-a-PDF file's sheet"
+          fi
+        else
+          sweep_miss "could not reach receipt-0042.pdf in the list"
+        fi
+        # And the third sentence: a real image format, cut short.
+        if scroll_until_label "truncated-photo.png" 8; then
+          sleep 1
+          if tap_desc "More about truncated-photo.png"; then
+            sleep 2
+            if tap_label "Open"; then
+              sleep 4
+              capture "file-truncated-preview" "truncated-photo.png"
+              if ! grep -qiF "could not decode it" "$OUT/ui-file-truncated-preview.xml" 2>/dev/null; then
+                echo "IMAGE SENTENCE FAILED: a truncated image did not get the decode sentence (file-truncated-preview.png)"
+                IMAGE_FAIL=$((IMAGE_FAIL + 1))
+              fi
+              back_to_list || sweep_miss "coming back from the truncated image's viewer left the app"
+            else
+              sweep_miss "the truncated image's sheet offered no Open"
+            fi
+          else
+            sweep_miss "could not open the truncated image's sheet"
+          fi
+        else
+          sweep_miss "could not reach truncated-photo.png in the list"
+        fi
+      fi
       scroll_to_top
       select_bar_shot "${prefix}selection"
       if tap_desc "Switch to grid"; then
@@ -2106,7 +2241,7 @@ fi
 # said "could not select a row" in a sentence and the gate only counted what had run. This
 # list does not depend on any step remembering to be honest, and it is every frame both known
 # good runs wrote (52253008022 and 52329588824) plus the four this batch added.
-EXPECTED_FRAMES="files-360 files-360-grid files-image-rows trove-files-image-rows file-details file-text-preview files-grid folder-trail trove-file-details trove-file-text-preview 0-files-empty 0-paired 1-files back-from-backups back-from-settings back-from-trash back-from-webhooks files-dark files-light-restored files-rail files-rail-200 settings-rail webhooks-dark webhooks-rail backups connect file-image-preview files font200-backups font200-connect font200-empty-folder font200-file-details font200-file-preview font200-files font200-new-folder font200-selection font200-settings-storage font200-settings font200-share font200-shares font200-sort font200-trash font200-webhooks pair-wrong-code perf-1000-files perf-1000-midscroll perf-cap-notice resume-before-drop resume-dropped resume-finished settings-storage settings shared-file-files shares trash trove-0-files-empty trove-backups trove-connect trove-file-image-preview trove-files trove-font200-backups trove-font200-connect trove-font200-files trove-font200-settings trove-font200-shares trove-font200-trash trove-font200-webhooks trove-settings-storage trove-settings trove-shares trove-trash trove-webhooks webhooks file-big-preview file-empty-preview selection selection-scrolled"
+EXPECTED_FRAMES="files-360 files-360-grid files-image-rows trove-files-image-rows file-details file-text-preview files-grid folder-trail trove-file-details trove-file-text-preview 0-files-empty 0-paired 1-files back-from-backups back-from-settings file-notpdf-preview file-pdf-page-2 file-pdf-preview file-truncated-preview back-from-trash back-from-webhooks files-dark files-light-restored files-rail files-rail-200 settings-rail webhooks-dark webhooks-rail backups connect file-image-preview files font200-backups font200-connect font200-empty-folder font200-file-details font200-file-preview font200-files font200-new-folder font200-selection font200-settings-storage font200-settings font200-share font200-shares font200-sort font200-trash font200-webhooks pair-wrong-code perf-1000-files perf-1000-midscroll perf-cap-notice resume-before-drop resume-dropped resume-finished settings-storage settings shared-file-files shares trash trove-0-files-empty trove-backups trove-connect trove-file-image-preview trove-files trove-font200-backups trove-font200-connect trove-font200-files trove-font200-settings trove-font200-shares trove-font200-trash trove-font200-webhooks trove-settings-storage trove-settings trove-shares trove-trash trove-webhooks webhooks file-big-preview file-empty-preview selection selection-scrolled"
 MISSING_FRAMES=""
 for expected in $EXPECTED_FRAMES; do
   [ -s "$OUT/$expected.png" ] || MISSING_FRAMES="$MISSING_FRAMES $expected"
