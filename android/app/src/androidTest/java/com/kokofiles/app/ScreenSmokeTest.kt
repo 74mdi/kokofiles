@@ -125,6 +125,18 @@ class ScreenSmokeTest {
         compose.onNodeWithText("2.0 KB", substring = true).assertIsDisplayed()
     }
 
+    /**
+     * The device name is what the server calls this phone when it pairs, and nothing in the
+     * app showed it or let it be changed: two phones of the same model paired from here were
+     * indistinguishable in the server's paired devices list.
+     */
+    @Test
+    fun settingsShowsTheDeviceName() {
+        prefs.deviceName = "Roof phone"
+        composeScreen { SettingsScreen(prefs, onChanged = {}, onSignOut = {}, onBackupNow = {}) }
+        compose.onNodeWithText("Roof phone").assertIsDisplayed()
+    }
+
     @Test
     fun settingsScreenRenders() {
         composeScreen { SettingsScreen(prefs, onChanged = {}, onSignOut = {}, onBackupNow = {}) }

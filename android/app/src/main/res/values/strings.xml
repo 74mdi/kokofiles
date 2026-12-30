@@ -259,6 +259,12 @@
     <string name="settings_camera_backup">Camera backup</string>
     <string name="settings_camera_backup_hint">Uploads new camera photos while charging.</string>
     <string name="settings_server">Server %1$s</string>
+    <string name="settings_this_device">This device</string>
+    <string name="settings_device_name">Device name</string>
+    <string name="settings_device_name_label">What the server calls this phone</string>
+    <string name="settings_device_name_hint">The name this phone gives the server when it pairs, and the name it appears under in the paired devices list.</string>
+    <string name="settings_rename">Rename</string>
+    <string name="settings_device_saved">This device is called %1$s now</string>
     <string name="settings_accent_in_use">Accent in use</string>
     <string name="settings_hex">Hex</string>
     <string name="settings_use_colour">Use colour</string>
