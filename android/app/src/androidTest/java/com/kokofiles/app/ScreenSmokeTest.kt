@@ -2,6 +2,7 @@ package com.kokofiles.app
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -134,7 +135,9 @@ class ScreenSmokeTest {
     fun settingsShowsTheDeviceName() {
         prefs.deviceName = "Roof phone"
         composeScreen { SettingsScreen(prefs, onChanged = {}, onSignOut = {}, onBackupNow = {}) }
-        compose.onNodeWithText("Roof phone").assertIsDisplayed()
+        // Settings scrolls, and this section sits below the fold on the test screen: the node
+        // exists but is not displayed until the column is scrolled to it.
+        compose.onNodeWithText("Roof phone").performScrollTo().assertIsDisplayed()
     }
 
     @Test
