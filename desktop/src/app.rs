@@ -1383,6 +1383,11 @@ fn wire(ui: &AppWindow, ctx: &Arc<Ctx>) {
                     flag.store(true, std::sync::atomic::Ordering::Relaxed);
                 }
             }
+            if let Ok(slot) = download_cancel_switch().lock() {
+                if let Some(flag) = slot.as_ref() {
+                    flag.store(true, std::sync::atomic::Ordering::Relaxed);
+                }
+            }
             // The row says so at once instead of waiting for the chunk already on the wire
             // to come back: the press is the person's answer, not a request to the server.
             // It says it in the same sentence the transfer ends on, and it carries Resume,
@@ -1392,9 +1397,16 @@ fn wire(ui: &AppWindow, ctx: &Arc<Ctx>) {
             let mut rows: Vec<crate::UploadRow> = state.get_uploads().iter().collect();
             for row in rows.iter_mut() {
                 if cancellable(row) {
+                    // A download has nothing to resume: the sentence an upload gets would
+                    // promise the file back and then fail when the press was taken.
+                    let is_upload = !row.path.is_empty();
                     row.state = "error".into();
-                    row.detail = CANCELLED_ROW.into();
-                    row.resume = true;
+                    row.detail = if is_upload {
+                        CANCELLED_ROW.into()
+                    } else {
+                        "Cancelling...".into()
+                    };
+                    row.resume = is_upload;
                     row.when = stopped_at();
                 }
             }
@@ -10497,6 +10509,18 @@ fn upload_cancel_switch() -> &'static std::sync::Mutex<Option<Arc<std::sync::ato
     UPLOAD_CANCEL.get_or_init(|| std::sync::Mutex::new(None))
 }
 
+/// The same switch for a download. The strip's Cancel has to reach both kinds of transfer:
+/// an upload stops between chunks, a download stops between blocks, and before this a
+/// download had no switch at all - the row counted bytes and nothing could stop it.
+static DOWNLOAD_CANCEL: std::sync::OnceLock<
+    std::sync::Mutex<Option<Arc<std::sync::atomic::AtomicBool>>>,
+> = std::sync::OnceLock::new();
+
+fn download_cancel_switch() -> &'static std::sync::Mutex<Option<Arc<std::sync::atomic::AtomicBool>>>
+{
+    DOWNLOAD_CANCEL.get_or_init(|| std::sync::Mutex::new(None))
+}
+
 /// Which batch of transfers the strip is showing. A worker that finishes after the strip
 /// has moved on - the person pressed Resume, or started another file - must not write its
 /// result into the row that replaced it: an old "Cancelled" landing on a running transfer
@@ -10930,7 +10954,12 @@ fn zip_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: String, name: String) {
                 std::thread::sleep(std::time::Duration::from_millis(1500));
                 panic!("the zip thread stopped on purpose");
             }
-            api.download_path_to_file(&format!("/api/folders/{id}/zip"), &target, &mut progress)
+            api.download_path_to_file(
+                &format!("/api/folders/{id}/zip"),
+                &target,
+                &mut progress,
+                None,
+            )
         }));
         let result = match attempt {
             Ok(result) => result,
@@ -11030,9 +11059,15 @@ fn save_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: &str, name: &str) {
         resume: false,
         // When this row stopped, in the clock the person reads. Empty until it stops.
         when: "".into(),
-        cancellable: false,
+        cancellable: true,
     });
     put_uploads(&state, ModelRc::new(VecModel::from(rows)));
+    // A switch of its own, so the strip's Cancel reaches the download the same way it
+    // reaches an upload.
+    let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    if let Ok(mut slot) = download_cancel_switch().lock() {
+        *slot = Some(cancel.clone());
+    }
 
     let api = ctx.api.clone();
     let ctx = ctx.clone();
@@ -11077,7 +11112,7 @@ fn save_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: &str, name: &str) {
                 }
             });
         };
-        let result = api.download_file_to_file(&id, &target, &mut progress);
+        let result = api.download_file_to_file(&id, &target, &mut progress, Some(&cancel));
         let _ = slint::invoke_from_event_loop({
             let weak = weak.clone();
             let ctx = ctx.clone();
@@ -13283,7 +13318,12 @@ pub fn zip_probe(server: &str, out_dir: &std::path::Path, folder: &str) -> Resul
     let path = out_dir.join(format!("{name}.zip"));
     let before = peak_rss_kb();
     let bytes = api
-        .download_path_to_file(&format!("/api/folders/{id}/zip"), &path, &mut progress)
+        .download_path_to_file(
+            &format!("/api/folders/{id}/zip"),
+            &path,
+            &mut progress,
+            None,
+        )
         .map_err(|err| err.message)?;
     // Four bytes, not the whole file: reading the archive back to check its header put
     // the entire zip in memory and made a 400 MB folder show a 341 MB peak.
