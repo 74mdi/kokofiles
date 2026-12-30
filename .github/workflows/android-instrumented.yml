@@ -75,7 +75,12 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
+          # 4 GB, not the profile default. The evidence run keeps the app alive for a long
+          # stretch of work and run 52829915158 found the app process gone at the Files step with
+          # an empty crash buffer and no kill line in logcat: the shape of a process the system
+          # took away rather than one that crashed. The kernel log now says which, and this gives
+          # the run room while it does.
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -memory 4096
           script: bash scripts/android-emulator-evidence.sh
 
       - name: Collect screenshots and numbers

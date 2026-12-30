@@ -390,6 +390,11 @@ dump_app() {
   echo "UNKNOWN $label: the app is not in front, the screen was $(bash scripts/android-dump-is-app.sh --screen "$file" 2>/dev/null)"
   echo "  process: ${pid:-gone}; ${resumed:-no resumed activity reported}"
   adb shell logcat -d -b crash -t 5 2>/dev/null | sed 's/^/  crash buffer: /' || true
+  # A process that is gone with an empty crash buffer was taken away rather than crashed, and
+  # only the kernel log says who took it: run 52829915158 lost the app at the Files step with
+  # nothing in logcat at all.
+  adb shell dmesg 2>/dev/null | tail -40 | sed 's/^/  dmesg: /' || true
+  adb shell cat /proc/meminfo 2>/dev/null | head -5 | sed 's/^/  meminfo: /' || true
   return 1
 }
 
