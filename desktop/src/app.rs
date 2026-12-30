@@ -850,12 +850,9 @@ fn refresh_files(ui: &AppWindow, ctx: &Arc<Ctx>) {
                 // A failure that lands on the page does not also need a toast: the same
                 // sentence twice on one screen is the same news twice. The page carries it,
                 // and Try again is what the person reaches for.
-                Err(err) => listing_failed(
-                    ui,
-                    &ctx,
-                    crate::slint_generatedAppWindow::View::Files,
-                    &err,
-                ),
+                Err(err) => {
+                    listing_failed(ui, &ctx, crate::slint_generatedAppWindow::View::Files, &err)
+                }
             }
         },
     );
