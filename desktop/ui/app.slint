@@ -765,6 +765,14 @@ component FilesPage inherits Rectangle {
                             vertical-alignment: center;
                         }
                         MonoText { text: up.detail; font-size: 11px; }
+                        // The press stops the next chunk from being sent, so a stalled
+                        // transfer can be given up on instead of waited out.
+                        if up.state == "sending" : Btn {
+                            horizontal-stretch: 0;
+                            text: "Cancel";
+                            accessible-name: "Cancel this upload";
+                            clicked => { Logic.cancel-uploads(); }
+                        }
                     }
                     // A download the server streams with no length has no percentage to
                     // draw, so the card shows the bytes and no bar rather than a bar
