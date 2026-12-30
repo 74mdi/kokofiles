@@ -639,14 +639,6 @@ export component SheetOverlay inherits Rectangle {
                         }
                         }
                     }
-                    if (State.picker-note == "") : MonoText { text: "\{State.picker-count} selected"; font-size: 11px; }
-                    if (State.picker-note != "") : Text {
-                        text: State.picker-note;
-                        font-family: Theme.font-ui;
-                        font-size: 11px;
-                        color: Theme.danger;
-                        vertical-alignment: center;
-                    }
                 }
 
                     }
@@ -661,6 +653,16 @@ export component SheetOverlay inherits Rectangle {
                     Probe.node("SheetFooter|" + self.footer-at);
                 }
                 spacing: 8px;
+                // The picker's count is the fact its two buttons act on, so it sits with
+                // them. It used to be a line under the card, which meant the card's height
+                // had to know about a line drawn outside it - and got it wrong.
+                if (State.sheet == SheetKind.picker) : Text {
+                    text: State.picker-note != "" ? State.picker-note : "\{State.picker-count} selected";
+                    font-family: Theme.font-ui;
+                    font-size: 11px;
+                    color: State.picker-note != "" ? Theme.danger : Theme.muted;
+                    vertical-alignment: center;
+                }
                 Rectangle { horizontal-stretch: 1; background: transparent; }
                 // The preview sheet has no Cancel: the web's has Copy address and Download
                 // only, and its X closes it (files.ts:474-477).
