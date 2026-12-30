@@ -800,9 +800,9 @@ component FilesPage inherits Rectangle {
                             color: Theme.muted;
                             wrap: word-wrap;
                             horizontal-stretch: 1;
-                            vertical-alignment: start;
+                            vertical-alignment: top;
                         }
-                        if up.when != "" : MonoText { text: up.when; vertical-alignment: start; }
+                        if up.when != "" : MonoText { text: up.when; vertical-alignment: top; }
                     }
                     // A download the server streams with no length has no percentage to
                     // draw, so the card shows the bytes and no bar rather than a bar
