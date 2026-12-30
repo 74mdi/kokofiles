@@ -1,5 +1,8 @@
 package com.kokofiles.app
 
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -150,8 +153,8 @@ class NumbersMatchServerTest {
      * same as a missing file would have.
      */
     private fun rowCount(): Int {
-        val desc = androidx.compose.ui.semantics.SemanticsProperties.ContentDescription
-        val matcher = androidx.compose.ui.test.SemanticsMatcher("a file row's own control") { node ->
+        val desc = SemanticsProperties.ContentDescription
+        val matcher = SemanticsMatcher("a file row's own control") { node ->
             node.config.getOrNull(desc)?.any { it.startsWith("More about") } == true
         }
         return compose.onAllNodes(matcher).fetchSemanticsNodes().size
