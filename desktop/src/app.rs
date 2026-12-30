@@ -10563,6 +10563,17 @@ fn in_flight(row: &crate::UploadRow) -> bool {
     matches!(row.state.as_str(), "starting" | "queued" | "sending")
 }
 
+/// What a row says while the server is not answering: the percentage it reached, or
+/// "waiting" for a row that never got its first chunk back. Nothing for a row that is not
+/// in flight - a stopped or finished row is not waiting on anybody.
+fn silence_detail(state: &str, pct: i32, quiet: u64) -> Option<String> {
+    match state {
+        "sending" => Some(format!("{pct}% - no answer for {quiet} s")),
+        "queued" | "starting" => Some(format!("waiting - no answer for {quiet} s")),
+        _ => None,
+    }
+}
+
 fn start_uploads(ui: &AppWindow, ctx: &Arc<Ctx>, files: Vec<PathBuf>) {
     if files.is_empty() {
         toast(ui, ctx, "Pick at least one file", true);
@@ -10640,7 +10651,11 @@ fn start_uploads(ui: &AppWindow, ctx: &Arc<Ctx>, files: Vec<PathBuf>) {
                     }
                     let state = ui.global::<State>();
                     let mut rows: Vec<crate::UploadRow> = state.get_uploads().iter().collect();
-                    if !rows.iter().any(|row| row.state.as_str() == "sending") {
+                    // Any row the client still owes work on keeps the clock running. It used
+                    // to stop unless a row had reached "sending", so a transfer the server
+                    // never answered once - the row says "waiting" and nothing else - sat
+                    // there in silence for the whole ten-minute timeout.
+                    if !rows.iter().any(in_flight) {
                         watching2.store(false, std::sync::atomic::Ordering::Relaxed);
                         return;
                     }
@@ -10649,9 +10664,11 @@ fn start_uploads(ui: &AppWindow, ctx: &Arc<Ctx>, files: Vec<PathBuf>) {
                     }
                     let mut changed = false;
                     for row in rows.iter_mut() {
-                        if row.state.as_str() == "sending" {
-                            row.detail = format!("{}% - no answer for {quiet} s", row.pct).into();
-                            changed = true;
+                        if let Some(said) = silence_detail(row.state.as_str(), row.pct, quiet) {
+                            if row.detail.as_str() != said {
+                                row.detail = said.into();
+                                changed = true;
+                            }
                         }
                     }
                     if changed {
@@ -13429,6 +13446,27 @@ mod layout_tests {
             "under the cap, every stopped row stays"
         );
         assert!(super::kept_stopped(vec![row("done")]).is_empty());
+    }
+
+    /// A transfer the server never answers once says so. It used to keep the sentence for
+    /// rows that had already reached "sending", so the one case where nothing moves - the
+    /// first chunk never answered - was the case that stayed silent.
+    #[test]
+    fn a_row_that_never_started_still_says_the_server_is_quiet() {
+        assert_eq!(
+            super::silence_detail("sending", 42, 7).as_deref(),
+            Some("42% - no answer for 7 s")
+        );
+        assert_eq!(
+            super::silence_detail("queued", 0, 9).as_deref(),
+            Some("waiting - no answer for 9 s")
+        );
+        assert_eq!(
+            super::silence_detail("starting", 0, 9).as_deref(),
+            Some("waiting - no answer for 9 s")
+        );
+        assert!(super::silence_detail("error", 0, 9).is_none());
+        assert!(super::silence_detail("done", 100, 9).is_none());
     }
 
     /// Resume belongs to a stopped row, and it must not take the strip from a transfer
