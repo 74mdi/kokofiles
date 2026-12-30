@@ -431,6 +431,28 @@ pub fn resumable(err: &crate::api::ApiError) -> bool {
     matches!(err.code.as_str(), "cancelled" | "silent")
 }
 
+/// Which kind of transfer an error came from. Both raise `cancelled`, and the sentence that
+/// belongs to it is not the same one: an upload can be carried on from the chunk it stopped
+/// at, a download cannot be carried on at all. Keying the words on the kind, rather than on
+/// the code, is what keeps a new caller from inheriting the wrong sentence.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Transfer {
+    Upload,
+    Download,
+}
+
+/// The sentence for a transfer's error. Anything that is not a cancelled transfer reads the
+/// same as it always did.
+pub fn transfer_detail(err: &crate::api::ApiError, kind: Transfer) -> String {
+    if err.status == 0 && err.code == "cancelled" {
+        return match kind {
+            Transfer::Upload => CANCELLED_ROW.to_string(),
+            Transfer::Download => "Cancelled. Nothing was saved to Downloads.".to_string(),
+        };
+    }
+    human_detail(err)
+}
+
 pub fn human_detail(err: &crate::api::ApiError) -> String {
     if err.status != 0 {
         return err.message.clone();
@@ -466,10 +488,12 @@ pub fn human_detail(err: &crate::api::ApiError) -> String {
         // Written where it was found, and already plain: "That file is not on the server
         // any more."
         "gone" => err.message.clone(),
-        // The person gave up on it. Nothing sent is lost, and the row carries Resume, so
-        // the sentence names that control rather than telling the person to go and find
-        // the file in the picker themselves.
-        "cancelled" => CANCELLED_ROW.to_string(),
+        // The person gave up on it. The code alone does not say which kind of transfer
+        // stopped, and the sentence differs: an upload can be picked up again, a download
+        // cannot. So this returns what the error itself says, and every transfer path goes
+        // through transfer_detail() with the kind it knows it has. A caller that does not
+        // say which kind gets no invented sentence rather than the upload's.
+        "cancelled" => err.message.clone(),
         // The server took the connection and then stopped answering. The network is fine
         // and the upload is not lost, so the sentence says both: what happened, and that
         // the row's Resume continues from the chunk it stopped on.
@@ -10772,7 +10796,7 @@ fn start_uploads(ui: &AppWindow, ctx: &Arc<Ctx>, files: Vec<PathBuf>) {
                                 }
                                 Err(err) => {
                                     row.state = "error".into();
-                                    row.detail = human_detail(err).into();
+                                    row.detail = transfer_detail(err, Transfer::Upload).into();
                                     // Only a transfer that stopped with chunks on the
                                     // server can be carried on; a refusal gets no button.
                                     row.resume = resumable(err);
@@ -11131,15 +11155,7 @@ fn save_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: &str, name: &str) {
                             Err(err) => {
                                 row.state = "error".into();
                                 row.pct = -1;
-                                // human_detail turns the "cancelled" code into the upload's
-                                // sentence - the one that promises Resume - and a download
-                                // has nothing to resume. The download's own message says
-                                // what happened to the file, so it is used as it stands.
-                                row.detail = if err.code == "cancelled" {
-                                    err.message.clone().into()
-                                } else {
-                                    human_detail(err).into()
-                                };
+                                row.detail = transfer_detail(err, Transfer::Download).into();
                             }
                         }
                     }
@@ -11156,17 +11172,10 @@ fn save_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: &str, name: &str) {
                             toast(&ui, &ctx, &format!("Saved to Downloads: {saved}"), false);
                             clear_strip_later(&ui, index);
                         }
-                        // The toast says the same thing the row does. human_detail turns
-                        // the cancelled code into the upload's sentence, which promises a
-                        // Resume a download does not have - the row was fixed and the toast
-                        // was left behind, and the two disagreed on screen.
+                        // The toast says the same thing the row does, from the same place:
+                        // one kind, one sentence, both of them.
                         Err(err) => {
-                            let said = if err.code == "cancelled" {
-                                err.message.clone()
-                            } else {
-                                human_detail(&err)
-                            };
-                            toast(&ui, &ctx, &said, true)
+                            toast(&ui, &ctx, &transfer_detail(&err, Transfer::Download), true)
                         }
                     }
                 }
@@ -13540,6 +13549,41 @@ mod layout_tests {
         );
         assert!(super::silence_detail("error", 0, 9).is_none());
         assert!(super::silence_detail("done", 100, 9).is_none());
+    }
+
+    /// The cancelled code is raised by both kinds of transfer, and the sentence is not the
+    /// same one. A caller that does not say which kind gets no invented sentence, so a new
+    /// caller cannot inherit the upload's promise by accident.
+    #[test]
+    fn a_cancelled_transfer_is_worded_by_its_kind() {
+        let cancelled = crate::api::ApiError {
+            status: 0,
+            code: "cancelled".into(),
+            message: "Cancelled. Nothing was saved to Downloads.".into(),
+        };
+        assert_eq!(
+            super::transfer_detail(&cancelled, super::Transfer::Upload),
+            super::CANCELLED_ROW
+        );
+        assert_eq!(
+            super::transfer_detail(&cancelled, super::Transfer::Download),
+            "Cancelled. Nothing was saved to Downloads."
+        );
+        assert_eq!(
+            super::human_detail(&cancelled),
+            "Cancelled. Nothing was saved to Downloads.",
+            "with no kind, the error's own words stand rather than the upload's"
+        );
+        let refused = crate::api::ApiError {
+            status: 507,
+            code: "disk_full".into(),
+            message: "The disk this server writes to is full.".into(),
+        };
+        assert_eq!(
+            super::transfer_detail(&refused, super::Transfer::Upload),
+            super::transfer_detail(&refused, super::Transfer::Download),
+            "a code that is not about a stop reads the same for both kinds"
+        );
     }
 
     /// Cancel is for uploads. A download row is in flight too, but the switch behind the
