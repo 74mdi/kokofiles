@@ -764,7 +764,9 @@ component FilesPage inherits Rectangle {
                             overflow: elide;
                             vertical-alignment: center;
                         }
-                        MonoText { text: up.detail; font-size: 11px; }
+                        // A number belongs beside the name it belongs to: it is short and
+                        // it changes, so the eye finds it there.
+                        if up.state != "error" : MonoText { text: up.detail; font-size: 11px; }
                         // The press stops the next chunk from being sent, so a stalled
                         // transfer can be given up on instead of waited out.
                         if up.state == "sending" : Btn {
@@ -782,6 +784,18 @@ component FilesPage inherits Rectangle {
                             accessible-name: "Carry this upload on from where it stopped";
                             clicked => { Logic.resume-upload(up.path); }
                         }
+                    }
+                    // A stopped transfer's sentence is a sentence, not a number: it goes on
+                    // its own line at the full width and wraps. Inline it squeezed the
+                    // name to "ca...", which is the one thing the row cannot afford to
+                    // lose - it is the answer to "which file is this about".
+                    if up.state == "error" : Text {
+                        text: up.detail;
+                        font-family: Theme.font-ui;
+                        font-size: 11px;
+                        color: Theme.muted;
+                        wrap: word-wrap;
+                        horizontal-stretch: 1;
                     }
                     // A download the server streams with no length has no percentage to
                     // draw, so the card shows the bytes and no bar rather than a bar
