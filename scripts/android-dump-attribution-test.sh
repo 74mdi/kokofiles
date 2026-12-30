@@ -34,5 +34,9 @@ grep -q 'dump_app "\$OUT/ui-tabs.xml"' "$h" || say "tap_label reads a dump witho
 grep -q 'dump_app "\$OUT/ui-desc.xml"' "$h" || say "tap_desc reads a dump without identifying the app"
 grep -q 'dumps/tab-' "$h" || say "tap_label keeps no dump of its own, so the next lookup overwrites its evidence"
 grep -q 'dumps/desc-' "$h" || say "tap_desc keeps no dump of its own, so the next lookup overwrites its evidence"
+# A lookup that finds another window in front has to bring the app back and say so, not read
+# the launcher as an app state: run 52690796717 tapped a control in the app and found the
+# launcher three seconds later, with no crash in logcat.
+grep -q 'bringing the app back' "$h" || say "dump_app reads a screen that is not the app without bringing the app back"
 
-if [ "$fail" -eq 0 ]; then echo "dump attribution test: 6 passed"; else exit 1; fi
+if [ "$fail" -eq 0 ]; then echo "dump attribution test: 7 passed"; else exit 1; fi

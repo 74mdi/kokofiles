@@ -369,7 +369,17 @@ dump_app() {
     adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
     adb shell cat /sdcard/ui.xml 2>/dev/null > "$file" || true
     dump_names_app "$file" && return 0
-    sleep 1
+    # The app can lose the foreground between two steps. Run 52690796717 tapped a control in
+    # the app, and three seconds later the launcher was in front with no crash, no ANR and no
+    # low-memory kill in logcat; the sort step then read the launcher as the app. Bring it
+    # back, say so, and ask again, rather than reading another window as an app state.
+    if [ "$try" -lt 3 ]; then
+      echo "not-in-front $label: the screen was $(bash scripts/android-dump-is-app.sh --screen "$file" 2>/dev/null), bringing the app back"
+      adb shell am start -W -n "$PKG/com.kokofiles.app.MainActivity" >/dev/null 2>&1 || true
+      sleep 2
+    else
+      sleep 1
+    fi
   done
   echo "UNKNOWN $label: the app is not in front, the screen was $(bash scripts/android-dump-is-app.sh --screen "$file" 2>/dev/null)"
   return 1
