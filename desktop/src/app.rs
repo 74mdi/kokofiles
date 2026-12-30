@@ -442,6 +442,10 @@ pub fn human_detail(err: &crate::api::ApiError) -> String {
         // Written where it was found, and already plain: "That file is not on the server
         // any more."
         "gone" => err.message.clone(),
+        // The server took the connection and then stopped answering. The network is fine
+        // and the upload is not lost, so the sentence says both: what happened, and that
+        // picking the same file again continues from the chunk it stopped on.
+        "silent" => "The server stopped answering partway through. Nothing already sent is lost: pick the same file again and it carries on from where it stopped.".to_string(),
         _ => {
             let message = err.message.to_lowercase();
             if message.contains("timeout") || message.contains("timed out") {
@@ -10324,13 +10328,62 @@ fn start_uploads(ui: &AppWindow, ctx: &Arc<Ctx>, files: Vec<PathBuf>) {
         .collect();
     ui.global::<State>()
         .set_uploads(ModelRc::new(VecModel::from(rows)));
+    // When the server goes quiet mid-transfer, the strip used to sit on a percentage that
+    // had stopped moving and say nothing at all, for as long as the transfer timeout (ten
+    // minutes). A number that keeps counting is the difference between slow and gone, so
+    // this watches the clock since the last byte that moved and says how long the silence
+    // has lasted.
+    let last_move = Arc::new(std::sync::Mutex::new(std::time::Instant::now()));
+    let watching = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    {
+        let weak = ui.as_weak();
+        let last_move = last_move.clone();
+        let watching = watching.clone();
+        std::thread::spawn(move || {
+            while watching.load(std::sync::atomic::Ordering::Relaxed) {
+                std::thread::sleep(std::time::Duration::from_secs(1));
+                let quiet = last_move.lock().map(|t| t.elapsed().as_secs()).unwrap_or(0);
+                let weak2 = weak.clone();
+                let watching2 = watching.clone();
+                let _ = slint::invoke_from_event_loop(move || {
+                    let Some(ui) = weak2.upgrade() else {
+                        watching2.store(false, std::sync::atomic::Ordering::Relaxed);
+                        return;
+                    };
+                    let state = ui.global::<State>();
+                    let mut rows: Vec<crate::UploadRow> = state.get_uploads().iter().collect();
+                    if !rows.iter().any(|row| row.state.as_str() == "sending") {
+                        watching2.store(false, std::sync::atomic::Ordering::Relaxed);
+                        return;
+                    }
+                    if quiet < 5 {
+                        return;
+                    }
+                    let mut changed = false;
+                    for row in rows.iter_mut() {
+                        if row.state.as_str() == "sending" {
+                            row.detail = format!("{}% - no answer for {quiet} s", row.pct).into();
+                            changed = true;
+                        }
+                    }
+                    if changed {
+                        state.set_uploads(ModelRc::new(VecModel::from(rows)));
+                    }
+                });
+            }
+        });
+    }
     let api = ctx.api.clone();
     let ctx = ctx.clone();
     let weak = ui.as_weak();
     std::thread::spawn(move || {
         for (index, path) in files.into_iter().enumerate() {
             let weak_progress = weak.clone();
+            let last_move = last_move.clone();
             let mut progress = move |pct: f64| {
+                if let Ok(mut moved) = last_move.lock() {
+                    *moved = std::time::Instant::now();
+                }
                 let _ = slint::invoke_from_event_loop({
                     let weak = weak_progress.clone();
                     move || {
@@ -12974,6 +13027,31 @@ mod layout_tests {
             r("Btn[Copy link]", 1076.0, 160.0, 34.0, 34.0),
         ];
         assert!(column_problems(&held).is_empty());
+    }
+
+    /// A transfer timeout is the server going quiet, not the network failing, and the work
+    /// already sent is not lost. The sentence has to say both, because the person's next
+    /// move depends on it: pick the same file again and it continues. Before this, a
+    /// stalled upload ended on "Couldn't reach the server.", which blamed the wrong end.
+    #[test]
+    fn a_timeout_names_the_silence_and_keeps_the_progress() {
+        let silent = crate::api::ApiError {
+            status: 0,
+            code: "silent".into(),
+            message: "timeout: global".into(),
+        };
+        let said = super::human_detail(&silent);
+        assert!(said.contains("stopped answering"), "{said}");
+        assert!(said.contains("carries on from where it stopped"), "{said}");
+
+        // A connection that never opened is still the old sentence: there is no progress
+        // to reassure anyone about.
+        let cut = crate::api::ApiError {
+            status: 0,
+            code: "network".into(),
+            message: "connection refused".into(),
+        };
+        assert_eq!(super::human_detail(&cut), "The connection failed.");
     }
 
     /// The rail and a card both draw a RowIcon, and the audit said the column moved
