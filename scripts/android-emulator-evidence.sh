@@ -949,6 +949,12 @@ text_sweep() {
     fi
     sleep 2
     rect_check "$prefix$name" "" "$must" || true
+    # A badge that says "password" leaves the person reading it guessing whether the link needs
+    # one or the row is offering one. It says what it means now, and the Shares screen has to
+    # carry that phrase for the run to pass.
+    if [ "$name" = "shares" ] && ! grep -qF 'needs password' "$OUT/ui-shares.xml" 2>/dev/null; then
+      sweep_miss "the Shares screen does not say a protected link needs a password"
+    fi
   done
   tap_label "Settings" >/dev/null 2>&1 || true
   sleep 2

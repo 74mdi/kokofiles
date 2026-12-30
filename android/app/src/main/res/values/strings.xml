@@ -113,7 +113,7 @@
     <string name="shares_empty_title">No share links</string>
     <string name="shares_empty_body">Pick a file and create a link that expires when you say.</string>
     <string name="share_url_tail">\u2026/s/%1$s</string>
-    <string name="shares_password_badge">password</string>
+    <string name="shares_password_badge">needs password</string>
     <string name="shares_revoked">revoked</string>
     <string name="shares_no_expiry">No expiry</string>
     <!-- The row said it in lower case and the picker says it in capitals: two strings,
