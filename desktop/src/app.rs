@@ -10462,11 +10462,16 @@ fn start_picked_uploads(ui: &AppWindow, ctx: &Arc<Ctx>) {
     // A queued row is already work in hand: the strip is filled before the upload
     // starts, and the second press of a double press arrives while the first file is
     // still queued.
-    let busy = ui.global::<State>().get_uploads().iter().any(|row| {
-        let state = row.state.as_str();
-        state == "queued" || state == "sending" || state == "starting"
-    });
-    if busy {
+    let rows: Vec<crate::UploadRow> = ui.global::<State>().get_uploads().iter().collect();
+    if let Some(row) = running_row(&rows) {
+        // The press is answered rather than dropped. A person who presses Upload and sees
+        // nothing happen cannot tell a busy strip from a press that never landed, and the
+        // strip is already showing the file that is in the way - so it is named here.
+        let said = format!(
+            "{} is still uploading. Cancel it or wait for it to finish.",
+            row.name
+        );
+        ui.global::<State>().set_picker_note(said.into());
         return;
     }
     let files = ctx.picker_picks.lock().expect("state").clone();
@@ -10551,7 +10556,7 @@ fn stopped_count(rows: &[crate::UploadRow]) -> i32 {
 /// it starts: a second batch would take the running transfer's rows away from under it.
 fn running_row(rows: &[crate::UploadRow]) -> Option<&crate::UploadRow> {
     rows.iter()
-        .find(|row| row.state.as_str() == "sending" || row.state.as_str() == "queued")
+        .find(|row| matches!(row.state.as_str(), "starting" | "queued" | "sending"))
 }
 
 fn start_uploads(ui: &AppWindow, ctx: &Arc<Ctx>, files: Vec<PathBuf>) {
@@ -13443,6 +13448,11 @@ mod layout_tests {
         let quiet = vec![row("error", "old.bin"), row("done", "files.zip")];
         assert!(super::running_row(&quiet).is_none());
         assert!(super::running_row(&[]).is_none());
+        let starting = vec![row("starting", "big-slow.bin")];
+        assert!(
+            super::running_row(&starting).is_some(),
+            "a row that is still starting is work in hand"
+        );
     }
 
     /// Clear is only worth drawing when there is a reason on the strip to put away. A row
