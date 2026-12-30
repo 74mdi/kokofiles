@@ -128,6 +128,10 @@ export struct UploadRow {
     // refusal is not a stopped transfer - nothing was sent to continue from - so a row
     // that failed on a 403 offers nothing.
     resume: bool,
+    // The clock time this row stopped at, in the clock the person reads. Empty while the
+    // transfer is running: two attempts an hour apart used to read as one moment because
+    // the row kept its sentence and said nothing about when.
+    when: string,
 }
 
 export struct DesignItem {
