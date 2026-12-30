@@ -1093,6 +1093,38 @@ select_bar_shot() {
 # step does not depend on where the row sits. Three red runs came from setup that reached a
 # fixture by scrolling to it: the fixture moved, the list grew, and the step broke.
 FILTER_WHY=""
+# The search field, by its name when the dump carries one and by its class when it does not.
+# The app names the field now, but an image whose accessibility tree is thin still dumps it as a
+# bare EditText: run 52654417017 on API 35 found android.widget.EditText at [79,406][912,532]
+# with no text and no content-desc while the same field on API 34 carried the words.
+tap_search_field() {
+  if tap_label "Search this folder"; then return 0; fi
+  adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-search.xml" || true
+  local xy
+  xy=$(python3 - "$OUT/ui-search.xml" <<'PYSEARCH'
+import re, sys, xml.etree.ElementTree as ET
+B = re.compile(r"\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]")
+try:
+    root = ET.parse(sys.argv[1]).getroot()
+except Exception:
+    raise SystemExit(0)
+for node in root.iter("node"):
+    if node.get("class", "").endswith("EditText") and node.get("enabled") == "true":
+        m = B.search(node.get("bounds", ""))
+        if m:
+            l, t, r, b = (int(x) for x in m.groups())
+            print(f"{(l + r) // 2} {(t + b) // 2}")
+            break
+PYSEARCH
+)
+  [ -n "$xy" ] || return 1
+  adb shell input tap $xy
+  sleep 1
+  return 0
+}
+
 filter_to() {
   local want=$1 try
   FILTER_WHY=""
@@ -1111,7 +1143,7 @@ filter_to() {
     sleep 2
     scroll_to_top
     sleep 1
-    if tap_label "Search this folder"; then
+    if tap_search_field; then
       sleep 1
       adb shell input text "$want"
       sleep 2

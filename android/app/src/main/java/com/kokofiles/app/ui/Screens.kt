@@ -617,6 +617,13 @@ fun FilesScreen(
                     query, { query = it }, context.getString(R.string.files_search_this_folder),
                     modifier = Modifier.weight(1f), imeAction = ImeAction.Search,
                     onIme = { scope.launch { refresh() } },
+                    // The field's own name in the accessibility tree. Without it the placeholder is
+                    // the only thing that names this field, and on the API 35 image the dump
+                    // carries neither: run 52654417017 found an EditText with no text and no
+                    // description, so a screen reader had nothing to read and the harness had to
+                    // guess at a rectangle. The words are the same as the placeholder, so nothing
+                    // a person sees changes.
+                    description = context.getString(R.string.files_search_this_folder),
                 )
                 KfIconBtn(
                     if (gridView) R.drawable.kf_list else R.drawable.kf_grid,
