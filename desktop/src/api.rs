@@ -20,6 +20,57 @@ pub struct ApiError {
     pub message: String,
 }
 
+/// Runs one blocking call on a thread of its own and answers the switch while it waits.
+///
+/// A blocking call cannot be interrupted from outside - the reason the download's request
+/// and body moved to a worker thread in 0.1.106 and 0.1.107 - so the side that answers the
+/// person waits a fifth of a second at a time and looks at the switch on every turn. The
+/// call is left where it is if the switch fires: a chunk already on the wire is not cut off,
+/// and the server keeps an open upload that the same file can resume from.
+fn with_cancel<T: Send + 'static>(
+    cancel: Option<&std::sync::atomic::AtomicBool>,
+    work: impl FnOnce() -> Result<T> + Send + 'static,
+) -> Result<T> {
+    let (done_in, done) = std::sync::mpsc::sync_channel::<Result<T>>(1);
+    let handle = std::thread::Builder::new()
+        .name("kfiles-call".into())
+        .spawn(move || {
+            let _ = done_in.send(work());
+        });
+    if let Err(err) = handle {
+        return Err(ApiError {
+            status: 0,
+            code: "read".into(),
+            message: format!("The request could not start: {}", err),
+        });
+    }
+    loop {
+        match done.recv_timeout(Duration::from_millis(200)) {
+            Ok(result) => return result,
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                let pressed = cancel
+                    .map(|flag| flag.load(std::sync::atomic::Ordering::Relaxed))
+                    .unwrap_or(false);
+                if pressed {
+                    return Err(ApiError {
+                        status: 0,
+                        code: "cancelled".into(),
+                        message: "Cancelled.".into(),
+                    });
+                }
+            }
+            // The call went away without an answer, which is a panic rather than a reply.
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                return Err(ApiError {
+                    status: 0,
+                    code: "read".into(),
+                    message: "The request stopped before it answered.".into(),
+                });
+            }
+        }
+    }
+}
+
 /// One thing the download's worker thread has to say: the length the server declared, bytes,
 /// the end of the body, or why it stopped. A separate `End` rather than a closed channel,
 /// because a worker that panics also closes the channel and the two must not look the same.
@@ -1340,10 +1391,11 @@ impl Api {
     }
 
     /// The same transfer with a switch the window can flip. Between chunks the switch is
-    /// read, so a press stops the next chunk from going out. A chunk already on the wire is
-    /// not cut off: the server would be left holding part of a chunk whose hash it cannot
-    /// check. What "cancelled" has to mean is that nothing further is sent, and this is
-    /// where that is true.
+    /// read, so a press stops the next chunk from going out; while a chunk is on the wire it
+    /// is read too, so a chunk the server never answers no longer holds the row until the
+    /// ten-minute timeout. The chunk itself is not cut off - the server would be left holding
+    /// part of one whose hash it cannot check - and what it keeps is an open upload the same
+    /// file can resume from, which is the line the picker already gives.
     pub fn upload_file_cancellable(
         &self,
         local: &std::path::Path,
@@ -1398,8 +1450,9 @@ impl Api {
                 progress((end as f64 / data.len().max(1) as f64) * 100.0);
                 continue;
             }
-            // The switch, read once per chunk: the press stops the next chunk, never the
-            // one already on the wire.
+            // The switch, read once per chunk, and again by `put_chunk` while a chunk is
+            // on the wire: the press stops the next chunk, and now also answers a chunk
+            // whose answer never comes.
             if cancel
                 .map(|flag| flag.load(std::sync::atomic::Ordering::Relaxed))
                 .unwrap_or(false)
@@ -1410,7 +1463,7 @@ impl Api {
                     message: "Cancelled.".into(),
                 });
             }
-            self.put_chunk(&init.id, n, &data[start.min(data.len())..end])?;
+            self.put_chunk(&init.id, n, &data[start.min(data.len())..end], cancel)?;
             sent += 1;
             progress((end as f64 / data.len().max(1) as f64) * 100.0);
         }
@@ -1447,7 +1500,13 @@ impl Api {
     }
 
     /// One chunk of an upload, with the hash the server checks it against.
-    fn put_chunk(&self, id: &str, n: i64, slice: &[u8]) -> Result<()> {
+    fn put_chunk(
+        &self,
+        id: &str,
+        n: i64,
+        slice: &[u8],
+        cancel: Option<&std::sync::atomic::AtomicBool>,
+    ) -> Result<()> {
         use sha2::{Digest, Sha256};
         let mut h = Sha256::new();
         h.update(slice);
@@ -1459,16 +1518,24 @@ impl Api {
         // A chunk is bytes on the wire, like a download: a large one over a slow link can
         // take longer than the thirty seconds the quick requests allow, and cutting it off
         // would fail an upload that was arriving fine.
-        let mut req =
-            self.stream_agent
-                .put(&self.url(&format!("/api/upload/{}/{}", encode(id), n)));
-        if let Some(cookie) = self.cookie() {
-            req = req.header("cookie", &cookie);
-        }
-        let res = req
-            .header("x-chunk-sha256", &hash)
-            .send(slice)
-            .map_err(ApiError::from)?;
+        //
+        // The send itself happens on a thread of its own, because a chunk the server never
+        // acknowledges is a call this thread cannot come back from - and a switch is only
+        // read by a thread that is running. Everything the send needs is copied into the
+        // closure; the answer comes back here, where `finish` can still record a new cookie.
+        let agent = self.stream_agent.clone();
+        let url = self.url(&format!("/api/upload/{}/{}", encode(id), n));
+        let cookie = self.cookie();
+        let body = slice.to_vec();
+        let res = with_cancel(cancel, move || {
+            let mut req = agent.put(&url);
+            if let Some(cookie) = cookie {
+                req = req.header("cookie", &cookie);
+            }
+            req.header("x-chunk-sha256", &hash)
+                .send(&body)
+                .map_err(ApiError::from)
+        })?;
         let (status, body) = self.finish(res)?;
         if !(200..300).contains(&status) {
             return Err(Self::error(status, &body));
@@ -1534,7 +1601,7 @@ impl Api {
         for n in 0..cut {
             let start = n * chunk;
             let end = (start + chunk).min(data.len());
-            self.put_chunk(&first.id, n as i64, &data[start..end])?;
+            self.put_chunk(&first.id, n as i64, &data[start..end], None)?;
         }
         log.push_str(&format!(
             "cut after {} of {} chunks
@@ -1680,6 +1747,53 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// A chunk the server never acknowledges can be given up on. The press used to be
+    /// answered only between chunks, so a chunk on the wire held the row until the ten-minute
+    /// timeout - the last of the three stalls, after the download's body and its request.
+    #[test]
+    fn a_chunk_the_server_never_answers_can_be_cancelled() {
+        let port = stalled_upload_server();
+        let api = super::Api::new(&format!("http://127.0.0.1:{}", port), None);
+        let dir = temp_dir("upload-stall");
+        let file = dir.join("file.bin");
+        std::fs::write(&file, vec![3u8; 300_000]).expect("a file to send");
+        let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let flag = cancel.clone();
+        let press = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(300));
+            flag.store(true, std::sync::atomic::Ordering::Relaxed);
+        });
+        let started = std::time::Instant::now();
+        let result = api.upload_file_cancellable(&file, "/", &mut |_| {}, Some(&cancel));
+        let took = started.elapsed();
+        press.join().ok();
+        let err = result.expect_err("a stopped upload is an error, not a finished one");
+        assert_eq!(err.code, "cancelled");
+        assert!(
+            took < Duration::from_secs(2),
+            "the press took {:?}, which is the timeout answering rather than the switch",
+            took
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The control for the test above: the same three chunks, every one answered.
+    #[test]
+    fn a_chunk_the_server_answers_still_uploads() {
+        let port = answered_upload_server();
+        let api = super::Api::new(&format!("http://127.0.0.1:{}", port), None);
+        let dir = temp_dir("upload-ok");
+        let file = dir.join("file.bin");
+        std::fs::write(&file, vec![5u8; 300_000]).expect("a file to send");
+        let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let report = api
+            .upload_file_cancellable(&file, "/", &mut |_| {}, Some(&cancel))
+            .expect("an upload nobody stops arrives");
+        assert_eq!(report.sent, 3);
+        assert_eq!(report.id, "file-1");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// The other half of the same stall: the server takes the request and never answers it
     /// at all. There is no response head, so the blocking call is the request itself rather
     /// than a read, and a press has to reach that too - the row used to sit on "Cancelling..."
@@ -1739,6 +1853,48 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// Answers the upload init with three chunks, then takes the first chunk and never
+    /// answers it: a chunk on the wire whose reply never comes.
+    fn stalled_upload_server() -> u16 {
+        serve(|path, stream| {
+            if path == "/api/upload/init" {
+                reply(
+                    stream,
+                    br#"{"id":"up-1","chunk_size":100000,"chunk_count":3,"received":[]}"#,
+                );
+                return;
+            }
+            std::thread::sleep(Duration::from_secs(60));
+        })
+    }
+
+    /// The same server with every request answered, which is the control: a chunk that is
+    /// answered still uploads.
+    fn answered_upload_server() -> u16 {
+        serve(|path, stream| {
+            let body: &[u8] = if path == "/api/upload/init" {
+                br#"{"id":"up-1","chunk_size":100000,"chunk_count":3,"received":[]}"#
+            } else if path.ends_with("/finish") {
+                br#"{"file":{"id":"file-1"}}"#
+            } else {
+                br#"{"ok":true}"#
+            };
+            reply(stream, body);
+        })
+    }
+
+    fn reply(stream: &mut std::net::TcpStream, body: &[u8]) {
+        let _ = stream.write_all(
+            format!(
+                "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n",
+                body.len()
+            )
+            .as_bytes(),
+        );
+        let _ = stream.write_all(body);
+        let _ = stream.flush();
+    }
+
     fn temp_dir(what: &str) -> std::path::PathBuf {
         let dir = std::env::temp_dir().join(format!(
             "kfiles-download-{}-{}-{}",
@@ -1756,7 +1912,7 @@ mod tests {
     /// The request is taken and nothing is ever said back, which is a server that has
     /// stopped answering rather than a body that stopped.
     fn silent_server() -> u16 {
-        serve(move |_stream| {
+        serve(move |_path, _stream| {
             std::thread::sleep(Duration::from_secs(60));
         })
     }
@@ -1764,7 +1920,7 @@ mod tests {
     /// Headers and some bytes, then silence with the connection held open: a transfer that
     /// has stalled. Held for a minute, which outlasts every assertion here.
     fn stalled_server() -> u16 {
-        serve(move |stream| {
+        serve(move |_path, stream| {
             let _ = stream.write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 4000000\r\n\r\n");
             let _ = stream.write_all(&[7u8; 200_000]);
             let _ = stream.flush();
@@ -1774,7 +1930,7 @@ mod tests {
 
     /// The same server with nothing held back.
     fn whole_server(len: usize) -> u16 {
-        serve(move |stream| {
+        serve(move |_path, stream| {
             let _ = stream.write_all(
                 format!("HTTP/1.1 200 OK\r\ncontent-length: {}\r\n\r\n", len).as_bytes(),
             );
@@ -1783,7 +1939,7 @@ mod tests {
         })
     }
 
-    fn serve(answer: impl Fn(&mut std::net::TcpStream) + Send + Sync + 'static) -> u16 {
+    fn serve(answer: impl Fn(&str, &mut std::net::TcpStream) + Send + Sync + 'static) -> u16 {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind a free port");
         let port = listener.local_addr().expect("the bound address").port();
         let answer = std::sync::Arc::new(answer);
@@ -1795,21 +1951,25 @@ mod tests {
                 };
                 let answer = answer.clone();
                 std::thread::spawn(move || {
-                    // The request line and headers, up to the blank line. The client sends
-                    // no body on a GET, so that is the whole request.
+                    // The request line and headers, up to the blank line; the path comes
+                    // from the request line so one stand-in can answer a whole transfer.
                     let mut reader =
                         BufReader::new(stream.try_clone().expect("a copy of the socket"));
+                    let mut path = String::new();
                     loop {
                         let mut line = String::new();
                         match reader.read_line(&mut line) {
                             Ok(0) | Err(_) => return,
                             Ok(_) => {}
                         }
+                        if path.is_empty() {
+                            path = line.split_whitespace().nth(1).unwrap_or("").to_string();
+                        }
                         if line == "\r\n" || line == "\n" {
                             break;
                         }
                     }
-                    answer(&mut stream);
+                    answer(&path, &mut stream);
                 });
             }
         });
