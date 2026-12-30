@@ -38,5 +38,10 @@ grep -q 'dumps/desc-' "$h" || say "tap_desc keeps no dump of its own, so the nex
 # the launcher as an app state: run 52690796717 tapped a control in the app and found the
 # launcher three seconds later, with no crash in logcat.
 grep -q 'bringing the app back' "$h" || say "dump_app reads a screen that is not the app without bringing the app back"
+# The view-mode helper reads the screen too. It lives only on the sort branch, so this assertion
+# applies where the helper exists and stays out of the way where it does not.
+if grep -q '^ensure_list_view()' "$h"; then
+  grep -q 'dump_app "\$OUT/ui-view.xml"' "$h" || say "ensure_list_view reads a dump without identifying the app"
+fi
 
-if [ "$fail" -eq 0 ]; then echo "dump attribution test: 7 passed"; else exit 1; fi
+if [ "$fail" -eq 0 ]; then echo "dump attribution test: 8 passed"; else exit 1; fi

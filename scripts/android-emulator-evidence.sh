@@ -1112,10 +1112,15 @@ ensure_list_view() {
   # still carried the grid toggle, and eleven frames were lost to a screen the harness never set
   # up. Same lesson as the uncompiled source set: setup that depends on the thing under test is
   # not setup.
-  local i
-  adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
-  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
-  adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-view.xml" || true
+  local i why
+  # Read the view mode from a screen that is the app. Run 52690796717 dumped the launcher here,
+  # found no grid toggle, and read that absence as "already in list view"; the lookups then went
+  # hunting a column header on the app drawer. The mode is a state the screen has to show, not
+  # a control that is missing from it.
+  if ! why=$(dump_app "$OUT/ui-view.xml" "the Files list"); then
+    echo "sweep: could not read the Files list's view mode, $why"
+    return 1
+  fi
   grep -qF 'Switch to list' "$OUT/ui-view.xml" || return 0
   # Grid is on. Force-stop first: a running app writes its own value back on the way out.
   adb shell am force-stop "$PKG" >/dev/null 2>&1 || true
