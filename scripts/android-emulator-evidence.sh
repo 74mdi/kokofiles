@@ -1100,6 +1100,26 @@ clear_filter() {
   sleep 2
 }
 
+# The list in list view, whatever the person (or an earlier step) left it in. The app keeps
+# the grid/list choice now, which is right for a person and new for this harness: run
+# 52646985973 captured files-grid, lost the foreground on the way back, never got the toggle
+# pressed, and every pass behind it started in grid - ui-font200-files.xml and
+# ui-trove-files.xml both say "Switch to list" and carry no row control at all, which is
+# eleven frames, the same eleven the run before it lost.
+ensure_list_view() {
+  local i
+  for i in 1 2 3; do
+    adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+    adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-view.xml" || true
+    grep -qF 'Switch to list' "$OUT/ui-view.xml" || return 0
+    tap_label "Switch to list" >/dev/null 2>&1 || true
+    sleep 2
+  done
+  echo "sweep: the list stayed in grid view, so every row step behind this cannot find a row"
+  return 1
+}
+
 ensure_nav_bar() {
   local i
   # Back is not a way back into the app: at the launcher it does nothing. A run that had
@@ -1120,10 +1140,12 @@ ensure_nav_bar() {
     # one of those exited the app on Files, and the next tab tap found nothing: that is
     # how trove-shares failed a third time.
     [ -s "$OUT/ui-nav.xml" ] || { sleep 1; continue; }
-    grep -qF 'text="Settings"' "$OUT/ui-nav.xml" && return 0
+    # The bar is up, so this is a screen of ours: put the list back in list view before any
+    # step goes looking for a row. A person who chose grid keeps it; the steps do not.
+    grep -qF 'text="Settings"' "$OUT/ui-nav.xml" && { ensure_list_view || true; return 0; }
     # Files' own header is proof the app is up and the bar is simply not in this dump;
     # only a screen with neither is a sheet worth closing.
-    grep -qF 'text="Upload"' "$OUT/ui-nav.xml" && return 0
+    grep -qF 'text="Upload"' "$OUT/ui-nav.xml" && { ensure_list_view || true; return 0; }
     press_back "stray sheet"
     sleep 1
     return 0
