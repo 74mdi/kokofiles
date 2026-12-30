@@ -28,9 +28,18 @@ impl std::fmt::Display for ApiError {
 
 impl From<ureq::Error> for ApiError {
     fn from(err: ureq::Error) -> Self {
+        // A timeout is not the network failing. The server was reached and then stopped
+        // answering, which is a different thing to tell a person: one says the connection
+        // is gone, the other says the other end went quiet and the work in hand is still
+        // there. Both used to arrive here as "network".
+        let silent = matches!(&err, ureq::Error::Timeout(_));
         ApiError {
             status: 0,
-            code: "network".into(),
+            code: if silent {
+                "silent".into()
+            } else {
+                "network".into()
+            },
             message: err.to_string(),
         }
     }
