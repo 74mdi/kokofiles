@@ -1161,37 +1161,6 @@ shoot_tabs() {
     fi
     # Files has two views; the grid is the one that used to exist only on the site.
     if [ "$name" = "files" ]; then
-      # The sort outlives the app, not just the rotation. It was rememberSaveable, which kept
-      # the choice across a rotation and dropped it on every launch, so a person who reads
-      # their files newest-first said so again every time. Set it, kill the app, bring it back:
-      # the toolbar has to still say Modified, and the dump says so as well as the frame.
-      if [ -z "$prefix" ]; then
-        if tap_label "Name"; then
-          sleep 1
-          if tap_label "Modified"; then
-            sleep 2
-            capture "${prefix}files-sort-modified" "Modified"
-            adb shell am force-stop "$PKG" >/dev/null 2>&1 || true
-            sleep 1
-            adb shell am start -W -n "$PKG/com.kokofiles.app.MainActivity" >/dev/null 2>&1 || true
-            sleep 4
-            capture "${prefix}files-sort-kept" "Modified"
-            if ! grep -qF 'text="Modified"' "$OUT/ui-${prefix}files-sort-kept.xml" 2>/dev/null; then
-              sweep_miss "the sort the person chose was gone after the app was restarted (files-sort-kept.png)"
-            fi
-            # Back to the order every step behind this one was written against.
-            if tap_label "Modified"; then
-              sleep 1
-              tap_label "Name" || sweep_miss "could not put the sort back to Name"
-            fi
-            sleep 2
-          else
-            sweep_miss "the sort menu offered no Modified"
-          fi
-        else
-          sweep_miss "the Files toolbar offered no sort control"
-        fi
-      fi
       # A long file name is ellipsised in the row, so the only way to know the app can
       # tell you the whole name is to open the row and read the dialog.
       # by text, not by description: the name is a Text node whose string is the whole
@@ -2247,6 +2216,42 @@ if [ -f "$OUT/wrong-code-skipped" ]; then
   echo "PAIRING MESSAGE SKIPPED: the wrong-code message was never tested, so there is no evidence for it"
   STATUS=1
 fi
+
+# The sort outlives the app, not just the rotation. It was rememberSaveable, which kept the
+# choice across a rotation and dropped it on every launch, so a person who reads their files
+# newest-first said so again every time. Set it, kill the app, bring it back: the toolbar has
+# to still say Modified, and the dump says so as well as the frame.
+#
+# At the end of the run, not in the Files block: a restart in the middle of the ordinary pass
+# shifted every pass behind it, and runs 52634606412 and 52640822017 each lost eleven frames to
+# steps that assume the list is loaded right after a cold start. Nothing runs behind this one.
+ensure_nav_bar
+tap_label "Files" >/dev/null 2>&1 || true
+sleep 3
+if tap_label "Name"; then
+  sleep 1
+  if tap_label "Modified"; then
+    sleep 2
+    capture "files-sort-modified" "Modified"
+    adb shell am force-stop "$PKG" >/dev/null 2>&1 || true
+    sleep 1
+    adb shell am start -W -n "$PKG/com.kokofiles.app.MainActivity" >/dev/null 2>&1 || true
+    sleep 5
+    capture "files-sort-kept" "Modified"
+    if ! grep -qF 'text="Modified"' "$OUT/ui-files-sort-kept.xml" 2>/dev/null; then
+      sweep_miss "the sort the person chose was gone after the app was restarted (files-sort-kept.png)"
+    fi
+    if tap_label "Modified"; then
+      sleep 1
+      tap_label "Name" || sweep_miss "could not put the sort back to Name"
+    fi
+  else
+    sweep_miss "the sort menu offered no Modified"
+  fi
+else
+  sweep_miss "the Files toolbar offered no sort control"
+fi
+
 # Every frame this run promises, by name, checked against what was actually written. A step
 # that silently does nothing shrinks the evidence while every counter stays at zero: run
 # 52329588824 came back green with two of its four selection frames missing, because the step
