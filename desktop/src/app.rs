@@ -3,7 +3,7 @@
 // thread through invoke_from_event_loop, so the window never blocks on the server.
 
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
@@ -11248,7 +11248,7 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
                 "backup-all" => {
                     let bytes = api.download_path("/api/backup/all")?;
                     let note = match write_download("kfiles-backup.zip", &bytes) {
-                        Ok(path) => format!("Backup written to {}", path.display()),
+                        Ok(path) => saved_in_downloads(&path),
                         Err(why) => why,
                     };
                     return Ok(note);
@@ -12663,9 +12663,7 @@ fn wire_rest(ui: &AppWindow, ctx: &Arc<Ctx>) {
                 move || api.download_path("/api/settings/export-all"),
                 move |ui, result| match result {
                     Ok(bytes) => match write_download("kfiles-export.zip", &bytes) {
-                        Ok(path) => {
-                            toast(ui, &ctx2, &format!("Exported to {}", path.display()), false)
-                        }
+                        Ok(path) => toast(ui, &ctx2, &saved_in_downloads(&path), false),
                         Err(err) => toast(ui, &ctx2, &err, true),
                     },
                     Err(err) => toast(ui, &ctx2, &human_detail(&err), true),
@@ -12759,6 +12757,18 @@ pub fn free_path(dir: &std::path::Path, name: &str) -> PathBuf {
 fn download_target(name: &str) -> PathBuf {
     let home = std::env::var("HOME").unwrap_or_else(|_| ".".into());
     PathBuf::from(home).join("Downloads").join(name)
+}
+
+/// The sentence for a file that was written to the person's Downloads folder: the file's
+/// name and the folder named plainly, never the absolute path. A path's length depends on
+/// where the person's home directory is, so a toast carrying one runs out of window on a
+/// narrow screen for reasons nothing in the code shows. Backup and Export used to be the
+/// only two places that printed `path.display()`, so they were the only two that could.
+fn saved_in_downloads(path: &Path) -> String {
+    match path.file_name() {
+        Some(name) => format!("Saved to Downloads: {}", name.to_string_lossy()),
+        None => "Saved to Downloads".to_string(),
+    }
 }
 
 fn write_download(name: &str, bytes: &[u8]) -> Result<PathBuf, String> {
