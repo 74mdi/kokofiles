@@ -1014,8 +1014,14 @@ impl Api {
         id: &str,
         target: &std::path::Path,
         progress: &mut dyn FnMut(u64, Option<u64>),
+        cancel: Option<&std::sync::atomic::AtomicBool>,
     ) -> Result<u64> {
-        self.download_path_to_file(&format!("/api/files/{}", encode(id)), target, progress)
+        self.download_path_to_file(
+            &format!("/api/files/{}", encode(id)),
+            target,
+            progress,
+            cancel,
+        )
     }
 
     /// A download whose address is the endpoint itself, not a file id. Export all and
@@ -1054,6 +1060,7 @@ impl Api {
         path: &str,
         target: &std::path::Path,
         progress: &mut dyn FnMut(u64, Option<u64>),
+        cancel: Option<&std::sync::atomic::AtomicBool>,
     ) -> Result<u64> {
         #[cfg(probes)]
         record("GET", path);
@@ -1113,6 +1120,18 @@ impl Api {
             if read == 0 {
                 break;
             }
+            // A download can be given up on between two blocks. The half-written file is
+            // removed rather than left in Downloads under the file's own name, and the row
+            // says nothing was saved - which is true, and is not the same sentence an
+            // upload's stop gets.
+            if cancel
+                .map(|flag| flag.load(std::sync::atomic::Ordering::Relaxed))
+                .unwrap_or(false)
+            {
+                drop(file);
+                let _ = std::fs::remove_file(&part);
+                return Err(cancelled_download());
+            }
             if let Err(err) = std::io::Write::write_all(&mut file, &buf[..read]) {
                 let _ = std::fs::remove_file(&part);
                 return Err(ApiError {
@@ -1138,6 +1157,16 @@ impl Api {
         }
         progress(written, total);
         Ok(written)
+    }
+
+    /// What a download the person stopped says. The `.part` file is removed before this is
+    /// returned, so nothing half-written is left in Downloads under the file's own name.
+    fn cancelled_download() -> ApiError {
+        ApiError {
+            status: 0,
+            code: "cancelled".into(),
+            message: "Cancelled. Nothing was saved to Downloads.".into(),
+        }
     }
 
     /// A file can be any size and `read_to_vec` stops at 10 MiB, so saving a 20 MiB
@@ -1475,4 +1504,16 @@ fn sha_of(bytes: &[u8]) -> String {
         .iter()
         .map(|b| format!("{:02x}", b))
         .collect::<String>()
+}
+
+#[cfg(test)]
+mod tests {
+    /// A cancelled download says what is true of it: nothing was saved. The upload's
+    /// sentence promises the file can be picked up again, which a download cannot.
+    #[test]
+    fn a_cancelled_download_says_nothing_was_saved() {
+        let err = super::Api::cancelled_download();
+        assert_eq!(err.code, "cancelled");
+        assert_eq!(err.message, "Cancelled. Nothing was saved to Downloads.");
+    }
 }
