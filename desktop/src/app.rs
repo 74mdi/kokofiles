@@ -1408,11 +1408,8 @@ fn wire(ui: &AppWindow, ctx: &Arc<Ctx>) {
             // Clear takes the stopped rows and leaves a transfer that is still running: the
             // press is about the reasons sitting on the strip, not about the work in it.
             let state = ui.global::<State>();
-            let left: Vec<crate::UploadRow> = state
-                .get_uploads()
-                .iter()
-                .filter(|row| in_flight(row))
-                .collect();
+            let left: Vec<crate::UploadRow> =
+                state.get_uploads().iter().filter(in_flight).collect();
             put_uploads(&state, ModelRc::new(VecModel::from(left)));
         });
     }
