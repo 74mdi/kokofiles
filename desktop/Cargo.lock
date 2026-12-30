@@ -2250,7 +2250,7 @@ dependencies = [
 
 [[package]]
 name = "kfiles-desktop"
-version = "0.1.98"
+version = "0.1.99"
 dependencies = [
  "arboard",
  "chrono",
