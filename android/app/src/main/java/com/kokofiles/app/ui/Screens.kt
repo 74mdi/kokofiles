@@ -2767,6 +2767,12 @@ fun SettingsScreen(
     var stats by remember { mutableStateOf<StatsDto?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
     var accentOpen by remember { mutableStateOf(false) }
+    // The name this phone gives the server when it claims a pairing code, and the name it
+    // appears under in the server's paired devices. Nothing in the app could set it or show
+    // it, so two phones paired from the same model were indistinguishable and neither could
+    // be named.
+    var deviceOpen by remember { mutableStateOf(false) }
+    var deviceDraft by remember { mutableStateOf(prefs.deviceName) }
 
     fun api(): Api = Api(prefs.serverUrl, prefs.token)
 
@@ -3047,6 +3053,43 @@ fun SettingsScreen(
                         .onFailure { notice = context.getString(R.string.settings_backup_failed, reason(it)) }
                 }
             }
+        }
+
+        Spacer(Modifier.height(28.dp))
+
+        // ---- this device ----
+        Text(context.getString(R.string.settings_this_device), style = kfDisplay(17), modifier = Modifier.padding(bottom = tokens.space1.dp))
+        KfSettingRow(
+            context.getString(R.string.settings_device_name),
+            context.getString(R.string.settings_device_name_hint),
+        ) {
+            KfBtn(context.getString(R.string.settings_rename)) { deviceDraft = prefs.deviceName; deviceOpen = true }
+        }
+        Text(prefs.deviceName, style = kfMono11(), color = tokens.muted, modifier = Modifier.padding(bottom = tokens.space2.dp))
+        if (deviceOpen) {
+            KfAlertDialog(
+                onDismissRequest = { deviceOpen = false },
+                title = { Text(context.getString(R.string.settings_device_name), style = kfDisplay(17)) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(tokens.space2.dp)) {
+                        KfLabel(context.getString(R.string.settings_device_name_label))
+                        KfInput(
+                            deviceDraft, { deviceDraft = it }, context.getString(R.string.settings_device_name_hint),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                },
+                confirmButton = {
+                    KfBtn(context.getString(R.string.backup_save), primary = true) {
+                        val next = deviceDraft.trim().ifBlank { android.os.Build.MODEL ?: "Android device" }
+                        prefs.deviceName = next
+                        deviceOpen = false
+                        onChanged()
+                        notice = context.getString(R.string.settings_device_saved, next)
+                    }
+                },
+                dismissButton = { KfBtn(context.getString(R.string.cancel)) { deviceOpen = false } },
+            )
         }
 
         Spacer(Modifier.height(28.dp))
