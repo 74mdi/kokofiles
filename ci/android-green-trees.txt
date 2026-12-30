@@ -118,3 +118,5 @@ ee6f85f6ecf765160bff467240976a1a8f48a381
 1df75d4764cbfd329268f0cb71045c7089529caf
 # 5dc2ee5c6f47ad8f6d80955920bf3d87d85eb465 measured by android-instrumented run 52729554670 on 104830e, whose android tree is the same 5dc2ee5c; 29685d0 is that commit rebased over Desktop 0.1.96 with no android change
 5dc2ee5c6f47ad8f6d80955920bf3d87d85eb465
+# 273967df8ba9 measured by android-instrumented run 52755945436 on 1a57d82, whose android tree is the same 273967df; the landing commit is that one rebased over Desktop 0.1.100 with no android change
+273967df8ba9cb05a9c6f7597a97939f6569f896
