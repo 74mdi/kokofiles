@@ -1431,6 +1431,20 @@ fn wire(ui: &AppWindow, ctx: &Arc<Ctx>) {
                 toast(&ui, &ctx, "That file is not on this machine any more", true);
                 return;
             }
+            // A kept reason can sit on the strip under a transfer that is still running,
+            // and its Resume used to start a new batch: the running transfer's rows went
+            // away while its bytes kept going, which reads as it having finished. One
+            // batch owns the strip at a time, so the press is answered instead.
+            let state = ui.global::<State>();
+            let rows: Vec<crate::UploadRow> = state.get_uploads().iter().collect();
+            if let Some(row) = running_row(&rows) {
+                let said = format!(
+                    "{} is still uploading. Cancel it or wait for it to finish, then Resume.",
+                    row.name
+                );
+                toast(&ui, &ctx, &said, true);
+                return;
+            }
             start_uploads(&ui, &ctx, vec![file]);
         });
     }
@@ -10533,6 +10547,13 @@ fn stopped_count(rows: &[crate::UploadRow]) -> i32 {
         .count() as i32
 }
 
+/// The row of a transfer that is still in flight, if there is one. Resume asks this before
+/// it starts: a second batch would take the running transfer's rows away from under it.
+fn running_row(rows: &[crate::UploadRow]) -> Option<&crate::UploadRow> {
+    rows.iter()
+        .find(|row| row.state.as_str() == "sending" || row.state.as_str() == "queued")
+}
+
 fn start_uploads(ui: &AppWindow, ctx: &Arc<Ctx>, files: Vec<PathBuf>) {
     if files.is_empty() {
         toast(ui, ctx, "Pick at least one file", true);
@@ -13399,6 +13420,29 @@ mod layout_tests {
             "under the cap, every stopped row stays"
         );
         assert!(super::kept_stopped(vec![row("done")]).is_empty());
+    }
+
+    /// Resume belongs to a stopped row, and it must not take the strip from a transfer
+    /// that is still running: that transfer's bytes keep going while its rows disappear.
+    #[test]
+    fn resume_sees_the_transfer_that_is_still_running() {
+        let row = |state: &str, name: &str| crate::UploadRow {
+            name: name.into(),
+            detail: "".into(),
+            pct: 0,
+            state: state.into(),
+            path: "".into(),
+            resume: false,
+            when: "".into(),
+        };
+        let rows = vec![row("error", "old.bin"), row("queued", "files.zip")];
+        assert_eq!(
+            super::running_row(&rows).map(|r| r.name.to_string()),
+            Some("files.zip".to_string())
+        );
+        let quiet = vec![row("error", "old.bin"), row("done", "files.zip")];
+        assert!(super::running_row(&quiet).is_none());
+        assert!(super::running_row(&[]).is_none());
     }
 
     /// Clear is only worth drawing when there is a reason on the strip to put away. A row
