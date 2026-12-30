@@ -531,6 +531,39 @@ pub fn explain(err: &crate::api::ApiError) -> (String, String) {
     (sentence.to_string(), detail)
 }
 
+/// What the sheet was trying to do, said before the reason it could not. The web's failure
+/// notice is `failureNotice(err, "Could not create the folder " + name)`, so the action
+/// comes first and the server's sentence after it. The desktop put only the server's
+/// sentence in the toast, so a refused create read "A folder called Photos 2025 already
+/// exists here." - a fact about a folder with no word about what had failed.
+fn sheet_action(kind: crate::SheetKind) -> &'static str {
+    use crate::SheetKind as K;
+    match kind {
+        K::NewFolder => "Could not create the folder",
+        K::Rename => "Could not rename that",
+        K::Move => "Could not move that",
+        K::Share | K::ShareNew => "Could not create the link",
+        K::Preview => "Could not download that",
+        K::Accent => "Could not save the accent",
+        K::TokenNew => "Could not create the token",
+        K::EndpointNew => "Could not create the endpoint",
+        _ => "That did not work",
+    }
+}
+
+/// The whole toast for a sheet the server refused: what was being done, then its reason.
+fn sheet_failure(kind: crate::SheetKind, err: &crate::api::ApiError) -> String {
+    // The reason goes through the toast's own mapping first, so a transport failure reads
+    // "Couldn't reach the server." here and is not remapped after the action is added.
+    let reason = explain_text(&human_detail(err));
+    let reason = reason.trim().trim_end_matches('.');
+    if reason.is_empty() {
+        sheet_action(kind).to_string()
+    } else {
+        format!("{}. {reason}.", sheet_action(kind))
+    }
+}
+
 /// Toasts are for one-line outcomes, so they get the sentence only; a transport
 /// failure would otherwise put an OS error in a corner of the screen.
 fn explain_text(message: &str) -> String {
@@ -11516,7 +11549,7 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
                 ui.global::<State>()
                     .set_trash_notice(err.message.clone().into());
             } else {
-                toast(ui, &ctx, &human_detail(&err), true);
+                toast(ui, &ctx, &sheet_failure(kind, &err), true);
             }
             // The preview sheet's Download asked for the file the sheet is about, and the
             // server said it is not there. The list is still offering that row, so the app
@@ -13213,6 +13246,31 @@ mod layout_tests {
 
     /// A transfer the person gave up on is not a failure of the server, and the row has to
     /// say the progress is still there - otherwise cancelling looks like losing the upload.
+    /// A refusal has to say what failed before it says why. The toast used to carry only
+    /// the server's sentence - "A folder called Photos 2025 already exists here." names no
+    /// action at all, so the press that failed read as a remark about a folder.
+    #[test]
+    fn a_refused_sheet_names_the_action_first() {
+        let exists = crate::api::ApiError {
+            status: 409,
+            code: "exists".into(),
+            message: "A folder called Photos 2025 already exists here.".into(),
+        };
+        assert_eq!(
+            super::sheet_failure(crate::SheetKind::NewFolder, &exists),
+            "Could not create the folder. A folder called Photos 2025 already exists here."
+        );
+        // A transport failure keeps the action and says the one thing a person can act on.
+        let cut = crate::api::ApiError {
+            status: 0,
+            code: "network".into(),
+            message: "io: Connection refused".into(),
+        };
+        let said = super::sheet_failure(crate::SheetKind::Rename, &cut);
+        assert!(said.starts_with("Could not rename that."), "{said}");
+        assert!(said.contains("Couldn't reach the server"), "{said}");
+    }
+
     #[test]
     fn a_cancelled_transfer_says_it_can_be_picked_up_again() {
         let stopped = crate::api::ApiError {
