@@ -10520,7 +10520,7 @@ fn batch_stopped(rows: &[crate::UploadRow], kept: usize, batch: usize) -> bool {
 /// Every write to the strip goes through here, because a count kept by hand at fifteen call
 /// sites is a count that will be wrong at one of them: the button would then sit there with
 /// nothing to put away, or stay away with a reason on the strip.
-fn put_uploads(state: &State, rows: ModelRc<VecModel<crate::UploadRow>>) {
+fn put_uploads(state: &State, rows: ModelRc<crate::UploadRow>) {
     state.set_stopped_uploads(stopped_count(&rows.iter().collect::<Vec<_>>()));
     state.set_uploads(rows);
 }
