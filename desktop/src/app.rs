@@ -10310,6 +10310,48 @@ fn clear_details(ui: &AppWindow) {
 
 /// Forms share one field list, so opening a sheet that has no fields of its own has
 /// to empty it: the picker was drawing the share form's fields above its listing.
+/// The sentence under the field when the server refuses a name. The field is already
+/// labelled with what is being named, so the action would be repetition; the reason is the
+/// thing the person needs to change the name for.
+fn sheet_refusal_reason(err: &crate::api::ApiError) -> String {
+    explain_text(&human_detail(err))
+}
+
+/// A refused name comes back to the form it was typed in, with the server's reason under
+/// the field. Closing the sheet and leaving a toast made the person open it again and retype
+/// the name: the answer arrived somewhere other than where the press was made.
+fn reopen_name_sheet(ui: &AppWindow, kind: crate::SheetKind, name: &str, why: &str) {
+    if kind == crate::SheetKind::NewFolder {
+        open_form(
+            ui,
+            kind,
+            "New folder",
+            "It is created in the folder you are looking at.",
+            "Create",
+            false,
+            vec![form_field(
+                "name",
+                "FOLDER NAME",
+                name,
+                "Folder name",
+                "text",
+                &[],
+            )],
+        );
+    } else {
+        open_form(
+            ui,
+            kind,
+            "Rename",
+            "",
+            "Save name",
+            false,
+            vec![form_field("name", "NAME", name, "Name", "text", &[])],
+        );
+    }
+    refuse(ui, "name", why);
+}
+
 fn clear_fields(ui: &AppWindow) {
     ui.global::<State>()
         .set_fields(ModelRc::new(VecModel::from(Vec::<crate::FormField>::new())));
@@ -11122,6 +11164,9 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
             .collect()
     };
     let name = field_value(ui, "name");
+    // Kept for the refusal path: a name the server turned down comes back to the sheet it
+    // was typed in, so the press can be answered without the person typing it again.
+    let typed_name = name.clone();
     // The file the new-link sheet is about, by the label the dropdown shows. It carries the
     // path, so it names exactly one row.
     let share_file = field_value(ui, "file");
@@ -11548,6 +11593,11 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
             if on_trash && (action == "purge" || action == "empty-trash") {
                 ui.global::<State>()
                     .set_trash_notice(err.message.clone().into());
+            } else if matches!(kind, crate::SheetKind::NewFolder | crate::SheetKind::Rename) {
+                // The press was about a name, so the refusal comes back to that name: the
+                // sheet reopens holding what was typed and the server's reason under the
+                // field. The toast stays out of it - one answer, where the press was made.
+                reopen_name_sheet(ui, kind, &typed_name, &sheet_refusal_reason(&err));
             } else {
                 toast(ui, &ctx, &sheet_failure(kind, &err), true);
             }
@@ -13246,6 +13296,30 @@ mod layout_tests {
 
     /// A transfer the person gave up on is not a failure of the server, and the row has to
     /// say the progress is still there - otherwise cancelling looks like losing the upload.
+    /// A refused name belongs under the field it was typed in, not in a toast after the
+    /// sheet has closed: the reason is what the person needs in order to change the name.
+    #[test]
+    fn a_refused_name_carries_the_reason_alone() {
+        let exists = crate::api::ApiError {
+            status: 409,
+            code: "exists".into(),
+            message: "A folder called Photos 2025 already exists here.".into(),
+        };
+        assert_eq!(
+            super::sheet_refusal_reason(&exists),
+            "A folder called Photos 2025 already exists here."
+        );
+        let cut = crate::api::ApiError {
+            status: 0,
+            code: "network".into(),
+            message: "io: Connection refused".into(),
+        };
+        assert_eq!(
+            super::sheet_refusal_reason(&cut),
+            "Couldn't reach the server."
+        );
+    }
+
     /// A refusal has to say what failed before it says why. The toast used to carry only
     /// the server's sentence - "A folder called Photos 2025 already exists here." names no
     /// action at all, so the press that failed read as a remark about a folder.
