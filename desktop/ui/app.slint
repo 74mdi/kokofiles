@@ -811,8 +811,9 @@ component FilesPage inherits Rectangle {
                 }
                 // A stopped row now outlives the transfer that replaced it, so there has to
                 // be a way to put it away. This callback was declared in the state and
-                // never drawn: nothing could reach it.
-                if State.uploads.length > 0 : HorizontalLayout {
+                // never drawn: nothing could reach it. The button is drawn only when a
+                // row has stopped - with only a transfer in flight it would do nothing.
+                if State.stopped-uploads > 0 : HorizontalLayout {
                     alignment: end;
                     Btn {
                         horizontal-stretch: 0;

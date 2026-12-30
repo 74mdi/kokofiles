@@ -1398,7 +1398,7 @@ fn wire(ui: &AppWindow, ctx: &Arc<Ctx>) {
                     row.when = stopped_at();
                 }
             }
-            state.set_uploads(ModelRc::new(VecModel::from(rows)));
+            put_uploads(&state, ModelRc::new(VecModel::from(rows)));
         });
     }
 
@@ -1413,7 +1413,7 @@ fn wire(ui: &AppWindow, ctx: &Arc<Ctx>) {
                 .iter()
                 .filter(|row| row.state.as_str() == "sending" || row.state.as_str() == "queued")
                 .collect();
-            state.set_uploads(ModelRc::new(VecModel::from(left)));
+            put_uploads(&state, ModelRc::new(VecModel::from(left)));
         });
     }
 
@@ -10516,6 +10516,23 @@ fn batch_stopped(rows: &[crate::UploadRow], kept: usize, batch: usize) -> bool {
         .any(|row| row.state.as_str() == "error")
 }
 
+/// Put the strip's rows on screen, and with them the count the Clear button is drawn from.
+/// Every write to the strip goes through here, because a count kept by hand at fifteen call
+/// sites is a count that will be wrong at one of them: the button would then sit there with
+/// nothing to put away, or stay away with a reason on the strip.
+fn put_uploads(state: &State, rows: ModelRc<VecModel<crate::UploadRow>>) {
+    state.set_stopped_uploads(stopped_count(&rows.iter().collect::<Vec<_>>()));
+    state.set_uploads(rows);
+}
+
+/// How many rows on the strip stopped rather than finished. A row that is still sending, or
+/// one that is done, is not something Clear can put away.
+fn stopped_count(rows: &[crate::UploadRow]) -> i32 {
+    rows.iter()
+        .filter(|row| row.state.as_str() == "error")
+        .count() as i32
+}
+
 fn start_uploads(ui: &AppWindow, ctx: &Arc<Ctx>, files: Vec<PathBuf>) {
     if files.is_empty() {
         toast(ui, ctx, "Pick at least one file", true);
@@ -10555,8 +10572,7 @@ fn start_uploads(ui: &AppWindow, ctx: &Arc<Ctx>, files: Vec<PathBuf>) {
             when: "".into(),
         }
     }));
-    ui.global::<State>()
-        .set_uploads(ModelRc::new(VecModel::from(rows)));
+    put_uploads(&ui.global::<State>(), ModelRc::new(VecModel::from(rows)));
     // This batch owns the strip from here on. Every writer below reads this number first,
     // so a transfer from an earlier batch cannot land on these rows.
     let generation = UPLOAD_GEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
@@ -10609,7 +10625,7 @@ fn start_uploads(ui: &AppWindow, ctx: &Arc<Ctx>, files: Vec<PathBuf>) {
                         }
                     }
                     if changed {
-                        state.set_uploads(ModelRc::new(VecModel::from(rows)));
+                        put_uploads(&state, ModelRc::new(VecModel::from(rows)));
                     }
                 });
             }
@@ -10644,7 +10660,7 @@ fn start_uploads(ui: &AppWindow, ctx: &Arc<Ctx>, files: Vec<PathBuf>) {
                                 row.detail = format!("{}%", pct.round()).into();
                                 row.state = "sending".into();
                             }
-                            state.set_uploads(ModelRc::new(VecModel::from(rows)));
+                            put_uploads(&state, ModelRc::new(VecModel::from(rows)));
                         }
                     }
                 });
@@ -10684,7 +10700,7 @@ fn start_uploads(ui: &AppWindow, ctx: &Arc<Ctx>, files: Vec<PathBuf>) {
                                 }
                             }
                         }
-                        state.set_uploads(ModelRc::new(VecModel::from(rows)));
+                        put_uploads(&state, ModelRc::new(VecModel::from(rows)));
                         if result.is_ok() {
                             state.set_toast_text(format!("{} uploaded", name).into());
                             state.set_toast_visible(true);
@@ -10726,7 +10742,7 @@ fn start_uploads(ui: &AppWindow, ctx: &Arc<Ctx>, files: Vec<PathBuf>) {
                             if let Some(ui) = weak.upgrade() {
                                 let state = ui.global::<State>();
                                 let left = kept_stopped(state.get_uploads().iter().collect());
-                                state.set_uploads(ModelRc::new(VecModel::from(left)));
+                                put_uploads(&state, ModelRc::new(VecModel::from(left)));
                             }
                             stopper.stop();
                         },
@@ -10792,8 +10808,7 @@ fn zip_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: String, name: String) {
             when: "".into(),
         }]))
     };
-    ui.global::<State>()
-        .set_uploads(row("starting".into(), 0, "sending"));
+    put_uploads(&ui.global::<State>(), row("starting".into(), 0, "sending"));
     let api = ctx.api.clone();
     let ctx = ctx.clone();
     let weak = ui.as_weak();
@@ -10828,8 +10843,9 @@ fn zip_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: String, name: String) {
                 let name = file_for_progress.clone();
                 move || {
                     if let Some(ui) = weak.upgrade() {
-                        ui.global::<State>()
-                            .set_uploads(ModelRc::new(VecModel::from(vec![crate::UploadRow {
+                        put_uploads(
+                            &ui.global::<State>(),
+                            ModelRc::new(VecModel::from(vec![crate::UploadRow {
                                 name: name.clone().into(),
                                 detail: detail.clone().into(),
                                 pct,
@@ -10838,7 +10854,8 @@ fn zip_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: String, name: String) {
                                 resume: false,
                                 // When this row stopped, in the clock the person reads. Empty until it stops.
                                 when: "".into(),
-                            }])));
+                            }])),
+                        );
                     }
                 }
             });
@@ -10885,18 +10902,17 @@ fn zip_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: String, name: String) {
                 state.set_file_busy(false);
                 match result {
                     Ok(bytes) => {
-                        state.set_uploads(done(
-                            crate::format::format_bytes(bytes as f64),
-                            100,
-                            "done",
-                        ));
+                        put_uploads(
+                            &state,
+                            done(crate::format::format_bytes(bytes as f64), 100, "done"),
+                        );
                         // The verb first: at 320 the name is what elides, and a
                         // sentence that loses "saved to Downloads" to the ellipsis has
                         // lost the half that says anything happened.
                         toast(&ui, &ctx, &format!("Saved to Downloads: {}", file), false);
                     }
                     Err(err) => {
-                        state.set_uploads(done(err.message.clone(), -1, "error"));
+                        put_uploads(&state, done(err.message.clone(), -1, "error"));
                         toast(&ui, &ctx, &human_detail(&err), true);
                     }
                 }
@@ -10927,7 +10943,7 @@ fn clear_strip_later(ui: &AppWindow, index: usize) {
                     .filter(|(i, row)| *i != index || row.state.as_str() != "done")
                     .map(|(_, row)| row)
                     .collect();
-                state.set_uploads(ModelRc::new(VecModel::from(rows)));
+                put_uploads(&state, ModelRc::new(VecModel::from(rows)));
             }
         },
     );
@@ -10956,7 +10972,7 @@ fn save_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: &str, name: &str) {
         // When this row stopped, in the clock the person reads. Empty until it stops.
         when: "".into(),
     });
-    state.set_uploads(ModelRc::new(VecModel::from(rows)));
+    put_uploads(&state, ModelRc::new(VecModel::from(rows)));
 
     let api = ctx.api.clone();
     let ctx = ctx.clone();
@@ -10996,7 +11012,7 @@ fn save_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: &str, name: &str) {
                                 }
                             }
                         }
-                        state.set_uploads(ModelRc::new(VecModel::from(rows)));
+                        put_uploads(&state, ModelRc::new(VecModel::from(rows)));
                     }
                 }
             });
@@ -11024,7 +11040,7 @@ fn save_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: &str, name: &str) {
                             }
                         }
                     }
-                    state.set_uploads(ModelRc::new(VecModel::from(rows)));
+                    put_uploads(&state, ModelRc::new(VecModel::from(rows)));
                     match result {
                         Ok(_) => {
                             // The folder's arrow already says "Saved to Downloads: name"; a
@@ -13383,6 +13399,29 @@ mod layout_tests {
             "under the cap, every stopped row stays"
         );
         assert!(super::kept_stopped(vec![row("done")]).is_empty());
+    }
+
+    /// Clear is only worth drawing when there is a reason on the strip to put away. A row
+    /// that is still sending, or one that finished, is not something it can clear.
+    #[test]
+    fn clear_is_drawn_only_when_a_row_stopped() {
+        let row = |state: &str| crate::UploadRow {
+            name: "probe.bin".into(),
+            detail: "".into(),
+            pct: 0,
+            state: state.into(),
+            path: "".into(),
+            resume: false,
+            when: "".into(),
+        };
+        assert_eq!(super::stopped_count(&[row("sending"), row("queued")]), 0);
+        assert_eq!(super::stopped_count(&[row("done")]), 0);
+        assert_eq!(super::stopped_count(&[]), 0);
+        assert_eq!(super::stopped_count(&[row("error")]), 1);
+        assert_eq!(
+            super::stopped_count(&[row("error"), row("done"), row("error")]),
+            2
+        );
     }
 
     /// A kept reason is not this batch's outcome. A batch that finished cleanly takes its

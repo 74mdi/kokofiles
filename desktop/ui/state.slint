@@ -299,6 +299,10 @@ export global State {
     in-out property <int> selected-files: 0;
     in-out property <string> cap-notice: "";
     in-out property <[UploadRow]> uploads: [];
+    // How many of those rows stopped rather than finished. The Clear button is drawn
+    // from this: with only a running transfer on the strip there is nothing for it to
+    // put away, and a button that does nothing when it is pressed should not be there.
+    in-out property <int> stopped-uploads: 0;
 
     // Shares
     in-out property <[ShareItem]> shares: [];
