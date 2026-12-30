@@ -1107,16 +1107,47 @@ clear_filter() {
 # ui-trove-files.xml both say "Switch to list" and carry no row control at all, which is
 # eleven frames, the same eleven the run before it lost.
 ensure_list_view() {
+  # The view mode is the app's own state, so set it where the app keeps it instead of tapping a
+  # toggle and hoping it takes. Run 52661391982 tapped "Switch to list" three times, the dump
+  # still carried the grid toggle, and eleven frames were lost to a screen the harness never set
+  # up. Same lesson as the uncompiled source set: setup that depends on the thing under test is
+  # not setup.
   local i
+  adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-view.xml" || true
+  grep -qF 'Switch to list' "$OUT/ui-view.xml" || return 0
+  # Grid is on. Force-stop first: a running app writes its own value back on the way out.
+  adb shell am force-stop "$PKG" >/dev/null 2>&1 || true
+  sleep 1
+  adb shell run-as "$PKG" cat shared_prefs/kfiles.xml > "$OUT/prefs-before.xml" 2>/dev/null || true
+  python3 - "$OUT/prefs-before.xml" "$OUT/prefs-after.xml" <<'PYGRID'
+import re, sys
+src, dst = sys.argv[1], sys.argv[2]
+try:
+    s = open(src).read()
+except Exception:
+    s = ''
+if '<map' not in s:
+    s = "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<map>\n</map>\n"
+if 'name="file_grid"' in s:
+    s = re.sub(r'<boolean name="file_grid" value="[^"]*" />', '<boolean name="file_grid" value="false" />', s)
+else:
+    s = s.replace('</map>', '    <boolean name="file_grid" value="false" />\n</map>')
+open(dst, 'w').write(s)
+PYGRID
+  adb push "$OUT/prefs-after.xml" /data/local/tmp/kfiles-prefs.xml >/dev/null 2>&1 || true
+  adb shell run-as "$PKG" cp /data/local/tmp/kfiles-prefs.xml shared_prefs/kfiles.xml >/dev/null 2>&1 || true
+  adb shell am start -W -n "$PKG/com.kokofiles.app.MainActivity" >/dev/null 2>&1 || true
+  sleep 4
   for i in 1 2 3; do
     adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
     adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
     adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-view.xml" || true
     grep -qF 'Switch to list' "$OUT/ui-view.xml" || return 0
-    tap_label "Switch to list" >/dev/null 2>&1 || true
     sleep 2
   done
-  echo "sweep: the list stayed in grid view, so every row step behind this cannot find a row"
+  echo "sweep: the list is still in grid view after setting the app's own view mode to list"
   return 1
 }
 
