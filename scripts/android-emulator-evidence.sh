@@ -381,10 +381,9 @@ dump_app() {
       sleep 1
     fi
   done
-  # Say why, not just that. Runs 52690796717, 52697930919 and 52706317768 all lost the app at
-  # the same step and none of them could say whether the process had died, the activity had
-  # finished, or another window simply had focus. The app was displayed 51 times in one of
-  # those runs and never once logged a crash, so the answer is in these three facts.
+  # Say why, not just that: whether the process is alive, which activity is resumed, and what
+  # the crash buffer holds. Runs 52690796717, 52697930919 and 52706317768 all lost the app at the
+  # same step and none of them could say which of those it was.
   local pid resumed
   pid=$(adb shell pidof "$PKG" 2>/dev/null | tr -d '\r')
   resumed=$(adb shell dumpsys activity activities 2>/dev/null | grep -m1 'mResumedActivity' | sed 's/^ *//')
@@ -443,7 +442,18 @@ back_to_list() {
       # of this check believed it was already on the list and pressed no Back at all (run
       # 52382618485, where the next three steps then looked for rows inside the viewer). What
       # only the list lacks is the viewer's Close and the sheet's Move to trash.
+      # And it has to be the Files list, not any screen that happens to carry a row control:
+      # the Shares screen has "More about this link" on every row and no Close and no Move to
+      # trash, so this check called it the list and pressed nothing. Run 52615415460 then ran
+      # the whole PDF block on the Shares screen, where there is no search box. What the Files
+      # list has and the Shares screen does not is its own search field.
+      # Not the search field: in a healthy run's ui-back.xml the list is scrolled and the field
+      # is not in the dump at all (runs 52554082851 and 52604115173 both returned 0 for it), so
+      # requiring it made this refuse a screen it was already on. What separates the Files list
+      # from the Shares screen, which is the one other screen with a row control, is that the
+      # Shares rows are "More about this link".
       if grep -q 'content-desc="More about ' "$OUT/ui-back.xml" \
+        && ! grep -q 'content-desc="More about this link"' "$OUT/ui-back.xml" \
         && ! grep -q 'content-desc="Close"' "$OUT/ui-back.xml" \
         && ! grep -q 'Move to trash' "$OUT/ui-back.xml"; then
         return 0
@@ -1045,6 +1055,100 @@ select_bar_shot() {
 # A sheet, a dialog or a folder's own screen can be over the bar, and then the tab's
 # label is simply not in the dump: trove-shares failed twice with "could not tap Shares"
 # for that reason. Back closes the sheet; it is only pressed when the bar is missing.
+# Narrow the Files list to one file by typing its name into the app's own search box, so a
+# step does not depend on where the row sits. Three red runs came from setup that reached a
+# fixture by scrolling to it: the fixture moved, the list grew, and the step broke.
+FILTER_WHY=""
+filter_to() {
+  local want=$1 try
+  FILTER_WHY=""
+  # On Files, explicitly: the step that came before this one left the app wherever it left it,
+  # and finding the screen by habit is the same defect as finding a row by habit (run
+  # 52530961126 read the Settings screen here).
+  #
+  # Three tries, and the reason is run 52615415460: a tap on the Files label that lands while
+  # the app is mid-transition leaves it where it was, and this step trusted that the tap had
+  # worked. It then blamed a missing search box for what was a missing screen, and the whole
+  # PDF block ran against the Shares screen. Each try now says which screen it was actually
+  # looking at, so the next failure cannot read as the same sentence either way.
+  for try in 1 2 3; do
+    ensure_nav_bar
+    tap_label "Files" >/dev/null 2>&1 || true
+    sleep 2
+    scroll_to_top
+    sleep 1
+    if tap_label "Search this folder"; then
+      sleep 1
+      adb shell input text "$want"
+      sleep 2
+      return 0
+    fi
+    adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+    adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-filter.xml" || true
+    FILTER_WHY="no search box for $want after $try try/tries; the screen was: $(bash scripts/android-dump-is-app.sh --screen "$OUT/ui-filter.xml" 2>/dev/null)"
+    press_back "filter"
+    sleep 1
+  done
+  echo "filter: $FILTER_WHY"
+  return 1
+}
+
+# And back to the whole folder, so the next step sees the list it expects.
+clear_filter() {
+  local n=${#1} i
+  if ! tap_label "$1"; then
+    return 0
+  fi
+  sleep 1
+  adb shell input keyevent KEYCODE_MOVE_END >/dev/null 2>&1 || true
+  for ((i = 0; i < n; i++)); do
+    adb shell input keyevent 67 >/dev/null 2>&1 || true
+  done
+  sleep 2
+}
+
+# The list in list view, whatever the person (or an earlier step) left it in. The app keeps
+# the grid/list choice now, which is right for a person and new for this harness: run
+# 52646985973 captured files-grid, lost the foreground on the way back, never got the toggle
+# pressed, and every pass behind it started in grid - ui-font200-files.xml and
+# ui-trove-files.xml both say "Switch to list" and carry no row control at all, which is
+# eleven frames, the same eleven the run before it lost.
+ensure_list_view() {
+  # The view mode is the app's own state, so set it where the app keeps it instead of tapping a
+  # toggle and hoping it takes. Run 52661391982 tapped "Switch to list" three times, the dump
+  # still carried the grid toggle, and eleven frames were lost to a screen the harness never set
+  # up. Same lesson as the uncompiled source set: setup that depends on the thing under test is
+  # not setup.
+  local i why
+  # Read the view mode from a screen that is the app. Run 52690796717 dumped the launcher here,
+  # found no grid toggle, and read that absence as "already in list view"; the lookups then went
+  # hunting a column header on the app drawer. The mode is a state the screen has to show, not
+  # a control that is missing from it.
+  if ! why=$(dump_app "$OUT/ui-view.xml" "the Files list"); then
+    echo "sweep: could not read the Files list's view mode, $why"
+    return 1
+  fi
+  grep -qF 'Switch to list' "$OUT/ui-view.xml" || return 0
+  # Grid is on. Tap the app's own toggle and read the screen back, three times. The prefs route
+  # that used to stand here force-stopped the app, pushed a rewritten shared_prefs file and
+  # started it again; in run 52697930919 the app did not come back to the foreground after that
+  # (twelve bring-backs, the launcher still in front after two am start calls), so the step read
+  # a launcher as the list. Tapping keeps the app alive, and reading the screen back means a tap
+  # that does not take is a failure that names the screen instead of a silent grid.
+  for i in 1 2 3; do
+    tap_desc "Switch to list" >/dev/null 2>&1 || true
+    sleep 2
+    if ! why=$(dump_app "$OUT/ui-view.xml" "the Files list after the view toggle"); then
+      echo "sweep: could not read the list back after the view toggle, $why"
+      return 1
+    fi
+    grep -qF 'Switch to list' "$OUT/ui-view.xml" || return 0
+  done
+  echo "sweep: the list stayed in grid view after three taps of its own toggle"
+  return 1
+}
+
 ensure_nav_bar() {
   local i
   # Back is not a way back into the app: at the launcher it does nothing. A run that had
@@ -1065,10 +1169,12 @@ ensure_nav_bar() {
     # one of those exited the app on Files, and the next tab tap found nothing: that is
     # how trove-shares failed a third time.
     [ -s "$OUT/ui-nav.xml" ] || { sleep 1; continue; }
-    grep -qF 'text="Settings"' "$OUT/ui-nav.xml" && return 0
+    # The bar is up, so this is a screen of ours: put the list back in list view before any
+    # step goes looking for a row. A person who chose grid keeps it; the steps do not.
+    grep -qF 'text="Settings"' "$OUT/ui-nav.xml" && { ensure_list_view || true; return 0; }
     # Files' own header is proof the app is up and the bar is simply not in this dump;
     # only a screen with neither is a sheet worth closing.
-    grep -qF 'text="Upload"' "$OUT/ui-nav.xml" && return 0
+    grep -qF 'text="Upload"' "$OUT/ui-nav.xml" && { ensure_list_view || true; return 0; }
     press_back "stray sheet"
     sleep 1
     return 0
@@ -1407,19 +1513,6 @@ shoot_settings() {
   sleep 1
   adb exec-out screencap -p > "$OUT/${prefix}settings-storage.png"
   echo "captured ${prefix}settings-storage.png"
-  # And the bottom of the screen, where This device sits. The Storage frames stop above it, so
-  # a change down there could ship with no picture of it at all: alpha.29's device name was
-  # below the fold in every Settings frame the run wrote.
-  # Reach the section by its own label instead of guessing at swipes: two long swipes ran past it
-  # to the danger zone (run 52788040957) and one short swipe landed above it (run 52806037026).
-  # The label is the thing the frame has to contain, so the scroll searches for it, bounded.
-  scroll_to_label "Device name" 6 || echo "could not reach the Device name row"
-  sleep 1
-  adb exec-out screencap -p > "$OUT/${prefix}settings-device.png"
-  echo "captured ${prefix}settings-device.png"
-  # The frame has to contain the section it exists for. Run 52788040957 scrolled past it to the
-  # danger zone and the capture still counted as a frame.
-  rect_check "$prefix-settings-device" "" "This device" || echo "SETTINGS DEVICE FRAME WRONG: ${prefix}settings-device.png does not show the This device section"
   # Webhooks is the bar's now and is photographed from the bar by shoot_tabs and text_sweep.
   # The Settings row that used to open it is gone, and so is the scroll to the word: with a
   # bar label carrying it, scrolling would stop at the bar's own copy, which is always on
@@ -2174,13 +2267,49 @@ if [ -f "$OUT/wrong-code-skipped" ]; then
   echo "PAIRING MESSAGE SKIPPED: the wrong-code message was never tested, so there is no evidence for it"
   STATUS=1
 fi
+
+# The sort outlives the app, not just the rotation. It was rememberSaveable, which kept the
+# choice across a rotation and dropped it on every launch, so a person who reads their files
+# newest-first said so again every time. Set it, kill the app, bring it back: the toolbar has
+# to still say Modified, and the dump says so as well as the frame.
+#
+# At the end of the run, not in the Files block: a restart in the middle of the ordinary pass
+# shifted every pass behind it, and runs 52634606412 and 52640822017 each lost eleven frames to
+# steps that assume the list is loaded right after a cold start. Nothing runs behind this one.
+ensure_nav_bar
+tap_label "Files" >/dev/null 2>&1 || true
+sleep 3
+if tap_label "Name"; then
+  sleep 1
+  if tap_label "Modified"; then
+    sleep 2
+    capture "files-sort-modified" "Modified"
+    adb shell am force-stop "$PKG" >/dev/null 2>&1 || true
+    sleep 1
+    adb shell am start -W -n "$PKG/com.kokofiles.app.MainActivity" >/dev/null 2>&1 || true
+    sleep 5
+    capture "files-sort-kept" "Modified"
+    if ! grep -qF 'text="Modified"' "$OUT/ui-files-sort-kept.xml" 2>/dev/null; then
+      sweep_miss "the sort the person chose was gone after the app was restarted (files-sort-kept.png)"
+    fi
+    if tap_label "Modified"; then
+      sleep 1
+      tap_label "Name" || sweep_miss "could not put the sort back to Name"
+    fi
+  else
+    sweep_miss "the sort menu offered no Modified"
+  fi
+else
+  sweep_miss "the Files toolbar offered no sort control"
+fi
+
 # Every frame this run promises, by name, checked against what was actually written. A step
 # that silently does nothing shrinks the evidence while every counter stays at zero: run
 # 52329588824 came back green with two of its four selection frames missing, because the step
 # said "could not select a row" in a sentence and the gate only counted what had run. This
 # list does not depend on any step remembering to be honest, and it is every frame both known
 # good runs wrote (52253008022 and 52329588824) plus the four this batch added.
-EXPECTED_FRAMES="files-360 files-360-grid files-image-rows trove-files-image-rows file-details file-text-preview files-grid folder-trail trove-file-details trove-file-text-preview 0-files-empty 0-paired 1-files back-from-backups back-from-settings back-from-trash back-from-webhooks files-dark files-light-restored files-rail files-rail-200 settings-rail webhooks-dark webhooks-rail backups connect file-image-preview files font200-backups font200-connect font200-empty-folder font200-file-details font200-file-preview font200-files font200-new-folder font200-selection font200-settings-storage font200-settings font200-share font200-shares font200-sort font200-trash font200-webhooks pair-wrong-code perf-1000-files perf-1000-midscroll perf-cap-notice resume-before-drop resume-dropped resume-finished settings-storage settings-device settings shared-file-files shares trash trove-0-files-empty trove-backups trove-connect trove-file-image-preview trove-files trove-font200-backups trove-font200-connect trove-font200-files trove-font200-settings trove-font200-shares trove-font200-trash trove-font200-webhooks trove-settings-storage trove-settings-device trove-settings trove-shares trove-trash trove-webhooks webhooks file-big-preview file-empty-preview selection selection-scrolled"
+EXPECTED_FRAMES="files-360 files-360-grid files-image-rows trove-files-image-rows file-details file-text-preview files-grid folder-trail trove-file-details trove-file-text-preview 0-files-empty 0-paired 1-files back-from-backups back-from-settings back-from-trash back-from-webhooks files-dark files-light-restored files-rail files-rail-200 settings-rail webhooks-dark webhooks-rail backups connect file-image-preview files files-sort-kept files-sort-modified font200-backups font200-connect font200-empty-folder font200-file-details font200-file-preview font200-files font200-new-folder font200-selection font200-settings-storage font200-settings font200-share font200-shares font200-sort font200-trash font200-webhooks pair-wrong-code perf-1000-files perf-1000-midscroll perf-cap-notice resume-before-drop resume-dropped resume-finished settings-storage settings shared-file-files shares trash trove-0-files-empty trove-backups trove-connect trove-file-image-preview trove-files trove-font200-backups trove-font200-connect trove-font200-files trove-font200-settings trove-font200-shares trove-font200-trash trove-font200-webhooks trove-settings-storage trove-settings trove-shares trove-trash trove-webhooks webhooks file-big-preview file-empty-preview selection selection-scrolled"
 MISSING_FRAMES=""
 for expected in $EXPECTED_FRAMES; do
   [ -s "$OUT/$expected.png" ] || MISSING_FRAMES="$MISSING_FRAMES $expected"

@@ -38,10 +38,14 @@ grep -q 'dumps/desc-' "$h" || say "tap_desc keeps no dump of its own, so the nex
 # the launcher as an app state: run 52690796717 tapped a control in the app and found the
 # launcher three seconds later, with no crash in logcat.
 grep -q 'bringing the app back' "$h" || say "dump_app reads a screen that is not the app without bringing the app back"
+# The view-mode helper reads the screen too. It lives only on the sort branch, so this assertion
+# applies where the helper exists and stays out of the way where it does not.
+if grep -q '^ensure_list_view()' "$h"; then
+  grep -q 'dump_app "\$OUT/ui-view.xml"' "$h" || say "ensure_list_view reads a dump without identifying the app"
+fi
 
-# And when a lookup cannot name the screen it has to say why: whether the process is alive,
-# which activity is resumed, and what the crash buffer holds. A step that only says "not the
-# app" leaves the next run exactly as blind as the last one.
+# When a lookup cannot name the screen it has to say why: whether the process is alive, which
+# activity is resumed, and what the crash buffer holds.
 grep -q 'process: ' "$h" || say "dump_app does not report whether the app process is alive"
 grep -q 'mResumedActivity' "$h" || say "dump_app does not report which activity is resumed"
 grep -q 'crash buffer' "$h" || say "dump_app does not read the crash buffer"
