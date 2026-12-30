@@ -11131,7 +11131,15 @@ fn save_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: &str, name: &str) {
                             Err(err) => {
                                 row.state = "error".into();
                                 row.pct = -1;
-                                row.detail = human_detail(err).into();
+                                // human_detail turns the "cancelled" code into the upload's
+                                // sentence - the one that promises Resume - and a download
+                                // has nothing to resume. The download's own message says
+                                // what happened to the file, so it is used as it stands.
+                                row.detail = if err.code == "cancelled" {
+                                    err.message.clone().into()
+                                } else {
+                                    human_detail(err).into()
+                                };
                             }
                         }
                     }
