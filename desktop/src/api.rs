@@ -216,7 +216,10 @@ pub struct Listing {
 
 #[derive(Debug)]
 pub struct Api {
-    base: String,
+    // The address is behind a lock because sign-in can change it: the window's client is
+    // built before anyone has typed a server, so the session a sign-in makes has to carry
+    // its address as well as its cookie or the window keeps talking to nothing.
+    base: std::sync::Mutex<String>,
     cookie: Mutex<Option<String>>,
     /// The requests that should give up quickly: listings, saves, small reads.
     agent: ureq::Agent,
@@ -260,7 +263,7 @@ impl Api {
             .timeout_global(Some(Duration::from_secs(600)))
             .build();
         Api {
-            base: base.trim_end_matches('/').to_string(),
+            base: std::sync::Mutex::new(base.trim_end_matches('/').to_string()),
             cookie: Mutex::new(cookie),
             agent: ureq::Agent::new_with_config(quick),
             stream_agent: ureq::Agent::new_with_config(stream),
@@ -268,7 +271,18 @@ impl Api {
     }
 
     pub fn base(&self) -> String {
-        self.base.clone()
+        self.base.lock().expect("base lock").clone()
+    }
+
+    /// Adopts the address a sign-in used. Without this a first sign-in, made from an app
+    /// that had no server saved, signs in and then lists against an empty address.
+    pub fn set_base(&self, base: &str) {
+        *self.base.lock().expect("base lock") = base.trim_end_matches('/').to_string();
+    }
+
+    /// The full address of a path on the server this client is talking to.
+    fn url(&self, path: &str) -> String {
+        format!("{}{}", self.base.lock().expect("base lock"), path)
     }
 
     pub fn cookie(&self) -> Option<String> {
@@ -336,7 +350,7 @@ impl Api {
         record("GET", path);
         #[cfg(probes)]
         REQUESTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let mut req = self.agent.get(&format!("{}{}", self.base, path));
+        let mut req = self.agent.get(&self.url(path));
         if let Some(cookie) = self.cookie() {
             req = req.header("cookie", &cookie);
         }
@@ -354,7 +368,7 @@ impl Api {
         record(method, path);
         #[cfg(probes)]
         REQUESTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let url = format!("{}{}", self.base, path);
+        let url = self.url(path);
         let mut req = match method {
             "POST" => self.agent.post(&url),
             "PATCH" => self.agent.patch(&url),
@@ -377,7 +391,7 @@ impl Api {
         record("POST", path);
         #[cfg(probes)]
         REQUESTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let mut req = self.agent.post(&format!("{}{}", self.base, path));
+        let mut req = self.agent.post(&self.url(path));
         if let Some(cookie) = self.cookie() {
             req = req.header("cookie", &cookie);
         }
@@ -395,7 +409,7 @@ impl Api {
         record("DELETE", path);
         #[cfg(probes)]
         REQUESTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let mut req = self.agent.delete(&format!("{}{}", self.base, path));
+        let mut req = self.agent.delete(&self.url(path));
         if let Some(cookie) = self.cookie() {
             req = req.header("cookie", &cookie);
         }
@@ -1043,7 +1057,7 @@ impl Api {
         record("GET", path);
         #[cfg(probes)]
         REQUESTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let mut req = self.stream_agent.get(&format!("{}{}", self.base, path));
+        let mut req = self.stream_agent.get(&self.url(path));
         if let Some(cookie) = self.cookie() {
             req = req.header("cookie", &cookie);
         }
@@ -1132,7 +1146,7 @@ impl Api {
         record("GET", path);
         #[cfg(probes)]
         REQUESTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let mut req = self.stream_agent.get(&format!("{}{}", self.base, path));
+        let mut req = self.stream_agent.get(&self.url(path));
         if let Some(cookie) = self.cookie() {
             req = req.header("cookie", &cookie);
         }
@@ -1269,7 +1283,7 @@ impl Api {
         // would fail an upload that was arriving fine.
         let mut req =
             self.stream_agent
-                .put(&format!("{}/api/upload/{}/{}", self.base, encode(id), n));
+                .put(&self.url(&format!("/api/upload/{}/{}", encode(id), n)));
         if let Some(cookie) = self.cookie() {
             req = req.header("cookie", &cookie);
         }

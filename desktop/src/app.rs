@@ -475,7 +475,9 @@ pub fn explain(err: &crate::api::ApiError) -> (String, String) {
             if local_failure(&err.code) {
                 return (detail, String::new());
             }
-            "Couldn't reach the server. It may be down, or this machine can't see it."
+            // No guess about why. The app knows the request did not arrive; whether the
+            // server is down, the network is cut or the address is wrong, it does not.
+            "Couldn't reach the server."
         }
         401 | 403 => "The server didn't accept this session. Sign in again.",
         404 => "That isn't on the server any more.",
@@ -855,12 +857,25 @@ fn refresh_files(ui: &AppWindow, ctx: &Arc<Ctx>) {
                     if ui.global::<State>().get_load_error().is_empty() {
                         let (sentence, detail) = explain(&err);
                         let state = ui.global::<State>();
-                        state.set_load_error(sentence.into());
+                        // Name the operation. "Couldn't reach the server" over a folder page
+                        // leaves a person guessing what it was reaching for, and the one
+                        // thing this page does with the server is list the folder.
+                        state.set_load_error(
+                            format!("Couldn't list this folder. {}", sentence).into(),
+                        );
                         state.set_load_error_detail(detail.into());
                         state.set_list_loading(false);
                         // Same reason as the view's own error: a count of a fetch that
                         // failed is not a count, and neither is the dedup line beside it.
                         clear_storage_figures(&state);
+                        // The rows on screen answer a request that is not this one, and
+                        // leaving them under the error says both "here are your files" and
+                        // "I could not get your files". They come off, and so do the copies
+                        // the row actions would act on.
+                        clear_list(&state, crate::slint_generatedAppWindow::View::Files);
+                        ctx.files.lock().expect("state").clear();
+                        ctx.folders.lock().expect("state").clear();
+                        ctx.sel.lock().expect("state").clear();
                     }
                 }
             }
@@ -870,10 +885,17 @@ fn refresh_files(ui: &AppWindow, ctx: &Arc<Ctx>) {
 
 pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     let (saved_server, saved_cookie, saved_user) = load_session().unwrap_or_default();
-    let server = if opts.server.is_empty() {
-        saved_server
-    } else {
+    // The address the box offers as a placeholder is the address the app talks to. It used
+    // to be only a placeholder: on a first run the box held nothing, the app held nothing,
+    // and pressing Sign in sent /api/auth/login with no scheme and answered a person with
+    // "bad uri". A default that is a real value is a default the app can use.
+    const DEFAULT_SERVER: &str = "http://127.0.0.1:8787";
+    let server = if !opts.server.is_empty() {
         opts.server.clone()
+    } else if saved_server.is_empty() {
+        DEFAULT_SERVER.to_string()
+    } else {
+        saved_server
     };
     // A session on disk is not a session the server has confirmed, but it is enough to
     // open the app. The first request is in flight for as long as the server takes, and
@@ -1260,9 +1282,16 @@ fn wire(ui: &AppWindow, ctx: &Arc<Ctx>) {
         let ctx = ctx.clone();
         logic.on_sign_in(move || {
             let state = ui.global::<State>();
-            let server = state.get_server().to_string();
+            let server = state.get_server().trim().to_string();
             let username = state.get_username().to_string();
             let password = state.get_password().to_string();
+            // An address with nothing in it is not a request the server can answer, and the
+            // library's own sentence for it ("bad uri: /api/auth/login is missing scheme")
+            // is about a URL, not about the empty box the person is looking at.
+            if server.is_empty() {
+                state.set_error("Fill in the server address first.".into());
+                return;
+            }
             state.set_busy(true);
             state.set_loading_text("Signing in…".into());
             state.set_error("".into());
@@ -1289,6 +1318,9 @@ fn wire(ui: &AppWindow, ctx: &Arc<Ctx>) {
                             // cookie, and without this the first request after signing back
                             // in is refused.
                             ctx2.api.set_cookie(api.cookie());
+                            // The address too: the window's client was built from whatever
+                            // server was on disk at start, which on a first run is nothing.
+                            ctx2.api.set_base(&api.base());
                             save_session(&api.base(), api.cookie(), &me.user.username);
                             state.set_view(View::Files);
                             state.set_error("".into());

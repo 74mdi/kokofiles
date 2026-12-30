@@ -32,21 +32,21 @@ check 0 "typed rep into the search box"
 xdotool mousemove --window "$W" $CLEAR_X $CLEAR_Y click 1; sleep 1.8
 check 0 "pressed Clear search"
 
-# Read the box back: select all, copy, read the clipboard. A sentinel first, so a copy
-# that never happened cannot pass as an empty box.
+# Read the box back: type one character into it, select all, copy, read the clipboard.
+# One character is what makes the read decisive - an empty box answers "z", a box that
+# kept the word answers the word with the z on the end. Copying an empty box would copy
+# nothing and leave the sentinel, which is not a pass.
 printf 'SENTINEL' | xclip -selection clipboard
 xdotool mousemove --window "$W" $BOX_X $BOX_Y click 1; sleep 0.3
+xdotool type --window "$W" --delay 60 "z"; sleep 1.6
 xdotool key --window "$W" ctrl+a; sleep 0.2
 xdotool key --window "$W" ctrl+c; sleep 0.6
 GOT=$(xclip -o -selection clipboard 2>/dev/null)
-if [ "$GOT" = "SENTINEL" ]; then
-  say "FAIL the box did not answer the clipboard read (inconclusive, not a pass)"
-  fails=$((fails + 1))
-elif [ -z "$GOT" ]; then
-  check 0 "the box is empty after Clear search"
-else
-  check 1 "the box still holds \"$GOT\" after Clear search"
-fi
+case "$GOT" in
+  SENTINEL) say "FAIL the box did not answer the clipboard read (inconclusive, not a pass)"; fails=$((fails + 1)) ;;
+  z) check 0 "the box was empty after Clear search: one typed character reads back as \"z\"" ;;
+  *) check 1 "the box still held \"$GOT\" after Clear search" ;;
+esac
 
 say ""
 if [ "$fails" -eq 0 ]; then say "clear-search probe: pass"; exit 0; fi

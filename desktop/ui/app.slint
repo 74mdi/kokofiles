@@ -232,7 +232,9 @@ component LoginPage inherits Rectangle {
             Field {
                 placeholder: "http://127.0.0.1:8787";
                 text: State.server;
-                edited(t) => { State.server = t; }
+                // The line under the fields describes one attempt. Once the fields
+                // change it is describing an attempt nobody is making.
+                edited(t) => { State.server = t; State.error = ""; }
                 accepted => { Logic.sign-in(); }
             }
             Rectangle { height: 14px; background: transparent; }
@@ -241,7 +243,9 @@ component LoginPage inherits Rectangle {
             Field {
                 text: State.username;
                 placeholder: "owner";
-                edited(t) => { State.username = t; }
+                // The line under the fields describes one attempt. Once the fields
+                // change it is describing an attempt nobody is making.
+                edited(t) => { State.username = t; State.error = ""; }
                 accepted => { Logic.sign-in(); }
             }
             Rectangle { height: 14px; background: transparent; }
@@ -251,7 +255,9 @@ component LoginPage inherits Rectangle {
                 text: State.password;
                 password: true;
                 placeholder: "Password";
-                edited(t) => { State.password = t; }
+                // The line under the fields describes one attempt. Once the fields
+                // change it is describing an attempt nobody is making.
+                edited(t) => { State.password = t; State.error = ""; }
                 accepted => { Logic.sign-in(); }
             }
             Rectangle { height: 12px; background: transparent; }
