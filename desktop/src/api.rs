@@ -1956,6 +1956,7 @@ mod tests {
                     let mut reader =
                         BufReader::new(stream.try_clone().expect("a copy of the socket"));
                     let mut path = String::new();
+                    let mut length = 0usize;
                     loop {
                         let mut line = String::new();
                         match reader.read_line(&mut line) {
@@ -1965,8 +1966,21 @@ mod tests {
                         if path.is_empty() {
                             path = line.split_whitespace().nth(1).unwrap_or("").to_string();
                         }
+                        if let Some((name, value)) = line.split_once(':') {
+                            if name.eq_ignore_ascii_case("content-length") {
+                                length = value.trim().parse().unwrap_or(0);
+                            }
+                        }
                         if line == "\r\n" || line == "\n" {
                             break;
+                        }
+                    }
+                    // Take the body the client is still sending before answering: a reply
+                    // written into a half-written request is a disconnect, not an answer.
+                    if length > 0 {
+                        let mut body = vec![0u8; length];
+                        if std::io::Read::read_exact(&mut reader, &mut body).is_err() {
+                            return;
                         }
                     }
                     answer(&path, &mut stream);
