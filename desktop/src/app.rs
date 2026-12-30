@@ -10447,6 +10447,8 @@ fn start_uploads(ui: &AppWindow, ctx: &Arc<Ctx>, files: Vec<PathBuf>) {
                 });
             };
             let result = api.upload_file_cancellable(&path, &remote, &mut progress, Some(&cancel));
+            // Read before the result is handed to the event loop, which takes it by value.
+            let cancelled = matches!(&result, Err(err) if err.code == "cancelled");
             let name = path
                 .file_name()
                 .map(|n| n.to_string_lossy().to_string())
@@ -10481,7 +10483,7 @@ fn start_uploads(ui: &AppWindow, ctx: &Arc<Ctx>, files: Vec<PathBuf>) {
             // A cancelled batch stops here: the next file in it is not started, because the
             // press was about the transfer, and starting another one is the opposite of what
             // it asked for.
-            if matches!(&result, Err(err) if err.code == "cancelled") {
+            if cancelled {
                 break;
             }
         }
