@@ -116,3 +116,5 @@ ee6f85f6ecf765160bff467240976a1a8f48a381
 # 241ad40368211f8828e14dc3e00d8d35cf9c1aff verified by android.yml run 52565995574 on 44299782aee9112d60e6b9a0c8255712436f38c6
 241ad40368211f8828e14dc3e00d8d35cf9c1aff
 1df75d4764cbfd329268f0cb71045c7089529caf
+# 5dc2ee5c6f47ad8f6d80955920bf3d87d85eb465 measured by android-instrumented run 52729554670 on 104830e, whose android tree is the same 5dc2ee5c; 29685d0 is that commit rebased over Desktop 0.1.96 with no android change
+5dc2ee5c6f47ad8f6d80955920bf3d87d85eb465
