@@ -20,6 +20,15 @@ pub struct ApiError {
     pub message: String,
 }
 
+/// One thing the download's reader thread has to say: bytes, the end of the body, or why
+/// it stopped. A separate `End` rather than a closed channel, because a reader that panics
+/// also closes the channel and the two must not look the same.
+enum DownloadBlock {
+    Data(Vec<u8>),
+    End,
+    Failed(std::io::Error),
+}
+
 impl std::fmt::Display for ApiError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}", self.message)
@@ -1099,12 +1108,94 @@ impl Api {
             message: err.to_string(),
         })?;
         let mut written: u64 = 0;
-        let mut buf = [0u8; 64 * 1024];
-        let mut reader = res.body_mut().with_config().limit(u64::MAX).reader();
+        // The bytes are read on a thread of their own and handed over a channel, so that
+        // this loop is never the thing stuck. Reading here directly made the switch
+        // useless in the one case that needed it: a server that has stopped answering
+        // holds the reader inside `read`, and a switch can only be read between two
+        // reads. The press then sat on "Cancelling..." until the ten-minute transfer
+        // timeout, which is the row telling the person their press did nothing.
+        //
+        // The channel holds two blocks, so the reader stays at most 128 KiB ahead of the
+        // disk. A press drops the receiving end; the reader thread notices on its next
+        // send and drops the connection. If it is inside a read at that moment it stays
+        // there until the server answers or the transfer timeout ends it - one sleeping
+        // thread holding one socket, with nothing on screen waiting for it.
+        let mut reader = res.into_body().into_with_config().limit(u64::MAX).reader();
+        let (blocks_in, blocks) = std::sync::mpsc::sync_channel::<DownloadBlock>(2);
+        let reader_thread = std::thread::Builder::new()
+            .name("kfiles-download".into())
+            .spawn(move || {
+                let mut buf = vec![0u8; 64 * 1024];
+                loop {
+                    match std::io::Read::read(&mut reader, &mut buf) {
+                        Ok(0) => {
+                            let _ = blocks_in.send(DownloadBlock::End);
+                            break;
+                        }
+                        Ok(read) => {
+                            if blocks_in
+                                .send(DownloadBlock::Data(buf[..read].to_vec()))
+                                .is_err()
+                            {
+                                break;
+                            }
+                        }
+                        Err(err) => {
+                            let _ = blocks_in.send(DownloadBlock::Failed(err));
+                            break;
+                        }
+                    }
+                }
+            });
+        let reader_thread = match reader_thread {
+            Ok(handle) => handle,
+            Err(err) => {
+                drop(file);
+                let _ = std::fs::remove_file(&part);
+                return Err(ApiError {
+                    status: 0,
+                    code: "read".into(),
+                    message: format!("The download could not start: {}", err),
+                });
+            }
+        };
+        let stopped = || {
+            cancel
+                .map(|flag| flag.load(std::sync::atomic::Ordering::Relaxed))
+                .unwrap_or(false)
+        };
         loop {
-            let read = match std::io::Read::read(&mut reader, &mut buf) {
-                Ok(read) => read,
-                Err(err) => {
+            let block = match blocks.recv_timeout(Duration::from_millis(200)) {
+                Ok(block) => block,
+                // Nothing has arrived for a fifth of a second. That is not a failure - a
+                // slow link is allowed to be slow - but it is the only moment this loop
+                // gets to look at the switch while the reader is inside a read.
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                    if stopped() {
+                        drop(file);
+                        let _ = std::fs::remove_file(&part);
+                        return Err(Self::cancelled_download());
+                    }
+                    continue;
+                }
+                // The reader went away without saying how it ended, which is a panic
+                // rather than an end of file. Treated as a stop, not as a short file.
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                    drop(file);
+                    let _ = std::fs::remove_file(&part);
+                    return Err(ApiError {
+                        status: 0,
+                        code: "read".into(),
+                        message: format!(
+                            "The download stopped after {}: the reader stopped before the end",
+                            crate::format::format_bytes(written as f64)
+                        ),
+                    });
+                }
+            };
+            match block {
+                DownloadBlock::End => break,
+                DownloadBlock::Failed(err) => {
                     let _ = std::fs::remove_file(&part);
                     return Err(ApiError {
                         status: 0,
@@ -1116,37 +1207,34 @@ impl Api {
                         ),
                     });
                 }
-            };
-            if read == 0 {
-                break;
+                DownloadBlock::Data(block) => {
+                    // A download can be given up on between two blocks. The half-written
+                    // file is removed rather than left in Downloads under the file's own
+                    // name, and the row says nothing was saved - which is true, and is not
+                    // the same sentence an upload's stop gets.
+                    if stopped() {
+                        drop(file);
+                        let _ = std::fs::remove_file(&part);
+                        return Err(Self::cancelled_download());
+                    }
+                    if let Err(err) = std::io::Write::write_all(&mut file, &block) {
+                        let _ = std::fs::remove_file(&part);
+                        return Err(ApiError {
+                            status: 0,
+                            code: "write".into(),
+                            message: format!(
+                                "The download stopped after {}: {}",
+                                crate::format::format_bytes(written as f64),
+                                err
+                            ),
+                        });
+                    }
+                    written += block.len() as u64;
+                    progress(written, total);
+                }
             }
-            // A download can be given up on between two blocks. The half-written file is
-            // removed rather than left in Downloads under the file's own name, and the row
-            // says nothing was saved - which is true, and is not the same sentence an
-            // upload's stop gets.
-            if cancel
-                .map(|flag| flag.load(std::sync::atomic::Ordering::Relaxed))
-                .unwrap_or(false)
-            {
-                drop(file);
-                let _ = std::fs::remove_file(&part);
-                return Err(Self::cancelled_download());
-            }
-            if let Err(err) = std::io::Write::write_all(&mut file, &buf[..read]) {
-                let _ = std::fs::remove_file(&part);
-                return Err(ApiError {
-                    status: 0,
-                    code: "write".into(),
-                    message: format!(
-                        "The download stopped after {}: {}",
-                        crate::format::format_bytes(written as f64),
-                        err
-                    ),
-                });
-            }
-            written += read as u64;
-            progress(written, total);
         }
+        let _ = reader_thread.join();
         if let Err(err) = std::fs::rename(&part, target) {
             let _ = std::fs::remove_file(&part);
             return Err(ApiError {
@@ -1508,6 +1596,9 @@ fn sha_of(bytes: &[u8]) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::io::{BufRead, BufReader, Write};
+    use std::time::Duration;
+
     /// A cancelled download says what is true of it: nothing was saved. The upload's
     /// sentence promises the file can be picked up again, which a download cannot.
     #[test]
@@ -1515,5 +1606,134 @@ mod tests {
         let err = super::Api::cancelled_download();
         assert_eq!(err.code, "cancelled");
         assert_eq!(err.message, "Cancelled. Nothing was saved to Downloads.");
+    }
+
+    /// A transfer the server has stopped answering can be interrupted. The check is the
+    /// clock: while the bytes were read on the transfer's own thread, this call sat inside
+    /// `read` until the server answered or the ten-minute transfer timeout ended it, so a
+    /// press changed nothing on screen. It has to come back in well under the timeout now,
+    /// and it has to come back as a cancel rather than as a broken connection.
+    #[test]
+    fn a_stalled_download_can_be_cancelled() {
+        let port = stalled_server();
+        let api = super::Api::new(&format!("http://127.0.0.1:{}", port), None);
+        let dir = temp_dir("stalled");
+        let target = dir.join("file.bin");
+        let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let flag = cancel.clone();
+        let press = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(300));
+            flag.store(true, std::sync::atomic::Ordering::Relaxed);
+        });
+        let started = std::time::Instant::now();
+        let result =
+            api.download_path_to_file("/api/files/x", &target, &mut |_, _| {}, Some(&cancel));
+        let took = started.elapsed();
+        press.join().ok();
+        let err = result.expect_err("a stopped download is an error, not a short file");
+        assert_eq!(err.code, "cancelled");
+        assert!(
+            took < Duration::from_secs(2),
+            "the press took {:?}, which is the stall answering rather than the switch",
+            took
+        );
+        assert!(
+            !target.exists(),
+            "nothing may be left under the file's own name"
+        );
+        assert!(
+            !dir.join("file.bin.part").exists(),
+            "the part file has to go too"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The control for the test above: the same reader thread, nobody pressing, the whole
+    /// body arrives. If moving the read to its own thread broke the ordinary download, this
+    /// is what would say so.
+    #[test]
+    fn a_download_nobody_stops_still_arrives() {
+        let port = whole_server(300_000);
+        let api = super::Api::new(&format!("http://127.0.0.1:{}", port), None);
+        let dir = temp_dir("whole");
+        let target = dir.join("file.bin");
+        let mut seen: u64 = 0;
+        let written = api
+            .download_path_to_file("/api/files/x", &target, &mut |done, _| seen = done, None)
+            .expect("a download nobody stops arrives");
+        assert_eq!(written, 300_000);
+        assert_eq!(seen, 300_000);
+        assert_eq!(std::fs::read(&target).expect("saved file").len(), 300_000);
+        assert!(!dir.join("file.bin.part").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn temp_dir(what: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "kfiles-download-{}-{}-{}",
+            what,
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        dir
+    }
+
+    /// Headers and some bytes, then silence with the connection held open: a transfer that
+    /// has stalled. Held for a minute, which outlasts every assertion here.
+    fn stalled_server() -> u16 {
+        serve(move |stream| {
+            let _ = stream.write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 4000000\r\n\r\n");
+            let _ = stream.write_all(&[7u8; 200_000]);
+            let _ = stream.flush();
+            std::thread::sleep(Duration::from_secs(60));
+        })
+    }
+
+    /// The same server with nothing held back.
+    fn whole_server(len: usize) -> u16 {
+        serve(move |stream| {
+            let _ = stream.write_all(
+                format!("HTTP/1.1 200 OK\r\ncontent-length: {}\r\n\r\n", len).as_bytes(),
+            );
+            let _ = stream.write_all(&vec![9u8; len]);
+            let _ = stream.flush();
+        })
+    }
+
+    fn serve(answer: impl Fn(&mut std::net::TcpStream) + Send + Sync + 'static) -> u16 {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind a free port");
+        let port = listener.local_addr().expect("the bound address").port();
+        let answer = std::sync::Arc::new(answer);
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = match stream {
+                    Ok(stream) => stream,
+                    Err(_) => continue,
+                };
+                let answer = answer.clone();
+                std::thread::spawn(move || {
+                    // The request line and headers, up to the blank line. The client sends
+                    // no body on a GET, so that is the whole request.
+                    let mut reader =
+                        BufReader::new(stream.try_clone().expect("a copy of the socket"));
+                    loop {
+                        let mut line = String::new();
+                        match reader.read_line(&mut line) {
+                            Ok(0) | Err(_) => return,
+                            Ok(_) => {}
+                        }
+                        if line == "\r\n" || line == "\n" {
+                            break;
+                        }
+                    }
+                    answer(&mut stream);
+                });
+            }
+        });
+        port
     }
 }
