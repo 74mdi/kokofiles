@@ -442,6 +442,9 @@ pub fn human_detail(err: &crate::api::ApiError) -> String {
         // Written where it was found, and already plain: "That file is not on the server
         // any more."
         "gone" => err.message.clone(),
+        // The person gave up on it. Nothing sent is lost, and the same pick continues it,
+        // so the sentence says that rather than "Cancelled." and nothing else.
+        "cancelled" => "Cancelled. Picking the same file again carries on from where it stopped.".to_string(),
         // The server took the connection and then stopped answering. The network is fine
         // and the upload is not lost, so the sentence says both: what happened, and that
         // picking the same file again continues from the chunk it stopped on.
@@ -1311,6 +1314,28 @@ fn wire(ui: &AppWindow, ctx: &Arc<Ctx>) {
                     }
                 },
             );
+        });
+    }
+
+    {
+        let ui = ui.clone_strong();
+        logic.on_cancel_uploads(move || {
+            if let Ok(slot) = upload_cancel_switch().lock() {
+                if let Some(flag) = slot.as_ref() {
+                    flag.store(true, std::sync::atomic::Ordering::Relaxed);
+                }
+            }
+            // The row says so at once instead of waiting for the chunk already on the wire
+            // to come back: the press is the person's answer, not a request to the server.
+            let state = ui.global::<State>();
+            let mut rows: Vec<crate::UploadRow> = state.get_uploads().iter().collect();
+            for row in rows.iter_mut() {
+                if row.state.as_str() == "sending" || row.state.as_str() == "queued" {
+                    row.state = "error".into();
+                    row.detail = "cancelled".into();
+                }
+            }
+            state.set_uploads(ModelRc::new(VecModel::from(rows)));
         });
     }
 
@@ -10307,11 +10332,27 @@ fn start_picked_uploads(ui: &AppWindow, ctx: &Arc<Ctx>) {
     start_uploads(ui, ctx, files);
 }
 
+/// The switch the strip's Cancel flips. One batch runs at a time - the strip refuses a
+/// second press while a row is sending - so one switch is enough, replaced at the start of
+/// every batch.
+static UPLOAD_CANCEL: std::sync::OnceLock<
+    std::sync::Mutex<Option<Arc<std::sync::atomic::AtomicBool>>>,
+> = std::sync::OnceLock::new();
+
+fn upload_cancel_switch() -> &'static std::sync::Mutex<Option<Arc<std::sync::atomic::AtomicBool>>> {
+    UPLOAD_CANCEL.get_or_init(|| std::sync::Mutex::new(None))
+}
+
 fn start_uploads(ui: &AppWindow, ctx: &Arc<Ctx>, files: Vec<PathBuf>) {
     if files.is_empty() {
         toast(ui, ctx, "Pick at least one file", true);
         return;
     }
+    // A toast from the last transfer does not belong over this one. "big-slow.bin uploaded"
+    // was still on screen under a different file stuck at 70%, which reads as that file
+    // having gone through. The strip is the state of what is running; a toast is a moment,
+    // and it ends when the next transfer starts.
+    ui.global::<State>().set_toast_visible(false);
     let remote = ctx.path.lock().expect("state").clone();
     let rows: Vec<crate::UploadRow> = files
         .iter()
@@ -10335,6 +10376,10 @@ fn start_uploads(ui: &AppWindow, ctx: &Arc<Ctx>, files: Vec<PathBuf>) {
     // has lasted.
     let last_move = Arc::new(std::sync::Mutex::new(std::time::Instant::now()));
     let watching = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    if let Ok(mut slot) = upload_cancel_switch().lock() {
+        *slot = Some(cancel.clone());
+    }
     {
         let weak = ui.as_weak();
         let last_move = last_move.clone();
@@ -10401,7 +10446,9 @@ fn start_uploads(ui: &AppWindow, ctx: &Arc<Ctx>, files: Vec<PathBuf>) {
                     }
                 });
             };
-            let result = api.upload_file(&path, &remote, &mut progress);
+            let result = api.upload_file_cancellable(&path, &remote, &mut progress, Some(&cancel));
+            // Read before the result is handed to the event loop, which takes it by value.
+            let cancelled = matches!(&result, Err(err) if err.code == "cancelled");
             let name = path
                 .file_name()
                 .map(|n| n.to_string_lossy().to_string())
@@ -10433,6 +10480,12 @@ fn start_uploads(ui: &AppWindow, ctx: &Arc<Ctx>, files: Vec<PathBuf>) {
                     }
                 }
             });
+            // A cancelled batch stops here: the next file in it is not started, because the
+            // press was about the transfer, and starting another one is the opposite of what
+            // it asked for.
+            if cancelled {
+                break;
+            }
         }
         let _ = slint::invoke_from_event_loop(move || {
             if let Some(ui) = weak.upgrade() {
@@ -13052,6 +13105,20 @@ mod layout_tests {
             message: "connection refused".into(),
         };
         assert_eq!(super::human_detail(&cut), "The connection failed.");
+    }
+
+    /// A transfer the person gave up on is not a failure of the server, and the row has to
+    /// say the progress is still there - otherwise cancelling looks like losing the upload.
+    #[test]
+    fn a_cancelled_transfer_says_it_can_be_picked_up_again() {
+        let stopped = crate::api::ApiError {
+            status: 0,
+            code: "cancelled".into(),
+            message: "Cancelled.".into(),
+        };
+        let said = super::human_detail(&stopped);
+        assert!(said.starts_with("Cancelled."), "{said}");
+        assert!(said.contains("carries on from where it stopped"), "{said}");
     }
 
     /// The rail and a card both draw a RowIcon, and the audit said the column moved

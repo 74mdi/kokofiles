@@ -1187,6 +1187,21 @@ impl Api {
         remote_path: &str,
         progress: &mut dyn FnMut(f64),
     ) -> Result<UploadReport> {
+        self.upload_file_cancellable(local, remote_path, progress, None)
+    }
+
+    /// The same transfer with a switch the window can flip. Between chunks the switch is
+    /// read, so a press stops the next chunk from going out. A chunk already on the wire is
+    /// not cut off: the server would be left holding part of a chunk whose hash it cannot
+    /// check. What "cancelled" has to mean is that nothing further is sent, and this is
+    /// where that is true.
+    pub fn upload_file_cancellable(
+        &self,
+        local: &std::path::Path,
+        remote_path: &str,
+        progress: &mut dyn FnMut(f64),
+        cancel: Option<&std::sync::atomic::AtomicBool>,
+    ) -> Result<UploadReport> {
         use sha2::{Digest, Sha256};
         let data = std::fs::read(local).map_err(|err| ApiError {
             status: 0,
@@ -1233,6 +1248,18 @@ impl Api {
                 skipped += 1;
                 progress((end as f64 / data.len().max(1) as f64) * 100.0);
                 continue;
+            }
+            // The switch, read once per chunk: the press stops the next chunk, never the
+            // one already on the wire.
+            if cancel
+                .map(|flag| flag.load(std::sync::atomic::Ordering::Relaxed))
+                .unwrap_or(false)
+            {
+                return Err(ApiError {
+                    status: 0,
+                    code: "cancelled".into(),
+                    message: "Cancelled.".into(),
+                });
             }
             self.put_chunk(&init.id, n, &data[start.min(data.len())..end])?;
             sent += 1;
