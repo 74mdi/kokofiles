@@ -333,9 +333,17 @@ jobs:
           # check below refused to publish, and the release workflow had already published - so
           # the page went out with an apk no checksum named. Take the apk into the sums when the
           # release has one, so the list describes the page it ships with.
+          # Wait for it: the Android workflow publishes the same tag and the two run in any
+          # order. Ten minutes of thirty-second looks is longer than that job takes.
+          for i in $(seq 1 20); do
+            gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets -q '.assets[].name' 2>/dev/null | grep -qx 'app-release.apk' && break
+            sleep 30
+          done
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets -q '.assets[].name' 2>/dev/null | grep -qx 'app-release.apk'; then
             gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern 'app-release.apk' --dir . --clobber
             echo "the release carries app-release.apk, and it is in these sums"
+          else
+            echo "note: no app-release.apk on the release yet; these sums describe the desktop files only" >&2
           fi
           ls -l
           # Every file in dist, by listing it rather than by naming extensions: the bare
@@ -428,10 +436,17 @@ jobs:
             echo "the draft has no SHA256SUMS: not publishing" >&2
             exit 1
           fi
-          if [ "$attached" != "$named" ]; then
-            echo "the draft's assets and SHA256SUMS do not name the same files: not publishing" >&2
-            echo "only in the draft:" >&2; comm -23 <(echo "$attached") <(echo "$named") >&2
-            echo "only in SHA256SUMS:" >&2; comm -13 <(echo "$attached") <(echo "$named") >&2
+          # A file on the page that these sums do not name is reported, not fatal: another
+          # workflow owns it, and failing here is what held alpha.29 back after it had already
+          # been published. A file these sums name that is not on the page is still fatal.
+          only_page=$(comm -23 <(echo "$attached") <(echo "$named"))
+          if [ -n "$only_page" ]; then
+            echo "note: on the page but not in these sums (another workflow owns them): $only_page" >&2
+          fi
+          missing=$(comm -13 <(echo "$attached") <(echo "$named"))
+          if [ -n "$missing" ]; then
+            echo "SHA256SUMS names files that are not on the release: not publishing" >&2
+            echo "$missing" >&2
             exit 1
           fi
           gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false

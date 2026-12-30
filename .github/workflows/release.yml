@@ -141,8 +141,18 @@ jobs:
           # notes for this tag when they exist, the alpha.1 file otherwise
           notes="android/RELEASE-NOTES-${tag}.md"
           [ -f "$notes" ] || notes="android/RELEASE-NOTES-${tag#v}.md"
-          [ -f "$notes" ] || notes=android/RELEASE-NOTES-0.1.0-alpha.1.md
-          cp "$notes" /tmp/notes.md
+          if [ -f "$notes" ]; then
+            cp "$notes" /tmp/notes.md
+          else
+            # The tag annotation is the notes when the repository has no file for this tag.
+            # alpha.29 shipped the alpha.1 blurb because the fallback was a fixed file, so a
+            # release page said nothing about the release it belonged to.
+            git tag -l --format='%(contents)' "$tag" > /tmp/notes.md
+            if [ ! -s /tmp/notes.md ]; then
+              echo "no notes file and no tag annotation for $tag: refusing to publish a page with nothing on it" >&2
+              exit 1
+            fi
+          fi
           printf '\n\n---\n\nBuilt from `%s` by the release workflow, signed with the KFiles release key. APK sha256: `%s`\n' "$tag" "$sha" >> /tmp/notes.md
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" "$apk" --clobber
