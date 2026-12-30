@@ -769,7 +769,10 @@ component FilesPage inherits Rectangle {
                         if up.state != "error" : MonoText { text: up.detail; font-size: 11px; }
                         // The press stops the next chunk from being sent, so a stalled
                         // transfer can be given up on instead of waited out.
-                        if up.state == "sending" : Btn {
+                        // A held transfer never reaches "sending": it sits queued with no
+                        // progress to report, so the button is drawn for any row the
+                        // client still owes work on, not only the one that is moving.
+                        if up.state == "sending" || up.state == "queued" || up.state == "starting" : Btn {
                             horizontal-stretch: 0;
                             text: "Cancel";
                             accessible-name: "Cancel this upload";

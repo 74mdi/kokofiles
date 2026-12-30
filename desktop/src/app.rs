@@ -1391,7 +1391,7 @@ fn wire(ui: &AppWindow, ctx: &Arc<Ctx>) {
             let state = ui.global::<State>();
             let mut rows: Vec<crate::UploadRow> = state.get_uploads().iter().collect();
             for row in rows.iter_mut() {
-                if row.state.as_str() == "sending" || row.state.as_str() == "queued" {
+                if in_flight(row) {
                     row.state = "error".into();
                     row.detail = CANCELLED_ROW.into();
                     row.resume = true;
@@ -1408,11 +1408,8 @@ fn wire(ui: &AppWindow, ctx: &Arc<Ctx>) {
             // Clear takes the stopped rows and leaves a transfer that is still running: the
             // press is about the reasons sitting on the strip, not about the work in it.
             let state = ui.global::<State>();
-            let left: Vec<crate::UploadRow> = state
-                .get_uploads()
-                .iter()
-                .filter(|row| row.state.as_str() == "sending" || row.state.as_str() == "queued")
-                .collect();
+            let left: Vec<crate::UploadRow> =
+                state.get_uploads().iter().filter(in_flight).collect();
             put_uploads(&state, ModelRc::new(VecModel::from(left)));
         });
     }
@@ -10555,8 +10552,15 @@ fn stopped_count(rows: &[crate::UploadRow]) -> i32 {
 /// The row of a transfer that is still in flight, if there is one. Resume asks this before
 /// it starts: a second batch would take the running transfer's rows away from under it.
 fn running_row(rows: &[crate::UploadRow]) -> Option<&crate::UploadRow> {
-    rows.iter()
-        .find(|row| matches!(row.state.as_str(), "starting" | "queued" | "sending"))
+    rows.iter().find(|row| in_flight(row))
+}
+
+/// Whether this row is work the client still owes the person: starting, queued or sending.
+/// One predicate, because three places ask it - what Cancel may be pressed on, what Clear
+/// leaves alone, and what is in the way of another press. A row that is in flight in one of
+/// them and not the others is how a held transfer ends up with no way out but the timeout.
+fn in_flight(row: &crate::UploadRow) -> bool {
+    matches!(row.state.as_str(), "starting" | "queued" | "sending")
 }
 
 fn start_uploads(ui: &AppWindow, ctx: &Arc<Ctx>, files: Vec<PathBuf>) {
@@ -13453,6 +13457,13 @@ mod layout_tests {
             super::running_row(&starting).is_some(),
             "a row that is still starting is work in hand"
         );
+        // The three places that ask "is this work in hand" have to agree: a row Cancel
+        // cannot be pressed on is a row with no way out but the transfer timeout.
+        assert!(super::in_flight(&row("queued", "held.bin")));
+        assert!(super::in_flight(&row("sending", "held.bin")));
+        assert!(super::in_flight(&row("starting", "held.bin")));
+        assert!(!super::in_flight(&row("error", "held.bin")));
+        assert!(!super::in_flight(&row("done", "held.bin")));
     }
 
     /// Clear is only worth drawing when there is a reason on the strip to put away. A row
