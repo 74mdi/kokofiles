@@ -10348,6 +10348,11 @@ fn start_uploads(ui: &AppWindow, ctx: &Arc<Ctx>, files: Vec<PathBuf>) {
         toast(ui, ctx, "Pick at least one file", true);
         return;
     }
+    // A toast from the last transfer does not belong over this one. "big-slow.bin uploaded"
+    // was still on screen under a different file stuck at 70%, which reads as that file
+    // having gone through. The strip is the state of what is running; a toast is a moment,
+    // and it ends when the next transfer starts.
+    ui.global::<State>().set_toast_visible(false);
     let remote = ctx.path.lock().expect("state").clone();
     let rows: Vec<crate::UploadRow> = files
         .iter()
