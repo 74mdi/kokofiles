@@ -1410,12 +1410,15 @@ shoot_settings() {
   # And the bottom of the screen, where This device sits. The Storage frames stop above it, so
   # a change down there could ship with no picture of it at all: alpha.29's device name was
   # below the fold in every Settings frame the run wrote.
-  adb shell input swipe 540 1700 540 400 300 >/dev/null 2>&1 || true
-  sleep 1
-  adb shell input swipe 540 1700 540 400 300 >/dev/null 2>&1 || true
+  # One short swipe from where the Storage capture left the screen: two long ones run past This
+  # device to the danger zone, which is what run 52788040957 photographed.
+  adb shell input swipe 540 1500 540 900 300 >/dev/null 2>&1 || true
   sleep 1
   adb exec-out screencap -p > "$OUT/${prefix}settings-device.png"
   echo "captured ${prefix}settings-device.png"
+  # The frame has to contain the section it exists for. Run 52788040957 scrolled past it to the
+  # danger zone and the capture still counted as a frame.
+  rect_check "$prefix-settings-device" "" "This device" || echo "SETTINGS DEVICE FRAME WRONG: ${prefix}settings-device.png does not show the This device section"
   # Webhooks is the bar's now and is photographed from the bar by shoot_tabs and text_sweep.
   # The Settings row that used to open it is gone, and so is the scroll to the word: with a
   # bar label carrying it, scrolling would stop at the bar's own copy, which is always on
