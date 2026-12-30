@@ -773,6 +773,15 @@ component FilesPage inherits Rectangle {
                             accessible-name: "Cancel this upload";
                             clicked => { Logic.cancel-uploads(); }
                         }
+                        // The row's sentence promises the transfer can be picked up
+                        // again; this is that promise as a control, so the person does
+                        // not have to go and find the file in the picker to use it.
+                        if up.resume : Btn {
+                            horizontal-stretch: 0;
+                            text: "Resume";
+                            accessible-name: "Carry this upload on from where it stopped";
+                            clicked => { Logic.resume-upload(up.path); }
+                        }
                     }
                     // A download the server streams with no length has no percentage to
                     // draw, so the card shows the bytes and no bar rather than a bar

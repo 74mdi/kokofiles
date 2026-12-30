@@ -120,6 +120,14 @@ export struct UploadRow {
     detail: string,
     pct: int,
     state: string,
+    // The file this row is about, kept on the row so it can offer the transfer again
+    // without sending the person back through the picker. Empty on a row that is not
+    // about a file on this machine, such as a zip the server is streaming.
+    path: string,
+    // Whether picking this file up again carries on from the chunk it stopped on. A
+    // refusal is not a stopped transfer - nothing was sent to continue from - so a row
+    // that failed on a 403 offers nothing.
+    resume: bool,
 }
 
 export struct DesignItem {
@@ -401,6 +409,9 @@ export global Logic {
     callback sign-out();
     callback refresh();
     callback cancel-uploads();
+    // The row's own way back into a transfer that stopped: the same file, from the chunk
+    // the server already holds.
+    callback resume-upload(path: string);
 
     // Files
     callback open-folder(string);
