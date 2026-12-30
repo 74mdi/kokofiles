@@ -13760,7 +13760,9 @@ mod layout_tests {
             code: "cancelled".into(),
             message: "Cancelled.".into(),
         };
-        let said = super::human_detail(&stopped);
+        // The sentence comes from the kind of transfer now, not from the code: the same
+        // code is raised by a download, whose sentence is a different one.
+        let said = super::transfer_detail(&stopped, super::Transfer::Upload);
         assert!(said.starts_with("Cancelled."), "{said}");
         // The sentence names the control the row carries, so the promise and the button
         // are one thing instead of a sentence that sends the person hunting for a file.
