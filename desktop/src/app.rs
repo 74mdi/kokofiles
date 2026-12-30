@@ -10630,6 +10630,65 @@ fn silence_detail(state: &str, pct: i32, quiet: u64) -> Option<String> {
     }
 }
 
+/// Says how long a transfer has been silent, on every row the client still owes work on.
+/// Uploads have had this since 0.1.101 and downloads did not, so a download the server went
+/// quiet on showed a frozen percentage and no words at all - which reads the same as a slow
+/// one, and left the person no way to tell which of the two they were looking at. One
+/// watcher for both kinds, so they cannot drift apart again.
+fn watch_silence(
+    ui: &AppWindow,
+    generation: u64,
+    last_move: Arc<std::sync::Mutex<std::time::Instant>>,
+    watching: Arc<std::sync::atomic::AtomicBool>,
+) {
+    let weak = ui.as_weak();
+    std::thread::spawn(move || {
+        while watching.load(std::sync::atomic::Ordering::Relaxed) {
+            std::thread::sleep(std::time::Duration::from_secs(1));
+            let quiet = last_move.lock().map(|t| t.elapsed().as_secs()).unwrap_or(0);
+            let weak2 = weak.clone();
+            let watching2 = watching.clone();
+            let _ = slint::invoke_from_event_loop(move || {
+                let Some(ui) = weak2.upgrade() else {
+                    watching2.store(false, std::sync::atomic::Ordering::Relaxed);
+                    return;
+                };
+                // A later batch is on the strip now: this watcher's clock belongs to a
+                // transfer nobody is watching any more, so it stops counting.
+                if UPLOAD_GEN.load(std::sync::atomic::Ordering::Relaxed) != generation {
+                    watching2.store(false, std::sync::atomic::Ordering::Relaxed);
+                    return;
+                }
+                let state = ui.global::<State>();
+                let mut rows: Vec<crate::UploadRow> = state.get_uploads().iter().collect();
+                // Any row the client still owes work on keeps the clock running. It used
+                // to stop unless a row had reached "sending", so a transfer the server
+                // never answered once - the row says "waiting" and nothing else - sat
+                // there in silence for the whole ten-minute timeout.
+                if !rows.iter().any(in_flight) {
+                    watching2.store(false, std::sync::atomic::Ordering::Relaxed);
+                    return;
+                }
+                if quiet < 5 {
+                    return;
+                }
+                let mut changed = false;
+                for row in rows.iter_mut() {
+                    if let Some(said) = silence_detail(row.state.as_str(), row.pct, quiet) {
+                        if row.detail.as_str() != said {
+                            row.detail = said.into();
+                            changed = true;
+                        }
+                    }
+                }
+                if changed {
+                    put_uploads(&state, ModelRc::new(VecModel::from(rows)));
+                }
+            });
+        }
+    });
+}
+
 fn start_uploads(ui: &AppWindow, ctx: &Arc<Ctx>, files: Vec<PathBuf>) {
     if files.is_empty() {
         toast(ui, ctx, "Pick at least one file", true);
@@ -10685,56 +10744,7 @@ fn start_uploads(ui: &AppWindow, ctx: &Arc<Ctx>, files: Vec<PathBuf>) {
     if let Ok(mut slot) = upload_cancel_switch().lock() {
         *slot = Some(cancel.clone());
     }
-    {
-        let weak = ui.as_weak();
-        let last_move = last_move.clone();
-        let watching = watching.clone();
-        std::thread::spawn(move || {
-            while watching.load(std::sync::atomic::Ordering::Relaxed) {
-                std::thread::sleep(std::time::Duration::from_secs(1));
-                let quiet = last_move.lock().map(|t| t.elapsed().as_secs()).unwrap_or(0);
-                let weak2 = weak.clone();
-                let watching2 = watching.clone();
-                let _ = slint::invoke_from_event_loop(move || {
-                    let Some(ui) = weak2.upgrade() else {
-                        watching2.store(false, std::sync::atomic::Ordering::Relaxed);
-                        return;
-                    };
-                    // A later batch is on the strip now: this watcher's clock belongs to a
-                    // transfer nobody is watching any more, so it stops counting.
-                    if UPLOAD_GEN.load(std::sync::atomic::Ordering::Relaxed) != generation {
-                        watching2.store(false, std::sync::atomic::Ordering::Relaxed);
-                        return;
-                    }
-                    let state = ui.global::<State>();
-                    let mut rows: Vec<crate::UploadRow> = state.get_uploads().iter().collect();
-                    // Any row the client still owes work on keeps the clock running. It used
-                    // to stop unless a row had reached "sending", so a transfer the server
-                    // never answered once - the row says "waiting" and nothing else - sat
-                    // there in silence for the whole ten-minute timeout.
-                    if !rows.iter().any(in_flight) {
-                        watching2.store(false, std::sync::atomic::Ordering::Relaxed);
-                        return;
-                    }
-                    if quiet < 5 {
-                        return;
-                    }
-                    let mut changed = false;
-                    for row in rows.iter_mut() {
-                        if let Some(said) = silence_detail(row.state.as_str(), row.pct, quiet) {
-                            if row.detail.as_str() != said {
-                                row.detail = said.into();
-                                changed = true;
-                            }
-                        }
-                    }
-                    if changed {
-                        put_uploads(&state, ModelRc::new(VecModel::from(rows)));
-                    }
-                });
-            }
-        });
-    }
+    watch_silence(ui, generation, last_move.clone(), watching.clone());
     let api = ctx.api.clone();
     let ctx = ctx.clone();
     let weak = ui.as_weak();
@@ -11092,6 +11102,16 @@ fn save_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: &str, name: &str) {
     if let Ok(mut slot) = download_cancel_switch().lock() {
         *slot = Some(cancel.clone());
     }
+    // The same clock and the same watcher the upload strip has: a download the server goes
+    // quiet on says how long the quiet has lasted instead of holding a frozen percentage.
+    let last_move = Arc::new(std::sync::Mutex::new(std::time::Instant::now()));
+    let watching = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    watch_silence(
+        ui,
+        UPLOAD_GEN.load(std::sync::atomic::Ordering::Relaxed),
+        last_move.clone(),
+        watching.clone(),
+    );
 
     let api = ctx.api.clone();
     let ctx = ctx.clone();
@@ -11102,7 +11122,11 @@ fn save_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: &str, name: &str) {
         let dir = downloads_dir();
         let target = free_path(&dir, &safe_file_name(&display));
         let weak_progress = weak.clone();
+        let last_move = last_move.clone();
         let mut progress = move |done: u64, total: Option<u64>| {
+            if let Ok(mut moved) = last_move.lock() {
+                *moved = std::time::Instant::now();
+            }
             let _ = slint::invoke_from_event_loop({
                 let weak = weak_progress.clone();
                 move || {
