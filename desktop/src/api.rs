@@ -1130,7 +1130,7 @@ impl Api {
             {
                 drop(file);
                 let _ = std::fs::remove_file(&part);
-                return Err(cancelled_download());
+                return Err(Self::cancelled_download());
             }
             if let Err(err) = std::io::Write::write_all(&mut file, &buf[..read]) {
                 let _ = std::fs::remove_file(&part);
