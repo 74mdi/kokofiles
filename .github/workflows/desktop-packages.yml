@@ -327,6 +327,16 @@ jobs:
         run: |
           set -e
           cd dist
+          # The page carries the Android apk as well, and it is uploaded by the release workflow
+          # from the same tag. A checksum list that skips an asset is worse than none, and alpha.29
+          # proved it: SHA256SUMS named six desktop files and no line for app-release.apk, the
+          # check below refused to publish, and the release workflow had already published - so
+          # the page went out with an apk no checksum named. Take the apk into the sums when the
+          # release has one, so the list describes the page it ships with.
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets -q '.assets[].name' 2>/dev/null | grep -qx 'app-release.apk'; then
+            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern 'app-release.apk' --dir . --clobber
+            echo "the release carries app-release.apk, and it is in these sums"
+          fi
           ls -l
           # Every file in dist, by listing it rather than by naming extensions: the bare
           # `kfiles-desktop` binary went into 0.1.3 without a line because the globs did
