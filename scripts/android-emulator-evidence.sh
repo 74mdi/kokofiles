@@ -1410,9 +1410,10 @@ shoot_settings() {
   # And the bottom of the screen, where This device sits. The Storage frames stop above it, so
   # a change down there could ship with no picture of it at all: alpha.29's device name was
   # below the fold in every Settings frame the run wrote.
-  # One short swipe from where the Storage capture left the screen: two long ones run past This
-  # device to the danger zone, which is what run 52788040957 photographed.
-  adb shell input swipe 540 1500 540 900 300 >/dev/null 2>&1 || true
+  # Reach the section by its own label instead of guessing at swipes: two long swipes ran past it
+  # to the danger zone (run 52788040957) and one short swipe landed above it (run 52806037026).
+  # The label is the thing the frame has to contain, so the scroll searches for it, bounded.
+  scroll_to_label "Device name" 6 || echo "could not reach the Device name row"
   sleep 1
   adb exec-out screencap -p > "$OUT/${prefix}settings-device.png"
   echo "captured ${prefix}settings-device.png"
