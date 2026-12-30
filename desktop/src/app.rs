@@ -10505,6 +10505,17 @@ fn kept_stopped(rows: Vec<crate::UploadRow>) -> Vec<crate::UploadRow> {
     stopped
 }
 
+/// Whether this batch stopped. The rows the strip kept belong to earlier batches, so a
+/// reason kept from one of those must not hold this batch's finished rows on the strip:
+/// that is how a done row came to sit there until Clear. Only the rows this batch wrote
+/// are asked, which is why the count of kept rows is passed in beside the batch size.
+fn batch_stopped(rows: &[crate::UploadRow], kept: usize, batch: usize) -> bool {
+    rows.iter()
+        .skip(kept)
+        .take(batch)
+        .any(|row| row.state.as_str() == "error")
+}
+
 fn start_uploads(ui: &AppWindow, ctx: &Arc<Ctx>, files: Vec<PathBuf>) {
     if files.is_empty() {
         toast(ui, ctx, "Pick at least one file", true);
@@ -10523,6 +10534,9 @@ fn start_uploads(ui: &AppWindow, ctx: &Arc<Ctx>, files: Vec<PathBuf>) {
     let mut rows: Vec<crate::UploadRow> =
         kept_stopped(ui.global::<State>().get_uploads().iter().collect());
     let kept = rows.len();
+    // How many rows this batch writes. The rows before them are the ones the strip kept,
+    // and they are not this batch's outcome.
+    let batch = files.len();
     rows.extend(files.iter().map(|path| {
         crate::UploadRow {
             name: path
@@ -10696,13 +10710,12 @@ fn start_uploads(ui: &AppWindow, ctx: &Arc<Ctx>, files: Vec<PathBuf>) {
                 // The strip is for work in flight. Once every file in this batch is done
                 // its rows go, rather than leaving a row of full bars under a finished
                 // upload; a stopped row stays, because its reason and its time are still
-                // worth reading, and Clear is how it is put away.
+                // worth reading, and Clear is how it is put away. The question is about
+                // this batch's rows only: a reason kept from an earlier batch used to
+                // answer it, and left this batch's done rows on the strip until Clear.
                 let state = ui.global::<State>();
-                let failed = state
-                    .get_uploads()
-                    .iter()
-                    .any(|row| row.state.as_str() == "error");
-                if !failed {
+                let rows_now: Vec<crate::UploadRow> = state.get_uploads().iter().collect();
+                if !batch_stopped(&rows_now, kept, batch) {
                     let weak = ui.as_weak();
                     let timer = std::rc::Rc::new(slint::Timer::default());
                     let stopper = timer.clone();
@@ -13370,6 +13383,39 @@ mod layout_tests {
             "under the cap, every stopped row stays"
         );
         assert!(super::kept_stopped(vec![row("done")]).is_empty());
+    }
+
+    /// A kept reason is not this batch's outcome. A batch that finished cleanly takes its
+    /// own done rows off the strip when it ends, even while a reason from the batch before
+    /// it is still sitting there; the kept row used to answer the question instead, and the
+    /// done row stayed until Clear.
+    #[test]
+    fn a_kept_reason_does_not_hold_this_batchs_done_rows() {
+        let row = |state: &str| crate::UploadRow {
+            name: "probe.bin".into(),
+            detail: "".into(),
+            pct: 0,
+            state: state.into(),
+            path: "".into(),
+            resume: false,
+            when: "".into(),
+        };
+        let kept_one_done = vec![row("error"), row("done")];
+        assert!(
+            !super::batch_stopped(&kept_one_done, 1, 1),
+            "the kept row belongs to the batch before this one"
+        );
+        let kept_one_stopped = vec![row("error"), row("done"), row("error")];
+        assert!(
+            super::batch_stopped(&kept_one_stopped, 1, 2),
+            "a stop inside this batch still holds its rows"
+        );
+        assert!(!super::batch_stopped(&[row("done")], 0, 1));
+        assert!(super::batch_stopped(&[row("error")], 0, 1));
+        assert!(
+            !super::batch_stopped(&kept_one_done, 1, 0),
+            "a batch that wrote nothing has not stopped"
+        );
     }
 
     /// A refused name belongs under the field it was typed in, not in a toast after the
