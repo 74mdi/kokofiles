@@ -846,37 +846,12 @@ fn refresh_files(ui: &AppWindow, ctx: &Arc<Ctx>) {
             // query they were fetched before.
             ui.global::<State>().set_applied_query(asked.clone().into());
             match result {
-                Ok((listing, me)) => {
-                    apply_me(ui, &ctx, &me);
-                    apply_listing(ui, &ctx, &listing);
-                }
+                Ok((listing, me)) => listing_arrived(ui, &ctx, &listing, &me),
+                // A failure that lands on the page does not also need a toast: the same
+                // sentence twice on one screen is the same news twice. The page carries it,
+                // and Try again is what the person reaches for.
                 Err(err) => {
-                    // A failure that lands on the page does not also need a toast: the
-                    // same sentence twice on one screen is the same news twice. The page
-                    // carries it, and Try again is what the person reaches for.
-                    if ui.global::<State>().get_load_error().is_empty() {
-                        let (sentence, detail) = explain(&err);
-                        let state = ui.global::<State>();
-                        // Name the operation. "Couldn't reach the server" over a folder page
-                        // leaves a person guessing what it was reaching for, and the one
-                        // thing this page does with the server is list the folder.
-                        state.set_load_error(
-                            format!("Couldn't list this folder. {}", sentence).into(),
-                        );
-                        state.set_load_error_detail(detail.into());
-                        state.set_list_loading(false);
-                        // Same reason as the view's own error: a count of a fetch that
-                        // failed is not a count, and neither is the dedup line beside it.
-                        clear_storage_figures(&state);
-                        // The rows on screen answer a request that is not this one, and
-                        // leaving them under the error says both "here are your files" and
-                        // "I could not get your files". They come off, and so do the copies
-                        // the row actions would act on.
-                        clear_list(&state, crate::slint_generatedAppWindow::View::Files);
-                        ctx.files.lock().expect("state").clear();
-                        ctx.folders.lock().expect("state").clear();
-                        ctx.sel.lock().expect("state").clear();
-                    }
+                    listing_failed(ui, &ctx, crate::slint_generatedAppWindow::View::Files, &err)
                 }
             }
         },
@@ -1296,36 +1271,35 @@ fn wire(ui: &AppWindow, ctx: &Arc<Ctx>) {
             state.set_loading_text("Signing in…".into());
             state.set_error("".into());
             let ctx2 = ctx.clone();
+            // The sign-in runs on the window's own client. Building a second one and then
+            // copying its address and cookie across was two objects pretending to be one,
+            // and each field copied was a field that could be forgotten - which happened
+            // twice: first the address, then the cookie. One client, pointed at the address
+            // the person typed before it is asked anything.
+            let api = ctx.api.clone();
+            api.set_base(&server);
             spawn(
                 &ui,
                 move || {
-                    let api = Api::new(&server, None);
                     api.login(&username, &password)?;
                     let designs = api.design_json()?;
                     let me = api.me()?;
                     let listing = api.list("/", "", "name", "asc")?;
-                    Ok::<_, crate::api::ApiError>((api, designs, me, listing))
+                    Ok::<_, crate::api::ApiError>((designs, me, listing))
                 },
                 move |ui, result| {
                     let state = ui.global::<State>();
                     state.set_busy(false);
                     state.set_password("".into());
                     match result {
-                        Ok((api, designs, me, listing)) => {
+                        Ok((designs, me, listing)) => {
                             *ctx2.designs.lock().expect("state") = designs;
-                            // The window keeps talking through ctx.api, so it has to carry
-                            // the session this sign-in just made: signing out kills the old
-                            // cookie, and without this the first request after signing back
-                            // in is refused.
-                            ctx2.api.set_cookie(api.cookie());
-                            // The address too: the window's client was built from whatever
-                            // server was on disk at start, which on a first run is nothing.
-                            ctx2.api.set_base(&api.base());
-                            save_session(&api.base(), api.cookie(), &me.user.username);
+                            save_session(&ctx2.api.base(), ctx2.api.cookie(), &me.user.username);
                             state.set_view(View::Files);
                             state.set_error("".into());
-                            apply_me(ui, &ctx2, &me);
-                            apply_listing(ui, &ctx2, &listing);
+                            // The same way every other listing arrives, so a sentence left
+                            // over from a request made before the sign-in cannot outlive it.
+                            listing_arrived(ui, &ctx2, &listing, &me);
                         }
                         Err(err) => {
                             state.set_error(err.message.into());
@@ -9941,12 +9915,10 @@ fn apply_loaded(ui: &AppWindow, ctx: &Arc<Ctx>, loaded: Loaded) {
     // still working.
     let state = ui.global::<State>();
     state.set_load_error("".into());
+    state.set_load_error_detail("".into());
     state.set_list_loading(false);
     match loaded {
-        Loaded::Files(listing, me) => {
-            apply_me(ui, ctx, &me);
-            apply_listing(ui, ctx, &listing);
-        }
+        Loaded::Files(listing, me) => listing_arrived(ui, ctx, &listing, &me),
         Loaded::Shares(shares, me) => {
             apply_me(ui, ctx, &me);
             apply_shares(ui, &shares);
@@ -10012,60 +9984,76 @@ fn load_view(ui: &AppWindow, ctx: &Arc<Ctx>) {
             }
             match result {
                 Ok(loaded) => apply_loaded(ui, &ctx, loaded),
-                Err(err) => {
-                    ui.global::<State>().set_list_loading(false);
-                    // A failed load is a state, not an event: the list is cleared rather
-                    // than left showing rows from before the failure, and the screen says
-                    // what went wrong with a way to try again.
-                    let state = ui.global::<State>();
-                    // A 401 while the sign-in screen is up is not a rejection of a session:
-                    // there is no session yet, so there is nothing for the server to reject.
-                    if matches!(err.status, 401 | 403)
-                        && state.get_view() == crate::slint_generatedAppWindow::View::Login
-                    {
-                        clear_list(&state, view);
-                        return;
-                    }
-                    // The files view says what the web says here, and says it in two
-                    // sentences rather than the generic one: a folder someone can see in
-                    // their breadcrumb is either gone from the server or failed to load,
-                    // and the web names those two cases separately.
-                    let (sentence, detail) = if view == crate::slint_generatedAppWindow::View::Files
-                    {
-                        if err.status == 404 {
-                            (
-                                "That folder is not there".to_string(),
-                                "It may have been moved or deleted.".to_string(),
-                            )
-                        } else {
-                            // Everything else - a dead server, a refused session, a server
-                            // that broke - has a sentence of its own, and "This folder
-                            // could not be loaded" was overriding all of them: a 403 read
-                            // as a missing folder with "HTTP 403" under it.
-                            explain(&err)
-                        }
-                    } else {
-                        explain(&err)
-                    };
-                    state.set_load_error(sentence.into());
-                    state.set_load_error_detail(detail.into());
-                    // The storage figures come from this same fetch, so a failure here is
-                    // why they are missing, and the panel does not have to guess.
-                    if view == crate::slint_generatedAppWindow::View::Settings {
-                        state.set_storage_failed(true);
-                    }
-                    if view == crate::slint_generatedAppWindow::View::Files {
-                        // The figures are the account's, but on a page that says the folder
-                        // is not there, a count reads as that folder's - and "0 files" is
-                        // what an empty folder says. They came from the fetch that failed,
-                        // so they are unknown here, and the footer says that instead.
-                        clear_storage_figures(&state);
-                    }
-                    clear_list(&state, view);
-                }
+                Err(err) => listing_failed(ui, &ctx, view, &err),
             }
         },
     );
+}
+
+/// A listing arrived. Every path that draws rows - the view load, a search, a sign-in -
+/// comes through here, so a sentence about an earlier failure cannot outlive the answer
+/// that replaced it. The sign-in used to draw its rows its own way, and the error a
+/// request made before signing in left behind stayed on the screen over them.
+fn listing_arrived(ui: &AppWindow, ctx: &Arc<Ctx>, listing: &Listing, me: &Me) {
+    let state = ui.global::<State>();
+    state.set_load_error("".into());
+    state.set_load_error_detail("".into());
+    state.set_list_loading(false);
+    state.set_searching(false);
+    apply_me(ui, ctx, me);
+    apply_listing(ui, ctx, listing);
+}
+
+/// A listing failed. This is the only place that writes a listing error, so the paths
+/// that can fail cannot disagree about what the screen says or what is under it: the
+/// sentence names the operation, and the rows it could not fetch come off the screen
+/// along with the copies the row actions would act on.
+fn listing_failed(
+    ui: &AppWindow,
+    ctx: &Arc<Ctx>,
+    view: crate::slint_generatedAppWindow::View,
+    err: &crate::api::ApiError,
+) {
+    use crate::slint_generatedAppWindow::View;
+    let state = ui.global::<State>();
+    state.set_list_loading(false);
+    // A 401 while the sign-in screen is up is not a rejection of a session: there is no
+    // session yet, so there is nothing for the server to reject.
+    if matches!(err.status, 401 | 403) && state.get_view() == View::Login {
+        clear_list(&state, view);
+        return;
+    }
+    let (sentence, detail) = if view == View::Files {
+        if err.status == 404 {
+            (
+                "That folder is not there".to_string(),
+                "It may have been moved or deleted.".to_string(),
+            )
+        } else {
+            let (sentence, detail) = explain(err);
+            // Name the operation. "Couldn't reach the server" over a folder page leaves a
+            // person guessing what it was reaching for, and the one thing this page does
+            // with the server is list the folder.
+            (format!("Couldn't list this folder. {}", sentence), detail)
+        }
+    } else {
+        explain(err)
+    };
+    state.set_load_error(sentence.into());
+    state.set_load_error_detail(detail.into());
+    if view == View::Settings {
+        state.set_storage_failed(true);
+    }
+    // The figures come from the same fetch, so a failure here is why they are missing.
+    clear_storage_figures(&state);
+    clear_list(&state, view);
+    if view == View::Files {
+        // The rows on screen answered a request that is not this one; so did the copies the
+        // row actions work from. Both go.
+        ctx.files.lock().expect("state").clear();
+        ctx.folders.lock().expect("state").clear();
+        ctx.sel.lock().expect("state").clear();
+    }
 }
 
 /// Empty the model the failing view draws, so nothing stale sits under the error.
