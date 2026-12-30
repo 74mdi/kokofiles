@@ -1391,7 +1391,7 @@ fn wire(ui: &AppWindow, ctx: &Arc<Ctx>) {
             let state = ui.global::<State>();
             let mut rows: Vec<crate::UploadRow> = state.get_uploads().iter().collect();
             for row in rows.iter_mut() {
-                if in_flight(row) {
+                if cancellable(row) {
                     row.state = "error".into();
                     row.detail = CANCELLED_ROW.into();
                     row.resume = true;
@@ -10563,6 +10563,14 @@ fn in_flight(row: &crate::UploadRow) -> bool {
     matches!(row.state.as_str(), "starting" | "queued" | "sending")
 }
 
+/// Whether Cancel can do anything for this row. Only an upload runs through the switch the
+/// strip's Cancel flips: a download the server is streaming does not, so drawing the button
+/// there offered a stop that never came, and pressing it relabelled the row as cancelled
+/// while the bytes kept landing.
+fn cancellable(row: &crate::UploadRow) -> bool {
+    row.cancellable && in_flight(row)
+}
+
 /// What a row says while the server is not answering: the percentage it reached, or
 /// "waiting" for a row that never got its first chunk back. Nothing for a row that is not
 /// in flight - a stopped or finished row is not waiting on anybody.
@@ -10605,6 +10613,7 @@ fn start_uploads(ui: &AppWindow, ctx: &Arc<Ctx>, files: Vec<PathBuf>) {
             detail: "waiting".into(),
             pct: 0,
             state: "queued".into(),
+            cancellable: true,
             // The row keeps its own file, so a transfer that stops can be picked up
             // again from the row instead of through the picker.
             path: path.to_string_lossy().to_string().into(),
@@ -10853,6 +10862,7 @@ fn zip_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: String, name: String) {
             resume: false,
             // When this row stopped, in the clock the person reads. Empty until it stops.
             when: "".into(),
+            cancellable: false,
         }]))
     };
     put_uploads(&ui.global::<State>(), row("starting".into(), 0, "sending"));
@@ -10901,6 +10911,7 @@ fn zip_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: String, name: String) {
                                 resume: false,
                                 // When this row stopped, in the clock the person reads. Empty until it stops.
                                 when: "".into(),
+                                cancellable: false,
                             }])),
                         );
                     }
@@ -10944,6 +10955,7 @@ fn zip_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: String, name: String) {
                         resume: false,
                         // When this row stopped, in the clock the person reads. Empty until it stops.
                         when: "".into(),
+                        cancellable: false,
                     }]))
                 };
                 state.set_file_busy(false);
@@ -11018,6 +11030,7 @@ fn save_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: &str, name: &str) {
         resume: false,
         // When this row stopped, in the clock the person reads. Empty until it stops.
         when: "".into(),
+        cancellable: false,
     });
     put_uploads(&state, ModelRc::new(VecModel::from(rows)));
 
@@ -13426,6 +13439,7 @@ mod layout_tests {
             path: "".into(),
             resume: false,
             when: "".into(),
+            cancellable: false,
         };
         let kept = super::kept_stopped(vec![
             row("error"),
@@ -13469,6 +13483,30 @@ mod layout_tests {
         assert!(super::silence_detail("done", 100, 9).is_none());
     }
 
+    /// Cancel is for uploads. A download row is in flight too, but the switch behind the
+    /// button cannot stop it, so the button must not be offered there.
+    #[test]
+    fn cancel_is_offered_only_for_an_upload() {
+        let row = |state: &str, cancellable: bool| crate::UploadRow {
+            name: "probe.bin".into(),
+            detail: "".into(),
+            pct: 0,
+            state: state.into(),
+            path: "".into(),
+            resume: false,
+            when: "".into(),
+            cancellable,
+        };
+        assert!(super::cancellable(&row("sending", true)));
+        assert!(super::cancellable(&row("queued", true)));
+        assert!(
+            !super::cancellable(&row("sending", false)),
+            "a download's row is in flight but not cancellable"
+        );
+        assert!(!super::cancellable(&row("done", true)));
+        assert!(!super::cancellable(&row("error", true)));
+    }
+
     /// Resume belongs to a stopped row, and it must not take the strip from a transfer
     /// that is still running: that transfer's bytes keep going while its rows disappear.
     #[test]
@@ -13481,6 +13519,7 @@ mod layout_tests {
             path: "".into(),
             resume: false,
             when: "".into(),
+            cancellable: false,
         };
         let rows = vec![row("error", "old.bin"), row("queued", "files.zip")];
         assert_eq!(
@@ -13516,6 +13555,7 @@ mod layout_tests {
             path: "".into(),
             resume: false,
             when: "".into(),
+            cancellable: false,
         };
         assert_eq!(super::stopped_count(&[row("sending"), row("queued")]), 0);
         assert_eq!(super::stopped_count(&[row("done")]), 0);
@@ -13541,6 +13581,7 @@ mod layout_tests {
             path: "".into(),
             resume: false,
             when: "".into(),
+            cancellable: false,
         };
         let kept_one_done = vec![row("error"), row("done")];
         assert!(

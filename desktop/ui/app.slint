@@ -772,7 +772,7 @@ component FilesPage inherits Rectangle {
                         // A held transfer never reaches "sending": it sits queued with no
                         // progress to report, so the button is drawn for any row the
                         // client still owes work on, not only the one that is moving.
-                        if up.state == "sending" || up.state == "queued" || up.state == "starting" : Btn {
+                        if up.cancellable && (up.state == "sending" || up.state == "queued" || up.state == "starting") : Btn {
                             horizontal-stretch: 0;
                             text: "Cancel";
                             accessible-name: "Cancel this upload";
