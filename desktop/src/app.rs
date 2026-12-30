@@ -407,6 +407,22 @@ fn local_failure(code: &str) -> bool {
     )
 }
 
+/// The sentence a stopped transfer ends on. The row shows the same words the moment the
+/// press lands, rather than the code word "cancelled" until the chunk on the wire comes
+/// back, and it names Resume because the row carries that control: a promise and a button
+/// that say the same thing are one thing to the person reading them.
+pub const CANCELLED_ROW: &str =
+    "Cancelled. Nothing already sent is lost: Resume carries on from where it stopped.";
+pub const SILENT_ROW: &str = "The server stopped answering partway through. Nothing already sent is lost: Resume carries on from where it stopped.";
+
+/// Whether a row can offer Resume. Both of these mean the server is holding chunks of
+/// this file, so pressing it continues the transfer instead of starting it over. A
+/// refusal (403, 507, a name the server will not take) sent nothing to continue from, and
+/// a connection that never opened has no progress to keep, so neither gets the button.
+pub fn resumable(err: &crate::api::ApiError) -> bool {
+    matches!(err.code.as_str(), "cancelled" | "silent")
+}
+
 pub fn human_detail(err: &crate::api::ApiError) -> String {
     if err.status != 0 {
         return err.message.clone();
@@ -442,13 +458,14 @@ pub fn human_detail(err: &crate::api::ApiError) -> String {
         // Written where it was found, and already plain: "That file is not on the server
         // any more."
         "gone" => err.message.clone(),
-        // The person gave up on it. Nothing sent is lost, and the same pick continues it,
-        // so the sentence says that rather than "Cancelled." and nothing else.
-        "cancelled" => "Cancelled. Picking the same file again carries on from where it stopped.".to_string(),
+        // The person gave up on it. Nothing sent is lost, and the row carries Resume, so
+        // the sentence names that control rather than telling the person to go and find
+        // the file in the picker themselves.
+        "cancelled" => CANCELLED_ROW.to_string(),
         // The server took the connection and then stopped answering. The network is fine
         // and the upload is not lost, so the sentence says both: what happened, and that
-        // picking the same file again continues from the chunk it stopped on.
-        "silent" => "The server stopped answering partway through. Nothing already sent is lost: pick the same file again and it carries on from where it stopped.".to_string(),
+        // the row's Resume continues from the chunk it stopped on.
+        "silent" => SILENT_ROW.to_string(),
         _ => {
             let message = err.message.to_lowercase();
             if message.contains("timeout") || message.contains("timed out") {
@@ -1327,15 +1344,37 @@ fn wire(ui: &AppWindow, ctx: &Arc<Ctx>) {
             }
             // The row says so at once instead of waiting for the chunk already on the wire
             // to come back: the press is the person's answer, not a request to the server.
+            // It says it in the same sentence the transfer ends on, and it carries Resume,
+            // so the row is not left showing the word "cancelled" until a chunk that may
+            // have ten minutes of timeout left finally answers.
             let state = ui.global::<State>();
             let mut rows: Vec<crate::UploadRow> = state.get_uploads().iter().collect();
             for row in rows.iter_mut() {
                 if row.state.as_str() == "sending" || row.state.as_str() == "queued" {
                     row.state = "error".into();
-                    row.detail = "cancelled".into();
+                    row.detail = CANCELLED_ROW.into();
+                    row.resume = true;
                 }
             }
             state.set_uploads(ModelRc::new(VecModel::from(rows)));
+        });
+    }
+
+    {
+        let ui = ui.clone_strong();
+        let ctx = ctx.clone();
+        logic.on_resume_upload(move |path| {
+            // The row's Resume. The server hands back the open upload for the same name,
+            // size and hash, so this continues from the first chunk it is missing instead
+            // of sending the file again - the sentence on the row is the whole promise.
+            let file = std::path::PathBuf::from(path.as_str());
+            if !file.is_file() {
+                // The file moved or went away since the row was made. Saying so is the
+                // whole job: a transfer of a file that is not there reads its own error.
+                toast(&ui, &ctx, "That file is not on this machine any more", true);
+                return;
+            }
+            start_uploads(&ui, &ctx, vec![file]);
         });
     }
 
@@ -10343,6 +10382,12 @@ fn upload_cancel_switch() -> &'static std::sync::Mutex<Option<Arc<std::sync::ato
     UPLOAD_CANCEL.get_or_init(|| std::sync::Mutex::new(None))
 }
 
+/// Which batch of transfers the strip is showing. A worker that finishes after the strip
+/// has moved on - the person pressed Resume, or started another file - must not write its
+/// result into the row that replaced it: an old "Cancelled" landing on a running transfer
+/// reads as the new one having failed, and an old silence count lands on a fresh bar.
+static UPLOAD_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 fn start_uploads(ui: &AppWindow, ctx: &Arc<Ctx>, files: Vec<PathBuf>) {
     if files.is_empty() {
         toast(ui, ctx, "Pick at least one file", true);
@@ -10365,10 +10410,17 @@ fn start_uploads(ui: &AppWindow, ctx: &Arc<Ctx>, files: Vec<PathBuf>) {
             detail: "waiting".into(),
             pct: 0,
             state: "queued".into(),
+            // The row keeps its own file, so a transfer that stops can be picked up
+            // again from the row instead of through the picker.
+            path: path.to_string_lossy().to_string().into(),
+            resume: false,
         })
         .collect();
     ui.global::<State>()
         .set_uploads(ModelRc::new(VecModel::from(rows)));
+    // This batch owns the strip from here on. Every writer below reads this number first,
+    // so a transfer from an earlier batch cannot land on these rows.
+    let generation = UPLOAD_GEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
     // When the server goes quiet mid-transfer, the strip used to sit on a percentage that
     // had stopped moving and say nothing at all, for as long as the transfer timeout (ten
     // minutes). A number that keeps counting is the difference between slow and gone, so
@@ -10395,6 +10447,12 @@ fn start_uploads(ui: &AppWindow, ctx: &Arc<Ctx>, files: Vec<PathBuf>) {
                         watching2.store(false, std::sync::atomic::Ordering::Relaxed);
                         return;
                     };
+                    // A later batch is on the strip now: this watcher's clock belongs to a
+                    // transfer nobody is watching any more, so it stops counting.
+                    if UPLOAD_GEN.load(std::sync::atomic::Ordering::Relaxed) != generation {
+                        watching2.store(false, std::sync::atomic::Ordering::Relaxed);
+                        return;
+                    }
                     let state = ui.global::<State>();
                     let mut rows: Vec<crate::UploadRow> = state.get_uploads().iter().collect();
                     if !rows.iter().any(|row| row.state.as_str() == "sending") {
@@ -10432,6 +10490,9 @@ fn start_uploads(ui: &AppWindow, ctx: &Arc<Ctx>, files: Vec<PathBuf>) {
                 let _ = slint::invoke_from_event_loop({
                     let weak = weak_progress.clone();
                     move || {
+                        if UPLOAD_GEN.load(std::sync::atomic::Ordering::Relaxed) != generation {
+                            return;
+                        }
                         if let Some(ui) = weak.upgrade() {
                             let state = ui.global::<State>();
                             let mut rows: Vec<crate::UploadRow> =
@@ -10456,6 +10517,11 @@ fn start_uploads(ui: &AppWindow, ctx: &Arc<Ctx>, files: Vec<PathBuf>) {
             let _ = slint::invoke_from_event_loop({
                 let weak = weak.clone();
                 move || {
+                    // The strip has moved on to a later batch, so this result is about a
+                    // transfer whose row is no longer here.
+                    if UPLOAD_GEN.load(std::sync::atomic::Ordering::Relaxed) != generation {
+                        return;
+                    }
                     if let Some(ui) = weak.upgrade() {
                         let state = ui.global::<State>();
                         let mut rows: Vec<crate::UploadRow> = state.get_uploads().iter().collect();
@@ -10469,6 +10535,9 @@ fn start_uploads(ui: &AppWindow, ctx: &Arc<Ctx>, files: Vec<PathBuf>) {
                                 Err(err) => {
                                     row.state = "error".into();
                                     row.detail = human_detail(err).into();
+                                    // Only a transfer that stopped with chunks on the
+                                    // server can be carried on; a refusal gets no button.
+                                    row.resume = resumable(err);
                                 }
                             }
                         }
@@ -10490,6 +10559,11 @@ fn start_uploads(ui: &AppWindow, ctx: &Arc<Ctx>, files: Vec<PathBuf>) {
         let _ = slint::invoke_from_event_loop(move || {
             if let Some(ui) = weak.upgrade() {
                 load_view(&ui, &ctx);
+                // A later batch owns the strip now. The listing is still refreshed - the
+                // file that just finished belongs in it - but the rows are not touched.
+                if UPLOAD_GEN.load(std::sync::atomic::Ordering::Relaxed) != generation {
+                    return;
+                }
                 // The strip is for work in flight. Once every file is done it goes,
                 // rather than leaving a row of full bars under a finished upload; a
                 // failed row stays until the next upload so its message can be read.
@@ -10569,6 +10643,10 @@ fn zip_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: String, name: String) {
             detail: detail.into(),
             pct,
             state: state.into(),
+            // Not a file on this machine: the server is streaming an archive, so there
+            // is nothing here to pick up again.
+            path: "".into(),
+            resume: false,
         }]))
     };
     ui.global::<State>()
@@ -10613,6 +10691,8 @@ fn zip_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: String, name: String) {
                                 detail: detail.clone().into(),
                                 pct,
                                 state: "sending".into(),
+                                path: "".into(),
+                                resume: false,
                             }])));
                     }
                 }
@@ -10651,6 +10731,8 @@ fn zip_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: String, name: String) {
                         detail: detail.into(),
                         pct,
                         state: state_name.into(),
+                        path: "".into(),
+                        resume: false,
                     }]))
                 };
                 state.set_file_busy(false);
@@ -10722,6 +10804,8 @@ fn save_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: &str, name: &str) {
         detail: "waiting".into(),
         pct: 0,
         state: "sending".into(),
+        path: "".into(),
+        resume: false,
     });
     state.set_uploads(ModelRc::new(VecModel::from(rows)));
 
@@ -13118,7 +13202,31 @@ mod layout_tests {
         };
         let said = super::human_detail(&stopped);
         assert!(said.starts_with("Cancelled."), "{said}");
+        // The sentence names the control the row carries, so the promise and the button
+        // are one thing instead of a sentence that sends the person hunting for a file.
+        assert!(said.contains("Resume"), "{said}");
         assert!(said.contains("carries on from where it stopped"), "{said}");
+        assert!(
+            super::resumable(&stopped),
+            "a cancelled row is one the person can pick up again"
+        );
+    }
+
+    /// Only a transfer that stopped with chunks on the server can be carried on. A
+    /// refusal sent nothing to continue from and a connection that never opened has no
+    /// progress to keep, so neither row gets a Resume that would send the same request
+    /// into the same wall.
+    #[test]
+    fn a_refusal_is_not_offered_a_resume() {
+        let refused = |status: u16, code: &str| crate::api::ApiError {
+            status,
+            code: code.into(),
+            message: "refused".into(),
+        };
+        assert!(!super::resumable(&refused(403, "forbidden")));
+        assert!(!super::resumable(&refused(507, "too_large")));
+        assert!(!super::resumable(&refused(0, "network")));
+        assert!(super::resumable(&refused(0, "silent")));
     }
 
     /// The rail and a card both draw a RowIcon, and the audit said the column moved
