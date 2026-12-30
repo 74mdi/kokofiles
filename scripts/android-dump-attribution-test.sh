@@ -39,4 +39,11 @@ grep -q 'dumps/desc-' "$h" || say "tap_desc keeps no dump of its own, so the nex
 # launcher three seconds later, with no crash in logcat.
 grep -q 'bringing the app back' "$h" || say "dump_app reads a screen that is not the app without bringing the app back"
 
-if [ "$fail" -eq 0 ]; then echo "dump attribution test: 7 passed"; else exit 1; fi
+# And when a lookup cannot name the screen it has to say why: whether the process is alive,
+# which activity is resumed, and what the crash buffer holds. A step that only says "not the
+# app" leaves the next run exactly as blind as the last one.
+grep -q 'process: ' "$h" || say "dump_app does not report whether the app process is alive"
+grep -q 'mResumedActivity' "$h" || say "dump_app does not report which activity is resumed"
+grep -q 'crash buffer' "$h" || say "dump_app does not read the crash buffer"
+
+if [ "$fail" -eq 0 ]; then echo "dump attribution test: 10 passed"; else exit 1; fi

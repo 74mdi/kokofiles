@@ -381,7 +381,16 @@ dump_app() {
       sleep 1
     fi
   done
+  # Say why, not just that. Runs 52690796717, 52697930919 and 52706317768 all lost the app at
+  # the same step and none of them could say whether the process had died, the activity had
+  # finished, or another window simply had focus. The app was displayed 51 times in one of
+  # those runs and never once logged a crash, so the answer is in these three facts.
+  local pid resumed
+  pid=$(adb shell pidof "$PKG" 2>/dev/null | tr -d '\r')
+  resumed=$(adb shell dumpsys activity activities 2>/dev/null | grep -m1 'mResumedActivity' | sed 's/^ *//')
   echo "UNKNOWN $label: the app is not in front, the screen was $(bash scripts/android-dump-is-app.sh --screen "$file" 2>/dev/null)"
+  echo "  process: ${pid:-gone}; ${resumed:-no resumed activity reported}"
+  adb shell logcat -d -b crash -t 5 2>/dev/null | sed 's/^/  crash buffer: /' || true
   return 1
 }
 
