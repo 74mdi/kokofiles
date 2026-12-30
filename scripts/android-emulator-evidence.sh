@@ -1122,37 +1122,22 @@ ensure_list_view() {
     return 1
   fi
   grep -qF 'Switch to list' "$OUT/ui-view.xml" || return 0
-  # Grid is on. Force-stop first: a running app writes its own value back on the way out.
-  adb shell am force-stop "$PKG" >/dev/null 2>&1 || true
-  sleep 1
-  adb shell run-as "$PKG" cat shared_prefs/kfiles.xml > "$OUT/prefs-before.xml" 2>/dev/null || true
-  python3 - "$OUT/prefs-before.xml" "$OUT/prefs-after.xml" <<'PYGRID'
-import re, sys
-src, dst = sys.argv[1], sys.argv[2]
-try:
-    s = open(src).read()
-except Exception:
-    s = ''
-if '<map' not in s:
-    s = "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<map>\n</map>\n"
-if 'name="file_grid"' in s:
-    s = re.sub(r'<boolean name="file_grid" value="[^"]*" />', '<boolean name="file_grid" value="false" />', s)
-else:
-    s = s.replace('</map>', '    <boolean name="file_grid" value="false" />\n</map>')
-open(dst, 'w').write(s)
-PYGRID
-  adb push "$OUT/prefs-after.xml" /data/local/tmp/kfiles-prefs.xml >/dev/null 2>&1 || true
-  adb shell run-as "$PKG" cp /data/local/tmp/kfiles-prefs.xml shared_prefs/kfiles.xml >/dev/null 2>&1 || true
-  adb shell am start -W -n "$PKG/com.kokofiles.app.MainActivity" >/dev/null 2>&1 || true
-  sleep 4
+  # Grid is on. Tap the app's own toggle and read the screen back, three times. The prefs route
+  # that used to stand here force-stopped the app, pushed a rewritten shared_prefs file and
+  # started it again; in run 52697930919 the app did not come back to the foreground after that
+  # (twelve bring-backs, the launcher still in front after two am start calls), so the step read
+  # a launcher as the list. Tapping keeps the app alive, and reading the screen back means a tap
+  # that does not take is a failure that names the screen instead of a silent grid.
   for i in 1 2 3; do
-    adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
-    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
-    adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-view.xml" || true
-    grep -qF 'Switch to list' "$OUT/ui-view.xml" || return 0
+    tap_desc "Switch to list" >/dev/null 2>&1 || true
     sleep 2
+    if ! why=$(dump_app "$OUT/ui-view.xml" "the Files list after the view toggle"); then
+      echo "sweep: could not read the list back after the view toggle, $why"
+      return 1
+    fi
+    grep -qF 'Switch to list' "$OUT/ui-view.xml" || return 0
   done
-  echo "sweep: the list is still in grid view after setting the app's own view mode to list"
+  echo "sweep: the list stayed in grid view after three taps of its own toggle"
   return 1
 }
 
