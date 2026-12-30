@@ -63,6 +63,15 @@ if ! bash scripts/android-nav-fit-test.sh; then
   exit 1
 fi
 
+# And the dump-attribution check. A lookup that reads a screen without asking whose it is can
+# take the launcher for the app and read a missing control as a state the app is already in:
+# that is how the sort step in run 52676323911 went looking for a column header on the app
+# drawer. The check proves the instrument tells the two apart and that the lookups use it.
+if ! bash scripts/android-dump-attribution-test.sh; then
+  echo "DUMP ATTRIBUTION CHECK FAILED: a lookup can read another app's screen as the app's, stopping before any capture"
+  exit 1
+fi
+
 seed_server() {
 # a little content, so the app's screens show files and folders
 COOKIE=$(curl -s -i -X POST -H 'content-type: application/json' -d '{"password":"benchpass"}' \
@@ -242,9 +251,13 @@ share_test() {
 # Tabs by label, not by a guessed y: the bottom bar sits well above h-60 and a
 # tap in the gesture area changes nothing.
 tap_label() {
-  adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
-  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
-  adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-tabs.xml" || true
+  TAPN=$(( ${TAPN:-0} + 1 ))
+  local why
+  if ! why=$(dump_app "$OUT/ui-tabs.xml" "the screen for $1"); then
+    echo "no tab labelled $1 - $why"
+    return 1
+  fi
+  mkdir -p "$OUT/dumps" && cp "$OUT/ui-tabs.xml" "$OUT/dumps/tab-$TAPN.xml" 2>/dev/null || true
   local xy
   xy=$(python3 - "$OUT/ui-tabs.xml" "$1" <<'PY'
 import re, sys
@@ -335,6 +348,31 @@ scroll_until_label() {
 # dump and not dumpsys window.
 app_in_front() {
   bash scripts/android-dump-is-app.sh "$1" "$PKG" >/dev/null 2>&1
+}
+
+# A lookup that cannot name the screen has to say unknown. Run 52676323911 asked whether the
+# list was in list view while the launcher's app drawer was on screen: the grid toggle was
+# absent for a reason that proves nothing, the helper read that absence as "already in list
+# view", and the sort step then hunted a column header on the launcher. Absence is not a state,
+# so every lookup dumps, asks whose screen it is, asks again when the answer is not the app,
+# and says which screen it saw when it still cannot name it. Each lookup also keeps its dump
+# under a name of its own: one shared file per lookup overwrote the dump that would have
+# explained the failure, and the artifact kept a later copy of it.
+dump_names_app() {
+  bash scripts/android-dump-is-app.sh "$1" "${2:-$PKG}" >/dev/null 2>&1
+}
+
+dump_app() {
+  local file=$1 label=${2:-the screen} try
+  for try in 1 2 3; do
+    adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+    adb shell cat /sdcard/ui.xml 2>/dev/null > "$file" || true
+    dump_names_app "$file" && return 0
+    sleep 1
+  done
+  echo "UNKNOWN $label: the app is not in front, the screen was $(bash scripts/android-dump-is-app.sh --screen "$file" 2>/dev/null)"
+  return 1
 }
 
 # Back, but only with a look first and a look after. A Back pressed at the app root closes the
@@ -440,9 +478,13 @@ scroll_to_top() {
 # The toolbar's view toggle is an icon button: it has a content description, not a
 # text, so tap_label never sees it.
 tap_desc() {
-  adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
-  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
-  adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-desc.xml" || true
+  TAPN=$(( ${TAPN:-0} + 1 ))
+  local why
+  if ! why=$(dump_app "$OUT/ui-desc.xml" "the screen for $1"); then
+    echo "no control described $1 - $why"
+    return 1
+  fi
+  mkdir -p "$OUT/dumps" && cp "$OUT/ui-desc.xml" "$OUT/dumps/desc-$TAPN.xml" 2>/dev/null || true
   local xy
   xy=$(python3 - "$OUT/ui-desc.xml" "$1" <<'PY'
 import re, sys
