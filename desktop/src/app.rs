@@ -415,6 +415,14 @@ pub const CANCELLED_ROW: &str =
     "Cancelled. Nothing already sent is lost: Resume carries on from where it stopped.";
 pub const SILENT_ROW: &str = "The server stopped answering partway through. Nothing already sent is lost: Resume carries on from where it stopped.";
 
+/// The clock time a row stopped at, in the clock the person reads. A failed row keeps its
+/// sentence until the next upload, so without this two attempts an hour apart read as one
+/// moment. An absolute time rather than "2 minutes ago", because a row can sit on screen
+/// for hours and a relative time goes stale exactly when it starts to matter.
+fn stopped_at() -> slint::SharedString {
+    chrono::Local::now().format("%H:%M").to_string().into()
+}
+
 /// Whether a row can offer Resume. Both of these mean the server is holding chunks of
 /// this file, so pressing it continues the transfer instead of starting it over. A
 /// refusal (403, 507, a name the server will not take) sent nothing to continue from, and
@@ -1354,6 +1362,7 @@ fn wire(ui: &AppWindow, ctx: &Arc<Ctx>) {
                     row.state = "error".into();
                     row.detail = CANCELLED_ROW.into();
                     row.resume = true;
+                    row.when = stopped_at();
                 }
             }
             state.set_uploads(ModelRc::new(VecModel::from(rows)));
@@ -10414,6 +10423,8 @@ fn start_uploads(ui: &AppWindow, ctx: &Arc<Ctx>, files: Vec<PathBuf>) {
             // again from the row instead of through the picker.
             path: path.to_string_lossy().to_string().into(),
             resume: false,
+            // When this row stopped, in the clock the person reads. Empty until it stops.
+            when: "".into(),
         })
         .collect();
     ui.global::<State>()
@@ -10538,6 +10549,7 @@ fn start_uploads(ui: &AppWindow, ctx: &Arc<Ctx>, files: Vec<PathBuf>) {
                                     // Only a transfer that stopped with chunks on the
                                     // server can be carried on; a refusal gets no button.
                                     row.resume = resumable(err);
+                                    row.when = stopped_at();
                                 }
                             }
                         }
@@ -10647,6 +10659,8 @@ fn zip_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: String, name: String) {
             // is nothing here to pick up again.
             path: "".into(),
             resume: false,
+            // When this row stopped, in the clock the person reads. Empty until it stops.
+            when: "".into(),
         }]))
     };
     ui.global::<State>()
@@ -10693,6 +10707,8 @@ fn zip_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: String, name: String) {
                                 state: "sending".into(),
                                 path: "".into(),
                                 resume: false,
+                                // When this row stopped, in the clock the person reads. Empty until it stops.
+                                when: "".into(),
                             }])));
                     }
                 }
@@ -10733,6 +10749,8 @@ fn zip_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: String, name: String) {
                         state: state_name.into(),
                         path: "".into(),
                         resume: false,
+                        // When this row stopped, in the clock the person reads. Empty until it stops.
+                        when: "".into(),
                     }]))
                 };
                 state.set_file_busy(false);
@@ -10806,6 +10824,8 @@ fn save_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: &str, name: &str) {
         state: "sending".into(),
         path: "".into(),
         resume: false,
+        // When this row stopped, in the clock the person reads. Empty until it stops.
+        when: "".into(),
     });
     state.set_uploads(ModelRc::new(VecModel::from(rows)));
 
@@ -13209,6 +13229,25 @@ mod layout_tests {
         assert!(
             super::resumable(&stopped),
             "a cancelled row is one the person can pick up again"
+        );
+    }
+
+    /// A failed row has to say when it failed. It keeps its sentence until the next
+    /// upload, so without a time two attempts an hour apart read as one moment.
+    #[test]
+    fn a_stopped_row_carries_the_time_it_stopped() {
+        let at = super::stopped_at();
+        let text = at.as_str();
+        assert_eq!(text.len(), 5, "clock time as HH:MM: {text}");
+        assert_eq!(
+            text.as_bytes()[2],
+            b':',
+            "a colon between hours and minutes: {text}"
+        );
+        assert_eq!(
+            text.chars().filter(|c| c.is_ascii_digit()).count(),
+            4,
+            "four digits: {text}"
         );
     }
 
