@@ -69,11 +69,24 @@ for y in range(140, h - 60):
 if top is None:
     print("FAIL no list on the page after signing in")
     sys.exit(1)
+# The edge alone is a proxy: it moves for a banner as readily as for a sentence. So the
+# band between the search row and the list is read too, and any text drawn in it fails -
+# which is what the sentence is, wherever the edge happens to fall.
+ink = 0
+for y in range(130, top):
+    base = off + y * row_bytes
+    for x in range(120, 690, 2):
+        if lum(struct.unpack(endian + "I", d[base + x * 4: base + x * 4 + 4])[0]) > 110:
+            ink += 1
+if ink > 200:
+    print(f"FAIL {ink} pixels of text are drawn above the list (rows {130}..{top}): "
+          "that is a sentence left by a request made before the sign-in")
+    sys.exit(1)
 if top >= 300:
     print(f"FAIL the list starts at y={top}: something is written above it, which is a "
           "sentence from a request made before the sign-in")
     sys.exit(1)
-print(f"ok   the list starts at y={top}, nothing written above it")
+print(f"ok   the list starts at y={top} and no text is drawn above it")
 PYCHECK
 
 kill -9 $(pgrep -x kfiles-desktop) 2>/dev/null
