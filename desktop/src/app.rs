@@ -3,7 +3,7 @@
 // thread through invoke_from_event_loop, so the window never blocks on the server.
 
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
