@@ -20,13 +20,18 @@ pub struct ApiError {
     pub message: String,
 }
 
-/// One thing the download's reader thread has to say: bytes, the end of the body, or why
-/// it stopped. A separate `End` rather than a closed channel, because a reader that panics
-/// also closes the channel and the two must not look the same.
+/// One thing the download's worker thread has to say: the length the server declared, bytes,
+/// the end of the body, or why it stopped. A separate `End` rather than a closed channel,
+/// because a worker that panics also closes the channel and the two must not look the same.
+/// `Failed` carries the server's own words - a refusal or a transport error is already a
+/// finished sentence - while `ReadFailed` is a body that stopped and needs the count that
+/// only the writing side has.
 enum DownloadBlock {
+    Head { total: Option<u64> },
     Data(Vec<u8>),
     End,
-    Failed(std::io::Error),
+    Failed(ApiError),
+    ReadFailed(std::io::Error),
 }
 
 impl std::fmt::Display for ApiError {
@@ -1071,25 +1076,6 @@ impl Api {
         progress: &mut dyn FnMut(u64, Option<u64>),
         cancel: Option<&std::sync::atomic::AtomicBool>,
     ) -> Result<u64> {
-        #[cfg(probes)]
-        record("GET", path);
-        #[cfg(probes)]
-        REQUESTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let mut req = self.stream_agent.get(&self.url(path));
-        if let Some(cookie) = self.cookie() {
-            req = req.header("cookie", &cookie);
-        }
-        let mut res = req.call().map_err(ApiError::from)?;
-        let status = res.status().as_u16();
-        if !(200..300).contains(&status) {
-            let body = res.body_mut().read_to_vec().unwrap_or_default();
-            return Err(Self::error(status, &body));
-        }
-        let total = res
-            .headers()
-            .get("content-length")
-            .and_then(|v| v.to_str().ok())
-            .and_then(|v| v.parse::<u64>().ok());
         let part = {
             let mut name = target.as_os_str().to_os_string();
             name.push(".part");
@@ -1108,23 +1094,61 @@ impl Api {
             message: err.to_string(),
         })?;
         let mut written: u64 = 0;
-        // The bytes are read on a thread of their own and handed over a channel, so that
-        // this loop is never the thing stuck. Reading here directly made the switch
-        // useless in the one case that needed it: a server that has stopped answering
-        // holds the reader inside `read`, and a switch can only be read between two
-        // reads. The press then sat on "Cancelling..." until the ten-minute transfer
-        // timeout, which is the row telling the person their press did nothing.
+        let mut total: Option<u64> = None;
+        // The request and the bytes are both done on a thread of their own and handed over
+        // a channel, so this loop is never the thing stuck. Doing either here made the
+        // switch useless in the cases that needed it: a server that has not answered yet
+        // holds `call`, a server that has stopped mid-body holds `read`, and a switch can
+        // only be looked at between two of those. The press then sat on "Cancelling..."
+        // until the transfer timeout, which is the row telling the person it did nothing.
         //
         // The channel holds two blocks, so the reader stays at most 128 KiB ahead of the
-        // disk. A press drops the receiving end; the reader thread notices on its next
-        // send and drops the connection. If it is inside a read at that moment it stays
+        // disk. A press drops the receiving end; the worker notices on its next send and
+        // drops the connection. If it is inside a call or a read at that moment it stays
         // there until the server answers or the transfer timeout ends it - one sleeping
         // thread holding one socket, with nothing on screen waiting for it.
-        let mut reader = res.into_body().into_with_config().limit(u64::MAX).reader();
         let (blocks_in, blocks) = std::sync::mpsc::sync_channel::<DownloadBlock>(2);
+        let url = self.url(path);
+        let cookie = self.cookie();
+        let agent = self.stream_agent.clone();
+        let asked = path.to_string();
         let reader_thread = std::thread::Builder::new()
             .name("kfiles-download".into())
             .spawn(move || {
+                #[cfg(probes)]
+                record("GET", &asked);
+                #[cfg(probes)]
+                REQUESTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let mut req = agent.get(&url);
+                if let Some(cookie) = cookie {
+                    req = req.header("cookie", &cookie);
+                }
+                let mut res = match req.call() {
+                    Ok(res) => res,
+                    // No answer at all, or a connection that never came up: the row says
+                    // what the transport said, the same sentence it had before.
+                    Err(err) => {
+                        let _ = blocks_in.send(DownloadBlock::Failed(ApiError::from(err)));
+                        return;
+                    }
+                };
+                let status = res.status().as_u16();
+                if !(200..300).contains(&status) {
+                    let body = res.body_mut().read_to_vec().unwrap_or_default();
+                    let _ = blocks_in.send(DownloadBlock::Failed(Self::error(status, &body)));
+                    return;
+                }
+                let total = res
+                    .headers()
+                    .get("content-length")
+                    .and_then(|v| v.to_str().ok())
+                    .and_then(|v| v.parse::<u64>().ok());
+                // The length goes first, so the bar can say "of 4.8 MB" from the first
+                // block rather than learning it halfway through.
+                if blocks_in.send(DownloadBlock::Head { total }).is_err() {
+                    return;
+                }
+                let mut reader = res.into_body().into_with_config().limit(u64::MAX).reader();
                 let mut buf = vec![0u8; 64 * 1024];
                 loop {
                     match std::io::Read::read(&mut reader, &mut buf) {
@@ -1141,7 +1165,7 @@ impl Api {
                             }
                         }
                         Err(err) => {
-                            let _ = blocks_in.send(DownloadBlock::Failed(err));
+                            let _ = blocks_in.send(DownloadBlock::ReadFailed(err));
                             break;
                         }
                     }
@@ -1164,25 +1188,27 @@ impl Api {
                 .map(|flag| flag.load(std::sync::atomic::Ordering::Relaxed))
                 .unwrap_or(false)
         };
+        let give_up = |file: std::fs::File, part: &std::path::Path| {
+            drop(file);
+            let _ = std::fs::remove_file(part);
+        };
         loop {
             let block = match blocks.recv_timeout(Duration::from_millis(200)) {
                 Ok(block) => block,
                 // Nothing has arrived for a fifth of a second. That is not a failure - a
                 // slow link is allowed to be slow - but it is the only moment this loop
-                // gets to look at the switch while the reader is inside a read.
+                // gets to look at the switch while the worker is inside a call or a read.
                 Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
                     if stopped() {
-                        drop(file);
-                        let _ = std::fs::remove_file(&part);
+                        give_up(file, &part);
                         return Err(Self::cancelled_download());
                     }
                     continue;
                 }
-                // The reader went away without saying how it ended, which is a panic
+                // The worker went away without saying how it ended, which is a panic
                 // rather than an end of file. Treated as a stop, not as a short file.
                 Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
-                    drop(file);
-                    let _ = std::fs::remove_file(&part);
+                    give_up(file, &part);
                     return Err(ApiError {
                         status: 0,
                         code: "read".into(),
@@ -1194,8 +1220,15 @@ impl Api {
                 }
             };
             match block {
+                DownloadBlock::Head { total: length } => total = length,
                 DownloadBlock::End => break,
+                // The request was refused or never answered. The server's own words, and
+                // nothing left in the folder under the file's name.
                 DownloadBlock::Failed(err) => {
+                    give_up(file, &part);
+                    return Err(err);
+                }
+                DownloadBlock::ReadFailed(err) => {
                     let _ = std::fs::remove_file(&part);
                     return Err(ApiError {
                         status: 0,
@@ -1213,8 +1246,7 @@ impl Api {
                     // name, and the row says nothing was saved - which is true, and is not
                     // the same sentence an upload's stop gets.
                     if stopped() {
-                        drop(file);
-                        let _ = std::fs::remove_file(&part);
+                        give_up(file, &part);
                         return Err(Self::cancelled_download());
                     }
                     if let Err(err) = std::io::Write::write_all(&mut file, &block) {
@@ -1648,6 +1680,45 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// The other half of the same stall: the server takes the request and never answers it
+    /// at all. There is no response head, so the blocking call is the request itself rather
+    /// than a read, and a press has to reach that too - the row used to sit on "Cancelling..."
+    /// for the whole transfer timeout whenever the server never said anything.
+    #[test]
+    fn a_request_the_server_never_answers_can_be_cancelled() {
+        let port = silent_server();
+        let api = super::Api::new(&format!("http://127.0.0.1:{}", port), None);
+        let dir = temp_dir("silent");
+        let target = dir.join("file.bin");
+        let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let flag = cancel.clone();
+        let press = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(300));
+            flag.store(true, std::sync::atomic::Ordering::Relaxed);
+        });
+        let started = std::time::Instant::now();
+        let result =
+            api.download_path_to_file("/api/files/x", &target, &mut |_, _| {}, Some(&cancel));
+        let took = started.elapsed();
+        press.join().ok();
+        let err = result.expect_err("a stopped download is an error, not a short file");
+        assert_eq!(err.code, "cancelled");
+        assert!(
+            took < Duration::from_secs(2),
+            "the press took {:?}, which is the timeout answering rather than the switch",
+            took
+        );
+        assert!(
+            !target.exists(),
+            "nothing may be left under the file's own name"
+        );
+        assert!(
+            !dir.join("file.bin.part").exists(),
+            "the part file has to go too"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// The control for the test above: the same reader thread, nobody pressing, the whole
     /// body arrives. If moving the read to its own thread broke the ordinary download, this
     /// is what would say so.
@@ -1680,6 +1751,14 @@ mod tests {
         ));
         std::fs::create_dir_all(&dir).expect("temp dir");
         dir
+    }
+
+    /// The request is taken and nothing is ever said back, which is a server that has
+    /// stopped answering rather than a body that stopped.
+    fn silent_server() -> u16 {
+        serve(move |_stream| {
+            std::thread::sleep(Duration::from_secs(60));
+        })
     }
 
     /// Headers and some bytes, then silence with the connection held open: a transfer that
