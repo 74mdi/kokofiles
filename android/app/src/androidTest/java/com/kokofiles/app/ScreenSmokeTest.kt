@@ -110,6 +110,21 @@ class ScreenSmokeTest {
         compose.onNodeWithContentDescription("Download").assertIsDisplayed()
     }
 
+    /**
+     * The viewer knew the file's size and never said it. A person looking at a photo could not
+     * tell whether it was 40 KB or 40 MB without leaving the viewer, and the facts sheet was
+     * the only place that said so.
+     */
+    @Test
+    fun fileViewerSaysHowBigTheFileIs() {
+        val file = com.kokofiles.app.data.FileDto(
+            id = "f2", name = "photo-of-the-roof.jpg", size = 2048,
+            mime = "image/jpeg", sha256 = "abc",
+        )
+        composeScreen { com.kokofiles.app.ui.FilePreview(file, offline, prefs) {} }
+        compose.onNodeWithText("2.0 KB", substring = true).assertIsDisplayed()
+    }
+
     @Test
     fun settingsScreenRenders() {
         composeScreen { SettingsScreen(prefs, onChanged = {}, onSignOut = {}, onBackupNow = {}) }

@@ -3348,6 +3348,13 @@ fun FilePreview(file: FileDto, api: Api, prefs: Prefs, onDismiss: () -> Unit) {
                     size = 18,
                 ) { onDismiss() }
             }
+            // What the thing is, under its name. The viewer knew the file it was holding and
+            // said none of it: not the size, not when it changed. A person deciding whether to
+            // keep a photo or send it on had to leave the viewer to find out how big it was.
+            Text(
+                humanSize(file.size) + " \u00b7 " + relativeTimeCompact(file.updatedAt),
+                style = kfMono11(), color = t.muted, modifier = Modifier.padding(top = t.space1.dp),
+            )
             // The save's answer, where the save was asked for.
             saved?.let { Text(it, style = kfMono11(), color = t.muted, modifier = Modifier.padding(top = t.space1.dp)) }
             Spacer(Modifier.height(t.space2.dp))
