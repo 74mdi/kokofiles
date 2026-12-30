@@ -9918,10 +9918,7 @@ fn apply_loaded(ui: &AppWindow, ctx: &Arc<Ctx>, loaded: Loaded) {
     state.set_load_error_detail("".into());
     state.set_list_loading(false);
     match loaded {
-        Loaded::Files(listing, me) => {
-            listing_arrived(ui, ctx, &listing, &me);
-            return;
-        }
+        Loaded::Files(listing, me) => listing_arrived(ui, ctx, &listing, &me),
         Loaded::Shares(shares, me) => {
             apply_me(ui, ctx, &me);
             apply_shares(ui, &shares);
