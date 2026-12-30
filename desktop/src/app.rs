@@ -11156,7 +11156,18 @@ fn save_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: &str, name: &str) {
                             toast(&ui, &ctx, &format!("Saved to Downloads: {saved}"), false);
                             clear_strip_later(&ui, index);
                         }
-                        Err(err) => toast(&ui, &ctx, &human_detail(&err), true),
+                        // The toast says the same thing the row does. human_detail turns
+                        // the cancelled code into the upload's sentence, which promises a
+                        // Resume a download does not have - the row was fixed and the toast
+                        // was left behind, and the two disagreed on screen.
+                        Err(err) => {
+                            let said = if err.code == "cancelled" {
+                                err.message.clone()
+                            } else {
+                                human_detail(&err)
+                            };
+                            toast(&ui, &ctx, &said, true)
+                        }
                     }
                 }
             }
