@@ -3296,6 +3296,17 @@ fun FilePreview(file: FileDto, api: Api, prefs: Prefs, onDismiss: () -> Unit) {
     var failed by remember(file.id) { mutableStateOf(false) }
     var attempt by remember(file.id) { mutableStateOf(0) }
     var drawn by remember(file.id) { mutableStateOf<PreviewImage>(PreviewImage.Loading) }
+    // The viewer could show a file and nothing else: no way to keep it, no way to see what it
+    // is, only Close. A photo you are looking at is the one thing you might want to save, so
+    // the save lives here now, on the same path the sheet uses.
+    var saved by remember(file.id) { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    suspend fun download() {
+        val bytes = runCatching { api.fileBytes(file.id) }.getOrNull()
+        val where = bytes?.let { runCatching { saveToDownloads(context, file.name, it) }.getOrNull() }
+        saved = if (where != null) context.getString(R.string.files_saved, file.name)
+        else context.getString(R.string.files_could_not_save, file.name)
+    }
 
     LaunchedEffect(file.id, attempt) {
         if (isImage(file)) {
@@ -3327,11 +3338,18 @@ fun FilePreview(file: FileDto, api: Api, prefs: Prefs, onDismiss: () -> Unit) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 KfFileName(file.name, modifier = Modifier.weight(1f))
                 KfIconBtn(
+                    R.drawable.kf_download,
+                    context.getString(R.string.files_download),
+                    size = 18,
+                ) { scope.launch { download() } }
+                KfIconBtn(
                     R.drawable.kf_close,
                     context.getString(R.string.files_close),
                     size = 18,
                 ) { onDismiss() }
             }
+            // The save's answer, where the save was asked for.
+            saved?.let { Text(it, style = kfMono11(), color = t.muted, modifier = Modifier.padding(top = t.space1.dp)) }
             Spacer(Modifier.height(t.space2.dp))
             when {
                 failed -> Text(context.getString(R.string.files_preview_failed, file.name), style = kfText())

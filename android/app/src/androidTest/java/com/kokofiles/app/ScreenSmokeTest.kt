@@ -2,6 +2,7 @@ package com.kokofiles.app
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -92,6 +93,21 @@ class ScreenSmokeTest {
     fun trashScreenRenders() {
         composeScreen { TrashScreen(offline) }
         compose.onNodeWithText("Trash").assertIsDisplayed()
+    }
+
+    /**
+     * The viewer showed the file and offered only Close: no way to keep the thing you are
+     * looking at. It is the one screen where a person is most likely to want the file, and
+     * run 52668131444's own viewer dumps carry no control named Download at all.
+     */
+    @Test
+    fun fileViewerOffersDownload() {
+        val file = com.kokofiles.app.data.FileDto(
+            id = "f1", name = "photo-of-the-roof.jpg", size = 2048,
+            mime = "image/jpeg", sha256 = "abc",
+        )
+        composeScreen { com.kokofiles.app.ui.FilePreview(file, offline, prefs) {} }
+        compose.onNodeWithContentDescription("Download").assertIsDisplayed()
     }
 
     @Test
