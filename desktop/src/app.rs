@@ -10289,6 +10289,15 @@ fn start_picked_uploads(ui: &AppWindow, ctx: &Arc<Ctx>) {
         return;
     }
     let files = ctx.picker_picks.lock().expect("state").clone();
+    // Nothing ticked is an answer, not an outcome: the sheet stays where it is with the
+    // folder the person walked to, and says so under the rows. It used to close and toast
+    // it, so a mistaken press cost the whole walk back down the tree.
+    if files.is_empty() {
+        ui.global::<State>()
+            .set_picker_note("Pick at least one file first.".into());
+        return;
+    }
+    ui.global::<State>().set_picker_note("".into());
     ctx.picker_picks.lock().expect("state").clear();
     ui.global::<State>().set_sheet(crate::SheetKind::None);
     start_uploads(ui, ctx, files);
@@ -11649,6 +11658,7 @@ fn wire_more(ui: &AppWindow, ctx: &Arc<Ctx>) {
             state.set_sheet_message("Pick one or more files. They upload in 4 MiB chunks, and picking the same file again continues where a dropped transfer stopped.".into());
             state.set_sheet_primary("Upload".into());
             state.set_sheet_danger(false);
+            state.set_picker_note("".into());
             clear_fields(&ui);
             clear_details(&ui);
             let dir = ctx.picker_dir.lock().expect("state").clone();
@@ -11667,6 +11677,9 @@ fn wire_more(ui: &AppWindow, ctx: &Arc<Ctx>) {
         let ui = ui.clone_strong();
         let ctx = ctx.clone();
         logic.on_picker_toggle(move |index| {
+            // A tick or a step into another folder is the person answering, so the
+            // sentence about an empty press stops being true.
+            ui.global::<State>().set_picker_note("".into());
             let items: Vec<crate::PickItem> = ui.global::<State>().get_picker().iter().collect();
             let Some(item) = items.get(index.max(0) as usize) else {
                 return;

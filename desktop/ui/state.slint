@@ -351,6 +351,10 @@ export global State {
     in-out property <[PickItem]> picker: [];
     in-out property <string> picker-path: "/";
     in-out property <int> picker-count: 0;
+    // Said under the picker's rows when Upload is pressed with nothing ticked. The
+    // sheet used to close and toast it, which threw away the folder the person had
+    // walked to and made them start again.
+    in-out property <string> picker-note: "";
     // Dot-entries stay out of the picker until they are asked for, the way a desktop
     // file chooser hides them: a home folder opened as nine system directories before
     // the first folder anyone wanted.
