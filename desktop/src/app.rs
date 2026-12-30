@@ -1404,6 +1404,21 @@ fn wire(ui: &AppWindow, ctx: &Arc<Ctx>) {
 
     {
         let ui = ui.clone_strong();
+        logic.on_clear_uploads(move || {
+            // Clear takes the stopped rows and leaves a transfer that is still running: the
+            // press is about the reasons sitting on the strip, not about the work in it.
+            let state = ui.global::<State>();
+            let left: Vec<crate::UploadRow> = state
+                .get_uploads()
+                .iter()
+                .filter(|row| row.state.as_str() == "sending" || row.state.as_str() == "queued")
+                .collect();
+            state.set_uploads(ModelRc::new(VecModel::from(left)));
+        });
+    }
+
+    {
+        let ui = ui.clone_strong();
         let ctx = ctx.clone();
         logic.on_resume_upload(move |path| {
             // The row's Resume. The server hands back the open upload for the same name,
@@ -10472,6 +10487,24 @@ fn upload_cancel_switch() -> &'static std::sync::Mutex<Option<Arc<std::sync::ato
 /// reads as the new one having failed, and an old silence count lands on a fresh bar.
 static UPLOAD_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
+/// How many stopped rows the strip keeps. One failure is worth reading after the next
+/// upload has started; a growing pile of them is not, so the oldest goes.
+const KEEP_STOPPED: usize = 3;
+
+/// The rows a new batch inherits: the stopped ones, newest last, at most `KEEP_STOPPED` of
+/// them. A done row is not kept - it has nothing left to say.
+fn kept_stopped(rows: Vec<crate::UploadRow>) -> Vec<crate::UploadRow> {
+    let mut stopped: Vec<crate::UploadRow> = rows
+        .into_iter()
+        .filter(|row| row.state.as_str() == "error")
+        .collect();
+    if stopped.len() > KEEP_STOPPED {
+        let cut = stopped.len() - KEEP_STOPPED;
+        stopped.drain(0..cut);
+    }
+    stopped
+}
+
 fn start_uploads(ui: &AppWindow, ctx: &Arc<Ctx>, files: Vec<PathBuf>) {
     if files.is_empty() {
         toast(ui, ctx, "Pick at least one file", true);
@@ -10483,9 +10516,15 @@ fn start_uploads(ui: &AppWindow, ctx: &Arc<Ctx>, files: Vec<PathBuf>) {
     // and it ends when the next transfer starts.
     ui.global::<State>().set_toast_visible(false);
     let remote = ctx.path.lock().expect("state").clone();
-    let rows: Vec<crate::UploadRow> = files
-        .iter()
-        .map(|path| crate::UploadRow {
+    // A stopped row outlives the transfer that replaced it: its reason and its time are
+    // worth reading after the next upload has started, which is the one moment they used to
+    // disappear. Done rows are not kept - the strip is what is running, plus the reasons it
+    // stopped.
+    let mut rows: Vec<crate::UploadRow> =
+        kept_stopped(ui.global::<State>().get_uploads().iter().collect());
+    let kept = rows.len();
+    rows.extend(files.iter().map(|path| {
+        crate::UploadRow {
             name: path
                 .file_name()
                 .map(|n| n.to_string_lossy().to_string())
@@ -10500,8 +10539,8 @@ fn start_uploads(ui: &AppWindow, ctx: &Arc<Ctx>, files: Vec<PathBuf>) {
             resume: false,
             // When this row stopped, in the clock the person reads. Empty until it stops.
             when: "".into(),
-        })
-        .collect();
+        }
+    }));
     ui.global::<State>()
         .set_uploads(ModelRc::new(VecModel::from(rows)));
     // This batch owns the strip from here on. Every writer below reads this number first,
@@ -10567,6 +10606,9 @@ fn start_uploads(ui: &AppWindow, ctx: &Arc<Ctx>, files: Vec<PathBuf>) {
     let weak = ui.as_weak();
     std::thread::spawn(move || {
         for (index, path) in files.into_iter().enumerate() {
+            // The strip starts with the stopped rows it kept, so this batch's rows begin
+            // after them. Every write below goes through `slot`, not the batch index.
+            let slot = kept + index;
             let weak_progress = weak.clone();
             let last_move = last_move.clone();
             let mut progress = move |pct: f64| {
@@ -10583,7 +10625,7 @@ fn start_uploads(ui: &AppWindow, ctx: &Arc<Ctx>, files: Vec<PathBuf>) {
                             let state = ui.global::<State>();
                             let mut rows: Vec<crate::UploadRow> =
                                 state.get_uploads().iter().collect();
-                            if let Some(row) = rows.get_mut(index) {
+                            if let Some(row) = rows.get_mut(slot) {
                                 row.pct = pct.round() as i32;
                                 row.detail = format!("{}%", pct.round()).into();
                                 row.state = "sending".into();
@@ -10611,7 +10653,7 @@ fn start_uploads(ui: &AppWindow, ctx: &Arc<Ctx>, files: Vec<PathBuf>) {
                     if let Some(ui) = weak.upgrade() {
                         let state = ui.global::<State>();
                         let mut rows: Vec<crate::UploadRow> = state.get_uploads().iter().collect();
-                        if let Some(row) = rows.get_mut(index) {
+                        if let Some(row) = rows.get_mut(slot) {
                             match &result {
                                 Ok(_) => {
                                     row.state = "done".into();
@@ -10651,9 +10693,10 @@ fn start_uploads(ui: &AppWindow, ctx: &Arc<Ctx>, files: Vec<PathBuf>) {
                 if UPLOAD_GEN.load(std::sync::atomic::Ordering::Relaxed) != generation {
                     return;
                 }
-                // The strip is for work in flight. Once every file is done it goes,
-                // rather than leaving a row of full bars under a finished upload; a
-                // failed row stays until the next upload so its message can be read.
+                // The strip is for work in flight. Once every file in this batch is done
+                // its rows go, rather than leaving a row of full bars under a finished
+                // upload; a stopped row stays, because its reason and its time are still
+                // worth reading, and Clear is how it is put away.
                 let state = ui.global::<State>();
                 let failed = state
                     .get_uploads()
@@ -10668,11 +10711,9 @@ fn start_uploads(ui: &AppWindow, ctx: &Arc<Ctx>, files: Vec<PathBuf>) {
                         std::time::Duration::from_millis(1200),
                         move || {
                             if let Some(ui) = weak.upgrade() {
-                                ui.global::<State>()
-                                    .set_uploads(ModelRc::new(VecModel::from(Vec::<
-                                        crate::UploadRow,
-                                    >::new(
-                                    ))));
+                                let state = ui.global::<State>();
+                                let left = kept_stopped(state.get_uploads().iter().collect());
+                                state.set_uploads(ModelRc::new(VecModel::from(left)));
                             }
                             stopper.stop();
                         },
@@ -13296,6 +13337,41 @@ mod layout_tests {
 
     /// A transfer the person gave up on is not a failure of the server, and the row has to
     /// say the progress is still there - otherwise cancelling looks like losing the upload.
+    /// The strip keeps the reasons it stopped, and only the last few: a failure is worth
+    /// reading after the next upload has started, a pile of them is not, and a finished row
+    /// has nothing left to say.
+    #[test]
+    fn the_strip_keeps_the_last_stopped_rows() {
+        let row = |state: &str| crate::UploadRow {
+            name: "probe.bin".into(),
+            detail: "".into(),
+            pct: 0,
+            state: state.into(),
+            path: "".into(),
+            resume: false,
+            when: "".into(),
+        };
+        let kept = super::kept_stopped(vec![
+            row("error"),
+            row("done"),
+            row("error"),
+            row("sending"),
+            row("error"),
+            row("error"),
+        ]);
+        assert_eq!(kept.len(), super::KEEP_STOPPED, "the cap holds");
+        assert!(
+            kept.iter().all(|r| r.state.as_str() == "error"),
+            "only stopped rows are kept"
+        );
+        assert_eq!(
+            super::kept_stopped(vec![row("error"), row("error")]).len(),
+            2,
+            "under the cap, every stopped row stays"
+        );
+        assert!(super::kept_stopped(vec![row("done")]).is_empty());
+    }
+
     /// A refused name belongs under the field it was typed in, not in a toast after the
     /// sheet has closed: the reason is what the person needs in order to change the name.
     #[test]

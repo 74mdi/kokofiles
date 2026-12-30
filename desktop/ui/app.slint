@@ -809,6 +809,18 @@ component FilesPage inherits Rectangle {
                     // stuck at zero for the whole transfer.
                     if up.pct >= 0 : Progress { pct: up.pct; }
                 }
+                // A stopped row now outlives the transfer that replaced it, so there has to
+                // be a way to put it away. This callback was declared in the state and
+                // never drawn: nothing could reach it.
+                if State.uploads.length > 0 : HorizontalLayout {
+                    alignment: end;
+                    Btn {
+                        horizontal-stretch: 0;
+                        text: "Clear";
+                        accessible-name: "Clear the stopped uploads";
+                        clicked => { Logic.clear-uploads(); }
+                    }
+                }
             }
         }
 
