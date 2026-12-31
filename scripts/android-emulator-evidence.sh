@@ -1938,8 +1938,14 @@ shoot_tabs() {
             sleep 2
             if tap_label "Open"; then
               sleep 4
-              capture "file-truncated-preview" "truncated-photo.png"
-              if ! grep -qiF "could not decode it" "$OUT/ui-file-truncated-preview.xml" 2>/dev/null; then
+              # The sentence is the requirement, not the file name. The name is also a row on
+              # the list behind the viewer, so a capture that asked for it passed on the list:
+              # run 53011011785 photographed the open viewer and kept a dump of the Files list,
+              # then failed the sentence check against that dump. Asking for the sentence means
+              # the poll can only succeed on the screen that says it.
+              if capture "file-truncated-preview" "could not decode it"; then
+                echo "IMAGE SENTENCE OK: a truncated image says it arrived and could not be decoded"
+              else
                 echo "IMAGE SENTENCE FAILED: a truncated image did not get the decode sentence (file-truncated-preview.png)"
                 IMAGE_FAIL=$((IMAGE_FAIL + 1))
               fi
