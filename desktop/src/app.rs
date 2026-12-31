@@ -331,6 +331,7 @@ fn skipped_ids(
     answer: &crate::api::BatchAnswer,
     sent: &[String],
     landed: Landed,
+    control: Option<&str>,
 ) -> Vec<String> {
     if answer.count >= sent.len() {
         return Vec::new();
@@ -340,6 +341,15 @@ fn skipped_ids(
     }
     if matches!(landed, Landed::Trash) {
         return Vec::new();
+    }
+    // A probe that cannot tell a file that is there from one that is not is worse than no
+    // probe at all: a 404 can come from a route an older server does not have as easily as
+    // from a file that is gone. So one row the batch did not touch is asked about first,
+    // and if that comes back absent, nothing is named.
+    if let Some(control) = control {
+        if !matches!(api.exists(control), Ok(true)) {
+            return Vec::new();
+        }
     }
     let mut absent: Vec<String> = Vec::new();
     for id in sent {
@@ -11875,7 +11885,7 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
                     let mut detail = None;
                     if !files.is_empty() {
                         let answer = api.batch(&files, "delete", None)?;
-                        let skipped = skipped_ids(&api, &answer, &files, Landed::Trash);
+                        let skipped = skipped_ids(&api, &answer, &files, Landed::Trash, None);
                         rows_ctx
                             .batch_skipped
                             .lock()
@@ -12049,7 +12059,12 @@ fn finish_move(ui: &AppWindow, ctx: &Arc<Ctx>, dest: String) {
             let answer = api.batch(&sel, "move", Some(&dest))?;
             // Which rows did not arrive where they were sent: the server names them when
             // it can, and when it cannot the destination is read back.
-            let skipped = skipped_ids(&api, &answer, &sel, Landed::Folder);
+            // A row the move did not touch, as the control for the per-id checks.
+            let control = rows
+                .iter()
+                .find(|row| !sel.iter().any(|id| id == row.id.as_str()))
+                .map(|row| row.id.to_string());
+            let skipped = skipped_ids(&api, &answer, &sel, Landed::Folder, control.as_deref());
             let (phrase, detail) =
                 batch_phrase(sel.len(), answer.count, &names_of(&rows, &skipped));
             during.batch_skipped.lock().expect("state").extend(skipped);
