@@ -828,8 +828,6 @@ fn apply_me(ui: &AppWindow, ctx: &Arc<Ctx>, me: &Me) {
     let state = ui.global::<State>();
     // The web writes `${storage.files} files` (web/src/main.ts:40), so a server holding
     // one file read "1 files" in both clients. The count and the noun agree instead.
-    // Set once, on the first profile load, so the rail always names the build.
-    state.set_version_label(format!("KFiles {}", env!("CARGO_PKG_VERSION")).into());
     state.set_storage_summary(
         format!(
             "{} · {}",
@@ -1220,6 +1218,11 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
                 .to_string()
                 .into(),
         );
+        // The build this window is, set where the window is made rather than on a profile
+        // load: /api/me does not exist on every server this client talks to, and the label
+        // has nothing to do with what the server says. 0.1.120 set it there and the rail
+        // foot stayed blank on a server without that route.
+        state.set_version_label(format!("KFiles {}", env!("CARGO_PKG_VERSION")).into());
     }
     #[cfg(probes)]
     let scroll = opts.scroll.unwrap_or(0.0);
