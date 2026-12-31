@@ -12121,7 +12121,7 @@ fn finish_move(ui: &AppWindow, ctx: &Arc<Ctx>, dest: String) {
         .collect();
     let folders = sel.len() - sent.len();
     if sent.is_empty() {
-        toast(ui, &ctx, "A folder cannot be moved from here.", true);
+        toast(ui, ctx, "A folder cannot be moved from here.", true);
         return;
     }
     spawn(
