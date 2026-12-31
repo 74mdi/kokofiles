@@ -82,11 +82,18 @@ export function registerUploadRoutes(app: App): void {
       const writer = Bun.file(partPath).writer();
       const hasher = newHasher();
       let bytes = 0;
-      if (!ctx.req.body) throw new HttpError(400, "bad_chunk", "Empty chunk.");
-      for await (const chunk of ctx.req.body as unknown as AsyncIterable<Uint8Array>) {
-        hasher.update(chunk);
-        bytes += chunk.length;
-        await writer.write(chunk);
+      const isLast = n === upload.chunk_count - 1;
+      const maxChunk = isLast ? upload.size - upload.chunk_size * (upload.chunk_count - 1) : upload.chunk_size;
+      // A zero-byte file has one chunk and that chunk is empty: there is no body to read, and
+      // that is the whole file rather than a broken request. A chunk with no body for a file
+      // that has bytes is still the error it was.
+      if (!ctx.req.body && maxChunk !== 0) throw new HttpError(400, "bad_chunk", "Empty chunk.");
+      if (ctx.req.body) {
+        for await (const chunk of ctx.req.body as unknown as AsyncIterable<Uint8Array>) {
+          hasher.update(chunk);
+          bytes += chunk.length;
+          await writer.write(chunk);
+        }
       }
       await writer.end();
       const digest = hasher.digestHex();
@@ -94,8 +101,6 @@ export function registerUploadRoutes(app: App): void {
         rmSync(partPath, { force: true });
         throw new HttpError(400, "chunk_hash", "Chunk hash did not match; resend this chunk.", { expected, actual: digest });
       }
-      const isLast = n === upload.chunk_count - 1;
-      const maxChunk = isLast ? upload.size - upload.chunk_size * (upload.chunk_count - 1) : upload.chunk_size;
       if (bytes !== maxChunk) {
         rmSync(partPath, { force: true });
         throw new HttpError(400, "chunk_size", `Chunk ${n} was ${bytes} bytes, expected ${maxChunk}.`);
@@ -237,13 +242,17 @@ export function registerUploadRoutes(app: App): void {
         return jsonResponse({ ok: true, file: fileJson(result.file, folder.path), deduped: result.deduped, saved_bytes: result.savedBytes, name: result.name }, { status: 201 });
       }
 
-      if (!ctx.req.body) throw new HttpError(400, "bad_request", "Empty body.");
+      // A zero-byte file is a file. An empty body with a name is a file of no bytes, not a
+      // broken request, and refusing it meant no .gitkeep, no placeholder and nothing a tool
+      // had just touched could be uploaded at all. The body is optional; the name is not.
       const writer = Bun.file(tmp).writer();
       try {
-        for await (const chunk of ctx.req.body as unknown as AsyncIterable<Uint8Array>) {
-          hasher.update(chunk); bytes += chunk.length;
-          if (cap > 0 && bytes > cap) { await writer.end(); rmSync(tmp, { force: true }); throw new HttpError(413, "too_large", `That upload is over the ${cap} byte limit.`); }
-          await writer.write(chunk);
+        if (ctx.req.body) {
+          for await (const chunk of ctx.req.body as unknown as AsyncIterable<Uint8Array>) {
+            hasher.update(chunk); bytes += chunk.length;
+            if (cap > 0 && bytes > cap) { await writer.end(); rmSync(tmp, { force: true }); throw new HttpError(413, "too_large", `That upload is over the ${cap} byte limit.`); }
+            await writer.write(chunk);
+          }
         }
         await writer.end();
       } catch (err) {

@@ -570,9 +570,28 @@ pub enum Transfer {
     Download,
 }
 
+/// What went wrong with this file, in words that hold for it.
+///
+/// A server built before this client refuses a file with no bytes, and it refuses it in its
+/// own vocabulary - "Empty chunk." or "Empty body." - which says nothing a person can act on
+/// and does not even name the file. The row is about a file they picked, so when the refusal
+/// is that one and the file really has no bytes, the row says so. Everything else keeps the
+/// server's reason.
+fn upload_failure(path: &std::path::Path, err: &crate::api::ApiError) -> String {
+    let empty = std::fs::metadata(path)
+        .map(|meta| meta.len() == 0)
+        .unwrap_or(false);
+    let about_empty = err.message.trim().to_lowercase().starts_with("empty");
+    if empty && about_empty {
+        return "This file is empty, and this server will not store a file with no bytes."
+            .to_string();
+    }
+    transfer_detail(err, Transfer::Upload)
+}
+
 /// The sentence for a transfer's error. Anything that is not a cancelled transfer reads the
 /// same as it always did.
-pub fn transfer_detail(err: &crate::api::ApiError, kind: Transfer) -> String {
+fn transfer_detail(err: &crate::api::ApiError, kind: Transfer) -> String {
     if err.status == 0 && err.code == "cancelled" {
         return match kind {
             Transfer::Upload => CANCELLED_ROW.to_string(),
@@ -10957,7 +10976,7 @@ fn start_uploads(ui: &AppWindow, ctx: &Arc<Ctx>, files: Vec<PathBuf>) {
                                 }
                                 Err(err) => {
                                     row.state = "error".into();
-                                    row.detail = transfer_detail(err, Transfer::Upload).into();
+                                    row.detail = upload_failure(&path, err).into();
                                     // Only a transfer that stopped with chunks on the
                                     // server can be carried on; a refusal gets no button.
                                     row.resume = resumable(err);
@@ -14309,6 +14328,49 @@ mod layout_tests {
             &[],
         );
         assert!(problems.is_empty(), "{problems:?}");
+    }
+}
+
+#[cfg(test)]
+mod upload_tests {
+    use super::upload_failure;
+
+    fn err(message: &str) -> crate::api::ApiError {
+        crate::api::ApiError {
+            status: 400,
+            code: "bad_chunk".to_string(),
+            message: message.to_string(),
+        }
+    }
+
+    #[test]
+    fn a_file_with_no_bytes_refused_by_an_older_server_says_the_file_is_empty() {
+        let dir = std::env::temp_dir().join(format!("kfiles-empty-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let empty = dir.join("aa-empty.bin");
+        std::fs::write(&empty, b"").expect("empty file");
+        // What a server built before this client answers, and what the row used to repeat
+        // to the person: a word about the request, and not even the name of the file.
+        assert_eq!(
+            upload_failure(&empty, &err("Empty chunk.")),
+            "This file is empty, and this server will not store a file with no bytes."
+        );
+        assert_eq!(
+            upload_failure(&empty, &err("Empty body.")),
+            "This file is empty, and this server will not store a file with no bytes."
+        );
+
+        // A file with bytes keeps the server's reason: it is about the transfer, not the file.
+        let full = dir.join("full.bin");
+        std::fs::write(&full, b"x").expect("file with a byte");
+        assert_eq!(upload_failure(&full, &err("Empty chunk.")), "Empty chunk.");
+
+        // And a file with no bytes failing for some other reason keeps that reason too.
+        assert_eq!(
+            upload_failure(&empty, &err("That upload is over the 10 byte limit.")),
+            "That upload is over the 10 byte limit."
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 
