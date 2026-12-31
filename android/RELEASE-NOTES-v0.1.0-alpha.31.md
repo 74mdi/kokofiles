@@ -16,6 +16,10 @@ A PDF opens, and shows its pages.
   2 could not be drawn." if drawing fails. Each offers Try again. No spinner without words.
 - **A file that is not a PDF says so** rather than showing an empty screen, and a real image cut
   short gets the decode sentence.
+- **A selection's actions cannot scroll away.** Checking a file and scrolling used to take Share,
+  Move to and Delete off the top of the screen: the bar was pinned as a list item, and it turned
+  out not to survive a scroll (a dump with the row checked and no bar in the tree at all). The bar
+  now sits above the list instead of inside it, so it stays where the actions are needed.
 - **Lint now looks at format strings**, and the instrumented workflow runs it before booting an
   emulator: StringFormatInvalid, StringFormatCount and StringFormatMatches are errors.
 
@@ -33,7 +37,9 @@ A PDF opens, and shows its pages.
   numbers are printed in the run log as PDF MEMORY lines. They are numbers, not a verdict: this
   release draws no conclusion from their size.
 - **Nothing else moved.** The phone frames, dark frames, large-text frames, the rail at 200% text,
-  the pair probe and the text sweep run as they did in alpha.30.
+  the pair probe and the text sweep run as they did in alpha.30. The one screen whose layout changed
+  on purpose is the Files list with a row checked: the bar moved from under the header to the top
+  of the screen, and its two frames are captured in both designs at 100% and 200% text.
 
 ## What the gate measured
 

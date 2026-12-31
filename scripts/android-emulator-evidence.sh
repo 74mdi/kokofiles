@@ -1216,7 +1216,11 @@ capture() {
   adb exec-out screencap -p > "$OUT/$name-unverified.png"
   CAPTURES_UNVERIFIED="${CAPTURES_UNVERIFIED}${CAPTURES_UNVERIFIED:+, }$name"
   echo "UNVERIFIED $name: [$want] was not on screen, kept as $name-unverified.png"
-  echo "UNVERIFIED $name: the screen showed $(sed -n 's/.*text="\([^"]*\)".*/\1/p' "$OUT/ui-wait.xml" 2>/dev/null | head -6 | tr '\n' ' ')"
+  # What was on screen instead, by name. grep -o, not sed: the dump is one long line, and a
+  # greedy sed printed only the last text on it - run 52990849131 said "the screen showed
+  # Settings" about a Files list, which is the kind of sentence that sends the next person
+  # looking in the wrong file.
+  echo "UNVERIFIED $name: the screen showed $(grep -o 'text="[^"]*"' "$OUT/ui-wait.xml" 2>/dev/null | sed 's/text="//; s/"$//' | head -6 | tr '\n' ' ')"
   return 1
 }
 

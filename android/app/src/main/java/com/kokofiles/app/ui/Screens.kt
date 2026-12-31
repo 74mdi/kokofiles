@@ -488,6 +488,105 @@ fun FilesScreen(
     // compose all thousand rows at once, which cost 297 MB and 550ms frames on the
     // emulator. The heading, the toolbar and the rest are items here, so the rows are
     // the only things recycled.
+    // The bar is pinned above the list, not inside it. It used to be a sticky header in the
+    // list, and a sticky header turned out not to be a guarantee: with a row checked and the
+    // list scrolled, run 52990849131's dump carried checked="true" on budget-2026.csv and no
+    // "SELECTED" anywhere in the tree, and its frame showed the checked row with no bar above
+    // it. The bar is the only way to act on a selection, so it sits outside the scrolling area
+    // where nothing can scroll it away, and it draws nothing when nothing is selected, so the
+    // screen looks as it did before until a row is checked.
+    Column(Modifier.fillMaxSize()) {
+        androidx.compose.animation.AnimatedVisibility(
+            visible = selected.isNotEmpty(),
+            enter = if (motion) {
+                androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(KfMotion.StaggerMs)) +
+                    androidx.compose.animation.slideInVertically(
+                        animationSpec = androidx.compose.animation.core.tween(KfMotion.StaggerMs),
+                    ) { -it / 3 }
+            } else {
+                androidx.compose.animation.EnterTransition.None
+            },
+            exit = if (motion) androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(KfMotion.ExitMs)) else androidx.compose.animation.ExitTransition.None,
+        ) {
+            // Opaque and full width: a pinned bar that let the rows show through the gap
+            // above it and around its card read as a row cut in half (run 52293503724,
+            // selection-scrolled.png - the checked row's second line under the bar). The
+            // band hides what scrolls behind it, the way the top of a list does.
+            Column(Modifier.fillMaxWidth().background(tokens.bg)) {
+                Spacer(Modifier.height(tokens.space3.dp))
+                // The label for the undo is read here, where a composable can be read;
+                // the button's own lambda is not composable context.
+                val trashLabel = pluralStringResource(
+                    R.plurals.moved_to_trash,
+                    selected.count { !it.startsWith("folder:") },
+                    selected.count { !it.startsWith("folder:") },
+                )
+                KfCard {
+                // The three actions have fixed widths, so at a large text scale the row
+                // cannot fit them beside the count: at 2.0 the second button was drawn as
+                // "Mo" and the trash button was pushed off the screen entirely. Above 1.4
+                // the count gets its own line and the actions wrap under it; at the
+                // ordinary scale the bar is exactly the row it has always been.
+                val stacked = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.4f
+                val actions: @androidx.compose.runtime.Composable () -> Unit = {
+                    KfBtn(context.getString(R.string.files_share), iconRes = R.drawable.kf_share) {
+                        shareFor = files.firstOrNull { it.id in selected }
+                    }
+                    KfBtn(context.getString(R.string.files_move_to)) { moveOpen = true }
+                    // Icon only, with the full name as its accessibility label. The
+                    // words "Move to trash" did not fit: at 1.0 text scale the button
+                    // drew "Move" and a trash glyph, which is the same action with a
+                    // clipped name, and the two buttons beside it read "Move to…" and
+                    // "Move". The glyph is the one every selection bar uses for this, and
+                    // TalkBack still says "Move to trash".
+                    KfIconBtn(
+                        R.drawable.kf_trash,
+                        context.getString(R.string.files_trash),
+                        tint = tokens.danger,
+                        bordered = true,
+                    ) {
+                        val ids = selected.filter { !it.startsWith("folder:") }
+                        scope.attempt({
+                            notice = context.getString(R.string.files_could_not_trash_selection, it)
+                        }) {
+                            api.batch(ids, "delete")
+                            selected = emptySet()
+                            refresh()
+                            onUndoable(trashLabel) {
+                                scope.launch {
+                                    for (id in ids) runCatching { api.restore(id) }
+                                    refresh()
+                                }
+                            }
+                        }
+                    }
+                    }
+                if (stacked) {
+                    androidx.compose.foundation.layout.Column(
+                        Modifier.fillMaxWidth().padding(horizontal = tokens.space3.dp, vertical = tokens.space2.dp),
+                        verticalArrangement = Arrangement.spacedBy(tokens.space2.dp),
+                    ) {
+                        KfLabel(pluralStringResource(R.plurals.selected_count, selected.size, selected.size))
+                        androidx.compose.foundation.layout.FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(tokens.space2.dp),
+                            verticalArrangement = Arrangement.spacedBy(tokens.space2.dp),
+                        ) { actions() }
+                    }
+                } else {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = tokens.space3.dp, vertical = tokens.space2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(tokens.space2.dp),
+                    ) {
+                        KfLabel(pluralStringResource(R.plurals.selected_count, selected.size, selected.size))
+                        Spacer(Modifier.weight(1f))
+                        actions()
+                    }
+                }
+            }
+        }
+
+        }
     LazyColumn(
         Modifier.fillMaxSize().padding(start = tokens.space5.dp, end = tokens.space5.dp, top = tokens.space6.dp),
         contentPadding = PaddingValues(bottom = 96.dp),
@@ -706,99 +805,6 @@ fun FilesScreen(
         // person scrolled all the way back (run 52285378807, selection-unverified.png - a
         // checked row with no bar above it). It pins to the top while a selection exists and
         // draws nothing when there is none.
-        stickyHeader(key = "selection") {
-        androidx.compose.animation.AnimatedVisibility(
-            visible = selected.isNotEmpty(),
-            enter = if (motion) {
-                androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(KfMotion.StaggerMs)) +
-                    androidx.compose.animation.slideInVertically(
-                        animationSpec = androidx.compose.animation.core.tween(KfMotion.StaggerMs),
-                    ) { -it / 3 }
-            } else {
-                androidx.compose.animation.EnterTransition.None
-            },
-            exit = if (motion) androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(KfMotion.ExitMs)) else androidx.compose.animation.ExitTransition.None,
-        ) {
-            // Opaque and full width: a pinned bar that let the rows show through the gap
-            // above it and around its card read as a row cut in half (run 52293503724,
-            // selection-scrolled.png - the checked row's second line under the bar). The
-            // band hides what scrolls behind it, the way the top of a list does.
-            Column(Modifier.fillMaxWidth().background(tokens.bg)) {
-                Spacer(Modifier.height(tokens.space3.dp))
-                // The label for the undo is read here, where a composable can be read;
-                // the button's own lambda is not composable context.
-                val trashLabel = pluralStringResource(
-                    R.plurals.moved_to_trash,
-                    selected.count { !it.startsWith("folder:") },
-                    selected.count { !it.startsWith("folder:") },
-                )
-                KfCard {
-                // The three actions have fixed widths, so at a large text scale the row
-                // cannot fit them beside the count: at 2.0 the second button was drawn as
-                // "Mo" and the trash button was pushed off the screen entirely. Above 1.4
-                // the count gets its own line and the actions wrap under it; at the
-                // ordinary scale the bar is exactly the row it has always been.
-                val stacked = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.4f
-                val actions: @androidx.compose.runtime.Composable () -> Unit = {
-                    KfBtn(context.getString(R.string.files_share), iconRes = R.drawable.kf_share) {
-                        shareFor = files.firstOrNull { it.id in selected }
-                    }
-                    KfBtn(context.getString(R.string.files_move_to)) { moveOpen = true }
-                    // Icon only, with the full name as its accessibility label. The
-                    // words "Move to trash" did not fit: at 1.0 text scale the button
-                    // drew "Move" and a trash glyph, which is the same action with a
-                    // clipped name, and the two buttons beside it read "Move to…" and
-                    // "Move". The glyph is the one every selection bar uses for this, and
-                    // TalkBack still says "Move to trash".
-                    KfIconBtn(
-                        R.drawable.kf_trash,
-                        context.getString(R.string.files_trash),
-                        tint = tokens.danger,
-                        bordered = true,
-                    ) {
-                        val ids = selected.filter { !it.startsWith("folder:") }
-                        scope.attempt({
-                            notice = context.getString(R.string.files_could_not_trash_selection, it)
-                        }) {
-                            api.batch(ids, "delete")
-                            selected = emptySet()
-                            refresh()
-                            onUndoable(trashLabel) {
-                                scope.launch {
-                                    for (id in ids) runCatching { api.restore(id) }
-                                    refresh()
-                                }
-                            }
-                        }
-                    }
-                    }
-                if (stacked) {
-                    androidx.compose.foundation.layout.Column(
-                        Modifier.fillMaxWidth().padding(horizontal = tokens.space3.dp, vertical = tokens.space2.dp),
-                        verticalArrangement = Arrangement.spacedBy(tokens.space2.dp),
-                    ) {
-                        KfLabel(pluralStringResource(R.plurals.selected_count, selected.size, selected.size))
-                        androidx.compose.foundation.layout.FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(tokens.space2.dp),
-                            verticalArrangement = Arrangement.spacedBy(tokens.space2.dp),
-                        ) { actions() }
-                    }
-                } else {
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = tokens.space3.dp, vertical = tokens.space2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(tokens.space2.dp),
-                    ) {
-                        KfLabel(pluralStringResource(R.plurals.selected_count, selected.size, selected.size))
-                        Spacer(Modifier.weight(1f))
-                        actions()
-                    }
-                }
-            }
-        }
-
-        }
-        }
 
         item(key = "notice") {
         // The server reports what the folder holds and the app shows what it is
@@ -1046,6 +1052,7 @@ fun FilesScreen(
         )
         }
         }
+    }
     }
 
     if (newFolderOpen) {
