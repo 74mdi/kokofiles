@@ -150,7 +150,13 @@ component Rail inherits Rectangle {
             vertical-stretch: 1;
             alignment: end;
             spacing: 12px;
-            Rectangle { height: 1px; background: Theme.line; }
+            // The rule is the top of the foot block, so it is only drawn when the foot
+            // block has something in it. The compact rail hides the storage figures and
+            // the version, and an unconditional rule then sat above nothing - a line
+            // promising something under it, which is the same mistake as an empty state
+            // that was drawn before the server answered. The trove bar is the one thing
+            // that still draws here narrow, so the rule follows it.
+            if (!Theme.compact-rail || Theme.trove) : Rectangle { height: 1px; background: Theme.line; }
             // The figures are the rail's, but changing anything about them is Settings'
             // job: the whole block is the way in, which is what someone reaching for a
             // number they can see expects. It used to be a dead label.
