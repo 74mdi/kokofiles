@@ -1097,7 +1097,12 @@ component FilesPage inherits Rectangle {
                     wrap: word-wrap;
                 }
                 Text {
-                    text: "If the connection drops, drop the same file here again. It continues from the last chunk the server kept.";
+                    // What to do about a drop, and nothing about what the server will do:
+                    // whether the chunks survive is the server's answer to give, and an
+                    // older server keeps none of them. The row of a transfer that does
+                    // resume says how many chunks the server already had, which is the
+                    // place that claim can be made.
+                    text: "If the connection drops, drop the same file here again.";
                     font-family: Theme.font-ui;
                     font-size: 12px;
                     color: Theme.muted;
