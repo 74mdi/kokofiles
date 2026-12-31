@@ -233,6 +233,53 @@ for off in offsets[1:]:
 out += (f"trailer\n<< /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n").encode("latin-1")
 sys.stdout.buffer.write(bytes(out))
 PYLONG
+# A document big enough that opening it is a wait a person can see: 30 pages of 24,000 blocks
+# is about 26 MB, so the copy into the cache takes long enough that "Opening big-doc.pdf" is on
+# screen for a second rather than for a frame. The 300-page fixture answers the paging and memory
+# questions; this one answers the wait. Without it the sentence was a race the harness lost three
+# runs in a row (52969240519, 52980414331: the page was already drawn at the first dump).
+python3 - > /tmp/big-doc.pdf <<'PYBIG'
+import sys
+
+objs = []
+def add(body):
+    objs.append(body if isinstance(body, bytes) else body.encode("latin-1"))
+    return len(objs)
+
+catalog = add("")
+page_tree = add("")
+kids = []
+for n in range(30):
+    rows = []
+    for i in range(24000):
+        r = ((n * 37 + i * 61) % 200 + 40) / 255
+        g = ((n * 91 + i * 29) % 200 + 40) / 255
+        b = ((n * 53 + i * 17) % 200 + 40) / 255
+        x = 10 + (i % 40) * 12
+        y = 10 + ((i // 40) % 30) * 20
+        rows.append(f"{round(r, 3)} {round(g, 3)} {round(b, 3)} rg {x} {y} 10 18 re f")
+    body = "\n".join(rows)
+    content = add(f"<< /Length {len(body)} >>\nstream\n{body}\nendstream")
+    kids.append(add(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 520 620] "
+                    f"/Contents {content} 0 R >>"))
+objs[catalog - 1] = b"<< /Type /Catalog /Pages 2 0 R >>"
+objs[page_tree - 1] = ("<< /Type /Pages /Kids [" +
+                       " ".join(f"{k} 0 R" for k in kids) +
+                       f"] /Count {len(kids)} >>").encode("latin-1")
+out = bytearray(b"%PDF-1.4\n")
+offsets = [0]
+for i, body in enumerate(objs, start=1):
+    offsets.append(len(out))
+    out += f"{i} 0 obj\n".encode("latin-1") + body + b"\nendobj\n"
+xref = len(out)
+out += f"xref\n0 {len(objs) + 1}\n".encode("latin-1")
+out += b"0000000000 65535 f \n"
+for off in offsets[1:]:
+    out += f"{off:010d} 00000 n \n".encode("latin-1")
+out += (f"trailer\n<< /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n").encode("latin-1")
+sys.stdout.buffer.write(bytes(out))
+PYBIG
+ls -l /tmp/big-doc.pdf | sed 's/^/    /'
 # A real image format that is cut short: the bytes say PNG, the decoder refuses it, and that
 # is the one sentence of the viewer's three that no fixture had ever produced.
 head -c 120 /tmp/photo-of-the-roof.jpg > /tmp/truncated-photo.png
@@ -247,6 +294,7 @@ done
 curl -s -b "$COOKIE" -X POST --data-binary "@/tmp/real-doc.pdf" "http://127.0.0.1:8787/api/files/raw?path=/&name=real-doc.pdf" >/dev/null
 curl -s -b "$COOKIE" -X POST --data-binary "@/tmp/truncated-photo.png" "http://127.0.0.1:8787/api/files/raw?path=/&name=truncated-photo.png" >/dev/null
 curl -s -b "$COOKIE" -X POST --data-binary "@/tmp/long-doc.pdf" "http://127.0.0.1:8787/api/files/raw?path=/&name=long-doc.pdf" >/dev/null
+curl -s -b "$COOKIE" -X POST --data-binary "@/tmp/big-doc.pdf" "http://127.0.0.1:8787/api/files/raw?path=/&name=big-doc.pdf" >/dev/null
 # one share, so the Shares screen has a row to show instead of only an empty state
 FILE_ID=$(curl -s -b "$COOKIE" "http://127.0.0.1:8787/api/files?path=/" \
   | python3 -c "import json,sys; d=json.load(sys.stdin); print(next((f['id'] for f in d.get('files', []) if f['name']=='budget-2026.csv'), ''))")
@@ -1107,20 +1155,45 @@ drop_unverified() {
   CAPTURES_UNVERIFIED="$kept"
 }
 
+# Keep the frame for words the dump has already found: the same rectangle check the 200% sweep
+# runs, on the dump this capture already took. Returns non-zero when the dump did not come from
+# the app, which is the one thing this harness exists to stop (a picture of the launcher under a
+# screen's name).
+keep_frame() {
+  local name=$1 want=$2
+  if ! bash scripts/android-dump-is-app.sh "$OUT/ui-wait.xml" "$PKG"; then
+    adb exec-out screencap -p > "$OUT/$name-unverified.png"
+    CAPTURES_UNVERIFIED="${CAPTURES_UNVERIFIED}${CAPTURES_UNVERIFIED:+, }$name"
+    echo "UNVERIFIED $name: the screen showed [$want] but the dump came from $(bash scripts/android-dump-is-app.sh --names "$OUT/ui-wait.xml" | head -3 | tr '\n' ' '), kept as $name-unverified.png"
+    return 1
+  fi
+  sleep 1
+  adb exec-out screencap -p > "$OUT/$name.png"
+  CAPTURES_OK=$((CAPTURES_OK + 1))
+  drop_unverified "$name"
+  echo "captured $name, screen showed [$want]"
+  rect_check "$name" "" "$want" || true
+  return 0
+}
+
 capture() {
   local name=$1 want=$2
+  # The words first, the focus check after. A state can exist for half a second - the viewer's
+  # "Opening long-doc.pdf" while it copies the file is exactly that - and the old order spent
+  # that half second on clear_anr and six dumpsys window attempts before the first poll, so the
+  # one sentence the batch added to photograph was gone before anything looked for it. The dump
+  # that found the words is itself the evidence that the app was in front, and keep_frame checks
+  # exactly that before it keeps the picture.
+  if wait_text "$want" 15; then
+    keep_frame "$name" "$want" && return 0
+    return 1
+  fi
+  # The words were not there. Now ask why: an ANR dialog over the app, or the app gone from the
+  # foreground. Both are worth fixing before looking once more.
   clear_anr || true
   if ! focused_is_app; then
-    # The app lost the foreground: bring it back rather than photograph whatever
-    # replaced it. A cold start is cheap next to a screenshot that lies.
-    # The focus line it read, in the message. A verdict this consequential ("the app left")
-    # has to carry the evidence that produced it: on 2026-12-31 a stale launcher record said
-    # this 58 times in a row and the log never showed the line, so the fault looked like the app.
+    # The app lost the foreground: bring it back rather than photograph whatever replaced it.
     echo "$name: the app is not in front ($LAST_FOCUS), bringing it back"
-    # Why it left is the interesting part, and the crash buffer is the only place that says.
-    # Run 52441205867 lost the app between tapping Open on an image and the capture, the
-    # relaunch restored the viewer, and the viewer said the image could not be drawn - with
-    # nothing in the log to say whether the app crashed or the fetch raced the restart.
     adb logcat -b crash -d > "$OUT/crash-$name.txt" 2>/dev/null || true
     if [ -s "$OUT/crash-$name.txt" ]; then
       echo "$name: the crash buffer says why the app left:"
@@ -1131,40 +1204,20 @@ capture() {
     adb shell am start -W -n "$PKG/com.kokofiles.app.MainActivity" >/dev/null 2>&1 || true
     sleep 3
     clear_anr || true
-  fi
-  if wait_text "$want" 15; then
-    # The words were there, but the app can lose the foreground between the dump that
-    # found them and the frame that keeps them, and a picture of the launcher under a
-    # screen's name is the one thing this harness exists to stop. This is also the check
-    # that a run full of "not in front" cannot report as verified captures.
-    if ! bash scripts/android-dump-is-app.sh "$OUT/ui-wait.xml" "$PKG"; then
-      adb exec-out screencap -p > "$OUT/$name-unverified.png"
-      CAPTURES_UNVERIFIED="${CAPTURES_UNVERIFIED}${CAPTURES_UNVERIFIED:+, }$name"
-      echo "UNVERIFIED $name: the screen showed [$want] but the dump came from $(bash scripts/android-dump-is-app.sh --names "$OUT/ui-wait.xml" | head -3 | tr '\n' ' '), kept as $name-unverified.png"
+    if wait_text "$want" 10; then
+      keep_frame "$name" "$want" && return 0
       return 1
     fi
-    sleep 1
-    adb exec-out screencap -p > "$OUT/$name.png"
-    CAPTURES_OK=$((CAPTURES_OK + 1))
-    drop_unverified "$name"
-    echo "captured $name, screen showed [$want]"
-    # The same rectangle check the 200% sweep runs, on the dump this capture already
-    # took: until now a clipped word at the ordinary text scale was photographed and
-    # never checked, so only the large-text pass could fail the build.
-    rect_check "$name" "" "$want" || true
-  else
-    adb exec-out screencap -p > "$OUT/$name-unverified.png"
-    # Kept, and counted: a run of unverified shots is a run with no evidence, and it used
-    # to end green with a folder full of "-unverified" files that looked like evidence.
-    CAPTURES_UNVERIFIED="${CAPTURES_UNVERIFIED}${CAPTURES_UNVERIFIED:+, }$name"
-    echo "UNVERIFIED $name: [$want] was not on screen, kept as $name-unverified.png"
-    # It has to say so in its exit status too. Without this the function returned the status of
-    # the echo above, so every `if capture ...; then` in the harness took the success branch on a
-    # frame it had just marked unverified - which is how two runs skipped the PDF failure branch
-    # entirely and never printed a reason for a page that had visibly failed to draw.
-    return 1
   fi
-  return 0
+  # Nothing found. Keep the frame, keep the dump that says what was on screen instead, and fail:
+  # a run of unverified shots is a run with no evidence, and it used to end green with a folder
+  # full of "-unverified" files that looked like evidence.
+  cp "$OUT/ui-wait.xml" "$OUT/ui-$name-unverified.xml" 2>/dev/null || true
+  adb exec-out screencap -p > "$OUT/$name-unverified.png"
+  CAPTURES_UNVERIFIED="${CAPTURES_UNVERIFIED}${CAPTURES_UNVERIFIED:+, }$name"
+  echo "UNVERIFIED $name: [$want] was not on screen, kept as $name-unverified.png"
+  echo "UNVERIFIED $name: the screen showed $(sed -n 's/.*text="\([^"]*\)".*/\1/p' "$OUT/ui-wait.xml" 2>/dev/null | head -6 | tr '\n' ' ')"
+  return 1
 }
 
 # The empty state needs a server with nothing on it, so it is captured before
@@ -1795,34 +1848,53 @@ shoot_tabs() {
         # The sentence is proved twice over: the capture only happens on a dump that carries it,
         # and the dump is grepped here as well.
         if list_at_root; then
-          if open_file_sheet "long-doc.pdf"; then
+          # The wait first, on a document whose copy takes about a second: big-doc.pdf is 27 MB.
+          # The 300-page fixture answers paging and memory below; a 6.8 MB file opens too fast for
+          # its own "Opening ..." sentence to be photographed, which is a race, not a defect, and
+          # three runs lost it (52969240519, 52980414331 - the page was already drawn at the first
+          # dump). The sentence is a claim about a slow open, so the fixture is a slow open.
+          if open_file_sheet "big-doc.pdf"; then
             sleep 2
             if tap_label "Open"; then
-              if capture "file-pdf-opening" "Opening long-doc.pdf"; then
-                if grep -qF "Opening long-doc.pdf" "$OUT/ui-wait-found.xml"; then
+              if capture "file-pdf-opening" "Opening big-doc.pdf"; then
+                if grep -qF "Opening big-doc.pdf" "$OUT/ui-wait-found.xml"; then
                   echo "PDF WAIT SENTENCE OK: the screen named the file it was opening while it worked"
                 else
-                  echo "PDF WAIT SENTENCE FAILED: the frame was taken on [Opening long-doc.pdf] but the dump that found it does not carry the line"
+                  echo "PDF WAIT SENTENCE FAILED: the frame was taken on [Opening big-doc.pdf] but the dump that found it does not carry the line"
                   STATUS=1
                 fi
               else
                 pdf_failure_reason
                 adb exec-out screencap -p > "$OUT/file-pdf-opening-failure.png" || true
               fi
-              capture "file-pdf-long" "Page 1 of 300"
-              frame_check "file-pdf-long drawn" variety-frac "$OUT/file-pdf-long.png" 0.10 0.12 0.90 0.60 25 || true
-              # The viewer is open on page 1 of a 300-page document: this is the only place in
-              # the run where the memory claim can be measured, so it is measured here.
-              pdf_memory_proof
-              back_to_list || sweep_miss "coming back from the long PDF left the app"
+              back_to_list || sweep_miss "coming back from the opening capture left the app"
             else
-              sweep_miss "the long PDF's sheet offered no Open"
+              sweep_miss "big-doc.pdf's sheet offered no Open"
             fi
           else
-            sweep_miss "could not open the long PDF's sheet: ${SHEET_WHY}"
+            sweep_miss "could not open big-doc.pdf's sheet: ${SHEET_WHY}"
+          fi
+          if list_at_root; then
+            if open_file_sheet "long-doc.pdf"; then
+              sleep 2
+              if tap_label "Open"; then
+                capture "file-pdf-long" "Page 1 of 300"
+                frame_check "file-pdf-long drawn" variety-frac "$OUT/file-pdf-long.png" 0.10 0.12 0.90 0.60 25 || true
+                # The viewer is open on page 1 of a 300-page document: this is the only place in
+                # the run where the memory claim can be measured, so it is measured here.
+                pdf_memory_proof
+                back_to_list || sweep_miss "coming back from the long PDF left the app"
+              else
+                sweep_miss "the long PDF's sheet offered no Open"
+              fi
+            else
+              sweep_miss "could not open the long PDF's sheet: ${SHEET_WHY}"
+            fi
+          else
+            sweep_miss "${LIST_WHY:-could not get back to the Files list for long-doc.pdf}"
           fi
         else
-          sweep_miss "${LIST_WHY:-could not get back to the Files list for long-doc.pdf}"
+          sweep_miss "${LIST_WHY:-could not get back to the Files list for big-doc.pdf}"
         fi
         # The third sentence: a real image format, cut short.
         if list_at_root; then
