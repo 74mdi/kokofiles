@@ -3643,13 +3643,12 @@ fun FilePreview(file: FileDto, api: Api, prefs: Prefs, onDismiss: () -> Unit) {
     // effect is keyed on the document, not on the file id. Keyed on the id it captured the value
     // the state had at first composition, which was Loading, so nothing was ever closed: the
     // renderer and the temp file would have leaked on every retry and every file.
+    // Rule, both directions: an effect captures the value it will dispose and drops that value,
+    // never the state. Reading the state at dispose time closes whatever is on screen by then -
+    // here the document the render had just been handed, so every open killed its own first page
+    // with "Already closed". The mirror mistake is the same bug: capturing too little closes
+    // nothing and leaks. The capture below is what makes the effect own exactly one document.
     DisposableEffect(pdf) {
-        // The document this effect was registered for, read now and not at dispose time. `pdf` is
-        // a delegated state property, so reading it inside onDispose gives the value it has by
-        // then - which on the Loading-to-Open transition is the NEW document, the one about to be
-        // drawn. That is what closed every document before its own render started: "Already
-        // closed" from PdfRenderer.openPage, photographed for five runs as "page 1 of 2 could not
-        // be drawn".
         val held = pdf
         onDispose {
             // Same rule as the reload: never close under a live render, and never leak either -
