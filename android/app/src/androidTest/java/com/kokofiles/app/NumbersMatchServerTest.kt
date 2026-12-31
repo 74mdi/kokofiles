@@ -160,7 +160,12 @@ class NumbersMatchServerTest {
         upload(api, "000-numbers-small.bin", 2_048)
 
         composeScreen { FilesScreen(api, prefs, onPickUpload = {}, uploadLabel = "Upload") }
-        awaitText("000-numbers-big.bin", "the uploaded file")
+        // Wait for the list to arrive, then scroll to the row rather than assume it is in the
+        // first window: the screen caps what it composes and says so ("Showing the first 2008 of
+        // 2220 items"), and this test failed twice on that cap while the app was right. The
+        // claim is unchanged - the row shows the server's size.
+        awaitText("Showing the first", "the Files list")
+        scrollToRow("000-numbers-big.bin")
         assertTrue("1.5 MB was not on the Files screen; it showed: ${screenTexts()}", shows("1.5 MB"))
         scrollToRow("000-numbers-small.bin")
         assertTrue("2.0 KB was not on the Files screen; it showed: ${screenTexts()}", shows("2.0 KB"))
