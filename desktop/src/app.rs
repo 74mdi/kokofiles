@@ -363,6 +363,18 @@ fn skipped_ids(
     skipped_from(sent, answer.count, None, Some(&absent))
 }
 
+/// The row the older-server fallback asks about first: a file the batch did not touch.
+///
+/// It has to be a file. The probe asks `/api/files/:id`, and a folder id is not a file
+/// there - every server answers 404 for one - so a folder picked as the control would
+/// read as absent and silence the name on a listing that has a folder in it, which is
+/// most of them. Folders sort first, so the first untouched row is usually a folder.
+fn control_row<'a>(rows: impl Iterator<Item = (&'a str, bool)>, sel: &[String]) -> Option<String> {
+    rows.filter(|(id, is_folder)| !*is_folder && !sel.iter().any(|sent| sent == id))
+        .map(|(id, _)| id.to_string())
+        .next()
+}
+
 /// The names of the rows behind a set of ids, in the order the ids were sent. A row that is
 /// not in the list has no name to give and is left out rather than guessed at.
 fn names_of(rows: &[FileItem], ids: &[String]) -> Vec<String> {
@@ -12078,11 +12090,13 @@ fn finish_move(ui: &AppWindow, ctx: &Arc<Ctx>, dest: String) {
             let answer = api.batch(&sel, "move", Some(&dest))?;
             // Which rows did not arrive where they were sent: the server names them when
             // it can, and when it cannot the destination is read back.
-            // A row the move did not touch, as the control for the per-id checks.
-            let control = rows
-                .iter()
-                .find(|row| !sel.iter().any(|id| id == row.id.as_str()))
-                .map(|row| row.id.to_string());
+            // A row the move did not touch, as the control for the per-id checks. It is
+            // taken from the files in the listing: the check asks the file route, and a
+            // folder answers 404 there on every server.
+            let control = control_row(
+                rows.iter().map(|row| (row.id.as_str(), row.is_folder)),
+                &sel,
+            );
             let skipped = skipped_ids(&api, &answer, &sel, Landed::Folder, control.as_deref());
             let (phrase, detail) =
                 batch_phrase(sel.len(), answer.count, &names_of(&rows, &skipped));
@@ -14376,10 +14390,29 @@ mod upload_tests {
 
 #[cfg(test)]
 mod batch_tests {
-    use super::{batch_phrase, skipped_from};
+    use super::{batch_phrase, control_row, skipped_from};
 
     fn ids(list: &[&str]) -> Vec<String> {
         list.iter().map(|id| id.to_string()).collect()
+    }
+
+    #[test]
+    fn the_control_row_is_a_file_the_batch_did_not_touch() {
+        // A listing as the client builds it: folders first, then files.
+        let rows = [("01ARCH", true), ("01A", false), ("01B", false)];
+        // The first untouched row is a folder, and a folder answers 404 on the file route,
+        // so the control has to come from further down the listing.
+        assert_eq!(
+            control_row(rows.iter().copied(), &ids(&["01A"])),
+            Some("01B".to_string())
+        );
+        // Nothing but folders untouched: no control to offer rather than a folder one.
+        assert_eq!(
+            control_row(rows.iter().copied(), &ids(&["01A", "01B"])),
+            None
+        );
+        // A listing of folders alone has no file to ask about.
+        assert_eq!(control_row([("01ARCH", true)].iter().copied(), &[]), None);
     }
 
     #[test]
