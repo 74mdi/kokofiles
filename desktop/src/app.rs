@@ -984,10 +984,20 @@ fn apply_listing(ui: &AppWindow, ctx: &Arc<Ctx>, listing: &Listing) {
     // cleared, so a row the person had already dealt with was still ticked and the next
     // Trash would have taken it. Dropping it here, where every listing arrives, is what
     // makes the ticks, the count, the sheets and the action the same set of rows.
-    ctx.sel.lock().expect("state").retain(|id| {
-        listing.files.iter().any(|file| file.id == *id)
-            || listing.folders.iter().any(|folder| folder.id == *id)
-    });
+    //
+    // Only a complete listing may drop a tick, though. A capped one is a page of the
+    // folder - 2008 files in one folder arrive as 2000 - and pruning to the page took the
+    // tick off a row that was still there the moment the sort flipped it out of the page:
+    // the selection bar disappeared and the row came back unticked, so a selection the
+    // person made was thrown away by turning the list around.
+    let shown = (listing.files.len() + listing.folders.len()) as i64;
+    let total = listing.total_files.max(0) + listing.total_folders.max(0);
+    if total <= shown {
+        ctx.sel.lock().expect("state").retain(|id| {
+            listing.files.iter().any(|file| file.id == *id)
+                || listing.folders.iter().any(|folder| folder.id == *id)
+        });
+    }
 
     state.set_path(listing.path.clone().into());
     state.set_title(
@@ -1009,8 +1019,6 @@ fn apply_listing(ui: &AppWindow, ctx: &Arc<Ctx>, listing: &Listing) {
         .collect();
     state.set_crumbs(ModelRc::new(VecModel::from(crumbs)));
 
-    let shown = (listing.files.len() + listing.folders.len()) as i64;
-    let total = listing.total_files.max(0) + listing.total_folders.max(0);
     state.set_cap_notice(if total > shown {
         format!(
             "Showing the first {} of {} items. Move some into folders to see the rest.",
