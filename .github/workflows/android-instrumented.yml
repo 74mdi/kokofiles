@@ -31,7 +31,15 @@ jobs:
     # runs of the 5 MB log case in a row were cancelled at 45 minutes without ever
     # reporting a verdict - which is the worst of both: no green, and no sentence saying
     # what was wrong. The gate has to be able to finish on a broken app.
-    timeout-minutes: 65
+    #
+    # 90, because 65 was reached: run 52969240519 finished at 64 minutes 36 seconds of its
+    # 65, 24 seconds from being cancelled - and a cancelled job prints no verdict, which is
+    # the one outcome this limit must never produce. What made that run slow was a harness
+    # fault (a stale focus record, fixed in the same commit) that relaunched the app before
+    # 58 captures; the emulator step is the long pole either way, and the headroom is for the
+    # run that is slow for a reason nobody has found yet. GitHub counts this against the job's
+    # own execution, so a busy pool queueing the job does not spend it.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
 

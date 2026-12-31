@@ -907,8 +907,17 @@ focused_is_app() {
   # scripts/android-focus-parse-test.sh proves the reader says both yes and no.
   for i in 1 2 3 4 5 6; do
     dump=$(adb shell dumpsys window 2>/dev/null | bash scripts/android-focus-lines.sh)
-    line=$(printf '%s\n' "$dump" | grep -m1 "mCurrentFocus")
-    app=$(printf '%s\n' "$dump" | grep -m1 "mFocusedApp")
+    # The LAST pair, not the first. A dump can carry more than one focus record even after the
+    # ANR history is dropped, and the first one is the older: run 52969240519 read a launcher
+    # record that way, called 58 live app screens "not in front", and relaunched the app under
+    # each of them. The last pair is the one the dump finished with, and the log line below
+    # prints it, so a disagreement is visible rather than silent.
+    line=$(printf '%s\n' "$dump" | grep "mCurrentFocus" | tail -1)
+    app=$(printf '%s\n' "$dump" | grep "mFocusedApp" | tail -1)
+    pairs=$(printf '%s\n' "$dump" | grep -c "mCurrentFocus")
+    if [ "${pairs:-0}" -gt 1 ]; then
+      echo "focus: the live section named $pairs windows, last one decides: $(printf '%s' "$line" | sed 's/^ *//')"
+    fi
     LAST_FOCUS="${line:-no mCurrentFocus line}/${app:-no mFocusedApp line}"
     case "$LAST_FOCUS" in
       *"$PKG"*) return 0 ;;
@@ -1046,7 +1055,10 @@ capture() {
   if ! focused_is_app; then
     # The app lost the foreground: bring it back rather than photograph whatever
     # replaced it. A cold start is cheap next to a screenshot that lies.
-    echo "$name: the app is not in front, bringing it back"
+    # The focus line it read, in the message. A verdict this consequential ("the app left")
+    # has to carry the evidence that produced it: on 2026-12-31 a stale launcher record said
+    # this 58 times in a row and the log never showed the line, so the fault looked like the app.
+    echo "$name: the app is not in front ($LAST_FOCUS), bringing it back"
     # Why it left is the interesting part, and the crash buffer is the only place that says.
     # Run 52441205867 lost the app between tapping Open on an image and the capture, the
     # relaunch restored the viewer, and the viewer said the image could not be drawn - with
