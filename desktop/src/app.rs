@@ -11690,8 +11690,11 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
         crate::SheetKind::Preview => Box::new(move || {
             let name = preview_name.clone();
             let bytes = api.download(&target)?;
+            // The sentence comes from the path that was written, not from the name that was
+            // asked for: a second download of the same preview is saved as "name (2).ext",
+            // and a sentence built from the request would name the file it did not write.
             match write_download(&name, &bytes) {
-                Ok(_path) => Ok(format!("Saved to Downloads: {name}")),
+                Ok(path) => Ok(saved_in_downloads(&path)),
                 Err(why) => Ok(why),
             }
         }),
@@ -14133,7 +14136,9 @@ mod layout_tests {
 
 #[cfg(test)]
 mod download_tests {
-    use super::{free_path, open_target_dir, safe_file_name, write_download_to};
+    use super::{
+        free_path, open_target_dir, safe_file_name, saved_in_downloads, write_download_to,
+    };
 
     #[test]
     fn a_name_from_the_server_cannot_climb_out_of_the_downloads_folder() {
@@ -14183,6 +14188,23 @@ mod download_tests {
         assert_eq!(second.file_name().unwrap(), "kfiles-backup (2).zip");
         assert_eq!(std::fs::read(&first).expect("read first"), b"one");
         assert_eq!(std::fs::read(&second).expect("read second"), b"two");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_sentence_names_the_file_that_was_written() {
+        // The preview sheet's Download used to build its sentence from the name it asked
+        // for, so a second download of the same preview said "Saved to Downloads: big9.bin"
+        // while the disk held "big9 (2).bin". The sentence is built from the path now.
+        let dir = std::env::temp_dir().join(format!("kfiles-saved-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let first = write_download_to(&dir, "big9.bin", b"one").expect("first");
+        assert_eq!(saved_in_downloads(&first), "Saved to Downloads: big9.bin");
+        let second = write_download_to(&dir, "big9.bin", b"two").expect("second");
+        assert_eq!(
+            saved_in_downloads(&second),
+            "Saved to Downloads: big9 (2).bin"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
