@@ -3269,6 +3269,10 @@ private const val PREVIEW_BYTES = 256 * 1024
 private const val PREVIEW_LINES = 2000
 // How long the "Opening <file>…" line stays even when the file arrives instantly.
 private const val PDF_OPENING_MS = 1200L
+// How long a page may take to draw before the screen stops saying it is drawing. A page of a
+// normal document draws in well under a second on this emulator; ten is the point where waiting
+// longer tells a person nothing except that the app is stuck.
+private const val PDF_DRAW_STALL_MS = 10_000L
 
 /** What the app can show rather than describe. */
 private fun isImage(file: FileDto): Boolean = file.mime.startsWith("image/")
@@ -3501,14 +3505,43 @@ fun FilePreview(file: FileDto, api: Api, prefs: Prefs, onDismiss: () -> Unit) {
         // 52897449972 photographed exactly that. A failure now says so on the screen, offers the
         // same Try again the other failures do, and puts the reason in logcat where the evidence
         // run can read it.
-        pageBitmap = withContext(Dispatchers.IO) {
-            try {
+        // "Drawing page 1 of 2…" is a claim that work is happening, so it may not stay on the
+        // screen for ever when the work stops happening: a render that neither finishes nor
+        // throws leaves a person waiting with no reason, which is the same fault as a spinner
+        // with no words. The drawing runs in its own coroutine and this one waits a bounded
+        // time for it; the deadline wins, the screen says it is stuck, and the render that is
+        // still running is not waited for.
+        var settled = false
+        val drawing = launch(Dispatchers.IO) {
+            val result = try {
                 open.doc.render(wanted, renderWidth)
             } catch (e: Throwable) {
                 android.util.Log.e("KFilesPdf", "could not draw page ${wanted + 1} of ${open.doc.pageCount}", e)
-                pdf = PdfPreview.NotDrawn(R.string.files_preview_pdf_page_failed, arrayOf(wanted + 1, open.doc.pageCount))
                 null
             }
+            withContext(Dispatchers.Main) {
+                if (!settled) {
+                    settled = true
+                    if (result == null) {
+                        pdf = PdfPreview.NotDrawn(
+                            R.string.files_preview_pdf_page_failed,
+                            arrayOf(wanted + 1, open.doc.pageCount),
+                        )
+                    } else {
+                        pageBitmap = result
+                    }
+                }
+            }
+        }
+        delay(PDF_DRAW_STALL_MS)
+        if (!settled) {
+            settled = true
+            android.util.Log.e("KFilesPdf", "page ${wanted + 1} of ${open.doc.pageCount} did not draw within ${PDF_DRAW_STALL_MS} ms")
+            pdf = PdfPreview.NotDrawn(
+                R.string.files_preview_pdf_stuck,
+                arrayOf(wanted + 1, open.doc.pageCount),
+            )
+            drawing.cancel()
         }
     }
 

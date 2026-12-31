@@ -410,6 +410,7 @@
     <string name="files_preview_retry">Try again</string>
     <string name="files_preview_pdf_failed">%1$s arrived, but this app could not open it as a PDF.</string>
     <string name="files_preview_pdf_page_failed">Page %1$d of %2$d could not be drawn. The document opened, so this is the app drawing it, not the file.</string>
+    <string name="files_preview_pdf_stuck">Page %1$d of %2$d is taking too long to draw. The file opened, so the app is stuck drawing it.</string>
     <string name="files_preview_page">Page %1$d of %2$d</string>
     <!-- A PDF is the one thing the viewer takes real time over: the file has to arrive before
          the renderer can open it, and then the page has to be drawn. "Loading the file…" named
