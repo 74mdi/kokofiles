@@ -82,6 +82,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -94,11 +97,15 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.unit.dp
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.pdf.PdfRenderer
+import android.os.ParcelFileDescriptor
+import java.io.File
 import androidx.compose.foundation.Image
 import coil.request.ImageRequest
 import coil.compose.AsyncImage
 import androidx.compose.ui.graphics.asImageBitmap
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.draw.clip
@@ -481,6 +488,105 @@ fun FilesScreen(
     // compose all thousand rows at once, which cost 297 MB and 550ms frames on the
     // emulator. The heading, the toolbar and the rest are items here, so the rows are
     // the only things recycled.
+    // The bar is pinned above the list, not inside it. It used to be a sticky header in the
+    // list, and a sticky header turned out not to be a guarantee: with a row checked and the
+    // list scrolled, run 52990849131's dump carried checked="true" on budget-2026.csv and no
+    // "SELECTED" anywhere in the tree, and its frame showed the checked row with no bar above
+    // it. The bar is the only way to act on a selection, so it sits outside the scrolling area
+    // where nothing can scroll it away, and it draws nothing when nothing is selected, so the
+    // screen looks as it did before until a row is checked.
+    Column(Modifier.fillMaxSize()) {
+        androidx.compose.animation.AnimatedVisibility(
+            visible = selected.isNotEmpty(),
+            enter = if (motion) {
+                androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(KfMotion.StaggerMs)) +
+                    androidx.compose.animation.slideInVertically(
+                        animationSpec = androidx.compose.animation.core.tween(KfMotion.StaggerMs),
+                    ) { -it / 3 }
+            } else {
+                androidx.compose.animation.EnterTransition.None
+            },
+            exit = if (motion) androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(KfMotion.ExitMs)) else androidx.compose.animation.ExitTransition.None,
+        ) {
+            // Opaque and full width: a pinned bar that let the rows show through the gap
+            // above it and around its card read as a row cut in half (run 52293503724,
+            // selection-scrolled.png - the checked row's second line under the bar). The
+            // band hides what scrolls behind it, the way the top of a list does.
+            Column(Modifier.fillMaxWidth().background(tokens.bg)) {
+                Spacer(Modifier.height(tokens.space3.dp))
+                // The label for the undo is read here, where a composable can be read;
+                // the button's own lambda is not composable context.
+                val trashLabel = pluralStringResource(
+                    R.plurals.moved_to_trash,
+                    selected.count { !it.startsWith("folder:") },
+                    selected.count { !it.startsWith("folder:") },
+                )
+                KfCard {
+                // The three actions have fixed widths, so at a large text scale the row
+                // cannot fit them beside the count: at 2.0 the second button was drawn as
+                // "Mo" and the trash button was pushed off the screen entirely. Above 1.4
+                // the count gets its own line and the actions wrap under it; at the
+                // ordinary scale the bar is exactly the row it has always been.
+                val stacked = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.4f
+                val actions: @androidx.compose.runtime.Composable () -> Unit = {
+                    KfBtn(context.getString(R.string.files_share), iconRes = R.drawable.kf_share) {
+                        shareFor = files.firstOrNull { it.id in selected }
+                    }
+                    KfBtn(context.getString(R.string.files_move_to)) { moveOpen = true }
+                    // Icon only, with the full name as its accessibility label. The
+                    // words "Move to trash" did not fit: at 1.0 text scale the button
+                    // drew "Move" and a trash glyph, which is the same action with a
+                    // clipped name, and the two buttons beside it read "Move to…" and
+                    // "Move". The glyph is the one every selection bar uses for this, and
+                    // TalkBack still says "Move to trash".
+                    KfIconBtn(
+                        R.drawable.kf_trash,
+                        context.getString(R.string.files_trash),
+                        tint = tokens.danger,
+                        bordered = true,
+                    ) {
+                        val ids = selected.filter { !it.startsWith("folder:") }
+                        scope.attempt({
+                            notice = context.getString(R.string.files_could_not_trash_selection, it)
+                        }) {
+                            api.batch(ids, "delete")
+                            selected = emptySet()
+                            refresh()
+                            onUndoable(trashLabel) {
+                                scope.launch {
+                                    for (id in ids) runCatching { api.restore(id) }
+                                    refresh()
+                                }
+                            }
+                        }
+                    }
+                    }
+                if (stacked) {
+                    androidx.compose.foundation.layout.Column(
+                        Modifier.fillMaxWidth().padding(horizontal = tokens.space3.dp, vertical = tokens.space2.dp),
+                        verticalArrangement = Arrangement.spacedBy(tokens.space2.dp),
+                    ) {
+                        KfLabel(pluralStringResource(R.plurals.selected_count, selected.size, selected.size))
+                        androidx.compose.foundation.layout.FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(tokens.space2.dp),
+                            verticalArrangement = Arrangement.spacedBy(tokens.space2.dp),
+                        ) { actions() }
+                    }
+                } else {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = tokens.space3.dp, vertical = tokens.space2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(tokens.space2.dp),
+                    ) {
+                        KfLabel(pluralStringResource(R.plurals.selected_count, selected.size, selected.size))
+                        Spacer(Modifier.weight(1f))
+                        actions()
+                    }
+                }
+            }
+        }
+
+        }
     LazyColumn(
         Modifier.fillMaxSize().padding(start = tokens.space5.dp, end = tokens.space5.dp, top = tokens.space6.dp),
         contentPadding = PaddingValues(bottom = 96.dp),
@@ -611,6 +717,13 @@ fun FilesScreen(
                     query, { query = it }, context.getString(R.string.files_search_this_folder),
                     modifier = Modifier.weight(1f), imeAction = ImeAction.Search,
                     onIme = { scope.launch { refresh() } },
+                    // The field's own name in the accessibility tree. Without it the placeholder is
+                    // the only thing that names this field, and on the API 35 image the dump
+                    // carries neither: run 52654417017 found an EditText with no text and no
+                    // description, so a screen reader had nothing to read and the harness had to
+                    // guess at a rectangle. The words are the same as the placeholder, so nothing
+                    // a person sees changes.
+                    description = context.getString(R.string.files_search_this_folder),
                 )
                 KfIconBtn(
                     if (gridView) R.drawable.kf_list else R.drawable.kf_grid,
@@ -692,99 +805,6 @@ fun FilesScreen(
         // person scrolled all the way back (run 52285378807, selection-unverified.png - a
         // checked row with no bar above it). It pins to the top while a selection exists and
         // draws nothing when there is none.
-        stickyHeader(key = "selection") {
-        androidx.compose.animation.AnimatedVisibility(
-            visible = selected.isNotEmpty(),
-            enter = if (motion) {
-                androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(KfMotion.StaggerMs)) +
-                    androidx.compose.animation.slideInVertically(
-                        animationSpec = androidx.compose.animation.core.tween(KfMotion.StaggerMs),
-                    ) { -it / 3 }
-            } else {
-                androidx.compose.animation.EnterTransition.None
-            },
-            exit = if (motion) androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(KfMotion.ExitMs)) else androidx.compose.animation.ExitTransition.None,
-        ) {
-            // Opaque and full width: a pinned bar that let the rows show through the gap
-            // above it and around its card read as a row cut in half (run 52293503724,
-            // selection-scrolled.png - the checked row's second line under the bar). The
-            // band hides what scrolls behind it, the way the top of a list does.
-            Column(Modifier.fillMaxWidth().background(tokens.bg)) {
-                Spacer(Modifier.height(tokens.space3.dp))
-                // The label for the undo is read here, where a composable can be read;
-                // the button's own lambda is not composable context.
-                val trashLabel = pluralStringResource(
-                    R.plurals.moved_to_trash,
-                    selected.count { !it.startsWith("folder:") },
-                    selected.count { !it.startsWith("folder:") },
-                )
-                KfCard {
-                // The three actions have fixed widths, so at a large text scale the row
-                // cannot fit them beside the count: at 2.0 the second button was drawn as
-                // "Mo" and the trash button was pushed off the screen entirely. Above 1.4
-                // the count gets its own line and the actions wrap under it; at the
-                // ordinary scale the bar is exactly the row it has always been.
-                val stacked = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.4f
-                val actions: @androidx.compose.runtime.Composable () -> Unit = {
-                    KfBtn(context.getString(R.string.files_share), iconRes = R.drawable.kf_share) {
-                        shareFor = files.firstOrNull { it.id in selected }
-                    }
-                    KfBtn(context.getString(R.string.files_move_to)) { moveOpen = true }
-                    // Icon only, with the full name as its accessibility label. The
-                    // words "Move to trash" did not fit: at 1.0 text scale the button
-                    // drew "Move" and a trash glyph, which is the same action with a
-                    // clipped name, and the two buttons beside it read "Move to…" and
-                    // "Move". The glyph is the one every selection bar uses for this, and
-                    // TalkBack still says "Move to trash".
-                    KfIconBtn(
-                        R.drawable.kf_trash,
-                        context.getString(R.string.files_trash),
-                        tint = tokens.danger,
-                        bordered = true,
-                    ) {
-                        val ids = selected.filter { !it.startsWith("folder:") }
-                        scope.attempt({
-                            notice = context.getString(R.string.files_could_not_trash_selection, it)
-                        }) {
-                            api.batch(ids, "delete")
-                            selected = emptySet()
-                            refresh()
-                            onUndoable(trashLabel) {
-                                scope.launch {
-                                    for (id in ids) runCatching { api.restore(id) }
-                                    refresh()
-                                }
-                            }
-                        }
-                    }
-                    }
-                if (stacked) {
-                    androidx.compose.foundation.layout.Column(
-                        Modifier.fillMaxWidth().padding(horizontal = tokens.space3.dp, vertical = tokens.space2.dp),
-                        verticalArrangement = Arrangement.spacedBy(tokens.space2.dp),
-                    ) {
-                        KfLabel(pluralStringResource(R.plurals.selected_count, selected.size, selected.size))
-                        androidx.compose.foundation.layout.FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(tokens.space2.dp),
-                            verticalArrangement = Arrangement.spacedBy(tokens.space2.dp),
-                        ) { actions() }
-                    }
-                } else {
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = tokens.space3.dp, vertical = tokens.space2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(tokens.space2.dp),
-                    ) {
-                        KfLabel(pluralStringResource(R.plurals.selected_count, selected.size, selected.size))
-                        Spacer(Modifier.weight(1f))
-                        actions()
-                    }
-                }
-            }
-        }
-
-        }
-        }
 
         item(key = "notice") {
         // The server reports what the folder holds and the app shows what it is
@@ -1032,6 +1052,7 @@ fun FilesScreen(
         )
         }
         }
+    }
     }
 
     if (newFolderOpen) {
@@ -3253,6 +3274,12 @@ private fun KfGridCard(
  */
 private const val PREVIEW_BYTES = 256 * 1024
 private const val PREVIEW_LINES = 2000
+// How long the "Opening <file>…" line stays even when the file arrives instantly.
+private const val PDF_OPENING_MS = 1200L
+// How long a page may take to draw before the screen stops saying it is drawing. A page of a
+// normal document draws in well under a second on this emulator; ten is the point where waiting
+// longer tells a person nothing except that the app is stuck.
+private const val PDF_DRAW_STALL_MS = 10_000L
 
 /** What the app can show rather than describe. */
 private fun isImage(file: FileDto): Boolean = file.mime.startsWith("image/")
@@ -3264,7 +3291,27 @@ private fun isText(file: FileDto): Boolean {
         .any { name.endsWith(it) }
 }
 
-private fun previewable(file: FileDto): Boolean = isImage(file) || isText(file)
+/** A PDF: the app draws its pages itself rather than handing it to another app. */
+private fun isPdf(file: FileDto): Boolean =
+    file.mime == "application/pdf" || file.name.lowercase().endsWith(".pdf")
+
+/**
+ * A failure sentence, built so that a bad format string cannot take the process down.
+ *
+ * The PDF page-failed sentence takes a page number and a count, and the shared renderer passes
+ * the file name first: that mismatch reached a phone as a crash at the moment a page failed to
+ * draw, which is the worst possible moment to lose the app. The format is tried, and if it does
+ * not fit the sentence says so plainly instead of dying.
+ */
+private fun failureSentence(context: android.content.Context, res: Int, name: String, args: Array<out Any>): String =
+    try {
+        context.getString(res, name, *args)
+    } catch (e: Throwable) {
+        android.util.Log.e("KFilesPdf", "the failure sentence itself could not be built", e)
+        context.getString(R.string.files_preview_failed_generic, name)
+    }
+
+private fun previewable(file: FileDto): Boolean = isImage(file) || isText(file) || isPdf(file)
 
 /**
  * What the viewer has to show for an image, and why when it cannot.
@@ -3281,6 +3328,31 @@ sealed interface PreviewImage {
     data object Loading : PreviewImage
     class Drawn(val bitmap: Bitmap) : PreviewImage
     class NotDrawn(val sentence: Int, val args: Array<out Any> = emptyArray()) : PreviewImage
+}
+
+/**
+ * Whether a decoded bitmap can put anything on the screen at all.
+ *
+ * Zero-sized bitmaps are empty by definition. A bitmap whose every sampled pixel is fully
+ * transparent draws the same nothing, so a grid of samples decides it - sixty-four reads on a
+ * failure path, which is cheaper than photographing a blank screen and calling it a picture.
+ */
+private fun drawsSomething(bitmap: Bitmap): Boolean {
+    if (bitmap.width < 1 || bitmap.height < 1) return false
+    // A bitmap that cannot be read is not evidence that it draws nothing: the answer then is
+    // the one this guard replaced, and the picture is drawn.
+    return runCatching {
+        val cols = 8
+        val rows = 8
+        for (row in 0 until rows) {
+            val y = (row * (bitmap.height - 1)) / (rows - 1).coerceAtLeast(1)
+            for (col in 0 until cols) {
+                val x = (col * (bitmap.width - 1)) / (cols - 1).coerceAtLeast(1)
+                if (bitmap.getPixel(x, y) ushr 24 != 0) return@runCatching true
+            }
+        }
+        false
+    }.getOrDefault(true)
 }
 
 /** Fetches and decodes one image for the viewer. Never throws: every failure is a state. */
@@ -3302,13 +3374,170 @@ private suspend fun loadPreviewImage(file: FileDto, api: Api): PreviewImage {
             null
         }
     }
-    if (decoded != null) return PreviewImage.Drawn(decoded)
+    // A bitmap is not a picture. A file cut short can decode into a bitmap with no pixels in
+    // it, and the viewer drew it: an empty white page with the file's name above it and no
+    // sentence, which is the one thing the three sentences exist to prevent (run 53019795108,
+    // file-truncated-preview.png - 120 bytes of a JPEG named .png, open, blank, silent).
+    if (decoded != null) {
+        // Two different facts, two different sentences. A decoder that refused is not the same
+        // as a file that decoded perfectly and has nothing visible in it: telling someone their
+        // image could not be decoded when it decoded exactly as it was written is a false
+        // sentence about their file.
+        return if (drawsSomething(decoded)) PreviewImage.Drawn(decoded)
+        else PreviewImage.NotDrawn(R.string.files_preview_nothing_visible)
+    }
     // The bytes are here and the decoder said no. Which sentence is honest depends on
     // what the bytes are, not on what the name says.
     return if (ImageSniff.looksLikeImage(bytes)) {
         PreviewImage.NotDrawn(R.string.files_preview_decode_failed)
     } else {
         PreviewImage.NotDrawn(R.string.files_preview_not_an_image)
+    }
+}
+
+/**
+ * A PDF opened for the viewer, one page at a time.
+ *
+ * The platform's own renderer draws the pages, so nothing is handed to another app and no
+ * service is asked: the file arrives over the same authenticated request as any other, is
+ * written to the cache, and is drawn here. It closes the renderer and deletes the copy when
+ * the viewer goes away, because a viewer that leaves a temp file per PDF behind is a cache
+ * that grows forever.
+ */
+class PdfDoc(
+    private val copy: File,
+    private val renderer: PdfRenderer,
+    // Held, not just passed: PdfRenderer reads through this descriptor for the life of the
+    // document, and a ParcelFileDescriptor that nothing references is closed by its own
+    // finalizer. The run that showed "Drawing page 1 of 2…" for ever is what that looks like
+    // from outside - the document opened, its page count was right, and then drawing failed.
+    private val descriptor: ParcelFileDescriptor,
+) {
+    val pageCount: Int = renderer.pageCount
+
+    // A document can be abandoned while a page is being drawn: Try again replaces the whole
+    // document, and closing it under the platform's native render is the one thing here that
+    // could take the process down. So the close is deferred until the render in flight returns,
+    // and a document with nothing in flight closes at once.
+    private var rendering = 0
+    private var pendingClose = false
+    private var closed = false
+
+    @Synchronized
+    private fun closeWhenIdle() {
+        if (closed) return
+        if (rendering > 0) {
+            pendingClose = true
+            android.util.Log.e("KFilesPdf", "the previous document is closed when its page render returns")
+        } else {
+            android.util.Log.e("KFilesPdf", "the previous document is closed now")
+            close()
+        }
+    }
+
+    /** Drop this document: now if nothing is drawing, otherwise the moment the drawing returns. */
+    fun drop() = closeWhenIdle()
+
+    /**
+     * Hold the document open from the moment a render is scheduled, not from the moment it starts.
+     *
+     * Between setting the state that carries this document and the drawing coroutine actually
+     * entering render(), the counter was still zero - so a composition that went away in that
+     * window dropped the document and the render then failed with "Already closed", which is
+     * exactly what the evidence run photographed as "page 1 of 2 could not be drawn". Pinning
+     * before the launch closes that window.
+     */
+    fun pin() {
+        synchronized(this) { rendering++ }
+    }
+
+    fun unpin() {
+        val closeNow = synchronized(this) {
+            rendering--
+            if (rendering == 0 && pendingClose) {
+                pendingClose = false
+                true
+            } else {
+                false
+            }
+        }
+        if (closeNow) close()
+    }
+
+    fun render(index: Int, targetWidth: Int): Bitmap {
+        val page = renderer.openPage(index)
+        try {
+            val height = (targetWidth.toFloat() * page.height / page.width).toInt().coerceAtLeast(1)
+            val bitmap = Bitmap.createBitmap(targetWidth, height, Bitmap.Config.ARGB_8888)
+            // A PDF page has no background of its own, and a bitmap starts transparent: the
+            // page is drawn onto white, which is what the page is.
+            bitmap.eraseColor(android.graphics.Color.WHITE)
+            page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+            return bitmap
+        } finally {
+            page.close()
+        }
+    }
+
+    @Synchronized
+    fun close() {
+        if (closed) return
+        closed = true
+        runCatching { renderer.close() }
+        runCatching { descriptor.close() }
+        runCatching { copy.delete() }
+    }
+}
+
+/** What the viewer has for a PDF: the open document, or the reason it could not open it. */
+sealed interface PdfPreview {
+    data object Loading : PdfPreview
+    class Open(val doc: PdfDoc) : PdfPreview
+    class NotDrawn(val sentence: Int, val args: Array<out Any> = emptyArray()) : PdfPreview
+}
+
+/**
+ * Fetches a PDF and opens it for drawing. Never throws: a file the platform's renderer will
+ * not open is a sentence on the screen, not a crash, and it is a different sentence from a
+ * file the server did not send.
+ */
+private suspend fun loadPdf(file: FileDto, api: Api, cacheDir: File): PdfPreview {
+    val bytes = try {
+        api.fileBytes(file.id)
+    } catch (e: Api.ApiException) {
+        return PdfPreview.NotDrawn(R.string.files_preview_fetch_failed_status, arrayOf(e.status))
+    } catch (e: Exception) {
+        return PdfPreview.NotDrawn(R.string.files_preview_fetch_failed)
+    }
+    if (bytes.isEmpty()) return PdfPreview.NotDrawn(R.string.files_preview_fetch_failed)
+    return withContext(Dispatchers.IO) {
+        val copy = try {
+            File.createTempFile("preview", ".pdf", cacheDir)
+        } catch (e: Exception) {
+            return@withContext PdfPreview.NotDrawn(R.string.files_preview_pdf_failed)
+        }
+        try {
+            copy.writeBytes(bytes)
+            val pfd = ParcelFileDescriptor.open(copy, ParcelFileDescriptor.MODE_READ_ONLY)
+            val renderer = try {
+                PdfRenderer(pfd)
+            } catch (e: Exception) {
+                runCatching { pfd.close() }
+                copy.delete()
+                return@withContext PdfPreview.NotDrawn(R.string.files_preview_pdf_failed)
+            }
+            if (renderer.pageCount < 1) {
+                // A document with no pages cannot be drawn, and rendering page 0 of it would
+                // throw: the viewer would sit on "Loading the file" for ever.
+                runCatching { renderer.close() }
+                copy.delete()
+                return@withContext PdfPreview.NotDrawn(R.string.files_preview_pdf_failed)
+            }
+            PdfPreview.Open(PdfDoc(copy, renderer, pfd))
+        } catch (e: Exception) {
+            runCatching { copy.delete() }
+            PdfPreview.NotDrawn(R.string.files_preview_pdf_failed)
+        }
     }
 }
 
@@ -3350,11 +3579,124 @@ fun FilePreview(file: FileDto, api: Api, prefs: Prefs, onDismiss: () -> Unit) {
         saved = if (where != null) context.getString(R.string.files_saved, file.name)
         else context.getString(R.string.files_could_not_save, file.name)
     }
+    var pdf by remember(file.id) { mutableStateOf<PdfPreview>(PdfPreview.Loading) }
+    var page by remember(file.id) { mutableStateOf(0) }
+    var pageBitmap by remember(file.id) { mutableStateOf<Bitmap?>(null) }
+    // True while a page is taking longer than it should. The sentence changes; the render is
+    // not cancelled, so a page that does arrive is drawn rather than thrown away.
+    var stalled by remember(file.id) { mutableStateOf(false) }
+    // The page is drawn at the window's own width: a page rendered at a fixed 1080 would be
+    // soft on a wide window and wasteful on a phone.
+    val renderWidth = with(LocalDensity.current) {
+        LocalConfiguration.current.screenWidthDp.dp.roundToPx()
+    }.coerceIn(480, 2000)
 
     LaunchedEffect(file.id, attempt) {
         if (isImage(file)) {
             drawn = PreviewImage.Loading
             drawn = loadPreviewImage(file, api)
+        }
+        if (isPdf(file)) {
+            // Try again replaces the document. The one being replaced is dropped here rather
+            // than left to a leak: drop() closes it now, or as soon as the page render that is
+            // still running returns, and says which of the two happened in the log.
+            (pdf as? PdfPreview.Open)?.doc?.drop()
+            pageBitmap = null
+            stalled = false
+            pdf = PdfPreview.Loading
+            page = 0
+            val started = System.currentTimeMillis()
+            val loaded = loadPdf(file, api, context.cacheDir)
+            // A line that appears for two hundred milliseconds is a flicker, not an explanation:
+            // the sentence saying the file is opening is held long enough to be read, and a run
+            // can photograph the state instead of racing it.
+            val shown = System.currentTimeMillis() - started
+            if (shown < PDF_OPENING_MS) delay(PDF_OPENING_MS - shown)
+            pdf = loaded
+        }
+    }
+
+    LaunchedEffect(pdf, page, renderWidth) {
+        val open = pdf as? PdfPreview.Open ?: return@LaunchedEffect
+        val wanted = page.coerceIn(0, open.doc.pageCount - 1)
+        // A render that throws used to be swallowed by runCatching{}.getOrNull(), which left the
+        // viewer saying "Drawing page 1 of 2…" for ever with no page and nothing in the log: run
+        // 52897449972 photographed exactly that. A failure now says so on the screen, offers the
+        // same Try again the other failures do, and puts the reason in logcat where the evidence
+        // run can read it.
+        // "Drawing page 1 of 2…" is a claim that work is happening, so it may not stay on the
+        // screen for ever when the work stops happening: a render that neither finishes nor
+        // throws leaves a person waiting with no reason, which is the same fault as a spinner
+        // with no words. The drawing runs in its own coroutine and this one waits a bounded
+        // time for it; the deadline wins, the screen says it is stuck, and the render that is
+        // still running is not waited for.
+        var settled = false
+        open.doc.pin()
+        val drawing = launch(Dispatchers.IO) {
+          try {
+            val result = try {
+                open.doc.render(wanted, renderWidth)
+            } catch (e: Throwable) {
+                android.util.Log.e("KFilesPdf", "could not draw page ${wanted + 1} of ${open.doc.pageCount}", e)
+                // The log is not a reliable channel for this: logcat rotates, and two runs
+                // photographed "page 1 of 2 could not be drawn" with no reason in a whole-buffer
+                // capture taken minutes later. The stack goes into the app's own cache as well,
+                // where the evidence run can read it with run-as however long the run takes.
+                runCatching {
+                    java.io.File(context.cacheDir, "pdf-error.txt").writeText(
+                        "page ${wanted + 1} of ${open.doc.pageCount}\n" +
+                            android.util.Log.getStackTraceString(e),
+                    )
+                }
+                null
+            }
+            withContext(Dispatchers.Main) {
+                if (!settled) {
+                    settled = true
+                    if (result == null) {
+                        pdf = PdfPreview.NotDrawn(
+                            R.string.files_preview_pdf_page_failed,
+                            arrayOf(wanted + 1, open.doc.pageCount),
+                        )
+                    } else {
+                        pageBitmap = result
+                        stalled = false
+                    }
+                }
+            }
+          } finally {
+            open.doc.unpin()
+          }
+        }
+        delay(PDF_DRAW_STALL_MS)
+        if (!settled) {
+            // Not cancelled, and the document is not closed: a page that arrives after this
+            // point is drawn, and the sentence goes away with it. Cancelling would have left the
+            // render running with nothing listening, and closing the document under a native
+            // render that is still going is the one thing here that could take the process down.
+            stalled = true
+            android.util.Log.e(
+                "KFilesPdf",
+                "page ${wanted + 1} of ${open.doc.pageCount} has not drawn within ${PDF_DRAW_STALL_MS} ms; still drawing",
+            )
+        }
+    }
+
+    // The renderer and the cache copy belong to the viewer, so they go when it does - and the
+    // effect is keyed on the document, not on the file id. Keyed on the id it captured the value
+    // the state had at first composition, which was Loading, so nothing was ever closed: the
+    // renderer and the temp file would have leaked on every retry and every file.
+    // Rule, both directions: an effect captures the value it will dispose and drops that value,
+    // never the state. Reading the state at dispose time closes whatever is on screen by then -
+    // here the document the render had just been handed, so every open killed its own first page
+    // with "Already closed". The mirror mistake is the same bug: capturing too little closes
+    // nothing and leaks. The capture below is what makes the effect own exactly one document.
+    DisposableEffect(pdf) {
+        val held = pdf
+        onDispose {
+            // Same rule as the reload: never close under a live render, and never leak either -
+            // drop() decides which of the two applies and logs it.
+            (held as? PdfPreview.Open)?.doc?.drop()
         }
     }
 
@@ -3433,13 +3775,92 @@ fun FilePreview(file: FileDto, api: Api, prefs: Prefs, onDismiss: () -> Unit) {
                             verticalArrangement = Arrangement.spacedBy(t.space2.dp),
                         ) {
                             Text(
-                                context.getString(state.sentence, file.name, *state.args),
+                                failureSentence(context, state.sentence, file.name, state.args),
                                 style = kfText(),
                             )
                             KfBtn(
                                 context.getString(R.string.files_preview_retry),
                                 onClick = { attempt += 1 },
                             )
+                        }
+                    }
+                }
+                isPdf(file) -> Column(
+                    Modifier.fillMaxSize(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    val state = pdf
+                    val bitmap = pageBitmap
+                    if (state is PdfPreview.NotDrawn) {
+                        Text(
+                            failureSentence(context, state.sentence, file.name, state.args),
+                            style = kfText(),
+                        )
+                        Spacer(Modifier.height(t.space2.dp))
+                        KfBtn(
+                            context.getString(R.string.files_preview_retry),
+                            onClick = { attempt += 1 },
+                        )
+                    } else if (bitmap == null) {
+                        // Two different waits, said in two different sentences. The file is
+                        // arriving, or the renderer has it and is drawing the page: "Loading
+                        // the file…" for both told a person nothing about a long PDF, and the
+                        // count is known as soon as the document is open.
+                        val opened = state as? PdfPreview.Open
+                        Text(
+                            when {
+                                opened == null -> context.getString(R.string.files_preview_pdf_opening, file.name)
+                                stalled -> context.getString(
+                                    R.string.files_preview_pdf_stuck,
+                                    page + 1, opened.doc.pageCount,
+                                )
+                                else -> context.getString(
+                                    R.string.files_preview_pdf_drawing,
+                                    page + 1, opened.doc.pageCount,
+                                )
+                            },
+                            style = kfText(),
+                        )
+                        if (stalled) {
+                            Spacer(Modifier.height(t.space2.dp))
+                            KfBtn(
+                                context.getString(R.string.files_preview_retry),
+                                onClick = { attempt += 1 },
+                            )
+                        }
+                    } else {
+                        val count = (state as? PdfPreview.Open)?.doc?.pageCount ?: 1
+                        Box(Modifier.weight(1f).fillMaxWidth().clipToBounds(), contentAlignment = Alignment.Center) {
+                            Image(
+                                bitmap = bitmap.asImageBitmap(),
+                                contentDescription = file.name,
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                        // A page counter and the two buttons only exist when there is more than
+                        // one page: one page is the whole document and a pager for it is noise.
+                        if (count > 1) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(top = t.space2.dp),
+                                horizontalArrangement = Arrangement.spacedBy(t.space2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                KfBtn(
+                                    context.getString(R.string.files_preview_previous_page),
+                                    modifier = Modifier.weight(1f),
+                                    center = true,
+                                ) { if (page > 0) page -= 1 }
+                                Text(
+                                    context.getString(R.string.files_preview_page, page + 1, count),
+                                    style = kfMono11(),
+                                )
+                                KfBtn(
+                                    context.getString(R.string.files_preview_next_page),
+                                    modifier = Modifier.weight(1f),
+                                    center = true,
+                                ) { if (page < count - 1) page += 1 }
+                            }
                         }
                     }
                 }

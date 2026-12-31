@@ -1,5 +1,8 @@
 package com.kokofiles.app
 
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -158,6 +161,24 @@ class NumbersMatchServerTest {
         )
     }
 
+    /**
+     * How many file rows the screen has composed, by the control every row carries.
+     *
+     * A deadline that runs out has two completely different meanings and this file used to
+     * report both with the same sentence: the list was still loading, which is a slow screen,
+     * or the list was there and the file was not in it, which is a defect. Run 52605887276
+     * failed with "the screen showed: Files | Folder | Upload | Search this folder | Zip |
+     * Name | Showing the first 2008 of 2222 items" - not one row - and that message read the
+     * same as a missing file would have.
+     */
+    private fun rowCount(): Int {
+        val desc = SemanticsProperties.ContentDescription
+        val matcher = SemanticsMatcher("a file row's own control") { node ->
+            node.config.getOrNull(desc)?.any { it.startsWith("More about") } == true
+        }
+        return compose.onAllNodes(matcher).fetchSemanticsNodes().size
+    }
+
     private fun awaitText(text: String, what: String) {
         val deadline = System.currentTimeMillis() + 60_000
         while (System.currentTimeMillis() < deadline) {
@@ -165,7 +186,15 @@ class NumbersMatchServerTest {
             if (shows(text)) return
             Thread.sleep(250)
         }
-        throw AssertionError("$what never showed [$text]; the screen showed: ${screenTexts()}")
+        val rows = rowCount()
+        val why = if (rows == 0) {
+            "$what never showed [$text] and the screen had not rendered one row when the " +
+                "deadline ran out: the list was still loading, not wrong"
+        } else {
+            "$what never showed [$text] among the $rows row(s) the screen did render: the " +
+                "list was there and the file was not in it"
+        }
+        throw AssertionError("$why; the screen showed: ${screenTexts()}")
     }
 
     /**

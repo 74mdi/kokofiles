@@ -90,6 +90,84 @@ cat > "$DIR/trunc.xml" <<'XML'
 XML
 expect fail "an ellipsised label" "$DIR/trunc.xml"
 
+# A sentence the app writes with its own ellipsis, and the same sentence clipped. The viewer
+# says "Opening big-doc.pdf…" while it copies the file: the ellipsis is its punctuation, and run
+# 53001577943 failed a green run on it. A sentence that is shorter than the words the capture
+# required is still a truncation, and that half is tested beside it.
+cat > "$DIR/sentence-ellipsis.xml" <<'XML'
+<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
+<hierarchy rotation="0">
+  <node class="android.widget.FrameLayout" bounds="[0,0][1080,2400]" package="com.kokofiles.app.debug">
+    <node text="big-doc.pdf" bounds="[40,180][400,240]" package="com.kokofiles.app.debug" />
+    <node text="Opening big-doc.pdf…" bounds="[358,356][723,400]" package="com.kokofiles.app.debug" />
+  </node>
+</hierarchy>
+XML
+expect ok "a sentence whose ellipsis is the app's own" "$DIR/sentence-ellipsis.xml" "--require=Opening big-doc.pdf"
+
+cat > "$DIR/sentence-clipped.xml" <<'XML'
+<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
+<hierarchy rotation="0">
+  <node class="android.widget.FrameLayout" bounds="[0,0][1080,2400]" package="com.kokofiles.app.debug">
+    <node text="big-doc.pdf" bounds="[40,180][400,240]" package="com.kokofiles.app.debug" />
+    <node text="Opening big-d…" bounds="[358,356][723,400]" package="com.kokofiles.app.debug" />
+  </node>
+</hierarchy>
+XML
+expect fail "a sentence clipped before the words it was required to carry" "$DIR/sentence-clipped.xml" "--require=Opening big-doc.pdf"
+
+# A required sentence that ends in a full stop. The requirement is "nothing visible in it" and the
+# screen says "...there is nothing visible in it." - the full stop made the word "IT." and the
+# requirement reported "it" missing on a screen that says it (run 53027884759). The sentence that
+# does not carry the words still fails, beside it.
+cat > "$DIR/sentence-full-stop.xml" <<'XML'
+<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
+<hierarchy rotation="0">
+  <node class="android.widget.FrameLayout" bounds="[0,0][1080,2400]" package="com.kokofiles.app.debug">
+    <node text="truncated-photo.png arrived, but there is nothing visible in it." bounds="[100,900][980,1000]" package="com.kokofiles.app.debug" />
+  </node>
+</hierarchy>
+XML
+expect ok "a required sentence whose last word carries a full stop" "$DIR/sentence-full-stop.xml" "--require=nothing visible in it"
+
+cat > "$DIR/sentence-other.xml" <<'XML'
+<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
+<hierarchy rotation="0">
+  <node class="android.widget.FrameLayout" bounds="[0,0][1080,2400]" package="com.kokofiles.app.debug">
+    <node text="truncated-photo.png arrived, but this app could not decode it." bounds="[100,900][980,1000]" package="com.kokofiles.app.debug" />
+  </node>
+</hierarchy>
+XML
+expect fail "a required sentence the screen does not carry" "$DIR/sentence-other.xml" "--require=nothing visible in it"
+
+# Words are matched in order, not as a bag. A screen that shows the four words on four separate
+# rows does not say the sentence, and the old bag-of-words comparison called it present. The
+# wrapped case is the one that has to keep working: at a large text scale a sentence splits over
+# two nodes and it is still the sentence.
+cat > "$DIR/sentence-scattered.xml" <<'XML'
+<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
+<hierarchy rotation="0">
+  <node class="android.widget.FrameLayout" bounds="[0,0][1080,2400]" package="com.kokofiles.app.debug">
+    <node text="nothing" bounds="[40,200][300,260]" package="com.kokofiles.app.debug" />
+    <node text="visible" bounds="[40,400][300,460]" package="com.kokofiles.app.debug" />
+    <node text="in" bounds="[40,600][300,660]" package="com.kokofiles.app.debug" />
+    <node text="it" bounds="[40,800][300,860]" package="com.kokofiles.app.debug" />
+  </node>
+</hierarchy>
+XML
+expect fail "the words of a sentence scattered over four rows" "$DIR/sentence-scattered.xml" "--require=nothing visible in it"
+
+cat > "$DIR/sentence-wrapped.xml" <<'XML'
+<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
+<hierarchy rotation="0">
+  <node class="android.widget.FrameLayout" bounds="[0,0][1080,2400]" package="com.kokofiles.app.debug">
+    <node text="nothing visible" bounds="[40,200][900,260]" package="com.kokofiles.app.debug" />
+    <node text="in it." bounds="[40,270][400,330]" package="com.kokofiles.app.debug" />
+  </node>
+</hierarchy>
+XML
+expect ok "a sentence wrapped over two nodes" "$DIR/sentence-wrapped.xml" "--require=nothing visible in it"
+
 # A label the screen must carry and does not.
 cat > "$DIR/missing.xml" <<'XML'
 <?xml version='1.0' encoding='UTF-8' standalone='yes' ?>

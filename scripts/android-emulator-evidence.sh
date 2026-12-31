@@ -117,7 +117,7 @@ while n < 5 * 1024 * 1024:
 sys.stdout.write("".join(buf))
 PYLOG
 : > /tmp/notes-empty.txt
-for f in design-notes.md budget-2026.csv receipt-0042.pdf photo-of-the-roof.jpg server.log; do
+for f in design-notes.md budget-2026.csv receipt-0042.pdf real-doc.pdf truncated-photo.png photo-of-the-roof.jpg server.log; do
   curl -s -b "$COOKIE" -X POST --data-binary "@/tmp/$f" "http://127.0.0.1:8787/api/files/raw?path=/&name=$f" >/dev/null
 done
 # A zero-byte body is refused by the raw endpoint ("Empty body."), and the seed said nothing
@@ -130,11 +130,171 @@ curl -s -b "$COOKIE" -X POST -F "file=@/tmp/notes-empty.txt" \
 # An image the server cannot make a thumbnail of, on purpose: random bytes under a .jpg
 # name. Without one, "the row shows an icon" is equally consistent with the fallback having
 # worked and with the picture never having been asked for.
+# A real PDF, two pages, built here with a correct cross-reference table: the viewer draws
+# pages itself now, and "the app can preview a PDF" needs a PDF that is one. The seeded
+# receipt-0042.pdf is 90 KB of random bytes and stays that way, as the file the renderer has
+# to refuse.
+python3 - > /tmp/real-doc.pdf <<'PYPDF'
+import sys
+
+# A page of colour blocks, not one flat rectangle: the frame check counts distinct colours to
+# tell a drawn page from an empty area, and a page with two solid blocks has three colours in
+# it, which is the same picture an empty screen makes.
+def blocks(seed):
+    out = []
+    for i in range(60):
+        r = ((seed * 37 + i * 61) % 200 + 40) / 255
+        g = ((seed * 91 + i * 29) % 200 + 40) / 255
+        b = ((seed * 53 + i * 17) % 200 + 40) / 255
+        x = 40 + (i % 6) * 78
+        y = 30 + (i // 6) * 46
+        out.append((round(r, 3), round(g, 3), round(b, 3), x, y))
+    return out
+
+pages = [blocks(1), blocks(2)]
+objs = []
+def add(body):
+    objs.append(body if isinstance(body, bytes) else body.encode("latin-1"))
+    return len(objs)
+
+catalog = add("")            # 1, filled in below
+page_tree = add("")          # 2
+kids = []
+for rects in pages:
+    ops = []
+    for (r, g, b, x, y) in rects:
+        ops.append(f"{r} {g} {b} rg {x} {y} 80 60 re f")
+    body = "\n".join(ops)
+    content = add(f"<< /Length {len(body)} >>\nstream\n{body}\nendstream")
+    kids.append(add(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 520 620] "
+                    f"/Contents {content} 0 R >>"))
+objs[catalog - 1] = b"<< /Type /Catalog /Pages 2 0 R >>"
+objs[page_tree - 1] = ("<< /Type /Pages /Kids [" +
+                       " ".join(f"{k} 0 R" for k in kids) +
+                       f"] /Count {len(kids)} >>").encode("latin-1")
+out = bytearray(b"%PDF-1.4\n")
+offsets = [0]
+for i, body in enumerate(objs, start=1):
+    offsets.append(len(out))
+    out += f"{i} 0 obj\n".encode("latin-1") + body + b"\nendobj\n"
+xref = len(out)
+out += f"xref\n0 {len(objs) + 1}\n".encode("latin-1")
+out += b"0000000000 65535 f \n"
+for off in offsets[1:]:
+    out += f"{off:010d} 00000 n \n".encode("latin-1")
+out += (f"trailer\n<< /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n").encode("latin-1")
+sys.stdout.buffer.write(bytes(out))
+PYPDF
+# A document long enough that opening it is a visible wait: 300 pages of 600 blocks each is
+# about 7 MB, so the viewer has to say what it is doing between the tap and the first drawn
+# page, and it has to hold one page rather than three hundred. Both are claims a frame and a
+# page counter can settle, and neither was reachable with a two-page fixture.
+python3 - > /tmp/long-doc.pdf <<'PYLONG'
+import sys
+
+def blocks(seed):
+    out = []
+    for i in range(600):
+        r = ((seed * 37 + i * 61) % 200 + 40) / 255
+        g = ((seed * 91 + i * 29) % 200 + 40) / 255
+        b = ((seed * 53 + i * 17) % 200 + 40) / 255
+        x = 20 + (i % 20) * 24
+        y = 20 + ((i // 20) % 25) * 24
+        out.append((round(r, 3), round(g, 3), round(b, 3), x, y))
+    return out
+
+objs = []
+def add(body):
+    objs.append(body if isinstance(body, bytes) else body.encode("latin-1"))
+    return len(objs)
+
+catalog = add("")
+page_tree = add("")
+kids = []
+for n in range(300):
+    body = "\n".join(f"{r} {g} {b} rg {x} {y} 20 20 re f" for (r, g, b, x, y) in blocks(n + 1))
+    content = add(f"<< /Length {len(body)} >>\nstream\n{body}\nendstream")
+    kids.append(add(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 520 620] "
+                    f"/Contents {content} 0 R >>"))
+objs[catalog - 1] = b"<< /Type /Catalog /Pages 2 0 R >>"
+objs[page_tree - 1] = ("<< /Type /Pages /Kids [" +
+                       " ".join(f"{k} 0 R" for k in kids) +
+                       f"] /Count {len(kids)} >>").encode("latin-1")
+out = bytearray(b"%PDF-1.4\n")
+offsets = [0]
+for i, body in enumerate(objs, start=1):
+    offsets.append(len(out))
+    out += f"{i} 0 obj\n".encode("latin-1") + body + b"\nendobj\n"
+xref = len(out)
+out += f"xref\n0 {len(objs) + 1}\n".encode("latin-1")
+out += b"0000000000 65535 f \n"
+for off in offsets[1:]:
+    out += f"{off:010d} 00000 n \n".encode("latin-1")
+out += (f"trailer\n<< /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n").encode("latin-1")
+sys.stdout.buffer.write(bytes(out))
+PYLONG
+# A document big enough that opening it is a wait a person can see: 30 pages of 24,000 blocks
+# is about 26 MB, so the copy into the cache takes long enough that "Opening big-doc.pdf" is on
+# screen for a second rather than for a frame. The 300-page fixture answers the paging and memory
+# questions; this one answers the wait. Without it the sentence was a race the harness lost three
+# runs in a row (52969240519, 52980414331: the page was already drawn at the first dump).
+python3 - > /tmp/big-doc.pdf <<'PYBIG'
+import sys
+
+objs = []
+def add(body):
+    objs.append(body if isinstance(body, bytes) else body.encode("latin-1"))
+    return len(objs)
+
+catalog = add("")
+page_tree = add("")
+kids = []
+for n in range(30):
+    rows = []
+    for i in range(24000):
+        r = ((n * 37 + i * 61) % 200 + 40) / 255
+        g = ((n * 91 + i * 29) % 200 + 40) / 255
+        b = ((n * 53 + i * 17) % 200 + 40) / 255
+        x = 10 + (i % 40) * 12
+        y = 10 + ((i // 40) % 30) * 20
+        rows.append(f"{round(r, 3)} {round(g, 3)} {round(b, 3)} rg {x} {y} 10 18 re f")
+    body = "\n".join(rows)
+    content = add(f"<< /Length {len(body)} >>\nstream\n{body}\nendstream")
+    kids.append(add(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 520 620] "
+                    f"/Contents {content} 0 R >>"))
+objs[catalog - 1] = b"<< /Type /Catalog /Pages 2 0 R >>"
+objs[page_tree - 1] = ("<< /Type /Pages /Kids [" +
+                       " ".join(f"{k} 0 R" for k in kids) +
+                       f"] /Count {len(kids)} >>").encode("latin-1")
+out = bytearray(b"%PDF-1.4\n")
+offsets = [0]
+for i, body in enumerate(objs, start=1):
+    offsets.append(len(out))
+    out += f"{i} 0 obj\n".encode("latin-1") + body + b"\nendobj\n"
+xref = len(out)
+out += f"xref\n0 {len(objs) + 1}\n".encode("latin-1")
+out += b"0000000000 65535 f \n"
+for off in offsets[1:]:
+    out += f"{off:010d} 00000 n \n".encode("latin-1")
+out += (f"trailer\n<< /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n").encode("latin-1")
+sys.stdout.buffer.write(bytes(out))
+PYBIG
+ls -l /tmp/big-doc.pdf | sed 's/^/    /'
+# A real image format that is cut short: the bytes say PNG, the decoder refuses it, and that
+# is the one sentence of the viewer's three that no fixture had ever produced.
+head -c 120 /tmp/photo-of-the-roof.jpg > /tmp/truncated-photo.png
 head -c 40000 /dev/urandom > /tmp/photo-of-the-roof-broken.jpg
 curl -s -b "$COOKIE" -X POST --data-binary "@/tmp/photo-of-the-roof-broken.jpg" "http://127.0.0.1:8787/api/files/raw?path=/&name=photo-of-the-roof-broken.jpg" >/dev/null
 for d in Archive Receipts; do
   curl -s -b "$COOKIE" -X POST -H 'content-type: application/json' -d "{\"path\":\"/\",\"name\":\"$d\"}" http://127.0.0.1:8787/api/folders >/dev/null
 done
+# The two files the PDF and decode sentences need. They are in the root, and the steps reach
+# them through the app's own search box rather than by scrolling to a row: a step that depends
+# on where a row sits breaks the next time a fixture is added, which is what happened twice.
+curl -s -b "$COOKIE" -X POST --data-binary "@/tmp/real-doc.pdf" "http://127.0.0.1:8787/api/files/raw?path=/&name=real-doc.pdf" >/dev/null
+curl -s -b "$COOKIE" -X POST --data-binary "@/tmp/truncated-photo.png" "http://127.0.0.1:8787/api/files/raw?path=/&name=truncated-photo.png" >/dev/null
+curl -s -b "$COOKIE" -X POST --data-binary "@/tmp/long-doc.pdf" "http://127.0.0.1:8787/api/files/raw?path=/&name=long-doc.pdf" >/dev/null
+curl -s -b "$COOKIE" -X POST --data-binary "@/tmp/big-doc.pdf" "http://127.0.0.1:8787/api/files/raw?path=/&name=big-doc.pdf" >/dev/null
 # one share, so the Shares screen has a row to show instead of only an empty state
 FILE_ID=$(curl -s -b "$COOKIE" "http://127.0.0.1:8787/api/files?path=/" \
   | python3 -c "import json,sys; d=json.load(sys.stdin); print(next((f['id'] for f in d.get('files', []) if f['name']=='budget-2026.csv'), ''))")
@@ -303,14 +463,27 @@ scroll_to_label() {
 # drawn elided and the row is reached by "More about <name>" instead, which is the shape the
 # image step has used since it was added.
 scroll_to_desc() {
-  local want=$1 tries=${2:-6} i size w h
+  local want=$1 tries=${2:-6} i size w h dir
+  SCROLL_WHY=""
   size=$(adb shell wm size | sed 's/.*: //')
   w=${size%x*}; h=${size#*x}
-  for ((i = 0; i < tries; i++)); do
-    if tap_desc "$want"; then return 0; fi
-    adb shell input swipe $((w / 2)) $((h * 4 / 5)) $((w / 2)) $((h * 2 / 5)) 300
-    sleep 1
+  # Down first, then back up, for the same reason scroll_until_label does both: the row may be
+  # above the fold, and one-way scrolling can never find it. Run 52605887276 lost the empty-file
+  # frame, the two image rows and every step behind them because notes-empty.txt sat one row
+  # above a list the previous step had scrolled to the bottom, and the failure read as a screen
+  # that could not be opened.
+  for dir in down up; do
+    for ((i = 0; i < tries; i++)); do
+      if tap_desc "$want"; then return 0; fi
+      if [ "$dir" = down ]; then
+        adb shell input swipe $((w / 2)) $((h * 4 / 5)) $((w / 2)) $((h * 2 / 5)) 300
+      else
+        adb shell input swipe $((w / 2)) $((h * 2 / 5)) $((w / 2)) $((h * 4 / 5)) 300
+      fi
+      sleep 1
+    done
   done
+  SCROLL_WHY="could not bring $want into view in $tries swipes each way"
   return 1
 }
 
@@ -320,24 +493,35 @@ scroll_to_desc() {
 # because the second tap could not find the row the scroll had already opened. Same rule as
 # scroll_until_desc, for text instead of a description.
 scroll_until_label() {
-  local want=$1 tries=${2:-6} i size w h
+  local want=$1 tries=${2:-6} i size w h dir
   SCROLL_WHY=""
   size=$(adb shell wm size | sed 's/.*: //')
   w=${size%x*}; h=${size#*x}
-  for ((i = 0; i < tries; i++)); do
-    adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
-    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
-    adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-scroll.xml" || true
-    if grep -qF "text=\"$want\"" "$OUT/ui-scroll.xml"; then return 0; fi
-    if ! app_in_front "$OUT/ui-scroll.xml"; then
-      SCROLL_WHY="the app was not in front while looking for $want, the screen was $(bash scripts/android-dump-is-app.sh --names "$OUT/ui-scroll.xml" | tr '\n' ' ')"
-      echo "sweep: $SCROLL_WHY"
-      return 1
-    fi
-    adb shell input swipe $((w / 2)) $((h * 4 / 5)) $((w / 2)) $((h * 2 / 5)) 300
-    sleep 1
+  # Down first, then back up. It used to swipe one way only and treat "not found" as "keep
+  # going down", so a row above the fold could never be found and the failure read as a
+  # missing element rather than a wrong direction: two runs lost the PDF frames to a row at
+  # the top of a list that was already at the bottom (52512172947, 52521785579). Both
+  # directions, bounded, and the message says which label it never saw.
+  for dir in down up; do
+    for ((i = 0; i < tries; i++)); do
+      adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
+      adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+      adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-scroll.xml" || true
+      if grep -qF "text=\"$want\"" "$OUT/ui-scroll.xml"; then return 0; fi
+      if ! app_in_front "$OUT/ui-scroll.xml"; then
+        SCROLL_WHY="the app was not in front while looking for $want, the screen was $(bash scripts/android-dump-is-app.sh --names "$OUT/ui-scroll.xml" | tr '\n' ' ')"
+        echo "sweep: $SCROLL_WHY"
+        return 1
+      fi
+      if [ "$dir" = down ]; then
+        adb shell input swipe $((w / 2)) $((h * 4 / 5)) $((w / 2)) $((h * 2 / 5)) 300
+      else
+        adb shell input swipe $((w / 2)) $((h * 2 / 5)) $((w / 2)) $((h * 4 / 5)) 300
+      fi
+      sleep 1
+    done
   done
-  SCROLL_WHY="could not bring $want into view in $tries swipes"
+  SCROLL_WHY="could not bring $want into view in $tries swipes each way"
   return 1
 }
 
@@ -431,6 +615,211 @@ press_back() {
 # walked out of the app in run 52372999102 and the step after them scrolled the launcher for
 # eight dumps and reported it as a row it could not find. Look before each press, and stop as
 # soon as the list is in front.
+# The Files list at its root, said rather than assumed: two of the PDF steps used to type into
+# the search box and take the screen that came back as the list. Run 52888513790 typed the
+# fixture's name, the list did not narrow, the row sat at the bottom edge, and the tap meant for
+# its own control landed on the navigation bar: the app went to Shares and every step after it
+# failed on a screen nobody had asked for.
+list_at_root() {
+  LIST_WHY=""
+  back_to_list >/dev/null 2>&1 || true
+  scroll_to_top >/dev/null 2>&1 || true
+  adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-root.xml" || true
+  if ! app_in_front "$OUT/ui-root.xml"; then
+    LIST_WHY="the app was not in front, the screen was $(bash scripts/android-dump-is-app.sh --names "$OUT/ui-root.xml" | tr '
+' ' ')"
+    return 1
+  fi
+  if grep -q 'content-desc="More about this link"' "$OUT/ui-root.xml"; then
+    LIST_WHY="the Shares screen was in front, not the Files list"
+    return 1
+  fi
+  if ! grep -q 'content-desc="Search this folder"' "$OUT/ui-root.xml"; then
+    LIST_WHY="no Files list: the dump has no search field, it shows $(sed -n 's/.*text="\([^"]*\)".*/\1/p' "$OUT/ui-root.xml" | head -4 | tr '\n' ' ')"
+    return 1
+  fi
+  return 0
+}
+
+# A file's facts sheet, opened from its row, and only believed once the sheet is there. The row
+# is scrolled into view first, because a control on the last visible line sits under the
+# navigation bar and the tap goes to the tab strip instead. The sheet is the only screen that
+# carries "Move to trash", which is how this tells the sheet from the list behind it.
+open_file_sheet() {
+  local name=$1 i
+  SHEET_WHY=""
+  for i in 1 2 3; do
+    if ! scroll_until_label "$name" 4; then
+      SHEET_WHY="the row for $name was never on screen (${SCROLL_WHY:-scrolled both ways})"
+      list_at_root >/dev/null 2>&1 || true
+      continue
+    fi
+    if ! tap_desc "More about $name"; then
+      SHEET_WHY="no control described More about $name"
+      continue
+    fi
+    sleep 2
+    adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+    adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-sheet.xml" || true
+    if grep -qF 'Move to trash' "$OUT/ui-sheet.xml"; then return 0; fi
+    SHEET_WHY="the sheet for $name did not open: the screen shows $(sed -n 's/.*text="\([^"]*\)".*/\1/p' "$OUT/ui-sheet.xml" | head -4 | tr '\n' ' ')"
+    list_at_root >/dev/null 2>&1 || true
+  done
+  return 1
+}
+
+# Does a tap reach a row's control while the search field has the keyboard up? The harness used
+# to type a query and then tap, and nothing opened. That is either the harness or the app, and
+# the difference matters: a person who types a query and presses a row's menu expects the menu,
+# not a keyboard that goes away. So: type, leave the field focused exactly as a person would,
+# press the control once, and dump immediately. One tap, no retry, no scroll - a miss here is
+# the app, not the harness.
+keyboard_tap_proof() {
+  local name=design-notes.md i
+  if ! list_at_root; then
+    echo "KEYBOARD TAP SKIPPED: ${LIST_WHY}"
+    return
+  fi
+  if ! tap_desc "Search this folder"; then
+    echo "KEYBOARD TAP SKIPPED: the list has no search field to focus"
+    return
+  fi
+  sleep 1
+  adb shell input text "design"
+  sleep 2
+  if ! tap_desc "More about $name"; then
+    echo "KEYBOARD TAP FAILED: with the keyboard up there was no control described More about $name"
+    STATUS=1
+    return
+  fi
+  sleep 2
+  adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-keyboard-tap.xml" || true
+  if grep -qF 'Move to trash' "$OUT/ui-keyboard-tap.xml"; then
+    echo "KEYBOARD TAP OK: the first tap opened the sheet while the search field was focused"
+  else
+    echo "KEYBOARD TAP FAILED: the first tap with the keyboard up did not open the sheet; the screen shows $(sed -n 's/.*text="\([^"]*\)".*/\1/p' "$OUT/ui-keyboard-tap.xml" | head -4 | tr '\n' ' ')"
+    STATUS=1
+  fi
+  # Leave the list as the next step expects it: no query, no keyboard, and the list said to be
+  # unfiltered rather than assumed. Run 52906073814 typed "design" here, opened a sheet with it,
+  # and the backspaces went to the sheet instead of the field: every PDF row was then missing
+  # from a list filtered to one file, and nine steps failed on rows that were never going to be
+  # there. The clear is now proved by a row that only an unfiltered list has.
+  adb shell input keyevent 4 >/dev/null 2>&1 || true
+  sleep 1
+  tap_desc "Search this folder" >/dev/null 2>&1 || true
+  sleep 1
+  adb shell input keyevent 123 >/dev/null 2>&1 || true
+  for i in $(seq 1 12); do adb shell input keyevent 67 >/dev/null 2>&1 || true; done
+  sleep 2
+  adb shell input keyevent 4 >/dev/null 2>&1 || true
+  adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-keyboard-cleared.xml" || true
+  if ! grep -qF 'text="budget-2026.csv"' "$OUT/ui-keyboard-cleared.xml"; then
+    # The tab is a second way back to an unfiltered list, and it is the one a person would use.
+    tap_label "Files" >/dev/null 2>&1 || true
+    sleep 2
+    adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+    adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-keyboard-cleared.xml" || true
+  fi
+  if ! grep -qF 'text="budget-2026.csv"' "$OUT/ui-keyboard-cleared.xml"; then
+    echo "KEYBOARD TAP CLEANUP FAILED: the list is still not the unfiltered one, it shows $(sed -n 's/.*text="\([^"]*\)".*/\1/p' "$OUT/ui-keyboard-cleared.xml" | head -5 | tr '\n' ' ')"
+    STATUS=1
+  else
+    echo "KEYBOARD TAP CLEANUP OK: the query is gone and the list shows the rows behind it"
+  fi
+  back_to_list >/dev/null 2>&1 || true
+}
+
+# Why a PDF page was not drawn, when the app says so. The viewer logs the exception it caught;
+# a run that only says "not on screen" leaves the next person to guess, and the guess that cost
+# a whole run was "the page is slow" when the page was never coming.
+pdf_failure_reason() {
+  local lines
+  # The whole buffer grepped, not a tag filter: the tag filter came back empty on a run where
+  # the app had in fact logged the failure, which left the reason unknown for a whole attempt.
+  # The app's own file first: logcat rotates, and a whole-buffer capture taken minutes later
+  # held no reason at all for a page that had visibly failed to draw.
+  local from_app
+  from_app=$(adb shell run-as "$PKG" cat cache/pdf-error.txt 2>/dev/null | head -14)
+  if [ -n "$from_app" ]; then
+    echo "$from_app" | sed 's/^/    pdf: /'
+    return
+  fi
+  # Then the artifact if it has been written, and the live buffer either way.
+  lines=$( { [ -s "$OUT/logcat.txt" ] && grep -i "KFilesPdf" "$OUT/logcat.txt"; adb logcat -d 2>/dev/null | grep -i "KFilesPdf"; } | tail -6 )
+  if [ -n "$lines" ]; then
+    echo "$lines" | sed 's/^/    pdf: /'
+  else
+    echo "    pdf: the app logged no drawing failure, so the page was never asked for"
+  fi
+}
+
+# The app's own total, as one number, for the two memory proofs below. dumpsys meminfo is the
+# only place that number exists; a run that printed nothing here would be a run whose memory
+# claim is a sentence rather than a measurement, so an empty reading is a named failure.
+app_total_pss() {
+  adb shell dumpsys meminfo "$PKG" 2>/dev/null \
+    | sed -n 's/^ *TOTAL PSS: *\([0-9][0-9]*\).*/\1/p' | head -1
+}
+
+# What a 300-page document costs in memory, as numbers rather than a shape. The claim
+# under test is that the viewer holds one page: if that is true, twenty page turns on a
+# 300-page document move the total by nothing much, and if pages were kept the rise
+# would be visible in tens of megabytes. The second reading is the way out: the viewer
+# closed and opened again a few times, which is where a leak that paging hides would
+# show. Neither number fails the run on its size - they are printed, and a run with no
+# number at all does fail.
+pdf_memory_proof() {
+  local before after i
+  before=$(app_total_pss)
+  if [ -z "$before" ]; then
+    echo "PDF MEMORY FAILED: the app's total PSS could not be read before paging"
+    STATUS=1
+    return
+  fi
+  for i in $(seq 1 20); do
+    tap_label "Next page" >/dev/null 2>&1 || true
+    sleep 0.4
+  done
+  sleep 2
+  after=$(app_total_pss)
+  if [ -z "$after" ]; then
+    echo "PDF MEMORY FAILED: the app's total PSS could not be read after twenty page turns"
+    STATUS=1
+    return
+  fi
+  echo "PDF MEMORY pages before=${before}kB after=${after}kB delta=$((after - before))kB (twenty turns of long-doc.pdf)"
+  # Out and back in, three times: a renderer or a cache copy that is not released shows
+  # up here even when paging looks flat.
+  before=$after
+  for i in 1 2 3; do
+    back_to_list >/dev/null 2>&1 || true
+    # Opened the way a person opens it, not by typing its name into the search box: that path
+    # is what put the tap meant for a row's control on the navigation bar (run 52888513790).
+    if open_file_sheet "long-doc.pdf"; then
+      tap_label "Open" >/dev/null 2>&1 || true
+      sleep 4
+      back_to_list >/dev/null 2>&1 || true
+    fi
+    sleep 1
+  done
+  after=$(app_total_pss)
+  if [ -z "$after" ]; then
+    echo "PDF MEMORY FAILED: the app's total PSS could not be read after opening and closing the viewer three times"
+    STATUS=1
+    return
+  fi
+  echo "PDF MEMORY open-close before=${before}kB after=${after}kB delta=$((after - before))kB (three times in and out of the viewer)"
+}
+
 back_to_list() {
   local i
   for i in 1 2 3; do
@@ -443,7 +832,18 @@ back_to_list() {
       # of this check believed it was already on the list and pressed no Back at all (run
       # 52382618485, where the next three steps then looked for rows inside the viewer). What
       # only the list lacks is the viewer's Close and the sheet's Move to trash.
+      # And it has to be the Files list, not any screen that happens to carry a row control:
+      # the Shares screen has "More about this link" on every row and no Close and no Move to
+      # trash, so this check called it the list and pressed nothing. Run 52615415460 then ran
+      # the whole PDF block on the Shares screen, where there is no search box. What the Files
+      # list has and the Shares screen does not is its own search field.
+      # Not the search field: in a healthy run's ui-back.xml the list is scrolled and the field
+      # is not in the dump at all (runs 52554082851 and 52604115173 both returned 0 for it), so
+      # requiring it made this refuse a screen it was already on. What separates the Files list
+      # from the Shares screen, which is the one other screen with a row control, is that the
+      # Shares rows are "More about this link".
       if grep -q 'content-desc="More about ' "$OUT/ui-back.xml" \
+        && ! grep -q 'content-desc="More about this link"' "$OUT/ui-back.xml" \
         && ! grep -q 'content-desc="Close"' "$OUT/ui-back.xml" \
         && ! grep -q 'Move to trash' "$OUT/ui-back.xml"; then
         return 0
@@ -459,10 +859,12 @@ back_to_list() {
 }
 
 scroll_until_desc() {
-  local want=$1 tries=${2:-6} i size w h
+  local want=$1 tries=${2:-6} i size w h dir
   SCROLL_WHY=""
   size=$(adb shell wm size | sed 's/.*: //')
   w=${size%x*}; h=${size#*x}
+  # Both ways, like scroll_to_desc: a row above the fold is still a row.
+  for dir in down up; do
   for ((i = 0; i < tries; i++)); do
     adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
     adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
@@ -475,10 +877,15 @@ scroll_until_desc() {
       echo "sweep: $SCROLL_WHY"
       return 1
     fi
-    adb shell input swipe $((w / 2)) $((h * 4 / 5)) $((w / 2)) $((h * 2 / 5)) 300
+    if [ "$dir" = down ]; then
+      adb shell input swipe $((w / 2)) $((h * 4 / 5)) $((w / 2)) $((h * 2 / 5)) 300
+    else
+      adb shell input swipe $((w / 2)) $((h * 2 / 5)) $((w / 2)) $((h * 4 / 5)) 300
+    fi
     sleep 1
   done
-  SCROLL_WHY="could not bring $want into view in $tries swipes"
+  done
+  SCROLL_WHY="could not bring $want into view in $tries swipes each way"
   return 1
 }
 
@@ -534,7 +941,13 @@ wait_text() {
     adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-wait.xml" || true
     # substring, not the whole attribute: the count renders as "4 items" and the
     # section title as "DESIGN", so an exact match never fired
-    if grep -qF "$want" "$OUT/ui-wait.xml"; then return 0; fi
+    if grep -qF "$want" "$OUT/ui-wait.xml"; then
+      # The dump that found it is kept under its own name: the next step dumps over ui-wait.xml,
+      # and a check that greps the shared file can then fail for a sentence that was really there
+      # (run 52921157082 did exactly that to the PDF opening line).
+      cp "$OUT/ui-wait.xml" "$OUT/ui-wait-found.xml"
+      return 0
+    fi
     sleep 1
   done
   return 1
@@ -600,8 +1013,17 @@ focused_is_app() {
   # scripts/android-focus-parse-test.sh proves the reader says both yes and no.
   for i in 1 2 3 4 5 6; do
     dump=$(adb shell dumpsys window 2>/dev/null | bash scripts/android-focus-lines.sh)
-    line=$(printf '%s\n' "$dump" | grep -m1 "mCurrentFocus")
-    app=$(printf '%s\n' "$dump" | grep -m1 "mFocusedApp")
+    # The LAST pair, not the first. A dump can carry more than one focus record even after the
+    # ANR history is dropped, and the first one is the older: run 52969240519 read a launcher
+    # record that way, called 58 live app screens "not in front", and relaunched the app under
+    # each of them. The last pair is the one the dump finished with, and the log line below
+    # prints it, so a disagreement is visible rather than silent.
+    line=$(printf '%s\n' "$dump" | grep "mCurrentFocus" | tail -1)
+    app=$(printf '%s\n' "$dump" | grep "mFocusedApp" | tail -1)
+    pairs=$(printf '%s\n' "$dump" | grep -c "mCurrentFocus")
+    if [ "${pairs:-0}" -gt 1 ]; then
+      echo "focus: the live section named $pairs windows, last one decides: $(printf '%s' "$line" | sed 's/^ *//')"
+    fi
     LAST_FOCUS="${line:-no mCurrentFocus line}/${app:-no mFocusedApp line}"
     case "$LAST_FOCUS" in
       *"$PKG"*) return 0 ;;
@@ -656,13 +1078,23 @@ rect_check() {
   # list: a Files screen does not carry Settings' rows, and demanding them made every
   # screen fail with nine findings that were all about a different screen.
   local must=${3:-}
-  adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
-  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
-  adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-$name.xml" || true
-  # A picture of the same screen, because the check above reads rectangles and the words
-  # that were drawn are only visible in pixels: the dump reports the string the app was
-  # given, so "budget-2…csv" and "budget-2026.csv" are the same node.
-  adb exec-out screencap -p > "$OUT/$name.png" || true
+  # The fourth is a dump that has already been read and accepted. A state that lasts half a
+  # second - the viewer's "Opening big-doc.pdf" while it copies a 27 MB file - is over by the
+  # time this function dumps for itself, so the check said the label it had just verified was
+  # not on the screen (run 52990849131: RECT MISSING [file-pdf-opening]). When a dump is given,
+  # this is the screen: read it, and do not look again.
+  local known=${4:-}
+  if [ -n "$known" ]; then
+    cp "$known" "$OUT/ui-$name.xml" 2>/dev/null || true
+  else
+    adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+    adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-$name.xml" || true
+    # A picture of the same screen, because the check above reads rectangles and the words
+    # that were drawn are only visible in pixels: the dump reports the string the app was
+    # given, so "budget-2…csv" and "budget-2026.csv" are the same node.
+    adb exec-out screencap -p > "$OUT/$name.png" || true
+  fi
   if [ ! -s "$OUT/ui-$name.xml" ]; then
     echo "RECT SKIPPED [$name] the dump came back empty"
     RECT_SKIPPED=$((RECT_SKIPPED + 1))
@@ -733,17 +1165,59 @@ drop_unverified() {
   CAPTURES_UNVERIFIED="$kept"
 }
 
+# Keep the frame for words the dump has already found: the same rectangle check the 200% sweep
+# runs, on the dump this capture already took. Returns non-zero when the dump did not come from
+# the app, which is the one thing this harness exists to stop (a picture of the launcher under a
+# screen's name).
+keep_frame() {
+  local name=$1 want=$2
+  if ! bash scripts/android-dump-is-app.sh "$OUT/ui-wait.xml" "$PKG"; then
+    adb exec-out screencap -p > "$OUT/$name-unverified.png"
+    CAPTURES_UNVERIFIED="${CAPTURES_UNVERIFIED}${CAPTURES_UNVERIFIED:+, }$name"
+    echo "UNVERIFIED $name: the screen showed [$want] but the dump came from $(bash scripts/android-dump-is-app.sh --names "$OUT/ui-wait.xml" | head -3 | tr '\n' ' '), kept as $name-unverified.png"
+    return 1
+  fi
+  # The picture is taken now, from the dump that found the words. Sleeping first photographed
+  # whatever the screen became a second later: run 52990849131 verified "Opening big-doc.pdf"
+  # from a dump and then kept a frame of the page already drawn, which is a frame that proves
+  # nothing about the sentence it is named after.
+  adb exec-out screencap -p > "$OUT/$name.png"
+  cp "$OUT/ui-wait.xml" "$OUT/ui-$name.xml" 2>/dev/null || true
+  CAPTURES_OK=$((CAPTURES_OK + 1))
+  drop_unverified "$name"
+  echo "captured $name, screen showed [$want]"
+  sleep 1
+  # A settled frame is the better picture when the screen is still showing what it showed: take
+  # it only if the words are still there. When they are not, the frame above is the only true one.
+  adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-$name-settled.xml" || true
+  if grep -qF "$want" "$OUT/ui-$name-settled.xml" 2>/dev/null; then
+    adb exec-out screencap -p > "$OUT/$name.png"
+    cp "$OUT/ui-$name-settled.xml" "$OUT/ui-$name.xml"
+  fi
+  rect_check "$name" "" "$want" "$OUT/ui-$name.xml" || true
+  return 0
+}
+
 capture() {
   local name=$1 want=$2
+  # The words first, the focus check after. A state can exist for half a second - the viewer's
+  # "Opening long-doc.pdf" while it copies the file is exactly that - and the old order spent
+  # that half second on clear_anr and six dumpsys window attempts before the first poll, so the
+  # one sentence the batch added to photograph was gone before anything looked for it. The dump
+  # that found the words is itself the evidence that the app was in front, and keep_frame checks
+  # exactly that before it keeps the picture.
+  if wait_text "$want" 15; then
+    keep_frame "$name" "$want" && return 0
+    return 1
+  fi
+  # The words were not there. Now ask why: an ANR dialog over the app, or the app gone from the
+  # foreground. Both are worth fixing before looking once more.
   clear_anr || true
   if ! focused_is_app; then
-    # The app lost the foreground: bring it back rather than photograph whatever
-    # replaced it. A cold start is cheap next to a screenshot that lies.
-    echo "$name: the app is not in front, bringing it back"
-    # Why it left is the interesting part, and the crash buffer is the only place that says.
-    # Run 52441205867 lost the app between tapping Open on an image and the capture, the
-    # relaunch restored the viewer, and the viewer said the image could not be drawn - with
-    # nothing in the log to say whether the app crashed or the fetch raced the restart.
+    # The app lost the foreground: bring it back rather than photograph whatever replaced it.
+    echo "$name: the app is not in front ($LAST_FOCUS), bringing it back"
     adb logcat -b crash -d > "$OUT/crash-$name.txt" 2>/dev/null || true
     if [ -s "$OUT/crash-$name.txt" ]; then
       echo "$name: the crash buffer says why the app left:"
@@ -754,34 +1228,24 @@ capture() {
     adb shell am start -W -n "$PKG/com.kokofiles.app.MainActivity" >/dev/null 2>&1 || true
     sleep 3
     clear_anr || true
-  fi
-  if wait_text "$want" 15; then
-    # The words were there, but the app can lose the foreground between the dump that
-    # found them and the frame that keeps them, and a picture of the launcher under a
-    # screen's name is the one thing this harness exists to stop. This is also the check
-    # that a run full of "not in front" cannot report as verified captures.
-    if ! bash scripts/android-dump-is-app.sh "$OUT/ui-wait.xml" "$PKG"; then
-      adb exec-out screencap -p > "$OUT/$name-unverified.png"
-      CAPTURES_UNVERIFIED="${CAPTURES_UNVERIFIED}${CAPTURES_UNVERIFIED:+, }$name"
-      echo "UNVERIFIED $name: the screen showed [$want] but the dump came from $(bash scripts/android-dump-is-app.sh --names "$OUT/ui-wait.xml" | head -3 | tr '\n' ' '), kept as $name-unverified.png"
+    if wait_text "$want" 10; then
+      keep_frame "$name" "$want" && return 0
       return 1
     fi
-    sleep 1
-    adb exec-out screencap -p > "$OUT/$name.png"
-    CAPTURES_OK=$((CAPTURES_OK + 1))
-    drop_unverified "$name"
-    echo "captured $name, screen showed [$want]"
-    # The same rectangle check the 200% sweep runs, on the dump this capture already
-    # took: until now a clipped word at the ordinary text scale was photographed and
-    # never checked, so only the large-text pass could fail the build.
-    rect_check "$name" "" "$want" || true
-  else
-    adb exec-out screencap -p > "$OUT/$name-unverified.png"
-    # Kept, and counted: a run of unverified shots is a run with no evidence, and it used
-    # to end green with a folder full of "-unverified" files that looked like evidence.
-    CAPTURES_UNVERIFIED="${CAPTURES_UNVERIFIED}${CAPTURES_UNVERIFIED:+, }$name"
-    echo "UNVERIFIED $name: [$want] was not on screen, kept as $name-unverified.png"
   fi
+  # Nothing found. Keep the frame, keep the dump that says what was on screen instead, and fail:
+  # a run of unverified shots is a run with no evidence, and it used to end green with a folder
+  # full of "-unverified" files that looked like evidence.
+  cp "$OUT/ui-wait.xml" "$OUT/ui-$name-unverified.xml" 2>/dev/null || true
+  adb exec-out screencap -p > "$OUT/$name-unverified.png"
+  CAPTURES_UNVERIFIED="${CAPTURES_UNVERIFIED}${CAPTURES_UNVERIFIED:+, }$name"
+  echo "UNVERIFIED $name: [$want] was not on screen, kept as $name-unverified.png"
+  # What was on screen instead, by name. grep -o, not sed: the dump is one long line, and a
+  # greedy sed printed only the last text on it - run 52990849131 said "the screen showed
+  # Settings" about a Files list, which is the kind of sentence that sends the next person
+  # looking in the wrong file.
+  echo "UNVERIFIED $name: the screen showed $(grep -o 'text="[^"]*"' "$OUT/ui-wait.xml" 2>/dev/null | sed 's/text="//; s/"$//' | head -6 | tr '\n' ' ')"
+  return 1
 }
 
 # The empty state needs a server with nothing on it, so it is captured before
@@ -1051,6 +1515,45 @@ select_bar_shot() {
 # A sheet, a dialog or a folder's own screen can be over the bar, and then the tab's
 # label is simply not in the dump: trove-shares failed twice with "could not tap Shares"
 # for that reason. Back closes the sheet; it is only pressed when the bar is missing.
+# Narrow the Files list to one file by typing its name into the app's own search box, so a
+# step does not depend on where the row sits. Three red runs came from setup that reached a
+# fixture by scrolling to it: the fixture moved, the list grew, and the step broke.
+FILTER_WHY=""
+# The search field, by its name when the dump carries one and by its class when it does not.
+# The app names the field now, but an image whose accessibility tree is thin still dumps it as a
+# bare EditText: run 52654417017 on API 35 found android.widget.EditText at [79,406][912,532]
+# with no text and no content-desc while the same field on API 34 carried the words.
+tap_search_field() {
+  if tap_label "Search this folder"; then return 0; fi
+  adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-search.xml" || true
+  local xy
+  xy=$(python3 - "$OUT/ui-search.xml" <<'PYSEARCH'
+import re, sys, xml.etree.ElementTree as ET
+B = re.compile(r"\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]")
+try:
+    root = ET.parse(sys.argv[1]).getroot()
+except Exception:
+    raise SystemExit(0)
+for node in root.iter("node"):
+    if node.get("class", "").endswith("EditText") and node.get("enabled") == "true":
+        m = B.search(node.get("bounds", ""))
+        if m:
+            l, t, r, b = (int(x) for x in m.groups())
+            print(f"{(l + r) // 2} {(t + b) // 2}")
+            break
+PYSEARCH
+)
+  [ -n "$xy" ] || return 1
+  adb shell input tap $xy
+  sleep 1
+  return 0
+}
+
+
+# And back to the whole folder, so the next step sees the list it expects.
+
 ensure_nav_bar() {
   local i
   # Back is not a way back into the app: at the launcher it does nothing. A run that had
@@ -1323,6 +1826,164 @@ shoot_tabs() {
           fi
         else
           sweep_miss "could not open the broken image's sheet"
+        fi
+      fi
+      # A PDF the app draws itself, and a PDF it cannot open. The viewer renders pages with the
+      # platform's renderer rather than handing the file to another app, so the frame has to
+      # show a page and the pager has to work; receipt-0042.pdf is random bytes and has to be
+      # refused in a sentence rather than a blank screen.
+      if [ -z "$prefix" ]; then
+        # A PDF the app draws itself, and a PDF it cannot open. Reached through the app's own
+        # search box, not by scrolling to a row: the setup for these three steps broke twice on
+        # where the row sat, and a test whose setup depends on list order breaks again the next
+        # time a fixture is added.
+        # The keyboard question, asked once and answered in the log either way.
+        keyboard_tap_proof
+        if list_at_root; then
+          if open_file_sheet "real-doc.pdf"; then
+            sleep 2
+            if tap_label "Open"; then
+              sleep 4
+              if capture "file-pdf-preview" "Page 1 of 2"; then
+                frame_check "file-pdf-preview drawn" variety-frac "$OUT/file-pdf-preview.png" 0.10 0.12 0.90 0.60 25 || true
+                if tap_label "Next page"; then
+                  sleep 3
+                  capture "file-pdf-page-2" "Page 2 of 2"
+                  frame_check "file-pdf-page-2 drawn" variety-frac "$OUT/file-pdf-page-2.png" 0.10 0.12 0.90 0.60 25 || true
+                else
+                  sweep_miss "the PDF viewer offered no Next page"
+                fi
+              else
+                # The frame that showed "Drawing page 1 of 2…" for ever, with no page and no
+                # reason anywhere, is why this branch exists.
+                sweep_miss "the PDF viewer never drew page 1 of 2"
+                pdf_failure_reason
+                adb exec-out screencap -p > "$OUT/file-pdf-preview-failure.png" || true
+              fi
+              back_to_list || sweep_miss "coming back from the PDF viewer left the app"
+            else
+              sweep_miss "the PDF's sheet offered no Open"
+            fi
+          else
+            sweep_miss "could not open the PDF's sheet: ${SHEET_WHY}"
+          fi
+        else
+          sweep_miss "${LIST_WHY:-could not get back to the Files list for real-doc.pdf}"
+        fi
+        # A document long enough that opening it is a wait: 300 pages, about 7 MB. Two things
+        # a two-page fixture could never answer are here - what the viewer says between the tap
+        # and the first drawn page, and whether a document that long is held one page at a time.
+        # The sentence is proved twice over: the capture only happens on a dump that carries it,
+        # and the dump is grepped here as well.
+        if list_at_root; then
+          # The wait first, on a document whose copy takes about a second: big-doc.pdf is 27 MB.
+          # The 300-page fixture answers paging and memory below; a 6.8 MB file opens too fast for
+          # its own "Opening ..." sentence to be photographed, which is a race, not a defect, and
+          # three runs lost it (52969240519, 52980414331 - the page was already drawn at the first
+          # dump). The sentence is a claim about a slow open, so the fixture is a slow open.
+          if open_file_sheet "big-doc.pdf"; then
+            sleep 2
+            if tap_label "Open"; then
+              # Two sentences say what the viewer is doing and either one proves the wait is
+              # named: "Opening big-doc.pdf" while the file is copied, then "Drawing page 1 of
+              # 30" once the renderer has it. Which one a dump catches is a matter of a few
+              # hundred milliseconds (run 53001577943 found the first and photographed the
+              # second), so the check asks for the opening sentence and falls back to the
+              # drawing one. Neither: red.
+              if capture "file-pdf-opening" "Opening big-doc.pdf"; then
+                if grep -qF "Opening big-doc.pdf" "$OUT/ui-wait-found.xml"; then
+                  echo "PDF WAIT SENTENCE OK: the screen named the file it was opening while it worked"
+                else
+                  echo "PDF WAIT SENTENCE FAILED: the frame was taken on [Opening big-doc.pdf] but the dump that found it does not carry the line"
+                  STATUS=1
+                fi
+              elif capture "file-pdf-opening" "Drawing page 1 of 30"; then
+                echo "PDF WAIT SENTENCE OK (drawing state): the copy was over before the first dump, and the screen named the page it was drawing"
+              else
+                pdf_failure_reason
+                adb exec-out screencap -p > "$OUT/file-pdf-opening-failure.png" || true
+              fi
+              back_to_list || sweep_miss "coming back from the opening capture left the app"
+            else
+              sweep_miss "big-doc.pdf's sheet offered no Open"
+            fi
+          else
+            sweep_miss "could not open big-doc.pdf's sheet: ${SHEET_WHY}"
+          fi
+          if list_at_root; then
+            if open_file_sheet "long-doc.pdf"; then
+              sleep 2
+              if tap_label "Open"; then
+                capture "file-pdf-long" "Page 1 of 300"
+                frame_check "file-pdf-long drawn" variety-frac "$OUT/file-pdf-long.png" 0.10 0.12 0.90 0.60 25 || true
+                # The viewer is open on page 1 of a 300-page document: this is the only place in
+                # the run where the memory claim can be measured, so it is measured here.
+                pdf_memory_proof
+                back_to_list || sweep_miss "coming back from the long PDF left the app"
+              else
+                sweep_miss "the long PDF's sheet offered no Open"
+              fi
+            else
+              sweep_miss "could not open the long PDF's sheet: ${SHEET_WHY}"
+            fi
+          else
+            sweep_miss "${LIST_WHY:-could not get back to the Files list for long-doc.pdf}"
+          fi
+        else
+          sweep_miss "${LIST_WHY:-could not get back to the Files list for big-doc.pdf}"
+        fi
+        # The third sentence: a real image format, cut short.
+        if list_at_root; then
+          if open_file_sheet "truncated-photo.png"; then
+            sleep 2
+            if tap_label "Open"; then
+              sleep 4
+              # The sentence is the requirement, not the file name. The name is also a row on
+              # the list behind the viewer, so a capture that asked for it passed on the list:
+              # run 53011011785 photographed the open viewer and kept a dump of the Files list,
+              # then failed the sentence check against that dump. Asking for the sentence means
+              # the poll can only succeed on the screen that says it.
+              # This fixture decodes into a bitmap with nothing visible in it, so its sentence is
+              # the nothing-visible one; "could not decode it" is kept for a decoder that refuses
+              # and is accepted too, because both are honest and both are words on the screen.
+              if capture "file-truncated-preview" "nothing visible in it"; then
+                echo "IMAGE SENTENCE OK: an image that decodes into nothing visible says so"
+              elif capture "file-truncated-preview" "could not decode it"; then
+                echo "IMAGE SENTENCE OK (refused): the decoder said no and the screen said so"
+              else
+                echo "IMAGE SENTENCE FAILED: a truncated image did not get the decode sentence (file-truncated-preview.png)"
+                IMAGE_FAIL=$((IMAGE_FAIL + 1))
+              fi
+              back_to_list || sweep_miss "coming back from the truncated image's viewer left the app"
+            else
+              sweep_miss "the truncated image's sheet offered no Open"
+            fi
+          else
+            sweep_miss "could not open the truncated image's sheet: ${SHEET_WHY}"
+          fi
+        else
+          sweep_miss "${LIST_WHY:-could not get back to the Files list for truncated-photo.png}"
+        fi
+        # The file that is not a PDF at all.
+        if list_at_root; then
+          if open_file_sheet "receipt-0042.pdf"; then
+            sleep 2
+            if tap_label "Open"; then
+              sleep 4
+              capture "file-notpdf-preview" "receipt-0042.pdf"
+              if ! grep -qiF "could not open it as a PDF" "$OUT/ui-file-notpdf-preview.xml" 2>/dev/null; then
+                echo "PDF SENTENCE FAILED: a file that is not a PDF was not refused in a sentence (file-notpdf-preview.png)"
+                IMAGE_FAIL=$((IMAGE_FAIL + 1))
+              fi
+              back_to_list || sweep_miss "coming back from the not-a-PDF viewer left the app"
+            else
+              sweep_miss "the not-a-PDF file's sheet offered no Open"
+            fi
+          else
+            sweep_miss "could not open the not-a-PDF file's sheet"
+          fi
+        else
+          sweep_miss "${LIST_WHY:-could not get back to the Files list for receipt-0042.pdf}"
         fi
       fi
       scroll_to_top
@@ -2193,7 +2854,7 @@ fi
 # said "could not select a row" in a sentence and the gate only counted what had run. This
 # list does not depend on any step remembering to be honest, and it is every frame both known
 # good runs wrote (52253008022 and 52329588824) plus the four this batch added.
-EXPECTED_FRAMES="files-360 files-360-grid files-image-rows trove-files-image-rows file-details file-text-preview files-grid folder-trail trove-file-details trove-file-text-preview 0-files-empty 0-paired 1-files back-from-backups back-from-settings back-from-trash back-from-webhooks files-dark files-light-restored files-rail files-rail-200 settings-rail webhooks-dark webhooks-rail backups connect file-image-preview files font200-backups font200-connect font200-empty-folder font200-file-details font200-file-preview font200-files font200-new-folder font200-selection font200-settings-storage font200-settings font200-share font200-shares font200-sort font200-trash font200-webhooks pair-wrong-code perf-1000-files perf-1000-midscroll perf-cap-notice resume-before-drop resume-dropped resume-finished settings-storage settings-device settings shared-file-files shares trash trove-0-files-empty trove-backups trove-connect trove-file-image-preview trove-files trove-font200-backups trove-font200-connect trove-font200-files trove-font200-settings trove-font200-shares trove-font200-trash trove-font200-webhooks trove-settings-storage trove-settings-device trove-settings trove-shares trove-trash trove-webhooks webhooks file-big-preview file-empty-preview selection selection-scrolled"
+EXPECTED_FRAMES="files-360 files-360-grid files-image-rows trove-files-image-rows file-details file-text-preview files-grid folder-trail trove-file-details trove-file-text-preview 0-files-empty 0-paired 1-files back-from-backups back-from-settings back-from-trash back-from-webhooks files-dark files-light-restored files-rail files-rail-200 settings-rail webhooks-dark webhooks-rail backups connect file-image-preview files font200-backups font200-connect font200-empty-folder font200-file-details font200-file-preview font200-files font200-new-folder font200-selection font200-settings-storage font200-settings font200-share font200-shares font200-sort font200-trash font200-webhooks pair-wrong-code perf-1000-files perf-1000-midscroll perf-cap-notice resume-before-drop resume-dropped resume-finished settings-storage settings-device settings shared-file-files shares trash trove-0-files-empty trove-backups trove-connect trove-file-image-preview trove-files trove-font200-backups trove-font200-connect trove-font200-files trove-font200-settings trove-font200-shares trove-font200-trash trove-font200-webhooks trove-settings-storage trove-settings-device trove-settings trove-shares trove-trash trove-webhooks webhooks file-big-preview file-empty-preview selection selection-scrolled file-notpdf-preview file-pdf-long file-pdf-opening file-pdf-page-2 file-pdf-preview file-truncated-preview"
 MISSING_FRAMES=""
 for expected in $EXPECTED_FRAMES; do
   [ -s "$OUT/$expected.png" ] || MISSING_FRAMES="$MISSING_FRAMES $expected"

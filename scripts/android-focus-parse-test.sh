@@ -8,22 +8,39 @@
 # frames showed the app.
 set -u
 cd "$(dirname "$0")/.." || exit 1
-FILTER=scripts/android-focus-lines.sh
+FILTER=${FOCUS_FILTER:-scripts/android-focus-lines.sh}
 PKG=com.kokofiles.app.debug
 FAILED=0
+DUMPS=0
 
 check() {  # check <what> <want: yes|no> <dump-file>
   local what=$1 want=$2 file=$3 got out line app
-  # Read it the way focused_is_app reads it: the first mCurrentFocus and the first
-  # mFocusedApp out of the dump. A test that only asked whether the package appeared
-  # anywhere would pass on the very bug this is here for.
+  DUMPS=$((DUMPS + 1))
+  # Read it the way focused_is_app reads it: the LAST mCurrentFocus and the LAST mFocusedApp
+  # out of the dump, because a live section can carry more than one record and the first is
+  # the older one. A test that only asked whether the package appeared anywhere would pass on
+  # the very bug this is here for, and a test that read the first record passed while the
+  # harness called 58 real app screens "not in front" (run 52969240519).
   out=$(bash "$FILTER" < "$file")
-  line=$(printf '%s\n' "$out" | grep -m1 "mCurrentFocus")
-  app=$(printf '%s\n' "$out" | grep -m1 "mFocusedApp")
+  line=$(printf '%s\n' "$out" | grep "mCurrentFocus" | tail -1)
+  app=$(printf '%s\n' "$out" | grep "mFocusedApp" | tail -1)
   if printf '%s%s' "$line" "$app" | grep -q "$PKG"; then got=yes; else got=no; fi
   if [ "$got" != "$want" ]; then
     echo "FOCUS PARSE TEST FAILED: $what said $got, expected $want"
     sed 's/^/    /' "$file"
+    FAILED=$((FAILED + 1))
+  else
+    echo "focus parse test ok: $what"
+  fi
+}
+
+check_single() {  # check_single <what> <how-many> <dump-file>
+  local what=$1 want=$2 file=$3 got
+  DUMPS=$((DUMPS + 1))
+  got=$(bash "$FILTER" < "$file" | grep -c "mCurrentFocus")
+  if [ "$got" != "$want" ]; then
+    echo "FOCUS PARSE TEST FAILED: $what - the filter returned $got focus record(s), expected $want"
+    bash "$FILTER" < "$file" | sed 's/^/    /'
     FAILED=$((FAILED + 1))
   else
     echo "focus parse test ok: $what"
@@ -72,6 +89,49 @@ WINDOW MANAGER DISPLAY CONTENTS (dumpsys window displays)
 DUMP
 check "an ordinary dump still names the app" yes "$TMP/plain.txt"
 
+# 4. The same history, with the header indented the way it came back on 2026-12-31. The
+#    filter has to drop it with its indentation or the launcher record stays in the live
+#    section and every capture in the run reports "the app is not in front".
+cat > "$TMP/indented-anr-history.txt" <<'DUMP'
+  WINDOW MANAGER LAST ANR (dumpsys window lastanr)
+    ANR time: Dec 31, 2026 1:10:00 PM
+    Application at fault: ActivityRecord{f446d73 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity
+    mCurrentFocus=Window{f446d73 u0 com.google.android.apps.nexuslauncher/com.google.android.apps.nexuslauncher.NexusLauncherActivity}
+    mFocusedApp=ActivityRecord{1e14aa7 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t7}
+WINDOW MANAGER DISPLAY CONTENTS (dumpsys window displays)
+  Display: mDisplayId=0
+    mCurrentFocus=Window{64819ad u0 com.kokofiles.app.debug/com.kokofiles.app.MainActivity}
+    mFocusedApp=ActivityRecord{9f81b5a u0 com.kokofiles.app.debug/com.kokofiles.app.MainActivity t8}
+DUMP
+check "an indented ANR header does not keep its launcher record live" yes "$TMP/indented-anr-history.txt"
+
+# The same dump, asked the direct question: after the filter, how many focus records are
+# left? One. Two means a stale record survived, and a reader that happens to pick the right
+# one of two is a reader that is one dump away from picking the wrong one.
+check_single "the indented ANR dump leaves one live record" 1 "$TMP/indented-anr-history.txt"
+
+# 5. Two records in the live section, the older one the launcher. This is the exact shape the
+#    harness was handed in run 52969240519, header and all: the launcher pair first, the app
+#    pair second. The app was in front - its frames say so - and the last record is the one
+#    that was true when the dump finished.
+cat > "$TMP/two-live-pairs-launcher-then-app.txt" <<'DUMP'
+  mCurrentFocus=Window{f446d73 u0 com.google.android.apps.nexuslauncher/com.google.android.apps.nexuslauncher.NexusLauncherActivity}
+  mFocusedApp=ActivityRecord{1e14aa7 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t7}
+  mCurrentFocus=Window{64819ad u0 com.kokofiles.app.debug/com.kokofiles.app.MainActivity}
+  mFocusedApp=ActivityRecord{9f81b5a u0 com.kokofiles.app.debug/com.kokofiles.app.MainActivity t8}
+DUMP
+check "two live records, the app last, is the app in front" yes "$TMP/two-live-pairs-launcher-then-app.txt"
+
+# 6. The same two records the other way round: the app's record is the older one, so the app
+#    is not in front. Reading the last record has to be able to say no as well as yes.
+cat > "$TMP/two-live-pairs-app-then-launcher.txt" <<'DUMP'
+  mCurrentFocus=Window{64819ad u0 com.kokofiles.app.debug/com.kokofiles.app.MainActivity}
+  mFocusedApp=ActivityRecord{9f81b5a u0 com.kokofiles.app.debug/com.kokofiles.app.MainActivity t8}
+  mCurrentFocus=Window{f446d73 u0 com.google.android.apps.nexuslauncher/com.google.android.apps.nexuslauncher.NexusLauncherActivity}
+  mFocusedApp=ActivityRecord{1e14aa7 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t7}
+DUMP
+check "two live records, the launcher last, is not the app in front" no "$TMP/two-live-pairs-app-then-launcher.txt"
+
 # The other half of "is this a picture of the app": the dump's own package. It has to say
 # yes for a dump of the app and no for a dump of the launcher, or a run full of real frames
 # is thrown away as "not in front" - which happened on 2026-12-28 (run 52310170456, 21
@@ -105,4 +165,4 @@ if [ "$FAILED" != "0" ]; then
   echo "FOCUS PARSE TEST FAILED: $FAILED failure(s)"
   exit 1
 fi
-echo "focus parse test passed: 3 of 3 dumps, 3 of 3 packages"
+echo "focus parse test passed: $DUMPS of $DUMPS dumps, 3 of 3 packages"

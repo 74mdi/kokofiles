@@ -21,6 +21,7 @@ bottom bar reading "Conne…" and "Settin…".
 
 Exit code is 1 when anything was found, so a capture can fail on it.
 """
+import re
 import sys
 import xml.etree.ElementTree as ET
 
@@ -85,9 +86,14 @@ def main():
             # A label the app writes with an ellipsis on purpose - the selection bar's
             # "Move to…" - is the same characters as a clipped label, and the difference
             # is whether the words before the ellipsis are one of the screen's own labels.
+            # A sentence is not a label: the viewer says "Opening big-doc.pdf…" and the
+            # ellipsis is its own punctuation, so a sentence that starts with the words this
+            # capture required is deliberate too (run 53001577943 called it TRUNCATED, the
+            # only red left in an otherwise green run). A genuinely clipped sentence is
+            # shorter than the words required, so it still fails.
             bare = text[:-1].strip() if text.endswith("…") else (
                 text[:-3].strip() if text.endswith("...") else text)
-            deliberate = bare in expect
+            deliberate = bare in expect or any(bare.startswith(r) for r in require)
             if (text.endswith("…") or text.endswith("...")) and not deliberate:
                 findings.append(("TRUNCATED", text, box))
             # A node showing the start of a known label. "Share" is a whole label of its
@@ -134,17 +140,42 @@ def main():
     # text scale a heading wraps into two nodes, and an icon-only button carries its name
     # in the content description rather than as text. Demanding one exact node failed the
     # Shares header and the trash button for being split and icon-only.
-    words = set()
+    # Words, not characters. A requirement is a sequence of words and it has to appear as that
+    # sequence: stripping punctuation alone fixed "it." and would still join the end of one word
+    # to the start of the next where the text runs them together, and matching a bag of words can
+    # report a sentence as present when its words are scattered across the screen. The comparison
+    # is therefore token against token, in order, with the tokens of one text and of that text
+    # joined to the next - the join is there because at a large text scale a heading wraps into
+    # two nodes and the words end up in separate ones.
+    def tokens(text):
+        return [t for t in (re.sub(r"^[^\w]+|[^\w]+$", "", w) for w in text.upper().split()) if t]
+
+    haystacks = []
+    previous = None
     for t, _ in texts:
-        words.update(w for w in t.upper().split() if w)
+        haystacks.append(tokens(t))
+        if previous is not None:
+            haystacks.append(previous + tokens(t))
+        previous = tokens(t)
     for node in root.iter("node"):
-        for w in (node.get("content-desc") or "").upper().split():
-            words.add(w)
+        desc = node.get("content-desc") or ""
+        if desc:
+            haystacks.append(tokens(desc))
+
+    def contains(needle, hay):
+        if not needle or len(hay) < len(needle):
+            return False
+        return any(hay[i:i + len(needle)] == needle for i in range(len(hay) - len(needle) + 1))
+
     for want in require:
-        missing = [w for w in want.upper().split() if w not in words]
-        if missing:
+        needle = tokens(want)
+        if not any(contains(needle, hay) for hay in haystacks):
+            # The message carries what the screen said. A check that says a word is missing and
+            # does not show the line it searched sends the next person looking for a bug in the
+            # app - which is what run 53027884759 spent a run on.
+            seen = " / ".join(t for t, _ in texts[:4]) or "(no text on the screen)"
             findings.append(
-                ("MISSING", f"label {want!r} is not on the screen (no {', '.join(missing)!r})", (0, 0, 0, 0)),
+                ("MISSING", f"label {want!r} is not on the screen; it read: {seen!r}", (0, 0, 0, 0)),
             )
 
     # A dump with no text at all is a screen that did not draw: a crashed app, the launcher,

@@ -25,6 +25,20 @@ in the viewer's own dump, and a Back guard believed it was already on the list a
 Back at all (52382618485). What a screen *lacks* is as good a marker as what it has: the
 list is the screen with rows, no `Close`, and no `Move to trash`. Assert both directions.
 
+**Before adding a wait, name the other screens that could satisfy it.** A wait passes on the
+first screen that carries the words, and the dump it keeps is that screen's. So a requirement
+that two screens can satisfy is not a requirement: it is a coin flip that reports a pass. On
+2026-12-31 three runs in a row were lost to this one shape. `capture file-pdf-opening "Opening
+long-doc.pdf"` waited for a sentence that was over before the first dump (53001577943). The
+truncated-image capture waited for `truncated-photo.png`, which is also a row on the list behind
+the viewer, so the poll succeeded on the list, the dump kept was the list, and the sentence check
+failed against a screen that was never the viewer (53011011785) - while the frame beside it showed
+the open viewer with an empty body, which is what a screenshot a moment before the decode fails
+looks like. The rule, in the form a person can check a new capture against: write the wait, then
+name every screen that could show those words. If the answer is more than one, the wait is wrong.
+Ask for something only the intended screen says - the sentence itself, not the filename - and let
+the poll run until it says it.
+
 **A frame proves what is drawn, not that it responds.** The desktop client's "Raw error" label
 in the Webhooks log was drawn exactly where it belonged, in the right font, under the right
 row - and clicking it closed the sheet instead of opening the error, because a bare Text
