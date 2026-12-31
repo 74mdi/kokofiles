@@ -430,8 +430,14 @@ fn move_sentence(files: usize, done: usize, gone: &[String], folders: usize) -> 
         said.push_str(&detail);
     }
     if folders > 0 {
+        // The count's own detail ends in a full stop of its own, so the clause only needs
+        // the space when there is one - "already gone.. 1 folder stayed" is not a sentence.
+        if !said.ends_with('.') {
+            said.push('.');
+        }
+        said.push(' ');
         said.push_str(&format!(
-            ". {} stayed: a folder cannot be moved from here.",
+            "{} stayed: a folder cannot be moved from here.",
             plural(folders, "folder")
         ));
     }
