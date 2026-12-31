@@ -185,6 +185,54 @@ for off in offsets[1:]:
 out += (f"trailer\n<< /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n").encode("latin-1")
 sys.stdout.buffer.write(bytes(out))
 PYPDF
+# A document long enough that opening it is a visible wait: 300 pages of 600 blocks each is
+# about 7 MB, so the viewer has to say what it is doing between the tap and the first drawn
+# page, and it has to hold one page rather than three hundred. Both are claims a frame and a
+# page counter can settle, and neither was reachable with a two-page fixture.
+python3 - > /tmp/long-doc.pdf <<'PYLONG'
+import sys
+
+def blocks(seed):
+    out = []
+    for i in range(600):
+        r = ((seed * 37 + i * 61) % 200 + 40) / 255
+        g = ((seed * 91 + i * 29) % 200 + 40) / 255
+        b = ((seed * 53 + i * 17) % 200 + 40) / 255
+        x = 20 + (i % 20) * 24
+        y = 20 + ((i // 20) % 25) * 24
+        out.append((round(r, 3), round(g, 3), round(b, 3), x, y))
+    return out
+
+objs = []
+def add(body):
+    objs.append(body if isinstance(body, bytes) else body.encode("latin-1"))
+    return len(objs)
+
+catalog = add("")
+page_tree = add("")
+kids = []
+for n in range(300):
+    body = "\n".join(f"{r} {g} {b} rg {x} {y} 20 20 re f" for (r, g, b, x, y) in blocks(n + 1))
+    content = add(f"<< /Length {len(body)} >>\nstream\n{body}\nendstream")
+    kids.append(add(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 520 620] "
+                    f"/Contents {content} 0 R >>"))
+objs[catalog - 1] = b"<< /Type /Catalog /Pages 2 0 R >>"
+objs[page_tree - 1] = ("<< /Type /Pages /Kids [" +
+                       " ".join(f"{k} 0 R" for k in kids) +
+                       f"] /Count {len(kids)} >>").encode("latin-1")
+out = bytearray(b"%PDF-1.4\n")
+offsets = [0]
+for i, body in enumerate(objs, start=1):
+    offsets.append(len(out))
+    out += f"{i} 0 obj\n".encode("latin-1") + body + b"\nendobj\n"
+xref = len(out)
+out += f"xref\n0 {len(objs) + 1}\n".encode("latin-1")
+out += b"0000000000 65535 f \n"
+for off in offsets[1:]:
+    out += f"{off:010d} 00000 n \n".encode("latin-1")
+out += (f"trailer\n<< /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n").encode("latin-1")
+sys.stdout.buffer.write(bytes(out))
+PYLONG
 # A real image format that is cut short: the bytes say PNG, the decoder refuses it, and that
 # is the one sentence of the viewer's three that no fixture had ever produced.
 head -c 120 /tmp/photo-of-the-roof.jpg > /tmp/truncated-photo.png
@@ -198,6 +246,7 @@ done
 # on where a row sits breaks the next time a fixture is added, which is what happened twice.
 curl -s -b "$COOKIE" -X POST --data-binary "@/tmp/real-doc.pdf" "http://127.0.0.1:8787/api/files/raw?path=/&name=real-doc.pdf" >/dev/null
 curl -s -b "$COOKIE" -X POST --data-binary "@/tmp/truncated-photo.png" "http://127.0.0.1:8787/api/files/raw?path=/&name=truncated-photo.png" >/dev/null
+curl -s -b "$COOKIE" -X POST --data-binary "@/tmp/long-doc.pdf" "http://127.0.0.1:8787/api/files/raw?path=/&name=long-doc.pdf" >/dev/null
 # one share, so the Shares screen has a row to show instead of only an empty state
 FILE_ID=$(curl -s -b "$COOKIE" "http://127.0.0.1:8787/api/files?path=/" \
   | python3 -c "import json,sys; d=json.load(sys.stdin); print(next((f['id'] for f in d.get('files', []) if f['name']=='budget-2026.csv'), ''))")
@@ -1549,6 +1598,36 @@ shoot_tabs() {
         else
           sweep_miss "${FILTER_WHY:-could not narrow the list to real-doc.pdf}"
         fi
+        # A document long enough that opening it is a wait: 300 pages, about 7 MB. Two things
+        # a two-page fixture could never answer are here - what the viewer says between the tap
+        # and the first drawn page, and whether a document that long is held one page at a time.
+        # The sentence is proved twice over: the capture only happens on a dump that carries it,
+        # and the dump is grepped here as well.
+        if filter_to "long-doc.pdf"; then
+          if tap_desc "More about long-doc.pdf"; then
+            sleep 2
+            if tap_label "Open"; then
+              if capture "file-pdf-opening" "Opening long-doc.pdf"; then
+                if grep -qF "Opening long-doc.pdf" "$OUT/ui-wait.xml"; then
+                  echo "PDF WAIT SENTENCE OK: the screen named the file it was opening while it worked"
+                else
+                  echo "PDF WAIT SENTENCE FAILED: the frame was taken on [Opening long-doc.pdf] but the dump beside it does not carry the line"
+                  STATUS=1
+                fi
+              fi
+              capture "file-pdf-long" "Page 1 of 300"
+              frame_check "file-pdf-long drawn" variety-frac "$OUT/file-pdf-long.png" 0.10 0.12 0.90 0.60 25 || true
+              back_to_list || sweep_miss "coming back from the long PDF left the app"
+            else
+              sweep_miss "the long PDF's sheet offered no Open"
+            fi
+          else
+            sweep_miss "could not open the long PDF's sheet"
+          fi
+          clear_filter "long-doc.pdf"
+        else
+          sweep_miss "${FILTER_WHY:-could not narrow the list to long-doc.pdf}"
+        fi
         # The third sentence: a real image format, cut short.
         if filter_to "truncated-photo.png"; then
           if tap_desc "More about truncated-photo.png"; then
@@ -2455,7 +2534,7 @@ fi
 # said "could not select a row" in a sentence and the gate only counted what had run. This
 # list does not depend on any step remembering to be honest, and it is every frame both known
 # good runs wrote (52253008022 and 52329588824) plus the four this batch added.
-EXPECTED_FRAMES="files-360 files-360-grid files-image-rows trove-files-image-rows file-details file-text-preview files-grid folder-trail trove-file-details trove-file-text-preview 0-files-empty 0-paired 1-files back-from-backups back-from-settings back-from-trash back-from-webhooks files-dark files-light-restored files-rail files-rail-200 settings-rail webhooks-dark webhooks-rail backups connect file-image-preview files font200-backups font200-connect font200-empty-folder font200-file-details font200-file-preview font200-files font200-new-folder font200-selection font200-settings-storage font200-settings font200-share font200-shares font200-sort font200-trash font200-webhooks pair-wrong-code perf-1000-files perf-1000-midscroll perf-cap-notice resume-before-drop resume-dropped resume-finished settings-storage settings-device settings shared-file-files shares trash trove-0-files-empty trove-backups trove-connect trove-file-image-preview trove-files trove-font200-backups trove-font200-connect trove-font200-files trove-font200-settings trove-font200-shares trove-font200-trash trove-font200-webhooks trove-settings-storage trove-settings-device trove-settings trove-shares trove-trash trove-webhooks webhooks file-big-preview file-empty-preview selection selection-scrolled file-notpdf-preview file-pdf-page-2 file-pdf-preview file-truncated-preview"
+EXPECTED_FRAMES="files-360 files-360-grid files-image-rows trove-files-image-rows file-details file-text-preview files-grid folder-trail trove-file-details trove-file-text-preview 0-files-empty 0-paired 1-files back-from-backups back-from-settings back-from-trash back-from-webhooks files-dark files-light-restored files-rail files-rail-200 settings-rail webhooks-dark webhooks-rail backups connect file-image-preview files font200-backups font200-connect font200-empty-folder font200-file-details font200-file-preview font200-files font200-new-folder font200-selection font200-settings-storage font200-settings font200-share font200-shares font200-sort font200-trash font200-webhooks pair-wrong-code perf-1000-files perf-1000-midscroll perf-cap-notice resume-before-drop resume-dropped resume-finished settings-storage settings-device settings shared-file-files shares trash trove-0-files-empty trove-backups trove-connect trove-file-image-preview trove-files trove-font200-backups trove-font200-connect trove-font200-files trove-font200-settings trove-font200-shares trove-font200-trash trove-font200-webhooks trove-settings-storage trove-settings-device trove-settings trove-shares trove-trash trove-webhooks webhooks file-big-preview file-empty-preview selection selection-scrolled file-notpdf-preview file-pdf-long file-pdf-opening file-pdf-page-2 file-pdf-preview file-truncated-preview"
 MISSING_FRAMES=""
 for expected in $EXPECTED_FRAMES; do
   [ -s "$OUT/$expected.png" ] || MISSING_FRAMES="$MISSING_FRAMES $expected"

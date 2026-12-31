@@ -410,6 +410,11 @@
     <string name="files_preview_retry">Try again</string>
     <string name="files_preview_pdf_failed">%1$s arrived, but this app could not open it as a PDF.</string>
     <string name="files_preview_page">Page %1$d of %2$d</string>
+    <!-- A PDF is the one thing the viewer takes real time over: the file has to arrive before
+         the renderer can open it, and then the page has to be drawn. "Loading the file…" named
+         neither, and he has said plainly that a long action has to say what it is doing. -->
+    <string name="files_preview_pdf_opening">Opening %1$s…</string>
+    <string name="files_preview_pdf_drawing">Drawing page %1$d of %2$d…</string>
     <string name="files_preview_previous_page">Previous page</string>
     <string name="files_preview_next_page">Next page</string>
     <string name="files_download_as_zip">Download as zip</string>

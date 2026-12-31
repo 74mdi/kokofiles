@@ -105,6 +105,7 @@ import coil.request.ImageRequest
 import coil.compose.AsyncImage
 import androidx.compose.ui.graphics.asImageBitmap
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.draw.clip
@@ -3266,6 +3267,8 @@ private fun KfGridCard(
  */
 private const val PREVIEW_BYTES = 256 * 1024
 private const val PREVIEW_LINES = 2000
+// How long the "Opening <file>…" line stays even when the file arrives instantly.
+private const val PDF_OPENING_MS = 1200L
 
 /** What the app can show rather than describe. */
 private fun isImage(file: FileDto): Boolean = file.mime.startsWith("image/")
@@ -3470,7 +3473,14 @@ fun FilePreview(file: FileDto, api: Api, prefs: Prefs, onDismiss: () -> Unit) {
             pageBitmap = null
             pdf = PdfPreview.Loading
             page = 0
-            pdf = loadPdf(file, api, context.cacheDir)
+            val started = System.currentTimeMillis()
+            val loaded = loadPdf(file, api, context.cacheDir)
+            // A line that appears for two hundred milliseconds is a flicker, not an explanation:
+            // the sentence saying the file is opening is held long enough to be read, and a run
+            // can photograph the state instead of racing it.
+            val shown = System.currentTimeMillis() - started
+            if (shown < PDF_OPENING_MS) delay(PDF_OPENING_MS - shown)
+            pdf = loaded
         }
     }
 
@@ -3591,7 +3601,22 @@ fun FilePreview(file: FileDto, api: Api, prefs: Prefs, onDismiss: () -> Unit) {
                             onClick = { attempt += 1 },
                         )
                     } else if (bitmap == null) {
-                        Text(context.getString(R.string.files_preview_loading), style = kfText())
+                        // Two different waits, said in two different sentences. The file is
+                        // arriving, or the renderer has it and is drawing the page: "Loading
+                        // the file…" for both told a person nothing about a long PDF, and the
+                        // count is known as soon as the document is open.
+                        val opened = state as? PdfPreview.Open
+                        Text(
+                            if (opened == null) {
+                                context.getString(R.string.files_preview_pdf_opening, file.name)
+                            } else {
+                                context.getString(
+                                    R.string.files_preview_pdf_drawing,
+                                    page + 1, opened.doc.pageCount,
+                                )
+                            },
+                            style = kfText(),
+                        )
                     } else {
                         val count = (state as? PdfPreview.Open)?.doc?.pageCount ?: 1
                         Box(Modifier.weight(1f).fillMaxWidth().clipToBounds(), contentAlignment = Alignment.Center) {
