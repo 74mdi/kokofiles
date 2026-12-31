@@ -549,7 +549,53 @@ fn save_session(server: &str, cookie: Option<String>, username: &str) {
     if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
-    let value = serde_json::json!({ "server": server, "cookie": cookie, "username": username });
+    // Merged into whatever is already there, not written over it: the file also holds the
+    // remembered view, and signing in again must not put the list back to rows.
+    let mut value = read_session_value();
+    if let Value::Object(map) = &mut value {
+        map.insert("server".into(), Value::String(server.to_string()));
+        map.insert(
+            "cookie".into(),
+            match cookie {
+                Some(cookie) => Value::String(cookie),
+                None => Value::Null,
+            },
+        );
+        map.insert("username".into(), Value::String(username.to_string()));
+    }
+    let _ = std::fs::write(
+        path,
+        serde_json::to_string_pretty(&value).unwrap_or_default(),
+    );
+}
+
+fn read_session_value() -> Value {
+    std::fs::read_to_string(session_path())
+        .ok()
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        .unwrap_or_else(|| serde_json::json!({}))
+}
+
+/// The file list remembers whether it was left showing cards or rows, so a person who
+/// works in grid view gets grid view back. It lives beside the session so it survives a
+/// restart, and it is read and written by merging, so it costs the person nothing they
+/// were signed in with.
+fn load_view_grid() -> bool {
+    read_session_value()
+        .get("grid")
+        .and_then(|value| value.as_bool())
+        .unwrap_or(false)
+}
+
+fn save_view_grid(grid: bool) {
+    let path = session_path();
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let mut value = read_session_value();
+    if let Value::Object(map) = &mut value {
+        map.insert("grid".into(), Value::Bool(grid));
+    }
     let _ = std::fs::write(
         path,
         serde_json::to_string_pretty(&value).unwrap_or_default(),
@@ -1261,6 +1307,8 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     });
 
     let ui = AppWindow::new()?;
+    // The list opens the way it was left: grid view stays grid view across a restart.
+    ui.global::<State>().set_grid(load_view_grid());
     // The card check is only worth having if it can be seen to catch a control that a card
     // really cuts, so this flag draws one past a real card's edge. The flag is compiled out
     // of a release build, which refuses it rather than ignoring it.
@@ -1839,6 +1887,7 @@ fn wire(ui: &AppWindow, ctx: &Arc<Ctx>) {
             // dead twice, and this says whether the press got here.
             eprintln!("input: set-grid {grid}");
             ui.global::<State>().set_grid(grid);
+            save_view_grid(grid);
         });
     }
 
