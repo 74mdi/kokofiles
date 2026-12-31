@@ -3578,6 +3578,16 @@ fun FilePreview(file: FileDto, api: Api, prefs: Prefs, onDismiss: () -> Unit) {
                 open.doc.render(wanted, renderWidth)
             } catch (e: Throwable) {
                 android.util.Log.e("KFilesPdf", "could not draw page ${wanted + 1} of ${open.doc.pageCount}", e)
+                // The log is not a reliable channel for this: logcat rotates, and two runs
+                // photographed "page 1 of 2 could not be drawn" with no reason in a whole-buffer
+                // capture taken minutes later. The stack goes into the app's own cache as well,
+                // where the evidence run can read it with run-as however long the run takes.
+                runCatching {
+                    java.io.File(context.cacheDir, "pdf-error.txt").writeText(
+                        "page ${wanted + 1} of ${open.doc.pageCount}\n" +
+                            android.util.Log.getStackTraceString(e),
+                    )
+                }
                 null
             }
             withContext(Dispatchers.Main) {

@@ -697,7 +697,15 @@ pdf_failure_reason() {
   local lines
   # The whole buffer grepped, not a tag filter: the tag filter came back empty on a run where
   # the app had in fact logged the failure, which left the reason unknown for a whole attempt.
-  # The artifact if it has been written, and the live buffer either way: whichever holds the line.
+  # The app's own file first: logcat rotates, and a whole-buffer capture taken minutes later
+  # held no reason at all for a page that had visibly failed to draw.
+  local from_app
+  from_app=$(adb shell run-as "$PKG" cat cache/pdf-error.txt 2>/dev/null | head -14)
+  if [ -n "$from_app" ]; then
+    echo "$from_app" | sed 's/^/    pdf: /'
+    return
+  fi
+  # Then the artifact if it has been written, and the live buffer either way.
   lines=$( { [ -s "$OUT/logcat.txt" ] && grep -i "KFilesPdf" "$OUT/logcat.txt"; adb logcat -d 2>/dev/null | grep -i "KFilesPdf"; } | tail -6 )
   if [ -n "$lines" ]; then
     echo "$lines" | sed 's/^/    pdf: /'
