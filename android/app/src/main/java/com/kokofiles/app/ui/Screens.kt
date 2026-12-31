@@ -3334,16 +3334,23 @@ sealed interface PreviewImage {
  * Whether a decoded bitmap can put anything on the screen at all.
  *
  * Zero-sized bitmaps are empty by definition. A bitmap whose every sampled pixel is fully
- * transparent draws the same nothing, so a grid of samples decides it - sixty-four reads on a
- * failure path, which is cheaper than photographing a blank screen and calling it a picture.
+ * transparent draws the same nothing, so a grid of samples decides it, and the grid is 32 by 32:
+ * one thousand and twenty-four reads on a failure path, which is cheaper than photographing a
+ * blank screen and calling it a picture.
+ *
+ * The first version sampled 8 by 8 - sixty-four pixels - and that is a limit worth writing down
+ * rather than leaving implied: a detail smaller than a thirty-second of the image's width or
+ * height can sit between two samples, and a picture with one small opaque mark on a large
+ * transparent canvas would be called empty. At 32 by 32 the miss needs a detail under ~3% of the
+ * image in each direction. What this cannot do is prove a picture is visible; it can only say
+ * there is nothing to see. A bitmap that cannot be read at all keeps the old answer, because
+ * failing to inspect it is not evidence that it draws nothing.
  */
 private fun drawsSomething(bitmap: Bitmap): Boolean {
     if (bitmap.width < 1 || bitmap.height < 1) return false
-    // A bitmap that cannot be read is not evidence that it draws nothing: the answer then is
-    // the one this guard replaced, and the picture is drawn.
     return runCatching {
-        val cols = 8
-        val rows = 8
+        val cols = 32
+        val rows = 32
         for (row in 0 until rows) {
             val y = (row * (bitmap.height - 1)) / (rows - 1).coerceAtLeast(1)
             for (col in 0 until cols) {
