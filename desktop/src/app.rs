@@ -270,6 +270,12 @@ struct Ctx {
 
 /// "1 file", "3 files": the count and the noun agree, the way the web client's
 /// `${n} file${n === 1 ? "" : "s"}` does.
+/// The noun alone, plural where the count asks for it, for a sentence that puts a word
+/// between the number and the noun ("2 selected files").
+fn plural_word(n: usize, noun: &str) -> String {
+    format!("{noun}{}", if n == 1 { "" } else { "s" })
+}
+
 fn plural(n: usize, noun: &str) -> String {
     format!("{} {}{}", n, noun, if n == 1 { "" } else { "s" })
 }
@@ -12228,12 +12234,13 @@ fn wire_more(ui: &AppWindow, ctx: &Arc<Ctx>) {
             // what the server did.
             let mut what = Vec::new();
             if files > 0 {
-                what.push(format!("{} selected", plural(files, "file")));
+                what.push(format!("{} selected {}", files, plural_word(files, "file")));
             }
             if folders > 0 {
                 what.push(format!(
-                    "{} selected and everything in {}",
-                    plural(folders, "folder"),
+                    "{} selected {} and everything in {}",
+                    folders,
+                    plural_word(folders, "folder"),
                     if folders == 1 { "it" } else { "them" }
                 ));
             }
@@ -14527,6 +14534,15 @@ mod batch_tests {
                 Some("One of them was already gone.".to_string())
             )
         );
+    }
+
+    #[test]
+    fn the_sheet_puts_the_word_selected_between_the_count_and_the_noun() {
+        // The first cut built "2 files selected" and the sheet read "Move 2 files selected
+        // to the trash?" - the frame said so. The adjective belongs before the noun.
+        assert_eq!(super::plural_word(1, "file"), "file");
+        assert_eq!(super::plural_word(2, "file"), "files");
+        assert_eq!(super::plural_word(1, "folder"), "folder");
     }
 
     #[test]
