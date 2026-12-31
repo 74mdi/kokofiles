@@ -48,6 +48,13 @@ jobs:
           gradle assembleDebug assembleRelease --no-daemon
           ls -l app/build/outputs/apk/debug/ app/build/outputs/apk/release/
 
+      # Lint is a gate, not a report nobody reads: a format string that does not match its
+      # arguments crashes the app, and one did. This runs before the emulator so a lint failure
+      # costs a minute rather than an hour.
+      - name: Lint, with format strings as errors
+        working-directory: android
+        run: gradle :app:lintDebug --no-daemon
+
       - uses: oven-sh/setup-bun@v2
 
       - name: Install server dependencies for the emulator step

@@ -80,6 +80,20 @@ android {
     packaging {
         resources.excludes += setOf("/META-INF/{AL2.0,LGPL2.1}")
     }
+
+    // A format string that does not match its arguments is a crash, not a warning. One took the
+    // app down at the exact moment a PDF page failed to draw - the sentence that exists to
+    // explain a failure was what killed the process - and nothing caught it: lint was never
+    // configured here and no workflow ever ran it. These three checks are errors now, and
+    // `gradle :app:lintDebug` runs in CI so they are actually looked at.
+    lint {
+        abortOnError = true
+        warningsAsErrors = false
+        error += setOf("StringFormatInvalid", "StringFormatCount", "StringFormatMatches")
+        // The report is written where a run can pick it up when it fails.
+        htmlReport = true
+        xmlReport = true
+    }
 }
 
 dependencies {
