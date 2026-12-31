@@ -3395,8 +3395,33 @@ class PdfDoc(
     /** Drop this document: now if nothing is drawing, otherwise the moment the drawing returns. */
     fun drop() = closeWhenIdle()
 
-    fun render(index: Int, targetWidth: Int): Bitmap {
+    /**
+     * Hold the document open from the moment a render is scheduled, not from the moment it starts.
+     *
+     * Between setting the state that carries this document and the drawing coroutine actually
+     * entering render(), the counter was still zero - so a composition that went away in that
+     * window dropped the document and the render then failed with "Already closed", which is
+     * exactly what the evidence run photographed as "page 1 of 2 could not be drawn". Pinning
+     * before the launch closes that window.
+     */
+    fun pin() {
         synchronized(this) { rendering++ }
+    }
+
+    fun unpin() {
+        val closeNow = synchronized(this) {
+            rendering--
+            if (rendering == 0 && pendingClose) {
+                pendingClose = false
+                true
+            } else {
+                false
+            }
+        }
+        if (closeNow) close()
+    }
+
+    fun render(index: Int, targetWidth: Int): Bitmap {
         val page = renderer.openPage(index)
         try {
             val height = (targetWidth.toFloat() * page.height / page.width).toInt().coerceAtLeast(1)
@@ -3408,16 +3433,6 @@ class PdfDoc(
             return bitmap
         } finally {
             page.close()
-            val closeNow = synchronized(this) {
-                rendering--
-                if (rendering == 0 && pendingClose) {
-                    pendingClose = false
-                    true
-                } else {
-                    false
-                }
-            }
-            if (closeNow) close()
         }
     }
 
@@ -3573,7 +3588,9 @@ fun FilePreview(file: FileDto, api: Api, prefs: Prefs, onDismiss: () -> Unit) {
         // time for it; the deadline wins, the screen says it is stuck, and the render that is
         // still running is not waited for.
         var settled = false
+        open.doc.pin()
         val drawing = launch(Dispatchers.IO) {
+          try {
             val result = try {
                 open.doc.render(wanted, renderWidth)
             } catch (e: Throwable) {
@@ -3604,6 +3621,9 @@ fun FilePreview(file: FileDto, api: Api, prefs: Prefs, onDismiss: () -> Unit) {
                     }
                 }
             }
+          } finally {
+            open.doc.unpin()
+          }
         }
         delay(PDF_DRAW_STALL_MS)
         if (!settled) {
