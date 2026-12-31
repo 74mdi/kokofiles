@@ -704,6 +704,14 @@ pub struct TrashEntry {
     pub mime: String,
 }
 
+/// What a batch did, in the terms a sentence has to be built from: how many ids the server
+/// acted on, and which ids it could not find when it says so.
+#[derive(Debug, Clone, Default)]
+pub struct BatchAnswer {
+    pub count: usize,
+    pub skipped: Option<Vec<String>>,
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Trash {
     #[serde(default)]
@@ -1057,13 +1065,37 @@ impl Api {
         Ok(())
     }
 
-    pub fn batch(&self, ids: &[String], op: &str, path: Option<&str>) -> Result<()> {
+    /// Runs one operation over many ids. The answer says how many the server found and
+    /// acted on, which can be fewer than the ids sent: an id whose file was deleted from
+    /// another session between the listing and the press is skipped, and the answer is
+    /// still 200. `skipped` names those ids when the server is new enough to say so; a
+    /// server older than this client answers without it, and then the caller has to find
+    /// out another way rather than guess.
+    pub fn batch(&self, ids: &[String], op: &str, path: Option<&str>) -> Result<BatchAnswer> {
         let mut body = serde_json::json!({ "ids": ids, "op": op });
         if let Some(path) = path {
             body["path"] = serde_json::json!(path);
         }
-        self.send_json("POST", "/api/files/batch", &body)?;
-        Ok(())
+        let answer: Value =
+            serde_json::from_slice(&self.send_json("POST", "/api/files/batch", &body)?)
+                .unwrap_or(Value::Null);
+        // A server that does not count is taken to have done everything it was asked: the
+        // count is only ever short when something was skipped, and a server that skipped
+        // something answers with the count of what it did do.
+        let count = answer
+            .get("count")
+            .and_then(|n| n.as_u64())
+            .map(|n| n as usize)
+            .unwrap_or(ids.len());
+        let skipped = answer
+            .get("skipped")
+            .and_then(|s| s.as_array())
+            .map(|list| {
+                list.iter()
+                    .filter_map(|id| id.as_str().map(|id| id.to_string()))
+                    .collect::<Vec<String>>()
+            });
+        Ok(BatchAnswer { count, skipped })
     }
 
     pub fn download(&self, id: &str) -> Result<Vec<u8>> {

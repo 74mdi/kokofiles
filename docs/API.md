@@ -24,7 +24,7 @@ Auth: a session cookie from `POST /api/auth/login` (web), or `Authorization: Bea
 | GET | `/api/files/:id` | Download. Supports `Range` and `ETag`; 206, 304, 416 as usual. `?inline=1` for previews. 410 if the stored bytes are gone. |
 | PATCH | `/api/files/:id` | `{ name?, path?, tags? }` rename or move. |
 | DELETE | `/api/files/:id` | Move to trash. |
-| POST | `/api/files/batch` | `{ ids, op: "copy"\|"move"\|"delete", path? }`. |
+| POST | `/api/files/batch` | `{ ids, op: "copy"\|"move"\|"delete", path? }` → `{ ok, op, count, skipped }`. `count` is how many ids the server acted on; `skipped` names the ids it could not find, such as a file deleted from another session since the listing. |
 | GET | `/api/files/:id/thumb` | JPEG thumbnail, generated lazily with ffmpeg. 415 when there is none. |
 | POST | `/api/folders` | `{ path, name }` create. |
 | PATCH | `/api/folders/:id` | `{ name?, path? }` rename or move a folder tree. |

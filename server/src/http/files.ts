@@ -189,9 +189,16 @@ export function registerFileRoutes(app: App): void {
       const target = body.path !== undefined ? folderByPath(app, user.id, normalisePath(body.path)) : null;
       if ((body.op === "copy" || body.op === "move") && !target) throw new HttpError(400, "bad_request", "Copy and move need a destination path.");
       let done = 0;
+      // Ids the server could not find: the file was deleted or trashed from another session
+      // between the listing and this press. They are named in the answer rather than only
+      // counted, so a client can say which row did not move instead of guessing at one.
+      const skipped: string[] = [];
       for (const id of body.ids) {
         const file = db.query<FileRow, [string, string]>("SELECT * FROM files WHERE id = ? AND user_id = ? AND deleted_at IS NULL").get(id, user.id);
-        if (!file) continue;
+        if (!file) {
+          skipped.push(id);
+          continue;
+        }
         const from = db.query<FolderRow, [string]>("SELECT * FROM folders WHERE id = ?").get(file.folder_id)!;
         if (body.op === "delete") {
           db.query("UPDATE files SET deleted_at = ? WHERE id = ?").run(now(), file.id);
@@ -212,7 +219,7 @@ export function registerFileRoutes(app: App): void {
           done++;
         }
       }
-      return jsonResponse({ ok: true, op: body.op, count: done });
+      return jsonResponse({ ok: true, op: body.op, count: done, skipped });
     })();
   }
 

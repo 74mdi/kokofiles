@@ -241,6 +241,9 @@ struct Ctx {
     files: Mutex<Vec<crate::api::FileRow>>,
     folders: Mutex<Vec<FolderRow>>,
     sel: Mutex<HashSet<String>>,
+    /// Rows a batch could not act on, so the list can take them out on the same response
+    /// that said so instead of leaving a file the server no longer has on screen.
+    batch_skipped: Mutex<Vec<String>>,
     /// The folder the Files page is showing, so the toolbar's Zip can ask the server for
     /// it: the web's link is `/api/folders/{listing.folder.id}/zip`.
     preview_name: Mutex<String>,
@@ -269,6 +272,124 @@ struct Ctx {
 /// `${n} file${n === 1 ? "" : "s"}` does.
 fn plural(n: usize, noun: &str) -> String {
     format!("{} {}{}", n, noun, if n == 1 { "" } else { "s" })
+}
+
+/// Where a batch sent its rows, so the client can read back what actually arrived when the
+/// server does not name the ids it skipped.
+enum Landed {
+    Trash,
+    Folder(String),
+}
+
+/// Which of the ids we sent the server did not act on.
+///
+/// A file deleted from another session between the listing and the press is still a row on
+/// screen, so the press sends its id; the server skips it and answers 200 with a count one
+/// short. A server new enough to name the ids is believed. An older one only gives the
+/// count, and then the folder the batch acted on is read back and the ids that did not
+/// arrive are the ones that did not move. When neither can say, the answer is empty and the
+/// sentence says it does not know rather than naming a row that did move.
+fn skipped_from(
+    sent: &[String],
+    done: usize,
+    skipped: Option<&[String]>,
+    arrived: Option<&HashSet<String>>,
+) -> Vec<String> {
+    if done >= sent.len() {
+        return Vec::new();
+    }
+    if let Some(skipped) = skipped {
+        return sent
+            .iter()
+            .filter(|id| skipped.iter().any(|s| s == *id))
+            .cloned()
+            .collect();
+    }
+    let Some(arrived) = arrived else {
+        return Vec::new();
+    };
+    if arrived.is_empty() {
+        // Nothing the server did is in the re-read, so the re-read is not telling us
+        // anything about this batch: no names rather than wrong ones.
+        return Vec::new();
+    }
+    sent.iter()
+        .filter(|id| !arrived.contains(*id))
+        .cloned()
+        .collect()
+}
+
+/// The ids a batch could not act on, with the re-read only when the answer needs it.
+fn skipped_ids(
+    api: &Api,
+    answer: &crate::api::BatchAnswer,
+    sent: &[String],
+    landed: Landed,
+) -> Vec<String> {
+    if answer.count >= sent.len() {
+        return Vec::new();
+    }
+    let arrived: Option<HashSet<String>> = if answer.skipped.is_some() {
+        None
+    } else {
+        match &landed {
+            Landed::Trash => api.trash().ok().map(|trash| {
+                trash
+                    .files
+                    .iter()
+                    .chain(trash.folders.iter())
+                    .map(|entry| entry.id.clone())
+                    .collect()
+            }),
+            Landed::Folder(path) => api
+                .list(path, "", "name", "asc")
+                .ok()
+                .map(|listing| listing.files.iter().map(|file| file.id.clone()).collect()),
+        }
+    };
+    skipped_from(
+        sent,
+        answer.count,
+        answer.skipped.as_deref(),
+        arrived.as_ref(),
+    )
+}
+
+/// The names of the rows behind a set of ids, in the order the ids were sent. A row that is
+/// not in the list has no name to give and is left out rather than guessed at.
+fn names_of(rows: &[FileItem], ids: &[String]) -> Vec<String> {
+    ids.iter()
+        .filter_map(|id| {
+            rows.iter()
+                .find(|row| row.id.as_str() == id.as_str())
+                .map(|row| row.name.to_string())
+        })
+        .collect()
+}
+
+/// The words for how many files a batch moved. A count that matches the selection says
+/// nothing extra. A short one says how many of how many, and names the rows that did not
+/// move, or says it does not know when it cannot name them.
+fn batch_phrase(sent: usize, done: usize, stayed: &[String]) -> (String, Option<String>) {
+    if done >= sent {
+        return (plural(sent, "file"), None);
+    }
+    let phrase = format!("{done} of {}", plural(sent, "file"));
+    let detail = if stayed.is_empty() {
+        match sent - done {
+            1 => "One of them was already gone.".to_string(),
+            n => format!("{n} of them were already gone."),
+        }
+    } else {
+        let names = match stayed.len() {
+            1 => stayed[0].clone(),
+            2 => format!("{} and {}", stayed[0], stayed[1]),
+            n => format!("{} and {}", stayed[..n - 1].join(", "), stayed[n - 1]),
+        };
+        let was = if stayed.len() == 1 { "was" } else { "were" };
+        format!("{names} {was} already gone.")
+    };
+    (phrase, Some(detail))
 }
 
 /// Hands a file to the desktop's own application. The client has no PDF or video renderer
@@ -979,6 +1100,7 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
         files: Mutex::new(Vec::new()),
         folders: Mutex::new(Vec::new()),
         sel: Mutex::new(HashSet::new()),
+        batch_skipped: Mutex::new(Vec::new()),
         preview_name: Mutex::new(String::new()),
         folder_id: Mutex::new(String::new()),
         folder_name: Mutex::new(String::new()),
@@ -11746,19 +11868,35 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
                             files.push(id.clone());
                         }
                     }
-                    if !files.is_empty() {
-                        api.batch(&files, "delete", None)?;
-                    }
                     // "2 files and 1 folder", not "3 files": a mixed selection counted as
-                    // files would name rows that are not files.
+                    // files would name rows that are not files. The file part is the one
+                    // that can come back short - the server skips an id whose file is no
+                    // longer there and answers with the count it acted on - so the sentence
+                    // is built from that count and names the rows that did not move.
                     let mut what = Vec::new();
+                    let mut detail = None;
                     if !files.is_empty() {
-                        what.push(plural(files.len(), "file"));
+                        let answer = api.batch(&files, "delete", None)?;
+                        let skipped = skipped_ids(&api, &answer, &files, Landed::Trash);
+                        rows_ctx
+                            .batch_skipped
+                            .lock()
+                            .expect("state")
+                            .extend(skipped.clone());
+                        let (phrase, more) =
+                            batch_phrase(files.len(), answer.count, &names_of(&rows, &skipped));
+                        what.push(phrase);
+                        detail = more;
                     }
                     if folders > 0 {
                         what.push(plural(folders, "folder"));
                     }
-                    format!("Moved {} to the trash", what.join(" and "))
+                    let mut said = format!("Moved {} to the trash", what.join(" and "));
+                    if let Some(more) = detail {
+                        said.push_str(". ");
+                        said.push_str(&more);
+                    }
+                    said
                 }
                 "trash-folder" => {
                     api.trash_folder(&target)?;
@@ -11838,6 +11976,7 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
             } else if !message.is_empty() {
                 toast(ui, &ctx, &message, false);
             }
+            drop_skipped(ui, &ctx);
             *ctx.sel.lock().expect("state") = HashSet::new();
             load_view(ui, &ctx);
         }
@@ -11868,6 +12007,19 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
 
 /// Take one row out of the list without reloading it: the file is gone, the rest of the
 /// listing is not. Selection and scroll stay where they were.
+/// Take the rows a batch could not act on out of the list, on the same response that said
+/// so. They are not in the folder any more, and a row that stayed would offer a file the
+/// server does not have.
+fn drop_skipped(ui: &AppWindow, ctx: &Arc<Ctx>) {
+    let skipped: Vec<String> = {
+        let mut guard = ctx.batch_skipped.lock().expect("state");
+        std::mem::take(&mut *guard)
+    };
+    for id in &skipped {
+        drop_row(ui, ctx, id);
+    }
+}
+
 fn drop_row(ui: &AppWindow, ctx: &Arc<Ctx>, id: &str) {
     ctx.rows
         .lock()
@@ -11890,17 +12042,30 @@ fn finish_move(ui: &AppWindow, ctx: &Arc<Ctx>, dest: String) {
     clear_fields(ui);
     let api = ctx.api.clone();
     let after = ctx.clone();
+    let during = ctx.clone();
+    let rows = ctx.rows.lock().expect("state").clone();
     let sel: Vec<String> = ctx.sel.lock().expect("state").iter().cloned().collect();
-    let count = sel.len();
     spawn(
         ui,
         move || {
-            api.batch(&sel, "move", Some(&dest))?;
-            Ok::<String, crate::api::ApiError>(format!("Moved {}", plural(count, "file")))
+            let answer = api.batch(&sel, "move", Some(&dest))?;
+            // Which rows did not arrive where they were sent: the server names them when
+            // it can, and when it cannot the destination is read back.
+            let skipped = skipped_ids(&api, &answer, &sel, Landed::Folder(dest.clone()));
+            let (phrase, detail) =
+                batch_phrase(sel.len(), answer.count, &names_of(&rows, &skipped));
+            during.batch_skipped.lock().expect("state").extend(skipped);
+            let mut said = format!("Moved {phrase}");
+            if let Some(detail) = detail {
+                said.push_str(". ");
+                said.push_str(&detail);
+            }
+            Ok::<String, crate::api::ApiError>(said)
         },
         move |ui, result| match result {
             Ok(message) => {
                 toast(ui, &after, &message, false);
+                drop_skipped(ui, &after);
                 *after.sel.lock().expect("state") = HashSet::new();
                 load_view(ui, &after);
             }
@@ -14131,6 +14296,83 @@ mod layout_tests {
             &[],
         );
         assert!(problems.is_empty(), "{problems:?}");
+    }
+}
+
+#[cfg(test)]
+mod batch_tests {
+    use super::{batch_phrase, skipped_from};
+    use std::collections::HashSet;
+
+    fn ids(list: &[&str]) -> Vec<String> {
+        list.iter().map(|id| id.to_string()).collect()
+    }
+
+    #[test]
+    fn a_full_count_says_nothing_extra() {
+        assert_eq!(batch_phrase(2, 2, &[]), ("2 files".to_string(), None));
+        assert_eq!(batch_phrase(1, 1, &[]), ("1 file".to_string(), None));
+    }
+
+    #[test]
+    fn a_short_count_names_the_file_when_the_server_says_which_one() {
+        let sent = ids(&["a", "b"]);
+        let skipped = ids(&["b"]);
+        assert_eq!(skipped_from(&sent, 1, Some(&skipped), None), ids(&["b"]));
+        assert_eq!(
+            batch_phrase(sent.len(), 1, &["mvB.bin".to_string()]),
+            (
+                "1 of 2 files".to_string(),
+                Some("mvB.bin was already gone.".to_string())
+            )
+        );
+    }
+
+    #[test]
+    fn a_short_count_names_the_file_when_an_older_server_only_counts() {
+        // The server this client is pointed at may be older than the client - updating one
+        // and not the other is a state he lives in - so the answer without `skipped` is
+        // walked too: the folder the batch acted on is read back, and the id that did not
+        // arrive is the one that did not move.
+        let sent = ids(&["a", "b"]);
+        let arrived: HashSet<String> = ids(&["a"]).into_iter().collect();
+        assert_eq!(skipped_from(&sent, 1, None, Some(&arrived)), ids(&["b"]));
+        assert_eq!(
+            batch_phrase(sent.len(), 1, &["mvB.bin".to_string()]),
+            (
+                "1 of 2 files".to_string(),
+                Some("mvB.bin was already gone.".to_string())
+            )
+        );
+    }
+
+    #[test]
+    fn a_short_count_with_no_way_to_name_the_row_says_so() {
+        let sent = ids(&["a", "b"]);
+        assert_eq!(skipped_from(&sent, 1, None, None), Vec::<String>::new());
+        let nothing_arrived: HashSet<String> = HashSet::new();
+        assert_eq!(
+            skipped_from(&sent, 1, None, Some(&nothing_arrived)),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            batch_phrase(sent.len(), 1, &[]),
+            (
+                "1 of 2 files".to_string(),
+                Some("One of them was already gone.".to_string())
+            )
+        );
+    }
+
+    #[test]
+    fn two_missing_rows_are_counted_not_named() {
+        assert_eq!(
+            batch_phrase(3, 1, &[]),
+            (
+                "1 of 3 files".to_string(),
+                Some("2 of them were already gone.".to_string())
+            )
+        );
     }
 }
 
