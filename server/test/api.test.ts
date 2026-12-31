@@ -82,6 +82,10 @@ describe("files and folders", () => {
     const r = await c.call("GET", "/api/files?q=hello");
     expect(r.status).toBe(200);
     expect(r.json.files.map((f: any) => f.name)).toContain("hello.txt");
+    // The row says where the file is, not where the search was run from: a client that
+    // draws this path would otherwise name a folder the file is not in.
+    const row = r.json.files.find((f: any) => f.name === "hello.txt");
+    expect(row.path).toBe("/photos/hello.txt");
   });
 
   test("downloads with Range and ETag", async () => {

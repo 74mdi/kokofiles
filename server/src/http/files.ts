@@ -41,12 +41,15 @@ export function registerFileRoutes(app: App): void {
 
     const sortCol = sort === "size" ? "size" : sort === "date" ? "created_at" : sort === "type" ? "mime" : "name";
     let folders: FolderRow[] = [];
-    let files: FileRow[] = [];
+    let files: (FileRow & { folder_path?: string })[] = [];
     if (q) {
       const like = `%${q.replace(/[%_\\]/g, (m) => "\\" + m)}%`;
       const scope = path === "/" ? "/%" : `${path}/%`;
-      files = db.query<FileRow, [string, string, string, string, number, number]>(
-        `SELECT f.* FROM files f JOIN folders d ON d.id = f.folder_id
+      // A search looks across the tree, so each row is carried with the path of the folder
+      // it is actually in. The searched folder is where the person is standing, not where
+      // the file is, and a row that answered with it would name a folder the file is not in.
+      files = db.query<FileRow & { folder_path: string }, [string, string, string, string, number, number]>(
+        `SELECT f.*, d.path AS folder_path FROM files f JOIN folders d ON d.id = f.folder_id
          WHERE f.user_id = ? AND f.deleted_at IS NULL AND f.name LIKE ? ESCAPE '\\' AND (d.path = ? OR d.path LIKE ?)
          ORDER BY f.${sortCol} ${dir} LIMIT ? OFFSET ?`,
       ).all(user.id, like, path, scope, limit, offset);
@@ -94,7 +97,7 @@ export function registerFileRoutes(app: App): void {
       folder: folderJson(folder),
       breadcrumbs: breadcrumbs(folder.path),
       folders: folders.map(folderJson),
-      files: files.map((f) => fileJson(f, folder.path)),
+      files: files.map((f) => fileJson(f, f.folder_path ?? folder.path)),
       total: files.length,
       total_files: totalFiles,
       total_folders: totalFolders,
