@@ -1078,13 +1078,23 @@ rect_check() {
   # list: a Files screen does not carry Settings' rows, and demanding them made every
   # screen fail with nine findings that were all about a different screen.
   local must=${3:-}
-  adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
-  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
-  adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-$name.xml" || true
-  # A picture of the same screen, because the check above reads rectangles and the words
-  # that were drawn are only visible in pixels: the dump reports the string the app was
-  # given, so "budget-2…csv" and "budget-2026.csv" are the same node.
-  adb exec-out screencap -p > "$OUT/$name.png" || true
+  # The fourth is a dump that has already been read and accepted. A state that lasts half a
+  # second - the viewer's "Opening big-doc.pdf" while it copies a 27 MB file - is over by the
+  # time this function dumps for itself, so the check said the label it had just verified was
+  # not on the screen (run 52990849131: RECT MISSING [file-pdf-opening]). When a dump is given,
+  # this is the screen: read it, and do not look again.
+  local known=${4:-}
+  if [ -n "$known" ]; then
+    cp "$known" "$OUT/ui-$name.xml" 2>/dev/null || true
+  else
+    adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+    adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-$name.xml" || true
+    # A picture of the same screen, because the check above reads rectangles and the words
+    # that were drawn are only visible in pixels: the dump reports the string the app was
+    # given, so "budget-2…csv" and "budget-2026.csv" are the same node.
+    adb exec-out screencap -p > "$OUT/$name.png" || true
+  fi
   if [ ! -s "$OUT/ui-$name.xml" ]; then
     echo "RECT SKIPPED [$name] the dump came back empty"
     RECT_SKIPPED=$((RECT_SKIPPED + 1))
@@ -1167,12 +1177,26 @@ keep_frame() {
     echo "UNVERIFIED $name: the screen showed [$want] but the dump came from $(bash scripts/android-dump-is-app.sh --names "$OUT/ui-wait.xml" | head -3 | tr '\n' ' '), kept as $name-unverified.png"
     return 1
   fi
-  sleep 1
+  # The picture is taken now, from the dump that found the words. Sleeping first photographed
+  # whatever the screen became a second later: run 52990849131 verified "Opening big-doc.pdf"
+  # from a dump and then kept a frame of the page already drawn, which is a frame that proves
+  # nothing about the sentence it is named after.
   adb exec-out screencap -p > "$OUT/$name.png"
+  cp "$OUT/ui-wait.xml" "$OUT/ui-$name.xml" 2>/dev/null || true
   CAPTURES_OK=$((CAPTURES_OK + 1))
   drop_unverified "$name"
   echo "captured $name, screen showed [$want]"
-  rect_check "$name" "" "$want" || true
+  sleep 1
+  # A settled frame is the better picture when the screen is still showing what it showed: take
+  # it only if the words are still there. When they are not, the frame above is the only true one.
+  adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-$name-settled.xml" || true
+  if grep -qF "$want" "$OUT/ui-$name-settled.xml" 2>/dev/null; then
+    adb exec-out screencap -p > "$OUT/$name.png"
+    cp "$OUT/ui-$name-settled.xml" "$OUT/ui-$name.xml"
+  fi
+  rect_check "$name" "" "$want" "$OUT/ui-$name.xml" || true
   return 0
 }
 
