@@ -695,7 +695,9 @@ keyboard_tap_proof() {
 # a whole run was "the page is slow" when the page was never coming.
 pdf_failure_reason() {
   local lines
-  lines=$(adb logcat -d -s KFilesPdf:V 2>/dev/null | tail -6)
+  # The whole buffer grepped, not a tag filter: the tag filter came back empty on a run where
+  # the app had in fact logged the failure, which left the reason unknown for a whole attempt.
+  lines=$(adb logcat -d 2>/dev/null | grep -i "KFilesPdf" | tail -6)
   if [ -n "$lines" ]; then
     echo "$lines" | sed 's/^/    pdf: /'
   else

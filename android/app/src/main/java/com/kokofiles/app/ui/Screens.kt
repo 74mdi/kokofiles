@@ -3288,6 +3288,22 @@ private fun isText(file: FileDto): Boolean {
 private fun isPdf(file: FileDto): Boolean =
     file.mime == "application/pdf" || file.name.lowercase().endsWith(".pdf")
 
+/**
+ * A failure sentence, built so that a bad format string cannot take the process down.
+ *
+ * The PDF page-failed sentence takes a page number and a count, and the shared renderer passes
+ * the file name first: that mismatch reached a phone as a crash at the moment a page failed to
+ * draw, which is the worst possible moment to lose the app. The format is tried, and if it does
+ * not fit the sentence says so plainly instead of dying.
+ */
+private fun failureSentence(context: android.content.Context, res: Int, name: String, args: Array<out Any>): String =
+    try {
+        context.getString(res, name, *args)
+    } catch (e: Throwable) {
+        android.util.Log.e("KFilesPdf", "the failure sentence itself could not be built", e)
+        context.getString(R.string.files_preview_failed_generic, name)
+    }
+
 private fun previewable(file: FileDto): Boolean = isImage(file) || isText(file) || isPdf(file)
 
 /**
@@ -3680,7 +3696,7 @@ fun FilePreview(file: FileDto, api: Api, prefs: Prefs, onDismiss: () -> Unit) {
                             verticalArrangement = Arrangement.spacedBy(t.space2.dp),
                         ) {
                             Text(
-                                context.getString(state.sentence, file.name, *state.args),
+                                failureSentence(context, state.sentence, file.name, state.args),
                                 style = kfText(),
                             )
                             KfBtn(
@@ -3698,7 +3714,7 @@ fun FilePreview(file: FileDto, api: Api, prefs: Prefs, onDismiss: () -> Unit) {
                     val bitmap = pageBitmap
                     if (state is PdfPreview.NotDrawn) {
                         Text(
-                            context.getString(state.sentence, file.name, *state.args),
+                            failureSentence(context, state.sentence, file.name, state.args),
                             style = kfText(),
                         )
                         Spacer(Modifier.height(t.space2.dp))
