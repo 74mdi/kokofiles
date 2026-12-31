@@ -623,6 +623,46 @@ open_file_sheet() {
   return 1
 }
 
+# Does a tap reach a row's control while the search field has the keyboard up? The harness used
+# to type a query and then tap, and nothing opened. That is either the harness or the app, and
+# the difference matters: a person who types a query and presses a row's menu expects the menu,
+# not a keyboard that goes away. So: type, leave the field focused exactly as a person would,
+# press the control once, and dump immediately. One tap, no retry, no scroll - a miss here is
+# the app, not the harness.
+keyboard_tap_proof() {
+  local name=design-notes.md i
+  if ! list_at_root; then
+    echo "KEYBOARD TAP SKIPPED: ${LIST_WHY}"
+    return
+  fi
+  if ! tap_desc "Search this folder"; then
+    echo "KEYBOARD TAP SKIPPED: the list has no search field to focus"
+    return
+  fi
+  sleep 1
+  adb shell input text "design"
+  sleep 2
+  if ! tap_desc "More about $name"; then
+    echo "KEYBOARD TAP FAILED: with the keyboard up there was no control described More about $name"
+    STATUS=1
+    return
+  fi
+  sleep 2
+  adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-keyboard-tap.xml" || true
+  if grep -qF 'Move to trash' "$OUT/ui-keyboard-tap.xml"; then
+    echo "KEYBOARD TAP OK: the first tap opened the sheet while the search field was focused"
+  else
+    echo "KEYBOARD TAP FAILED: the first tap with the keyboard up did not open the sheet; the screen shows $(sed -n 's/.*text="\([^"]*\)".*/\1/p' "$OUT/ui-keyboard-tap.xml" | head -4 | tr '\n' ' ')"
+    STATUS=1
+  fi
+  # Leave the list as the next step expects it: no query, no keyboard.
+  for i in 1 2 3 4 5 6 7 8; do adb shell input keyevent 67 >/dev/null 2>&1 || true; done
+  adb shell input keyevent 4 >/dev/null 2>&1 || true
+  back_to_list >/dev/null 2>&1 || true
+}
+
 back_to_list() {
   local i
   for i in 1 2 3; do
@@ -1583,6 +1623,8 @@ shoot_tabs() {
         # search box, not by scrolling to a row: the setup for these three steps broke twice on
         # where the row sat, and a test whose setup depends on list order breaks again the next
         # time a fixture is added.
+        # The keyboard question, asked once and answered in the log either way.
+        keyboard_tap_proof
         if list_at_root; then
           if open_file_sheet "real-doc.pdf"; then
             sleep 2
