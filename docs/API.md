@@ -24,7 +24,7 @@ Auth: a session cookie from `POST /api/auth/login` (web), or `Authorization: Bea
 | GET | `/api/files/:id` | Download. Supports `Range` and `ETag`; 206, 304, 416 as usual. `?inline=1` for previews. 410 if the stored bytes are gone. |
 | PATCH | `/api/files/:id` | `{ name?, path?, tags? }` rename or move. |
 | DELETE | `/api/files/:id` | Move to trash. |
-| POST | `/api/files/batch` | `{ ids, op: "copy"\|"move"\|"delete", path? }`. |
+| POST | `/api/files/batch` | `{ ids, op: "copy"\|"move"\|"delete", path? }` → `{ ok, op, count, skipped }`. `count` is how many ids the server acted on; `skipped` names the ids it could not find, such as a file deleted from another session since the listing. |
 | GET | `/api/files/:id/thumb` | JPEG thumbnail, generated lazily with ffmpeg. 415 when there is none. |
 | POST | `/api/folders` | `{ path, name }` create. |
 | PATCH | `/api/folders/:id` | `{ name?, path? }` rename or move a folder tree. |
@@ -41,11 +41,11 @@ Resumable, integrity-checked, chunked. The client hashes the file, splits it int
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| POST | `/api/upload/init` | `{ path, name, size, sha256, chunk_size? }` → `{ id, chunk_size, chunk_count }`. `sha256` is 64 lowercase hex. |
+| POST | `/api/upload/init` | `{ path, name, size, sha256, chunk_size? }` → `{ id, chunk_size, chunk_count }`. `sha256` is 64 lowercase hex. `size` may be 0: the file has one chunk and that chunk is empty. |
 | PUT | `/api/upload/:id/:n` | Raw chunk body, `X-Chunk-Sha256` header. 400 `chunk_hash` if it does not match, 400 `chunk_size` if the length is wrong. |
 | GET | `/api/upload/:id/state` | `{ received: [..], missing: [..] }` for resuming. |
 | POST | `/api/upload/:id/finish` | Assembles, verifies the full sha256, commits. 409 `incomplete` with `missing` until every chunk is there; 400 `hash_mismatch` clears the chunks; 409 `in_progress` if another finish is running for this upload (a retry, not an error: the second call is answered once the first commits). Returns `{ file, deduped, saved_bytes }`, or `{ ok, deduped, file_id, already }` when the upload was already committed. |
-| POST | `/api/files/raw?path=&name=` | Single-shot upload: raw body, or `multipart/form-data`. `X-Filename` works instead of `?name=`. |
+| POST | `/api/files/raw?path=&name=` | Single-shot upload: raw body, or `multipart/form-data`. `X-Filename` works instead of `?name=`. An empty body is a file of zero bytes, not a bad request. |
 
 ## Shares
 

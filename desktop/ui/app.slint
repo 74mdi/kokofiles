@@ -810,7 +810,11 @@ component FilesPage inherits Rectangle {
                     // A download the server streams with no length has no percentage to
                     // draw, so the card shows the bytes and no bar rather than a bar
                     // stuck at zero for the whole transfer.
-                    if up.pct >= 0 : Progress { pct: up.pct; }
+                    // A bar is a claim about work done, so it is not drawn over a row that
+                    // failed: a full bar under a sentence saying the upload did not happen
+                    // is two answers to the same question, and the bar is the one that
+                    // moves, so it is the one read first.
+                    if up.pct >= 0 && up.state != "error" : Progress { pct: up.pct; }
                 }
                 // A stopped row now outlives the transfer that replaced it, so there has to
                 // be a way to put it away. This callback was declared in the state and

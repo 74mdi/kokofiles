@@ -241,6 +241,9 @@ struct Ctx {
     files: Mutex<Vec<crate::api::FileRow>>,
     folders: Mutex<Vec<FolderRow>>,
     sel: Mutex<HashSet<String>>,
+    /// Rows a batch could not act on, so the list can take them out on the same response
+    /// that said so instead of leaving a file the server no longer has on screen.
+    batch_skipped: Mutex<Vec<String>>,
     /// The folder the Files page is showing, so the toolbar's Zip can ask the server for
     /// it: the web's link is `/api/folders/{listing.folder.id}/zip`.
     preview_name: Mutex<String>,
@@ -269,6 +272,144 @@ struct Ctx {
 /// `${n} file${n === 1 ? "" : "s"}` does.
 fn plural(n: usize, noun: &str) -> String {
     format!("{} {}{}", n, noun, if n == 1 { "" } else { "s" })
+}
+
+/// Which operation a batch ran, which decides whether an id the server skipped can be found
+/// out at all: after a move the file's own download answers for it, and after a delete it
+/// cannot.
+enum Landed {
+    Trash,
+    Folder,
+}
+
+/// Which of the ids we sent the server did not act on.
+///
+/// A file deleted from another session between the listing and the press is still a row on
+/// screen, so the press sends its id; the server skips it and answers 200 with a count one
+/// short. A server new enough to name the ids is believed. An older one only gives the
+/// count, and then the answer has to be proved rather than inferred: a listing is not
+/// evidence of absence, because the trash answers with its newest 500 and a folder listing
+/// is capped, so an id missing from one may simply not have been on the page. The check
+/// that is about the id itself is the file's own download - after a move, a file the server
+/// acted on is still in the account and answers 206 to a one-byte ranged read, and a file
+/// it skipped answers 404. A delete has no such check: a trashed file and a missing one
+/// both answer 404, so a short count on an older server names nobody there.
+fn skipped_from(
+    sent: &[String],
+    done: usize,
+    skipped: Option<&[String]>,
+    absent: Option<&[String]>,
+) -> Vec<String> {
+    if done >= sent.len() {
+        return Vec::new();
+    }
+    if let Some(skipped) = skipped {
+        return sent
+            .iter()
+            .filter(|id| skipped.iter().any(|s| s == *id))
+            .cloned()
+            .collect();
+    }
+    let Some(absent) = absent else {
+        return Vec::new();
+    };
+    // Per-id checks only name the rows when they agree with the server's count. Two answers
+    // that disagree mean one of them is not telling the whole story, and a name taken from
+    // the wrong one is worse than no name.
+    if absent.len() != sent.len() - done {
+        return Vec::new();
+    }
+    sent.iter()
+        .filter(|id| absent.iter().any(|a| a == *id))
+        .cloned()
+        .collect()
+}
+
+/// The ids a batch could not act on, asking about each one only when the server did not say.
+fn skipped_ids(
+    api: &Api,
+    answer: &crate::api::BatchAnswer,
+    sent: &[String],
+    landed: Landed,
+    control: Option<&str>,
+) -> Vec<String> {
+    if answer.count >= sent.len() {
+        return Vec::new();
+    }
+    if answer.skipped.is_some() {
+        return skipped_from(sent, answer.count, answer.skipped.as_deref(), None);
+    }
+    if matches!(landed, Landed::Trash) {
+        return Vec::new();
+    }
+    // A probe that cannot tell a file that is there from one that is not is worse than no
+    // probe at all: a 404 can come from a route an older server does not have as easily as
+    // from a file that is gone. So one row the batch did not touch is asked about first,
+    // and if that comes back absent, nothing is named.
+    if let Some(control) = control {
+        if !matches!(api.exists(control), Ok(true)) {
+            return Vec::new();
+        }
+    }
+    let mut absent: Vec<String> = Vec::new();
+    for id in sent {
+        match api.exists(id) {
+            Ok(true) => {}
+            Ok(false) => absent.push(id.clone()),
+            // A check that could not be made is not evidence of anything.
+            Err(_) => return Vec::new(),
+        }
+    }
+    skipped_from(sent, answer.count, None, Some(&absent))
+}
+
+/// The row the older-server fallback asks about first: a file the batch did not touch.
+///
+/// It has to be a file. The probe asks `/api/files/:id`, and a folder id is not a file
+/// there - every server answers 404 for one - so a folder picked as the control would
+/// read as absent and silence the name on a listing that has a folder in it, which is
+/// most of them. Folders sort first, so the first untouched row is usually a folder.
+fn control_row<'a>(rows: impl Iterator<Item = (&'a str, bool)>, sel: &[String]) -> Option<String> {
+    rows.filter(|(id, is_folder)| !*is_folder && !sel.iter().any(|sent| sent == id))
+        .map(|(id, _)| id.to_string())
+        .next()
+}
+
+/// The names of the rows behind a set of ids, in the order the ids were sent. A row that is
+/// not in the list has no name to give and is left out rather than guessed at.
+fn names_of(rows: &[FileItem], ids: &[String]) -> Vec<String> {
+    ids.iter()
+        .filter_map(|id| {
+            rows.iter()
+                .find(|row| row.id.as_str() == id.as_str())
+                .map(|row| row.name.to_string())
+        })
+        .collect()
+}
+
+/// The words for how many files a batch moved. A count that matches the selection says
+/// nothing extra. A short one says how many of how many, and names the rows that did not
+/// move, or says it does not know when it cannot name them.
+fn batch_phrase(sent: usize, done: usize, stayed: &[String]) -> (String, Option<String>) {
+    if done >= sent {
+        return (plural(sent, "file"), None);
+    }
+    let phrase = format!("{done} of {}", plural(sent, "file"));
+    let detail = if stayed.is_empty() {
+        match sent - done {
+            1 => "One of them was already gone.".to_string(),
+            n => format!("{n} of them were already gone."),
+        }
+    } else {
+        let names = match stayed.len() {
+            1 => stayed[0].clone(),
+            2 => format!("{} and {}", stayed[0], stayed[1]),
+            n => format!("{} and {}", stayed[..n - 1].join(", "), stayed[n - 1]),
+        };
+        let was = if stayed.len() == 1 { "was" } else { "were" };
+        format!("{names} {was} already gone.")
+    };
+    (phrase, Some(detail))
 }
 
 /// Hands a file to the desktop's own application. The client has no PDF or video renderer
@@ -441,9 +582,28 @@ pub enum Transfer {
     Download,
 }
 
+/// What went wrong with this file, in words that hold for it.
+///
+/// A server built before this client refuses a file with no bytes, and it refuses it in its
+/// own vocabulary - "Empty chunk." or "Empty body." - which says nothing a person can act on
+/// and does not even name the file. The row is about a file they picked, so when the refusal
+/// is that one and the file really has no bytes, the row says so. Everything else keeps the
+/// server's reason.
+fn upload_failure(path: &std::path::Path, err: &crate::api::ApiError) -> String {
+    let empty = std::fs::metadata(path)
+        .map(|meta| meta.len() == 0)
+        .unwrap_or(false);
+    let about_empty = err.message.trim().to_lowercase().starts_with("empty");
+    if empty && about_empty {
+        return "This file is empty, and this server will not store a file with no bytes."
+            .to_string();
+    }
+    transfer_detail(err, Transfer::Upload)
+}
+
 /// The sentence for a transfer's error. Anything that is not a cancelled transfer reads the
 /// same as it always did.
-pub fn transfer_detail(err: &crate::api::ApiError, kind: Transfer) -> String {
+fn transfer_detail(err: &crate::api::ApiError, kind: Transfer) -> String {
     if err.status == 0 && err.code == "cancelled" {
         return match kind {
             Transfer::Upload => CANCELLED_ROW.to_string(),
@@ -979,6 +1139,7 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
         files: Mutex::new(Vec::new()),
         folders: Mutex::new(Vec::new()),
         sel: Mutex::new(HashSet::new()),
+        batch_skipped: Mutex::new(Vec::new()),
         preview_name: Mutex::new(String::new()),
         folder_id: Mutex::new(String::new()),
         folder_name: Mutex::new(String::new()),
@@ -10827,7 +10988,7 @@ fn start_uploads(ui: &AppWindow, ctx: &Arc<Ctx>, files: Vec<PathBuf>) {
                                 }
                                 Err(err) => {
                                     row.state = "error".into();
-                                    row.detail = transfer_detail(err, Transfer::Upload).into();
+                                    row.detail = upload_failure(&path, err).into();
                                     // Only a transfer that stopped with chunks on the
                                     // server can be carried on; a refusal gets no button.
                                     row.resume = resumable(err);
@@ -10931,9 +11092,16 @@ fn zip_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: String, name: String) {
     } else {
         format!("{name}.zip")
     };
+    // The archive keeps a name already in Downloads, so the row and the sentence both say
+    // the name that landed rather than the one the server sent.
+    let target = free_path(&downloads_dir(), &file);
+    let saved = target
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_else(|| file.clone());
     let row = |detail: String, pct: i32, state: &str| {
         ModelRc::new(VecModel::from(vec![crate::UploadRow {
-            name: file.clone().into(),
+            name: saved.clone().into(),
             detail: detail.into(),
             pct,
             state: state.into(),
@@ -10953,7 +11121,7 @@ fn zip_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: String, name: String) {
     std::thread::spawn(move || {
         let _busy = FileBusy(weak.clone());
         let weak_progress = weak.clone();
-        let file_for_progress = file.clone();
+        let file_for_progress = saved.clone();
         // A zip arrives in chunks with no length, so the line counts bytes up instead of
         // pretending to know a percentage. Either way it changes while the download runs,
         // which is the point: a bar that only ever says "starting" is a lie.
@@ -10999,7 +11167,6 @@ fn zip_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: String, name: String) {
                 }
             });
         };
-        let target = download_target(&file);
         // A panic in here used to take the whole thread down before it could say anything.
         // Caught, it becomes the answer the person needed: the archive failed.
         let attempt = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -11033,7 +11200,7 @@ fn zip_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: String, name: String) {
                 let state = ui.global::<State>();
                 let done = |detail: String, pct: i32, state_name: &str| {
                     ModelRc::new(VecModel::from(vec![crate::UploadRow {
-                        name: file.clone().into(),
+                        name: saved.clone().into(),
                         detail: detail.into(),
                         pct,
                         state: state_name.into(),
@@ -11054,7 +11221,7 @@ fn zip_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: String, name: String) {
                         // The verb first: at 320 the name is what elides, and a
                         // sentence that loses "saved to Downloads" to the ellipsis has
                         // lost the half that says anything happened.
-                        toast(&ui, &ctx, &format!("Saved to Downloads: {}", file), false);
+                        toast(&ui, &ctx, &format!("Saved to Downloads: {}", saved), false);
                     }
                     Err(err) => {
                         put_uploads(&state, done(err.message.clone(), -1, "error"));
@@ -11107,8 +11274,16 @@ fn save_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: &str, name: &str) {
     // download started under a finished upload does not wipe that upload's line.
     let mut rows: Vec<crate::UploadRow> = state.get_uploads().iter().collect();
     let index = rows.len();
+    // The name the row wears is the name the file is written under, worked out here so
+    // the row, the sentence and the disk cannot say three things: a second copy of
+    // "big9.bin" is a row saying "big9 (2).bin" from its first moment.
+    let target = free_path(&downloads_dir(), &safe_file_name(name));
+    let shown = target
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_else(|| name.to_string());
     rows.push(crate::UploadRow {
-        name: name.into(),
+        name: shown.into(),
         detail: "waiting".into(),
         pct: 0,
         state: "sending".into(),
@@ -11139,11 +11314,8 @@ fn save_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: &str, name: &str) {
     let api = ctx.api.clone();
     let ctx = ctx.clone();
     let id = id.to_string();
-    let display = name.to_string();
     let weak = ui.as_weak();
     std::thread::spawn(move || {
-        let dir = downloads_dir();
-        let target = free_path(&dir, &safe_file_name(&display));
         let weak_progress = weak.clone();
         let last_move = last_move.clone();
         let mut progress = move |done: u64, total: Option<u64>| {
@@ -11679,8 +11851,11 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
         crate::SheetKind::Preview => Box::new(move || {
             let name = preview_name.clone();
             let bytes = api.download(&target)?;
+            // The sentence comes from the path that was written, not from the name that was
+            // asked for: a second download of the same preview is saved as "name (2).ext",
+            // and a sentence built from the request would name the file it did not write.
             match write_download(&name, &bytes) {
-                Ok(_path) => Ok(format!("Saved to Downloads: {name}")),
+                Ok(path) => Ok(saved_in_downloads(&path)),
                 Err(why) => Ok(why),
             }
         }),
@@ -11732,19 +11907,35 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
                             files.push(id.clone());
                         }
                     }
-                    if !files.is_empty() {
-                        api.batch(&files, "delete", None)?;
-                    }
                     // "2 files and 1 folder", not "3 files": a mixed selection counted as
-                    // files would name rows that are not files.
+                    // files would name rows that are not files. The file part is the one
+                    // that can come back short - the server skips an id whose file is no
+                    // longer there and answers with the count it acted on - so the sentence
+                    // is built from that count and names the rows that did not move.
                     let mut what = Vec::new();
+                    let mut detail = None;
                     if !files.is_empty() {
-                        what.push(plural(files.len(), "file"));
+                        let answer = api.batch(&files, "delete", None)?;
+                        let skipped = skipped_ids(&api, &answer, &files, Landed::Trash, None);
+                        rows_ctx
+                            .batch_skipped
+                            .lock()
+                            .expect("state")
+                            .extend(skipped.clone());
+                        let (phrase, more) =
+                            batch_phrase(files.len(), answer.count, &names_of(&rows, &skipped));
+                        what.push(phrase);
+                        detail = more;
                     }
                     if folders > 0 {
                         what.push(plural(folders, "folder"));
                     }
-                    format!("Moved {} to the trash", what.join(" and "))
+                    let mut said = format!("Moved {} to the trash", what.join(" and "));
+                    if let Some(more) = detail {
+                        said.push_str(". ");
+                        said.push_str(&more);
+                    }
+                    said
                 }
                 "trash-folder" => {
                     api.trash_folder(&target)?;
@@ -11824,6 +12015,7 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
             } else if !message.is_empty() {
                 toast(ui, &ctx, &message, false);
             }
+            drop_skipped(ui, &ctx);
             *ctx.sel.lock().expect("state") = HashSet::new();
             load_view(ui, &ctx);
         }
@@ -11854,6 +12046,19 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
 
 /// Take one row out of the list without reloading it: the file is gone, the rest of the
 /// listing is not. Selection and scroll stay where they were.
+/// Take the rows a batch could not act on out of the list, on the same response that said
+/// so. They are not in the folder any more, and a row that stayed would offer a file the
+/// server does not have.
+fn drop_skipped(ui: &AppWindow, ctx: &Arc<Ctx>) {
+    let skipped: Vec<String> = {
+        let mut guard = ctx.batch_skipped.lock().expect("state");
+        std::mem::take(&mut *guard)
+    };
+    for id in &skipped {
+        drop_row(ui, ctx, id);
+    }
+}
+
 fn drop_row(ui: &AppWindow, ctx: &Arc<Ctx>, id: &str) {
     ctx.rows
         .lock()
@@ -11876,17 +12081,37 @@ fn finish_move(ui: &AppWindow, ctx: &Arc<Ctx>, dest: String) {
     clear_fields(ui);
     let api = ctx.api.clone();
     let after = ctx.clone();
+    let during = ctx.clone();
+    let rows = ctx.rows.lock().expect("state").clone();
     let sel: Vec<String> = ctx.sel.lock().expect("state").iter().cloned().collect();
-    let count = sel.len();
     spawn(
         ui,
         move || {
-            api.batch(&sel, "move", Some(&dest))?;
-            Ok::<String, crate::api::ApiError>(format!("Moved {}", plural(count, "file")))
+            let answer = api.batch(&sel, "move", Some(&dest))?;
+            // Which rows did not arrive where they were sent: the server names them when
+            // it can, and when it cannot the destination is read back.
+            // A row the move did not touch, as the control for the per-id checks. It is
+            // taken from the files in the listing: the check asks the file route, and a
+            // folder answers 404 there on every server.
+            let control = control_row(
+                rows.iter().map(|row| (row.id.as_str(), row.is_folder)),
+                &sel,
+            );
+            let skipped = skipped_ids(&api, &answer, &sel, Landed::Folder, control.as_deref());
+            let (phrase, detail) =
+                batch_phrase(sel.len(), answer.count, &names_of(&rows, &skipped));
+            during.batch_skipped.lock().expect("state").extend(skipped);
+            let mut said = format!("Moved {phrase}");
+            if let Some(detail) = detail {
+                said.push_str(". ");
+                said.push_str(&detail);
+            }
+            Ok::<String, crate::api::ApiError>(said)
         },
         move |ui, result| match result {
             Ok(message) => {
                 toast(ui, &after, &message, false);
+                drop_skipped(ui, &after);
                 *after.sel.lock().expect("state") = HashSet::new();
                 load_view(ui, &after);
             }
@@ -13287,11 +13512,6 @@ pub fn free_path(dir: &std::path::Path, name: &str) -> PathBuf {
     dir.join(format!("{stem} (1000){ext}"))
 }
 
-fn download_target(name: &str) -> PathBuf {
-    let home = std::env::var("HOME").unwrap_or_else(|_| ".".into());
-    PathBuf::from(home).join("Downloads").join(name)
-}
-
 /// The sentence for a file that was written to the person's Downloads folder: the file's
 /// name and the folder named plainly, never the absolute path. A path's length depends on
 /// where the person's home directory is, so a toast carrying one runs out of window on a
@@ -13305,10 +13525,16 @@ fn saved_in_downloads(path: &Path) -> String {
 }
 
 fn write_download(name: &str, bytes: &[u8]) -> Result<PathBuf, String> {
-    let path = download_target(name);
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir).map_err(|err| err.to_string())?;
-    }
+    write_download_to(&downloads_dir(), name, bytes)
+}
+
+/// The write itself, against a folder the caller names so the rule can be tested without
+/// touching the person's own Downloads. A name already in the folder is kept: the second
+/// save becomes "name (2).ext", the same rule the listing's download follows. A backup
+/// taken twice in a day used to leave one file, and nothing said so.
+fn write_download_to(dir: &Path, name: &str, bytes: &[u8]) -> Result<PathBuf, String> {
+    std::fs::create_dir_all(dir).map_err(|err| err.to_string())?;
+    let path = free_path(dir, &safe_file_name(name));
     std::fs::write(&path, bytes).map_err(|err| err.to_string())?;
     Ok(path)
 }
@@ -14120,8 +14346,150 @@ mod layout_tests {
 }
 
 #[cfg(test)]
+mod upload_tests {
+    use super::upload_failure;
+
+    fn err(message: &str) -> crate::api::ApiError {
+        crate::api::ApiError {
+            status: 400,
+            code: "bad_chunk".to_string(),
+            message: message.to_string(),
+        }
+    }
+
+    #[test]
+    fn a_file_with_no_bytes_refused_by_an_older_server_says_the_file_is_empty() {
+        let dir = std::env::temp_dir().join(format!("kfiles-empty-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let empty = dir.join("aa-empty.bin");
+        std::fs::write(&empty, b"").expect("empty file");
+        // What a server built before this client answers, and what the row used to repeat
+        // to the person: a word about the request, and not even the name of the file.
+        assert_eq!(
+            upload_failure(&empty, &err("Empty chunk.")),
+            "This file is empty, and this server will not store a file with no bytes."
+        );
+        assert_eq!(
+            upload_failure(&empty, &err("Empty body.")),
+            "This file is empty, and this server will not store a file with no bytes."
+        );
+
+        // A file with bytes keeps the server's reason: it is about the transfer, not the file.
+        let full = dir.join("full.bin");
+        std::fs::write(&full, b"x").expect("file with a byte");
+        assert_eq!(upload_failure(&full, &err("Empty chunk.")), "Empty chunk.");
+
+        // And a file with no bytes failing for some other reason keeps that reason too.
+        assert_eq!(
+            upload_failure(&empty, &err("That upload is over the 10 byte limit.")),
+            "That upload is over the 10 byte limit."
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod batch_tests {
+    use super::{batch_phrase, control_row, skipped_from};
+
+    fn ids(list: &[&str]) -> Vec<String> {
+        list.iter().map(|id| id.to_string()).collect()
+    }
+
+    #[test]
+    fn the_control_row_is_a_file_the_batch_did_not_touch() {
+        // A listing as the client builds it: folders first, then files.
+        let rows = [("01ARCH", true), ("01A", false), ("01B", false)];
+        // The first untouched row is a folder, and a folder answers 404 on the file route,
+        // so the control has to come from further down the listing.
+        assert_eq!(
+            control_row(rows.iter().copied(), &ids(&["01A"])),
+            Some("01B".to_string())
+        );
+        // Nothing but folders untouched: no control to offer rather than a folder one.
+        assert_eq!(
+            control_row(rows.iter().copied(), &ids(&["01A", "01B"])),
+            None
+        );
+        // A listing of folders alone has no file to ask about.
+        assert_eq!(control_row([("01ARCH", true)].iter().copied(), &[]), None);
+    }
+
+    #[test]
+    fn a_full_count_says_nothing_extra() {
+        assert_eq!(batch_phrase(2, 2, &[]), ("2 files".to_string(), None));
+        assert_eq!(batch_phrase(1, 1, &[]), ("1 file".to_string(), None));
+    }
+
+    #[test]
+    fn a_short_count_names_the_file_when_the_server_says_which_one() {
+        let sent = ids(&["a", "b"]);
+        let skipped = ids(&["b"]);
+        assert_eq!(skipped_from(&sent, 1, Some(&skipped), None), ids(&["b"]));
+        assert_eq!(
+            batch_phrase(sent.len(), 1, &["mvB.bin".to_string()]),
+            (
+                "1 of 2 files".to_string(),
+                Some("mvB.bin was already gone.".to_string())
+            )
+        );
+    }
+
+    #[test]
+    fn a_short_count_names_the_file_when_an_older_server_only_counts() {
+        // The server this client is pointed at may be older than the client - updating one
+        // and not the other is a state he lives in - so the answer without `skipped` is
+        // walked too: each id is asked about on its own, and the one the account no longer
+        // has is the one that did not move.
+        let sent = ids(&["a", "b"]);
+        let absent = ids(&["b"]);
+        assert_eq!(skipped_from(&sent, 1, None, Some(&absent)), ids(&["b"]));
+        assert_eq!(
+            batch_phrase(sent.len(), 1, &["mvB.bin".to_string()]),
+            (
+                "1 of 2 files".to_string(),
+                Some("mvB.bin was already gone.".to_string())
+            )
+        );
+    }
+
+    #[test]
+    fn a_short_count_with_no_way_to_name_the_row_says_so() {
+        let sent = ids(&["a", "b"]);
+        assert_eq!(skipped_from(&sent, 1, None, None), Vec::<String>::new());
+        // Per-id checks that disagree with the count name nobody: one of the two answers is
+        // not telling the whole story.
+        let two_absent = ids(&["a", "b"]);
+        assert_eq!(
+            skipped_from(&sent, 1, None, Some(&two_absent)),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            batch_phrase(sent.len(), 1, &[]),
+            (
+                "1 of 2 files".to_string(),
+                Some("One of them was already gone.".to_string())
+            )
+        );
+    }
+
+    #[test]
+    fn two_missing_rows_are_counted_not_named() {
+        assert_eq!(
+            batch_phrase(3, 1, &[]),
+            (
+                "1 of 3 files".to_string(),
+                Some("2 of them were already gone.".to_string())
+            )
+        );
+    }
+}
+
+#[cfg(test)]
 mod download_tests {
-    use super::{free_path, open_target_dir, safe_file_name};
+    use super::{
+        free_path, open_target_dir, safe_file_name, saved_in_downloads, write_download_to,
+    };
 
     #[test]
     fn a_name_from_the_server_cannot_climb_out_of_the_downloads_folder() {
@@ -14155,6 +14523,40 @@ mod download_tests {
         let path = dir.join(safe_file_name("../../.ssh/authorized_keys"));
         assert_eq!(path.parent(), Some(dir.as_path()));
         assert_eq!(path.file_name().unwrap(), "authorized_keys");
+    }
+
+    #[test]
+    fn a_second_save_of_the_same_name_does_not_replace_the_first() {
+        // Backup, Export and the preview's Download write through this, and all three used
+        // to replace a file already in Downloads without a word: two backups in a day left
+        // one file. The write keeps the first and takes the next free name, and it says
+        // which name it took, so the sentence and the disk agree.
+        let dir = std::env::temp_dir().join(format!("kfiles-write-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let first = write_download_to(&dir, "kfiles-backup.zip", b"one").expect("first");
+        assert_eq!(first.file_name().unwrap(), "kfiles-backup.zip");
+        let second = write_download_to(&dir, "kfiles-backup.zip", b"two").expect("second");
+        assert_eq!(second.file_name().unwrap(), "kfiles-backup (2).zip");
+        assert_eq!(std::fs::read(&first).expect("read first"), b"one");
+        assert_eq!(std::fs::read(&second).expect("read second"), b"two");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_sentence_names_the_file_that_was_written() {
+        // The preview sheet's Download used to build its sentence from the name it asked
+        // for, so a second download of the same preview said "Saved to Downloads: big9.bin"
+        // while the disk held "big9 (2).bin". The sentence is built from the path now.
+        let dir = std::env::temp_dir().join(format!("kfiles-saved-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let first = write_download_to(&dir, "big9.bin", b"one").expect("first");
+        assert_eq!(saved_in_downloads(&first), "Saved to Downloads: big9.bin");
+        let second = write_download_to(&dir, "big9.bin", b"two").expect("second");
+        assert_eq!(
+            saved_in_downloads(&second),
+            "Saved to Downloads: big9 (2).bin"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

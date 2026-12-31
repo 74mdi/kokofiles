@@ -41,12 +41,15 @@ export function registerFileRoutes(app: App): void {
 
     const sortCol = sort === "size" ? "size" : sort === "date" ? "created_at" : sort === "type" ? "mime" : "name";
     let folders: FolderRow[] = [];
-    let files: FileRow[] = [];
+    let files: (FileRow & { folder_path?: string })[] = [];
     if (q) {
       const like = `%${q.replace(/[%_\\]/g, (m) => "\\" + m)}%`;
       const scope = path === "/" ? "/%" : `${path}/%`;
-      files = db.query<FileRow, [string, string, string, string, number, number]>(
-        `SELECT f.* FROM files f JOIN folders d ON d.id = f.folder_id
+      // A search looks across the tree, so each row is carried with the path of the folder
+      // it is actually in. The searched folder is where the person is standing, not where
+      // the file is, and a row that answered with it would name a folder the file is not in.
+      files = db.query<FileRow & { folder_path: string }, [string, string, string, string, number, number]>(
+        `SELECT f.*, d.path AS folder_path FROM files f JOIN folders d ON d.id = f.folder_id
          WHERE f.user_id = ? AND f.deleted_at IS NULL AND f.name LIKE ? ESCAPE '\\' AND (d.path = ? OR d.path LIKE ?)
          ORDER BY f.${sortCol} ${dir} LIMIT ? OFFSET ?`,
       ).all(user.id, like, path, scope, limit, offset);
@@ -94,7 +97,7 @@ export function registerFileRoutes(app: App): void {
       folder: folderJson(folder),
       breadcrumbs: breadcrumbs(folder.path),
       folders: folders.map(folderJson),
-      files: files.map((f) => fileJson(f, folder.path)),
+      files: files.map((f) => fileJson(f, f.folder_path ?? folder.path)),
       total: files.length,
       total_files: totalFiles,
       total_folders: totalFolders,
@@ -189,9 +192,16 @@ export function registerFileRoutes(app: App): void {
       const target = body.path !== undefined ? folderByPath(app, user.id, normalisePath(body.path)) : null;
       if ((body.op === "copy" || body.op === "move") && !target) throw new HttpError(400, "bad_request", "Copy and move need a destination path.");
       let done = 0;
+      // Ids the server could not find: the file was deleted or trashed from another session
+      // between the listing and this press. They are named in the answer rather than only
+      // counted, so a client can say which row did not move instead of guessing at one.
+      const skipped: string[] = [];
       for (const id of body.ids) {
         const file = db.query<FileRow, [string, string]>("SELECT * FROM files WHERE id = ? AND user_id = ? AND deleted_at IS NULL").get(id, user.id);
-        if (!file) continue;
+        if (!file) {
+          skipped.push(id);
+          continue;
+        }
         const from = db.query<FolderRow, [string]>("SELECT * FROM folders WHERE id = ?").get(file.folder_id)!;
         if (body.op === "delete") {
           db.query("UPDATE files SET deleted_at = ? WHERE id = ?").run(now(), file.id);
@@ -212,7 +222,7 @@ export function registerFileRoutes(app: App): void {
           done++;
         }
       }
-      return jsonResponse({ ok: true, op: body.op, count: done });
+      return jsonResponse({ ok: true, op: body.op, count: done, skipped });
     })();
   }
 

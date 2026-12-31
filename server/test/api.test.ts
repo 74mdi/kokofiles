@@ -58,10 +58,34 @@ describe("files and folders", () => {
     expect(r.json.files.length).toBe(1);
   });
 
+  test("names the ids a batch could not find", async () => {
+    // A row the listing still shows, whose file another session deleted before the press:
+    // the batch acts on what it finds and names what it could not, so a client can say
+    // which row did not move instead of counting the ones it asked for.
+    const stay = await c.call("POST", "/api/files/raw?path=/&name=batch-stay.txt", bytesOf("stay\n"));
+    expect(stay.status).toBe(201);
+    const gone = await c.call("POST", "/api/files/raw?path=/&name=batch-gone.txt", bytesOf("gone\n"));
+    expect(gone.status).toBe(201);
+    const goneId = gone.json.file.id;
+    expect((await c.call("DELETE", `/api/files/${goneId}`)).status).toBe(200);
+
+    const r = await c.call("POST", "/api/files/batch", {
+      ids: [stay.json.file.id, goneId],
+      op: "delete",
+    });
+    expect(r.status).toBe(200);
+    expect(r.json.count).toBe(1);
+    expect(r.json.skipped).toEqual([goneId]);
+  });
+
   test("searches by name across folders", async () => {
     const r = await c.call("GET", "/api/files?q=hello");
     expect(r.status).toBe(200);
     expect(r.json.files.map((f: any) => f.name)).toContain("hello.txt");
+    // The row says where the file is, not where the search was run from: a client that
+    // draws this path would otherwise name a folder the file is not in.
+    const row = r.json.files.find((f: any) => f.name === "hello.txt");
+    expect(row.path).toBe("/photos/hello.txt");
   });
 
   test("downloads with Range and ETag", async () => {

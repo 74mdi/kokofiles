@@ -137,9 +137,28 @@ class NumbersMatchServerTest {
      * is what a person does, and the claim is unchanged: the row shows the server's size.
      */
     private fun scrollToRow(name: String) {
-        compose.onAllNodes(hasScrollAction()).onFirst()
-            .performScrollToNode(hasText(name, substring = true))
-        compose.waitForIdle()
+        // The first scrollable on this screen is not always the list: the filter chip row
+        // scrolls sideways, and searching it for a file row fails with "No node found ... in
+        // scrollable container" - a message that says nothing about whether the row is missing
+        // or merely in a different container. So every scrollable is tried, and a failure names
+        // what the screen was actually showing.
+        val scrollables = compose.onAllNodes(hasScrollAction())
+        val count = scrollables.fetchSemanticsNodes().size
+        var last: AssertionError? = null
+        for (i in 0 until count) {
+            try {
+                scrollables[i].performScrollToNode(hasText(name, substring = true))
+                compose.waitForIdle()
+                return
+            } catch (e: AssertionError) {
+                last = e
+            }
+        }
+        throw AssertionError(
+            "the row for $name could not be reached in any of the $count scrollable container(s); " +
+                "the screen showed: ${screenTexts()}",
+            last,
+        )
     }
 
     /**

@@ -704,6 +704,14 @@ pub struct TrashEntry {
     pub mime: String,
 }
 
+/// What a batch did, in the terms a sentence has to be built from: how many ids the server
+/// acted on, and which ids it could not find when it says so.
+#[derive(Debug, Clone, Default)]
+pub struct BatchAnswer {
+    pub count: usize,
+    pub skipped: Option<Vec<String>>,
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Trash {
     #[serde(default)]
@@ -1057,13 +1065,98 @@ impl Api {
         Ok(())
     }
 
-    pub fn batch(&self, ids: &[String], op: &str, path: Option<&str>) -> Result<()> {
+    /// Runs one operation over many ids. The answer says how many the server found and
+    /// acted on, which can be fewer than the ids sent: an id whose file was deleted from
+    /// another session between the listing and the press is skipped, and the answer is
+    /// still 200. `skipped` names those ids when the server is new enough to say so; a
+    /// server older than this client answers without it, and then the caller has to find
+    /// out another way rather than guess.
+    pub fn batch(&self, ids: &[String], op: &str, path: Option<&str>) -> Result<BatchAnswer> {
         let mut body = serde_json::json!({ "ids": ids, "op": op });
         if let Some(path) = path {
             body["path"] = serde_json::json!(path);
         }
-        self.send_json("POST", "/api/files/batch", &body)?;
-        Ok(())
+        let answer: Value =
+            serde_json::from_slice(&self.send_json("POST", "/api/files/batch", &body)?)
+                .unwrap_or(Value::Null);
+        // A server that does not count is taken to have done everything it was asked: the
+        // count is only ever short when something was skipped, and a server that skipped
+        // something answers with the count of what it did do.
+        let count = answer
+            .get("count")
+            .and_then(|n| n.as_u64())
+            .map(|n| n as usize)
+            .unwrap_or(ids.len());
+        let skipped = answer
+            .get("skipped")
+            .and_then(|s| s.as_array())
+            .map(|list| {
+                list.iter()
+                    .filter_map(|id| id.as_str().map(|id| id.to_string()))
+                    .collect::<Vec<String>>()
+            });
+        Ok(BatchAnswer { count, skipped })
+    }
+
+    /// Whether a file is still in the account, asked about that id alone.
+    ///
+    /// HEAD is the question itself - is this file here - and it has no length to trip over,
+    /// so a zero-byte file answers it like any other. A server that does not route HEAD
+    /// answers 404 or 405 for a file that is there, which would read as absence, so the
+    /// answer is only believed when it is a 200 or a 404 and the caller has a control: see
+    /// `skipped_ids`. When HEAD is not routed at all, one byte of the file is asked for
+    /// instead: 206 or 416 says the file is there, 404 says it is not.
+    pub fn exists(&self, id: &str) -> Result<bool> {
+        let path = format!("/api/files/{}", encode(id));
+        #[cfg(probes)]
+        record("HEAD", &path);
+        let url = self.url(&path);
+        let mut req = self.stream_agent.head(&url);
+        if let Some(cookie) = self.cookie() {
+            req = req.header("cookie", &cookie);
+        }
+        let res = req.call().map_err(ApiError::from)?;
+        let status = res.status().as_u16();
+        match status {
+            200 | 206 => Ok(true),
+            404 | 410 => Ok(false),
+            // 405 or 501 is the method being unknown rather than the file: ask again with a
+            // range, which every version of the endpoint has answered.
+            405 | 501 => self.exists_by_range(&path),
+            _ => Err(ApiError {
+                status,
+                code: "exists".to_string(),
+                message: format!("the server answered {status}"),
+            }),
+        }
+    }
+
+    fn exists_by_range(&self, path: &str) -> Result<bool> {
+        #[cfg(probes)]
+        record("GET", path);
+        let url = self.url(path);
+        let mut req = self.stream_agent.get(&url);
+        if let Some(cookie) = self.cookie() {
+            req = req.header("cookie", &cookie);
+        }
+        let res = req
+            .header("range", "bytes=0-0")
+            .call()
+            .map_err(ApiError::from)?;
+        let status = res.status().as_u16();
+        match status {
+            200 | 206 => Ok(true),
+            // A zero-byte file cannot answer a range, so it says 416 rather than 206. The
+            // file is there, which is the question being asked: a .gitkeep or a fresh touch
+            // must not read as one that is gone.
+            416 => Ok(true),
+            404 | 410 => Ok(false),
+            _ => Err(ApiError {
+                status,
+                code: "exists".to_string(),
+                message: format!("the server answered {status}"),
+            }),
+        }
     }
 
     pub fn download(&self, id: &str) -> Result<Vec<u8>> {

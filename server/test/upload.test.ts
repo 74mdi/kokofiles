@@ -245,3 +245,37 @@ describe("dedup", () => {
     expect((await got.arrayBuffer()).byteLength).toBe(data.length);
   });
 });
+
+describe("a file with no bytes", () => {
+  test("the single-shot upload takes an empty body", async () => {
+    // A .gitkeep, a fresh touch, anything a tool leaves behind: a file of no bytes is a file.
+    // This used to be refused with "Empty body.", so it could not be uploaded at all.
+    const r = await c.raw("/api/files/raw?path=%2F&name=empty-raw.bin", { method: "POST", body: new Uint8Array(0) });
+    expect(r.status).toBe(201);
+    const body = (await r.json()) as { file: { id: string; name: string; size: number } };
+    expect(body.file.name).toBe("empty-raw.bin");
+    expect(body.file.size).toBe(0);
+    const got = await c.raw(`/api/files/${body.file.id}`);
+    expect(got.status).toBe(200);
+    expect((await got.arrayBuffer()).byteLength).toBe(0);
+  });
+
+  test("the chunked upload finishes with a real file of no bytes", async () => {
+    const empty = new Uint8Array(0);
+    const init = await c.call("POST", "/api/upload/init", {
+      path: "/", name: "empty-chunked.bin", size: 0, sha256: sha256(empty), chunk_size: CHUNK,
+    });
+    expect(init.status).toBe(201);
+    expect(init.json.chunk_count).toBe(1);
+    const put = await c.raw(`/api/upload/${init.json.id}/0`, {
+      method: "PUT", body: empty, headers: { "x-chunk-sha256": sha256(empty) },
+    });
+    expect(put.status).toBe(200);
+    const fin = await c.call("POST", `/api/upload/${init.json.id}/finish`);
+    expect(fin.status).toBe(201);
+    expect(fin.json.file.size).toBe(0);
+    const got = await c.raw(`/api/files/${fin.json.file.id}`);
+    expect(got.status).toBe(200);
+    expect((await got.arrayBuffer()).byteLength).toBe(0);
+  });
+});
