@@ -274,11 +274,12 @@ fn plural(n: usize, noun: &str) -> String {
     format!("{} {}{}", n, noun, if n == 1 { "" } else { "s" })
 }
 
-/// Where a batch sent its rows, so the client can read back what actually arrived when the
-/// server does not name the ids it skipped.
+/// Which operation a batch ran, which decides whether an id the server skipped can be found
+/// out at all: after a move the file's own download answers for it, and after a delete it
+/// cannot.
 enum Landed {
     Trash,
-    Folder(String),
+    Folder,
 }
 
 /// Which of the ids we sent the server did not act on.
@@ -286,14 +287,18 @@ enum Landed {
 /// A file deleted from another session between the listing and the press is still a row on
 /// screen, so the press sends its id; the server skips it and answers 200 with a count one
 /// short. A server new enough to name the ids is believed. An older one only gives the
-/// count, and then the folder the batch acted on is read back and the ids that did not
-/// arrive are the ones that did not move. When neither can say, the answer is empty and the
-/// sentence says it does not know rather than naming a row that did move.
+/// count, and then the answer has to be proved rather than inferred: a listing is not
+/// evidence of absence, because the trash answers with its newest 500 and a folder listing
+/// is capped, so an id missing from one may simply not have been on the page. The check
+/// that is about the id itself is the file's own download - after a move, a file the server
+/// acted on is still in the account and answers 206 to a one-byte ranged read, and a file
+/// it skipped answers 404. A delete has no such check: a trashed file and a missing one
+/// both answer 404, so a short count on an older server names nobody there.
 fn skipped_from(
     sent: &[String],
     done: usize,
     skipped: Option<&[String]>,
-    arrived: Option<&HashSet<String>>,
+    absent: Option<&[String]>,
 ) -> Vec<String> {
     if done >= sent.len() {
         return Vec::new();
@@ -305,21 +310,22 @@ fn skipped_from(
             .cloned()
             .collect();
     }
-    let Some(arrived) = arrived else {
+    let Some(absent) = absent else {
         return Vec::new();
     };
-    if arrived.is_empty() {
-        // Nothing the server did is in the re-read, so the re-read is not telling us
-        // anything about this batch: no names rather than wrong ones.
+    // Per-id checks only name the rows when they agree with the server's count. Two answers
+    // that disagree mean one of them is not telling the whole story, and a name taken from
+    // the wrong one is worse than no name.
+    if absent.len() != sent.len() - done {
         return Vec::new();
     }
     sent.iter()
-        .filter(|id| !arrived.contains(*id))
+        .filter(|id| absent.iter().any(|a| a == *id))
         .cloned()
         .collect()
 }
 
-/// The ids a batch could not act on, with the re-read only when the answer needs it.
+/// The ids a batch could not act on, asking about each one only when the server did not say.
 fn skipped_ids(
     api: &Api,
     answer: &crate::api::BatchAnswer,
@@ -329,30 +335,22 @@ fn skipped_ids(
     if answer.count >= sent.len() {
         return Vec::new();
     }
-    let arrived: Option<HashSet<String>> = if answer.skipped.is_some() {
-        None
-    } else {
-        match &landed {
-            Landed::Trash => api.trash().ok().map(|trash| {
-                trash
-                    .files
-                    .iter()
-                    .chain(trash.folders.iter())
-                    .map(|entry| entry.id.clone())
-                    .collect()
-            }),
-            Landed::Folder(path) => api
-                .list(path, "", "name", "asc")
-                .ok()
-                .map(|listing| listing.files.iter().map(|file| file.id.clone()).collect()),
+    if answer.skipped.is_some() {
+        return skipped_from(sent, answer.count, answer.skipped.as_deref(), None);
+    }
+    if matches!(landed, Landed::Trash) {
+        return Vec::new();
+    }
+    let mut absent: Vec<String> = Vec::new();
+    for id in sent {
+        match api.exists(id) {
+            Ok(true) => {}
+            Ok(false) => absent.push(id.clone()),
+            // A check that could not be made is not evidence of anything.
+            Err(_) => return Vec::new(),
         }
-    };
-    skipped_from(
-        sent,
-        answer.count,
-        answer.skipped.as_deref(),
-        arrived.as_ref(),
-    )
+    }
+    skipped_from(sent, answer.count, None, Some(&absent))
 }
 
 /// The names of the rows behind a set of ids, in the order the ids were sent. A row that is
@@ -12051,7 +12049,7 @@ fn finish_move(ui: &AppWindow, ctx: &Arc<Ctx>, dest: String) {
             let answer = api.batch(&sel, "move", Some(&dest))?;
             // Which rows did not arrive where they were sent: the server names them when
             // it can, and when it cannot the destination is read back.
-            let skipped = skipped_ids(&api, &answer, &sel, Landed::Folder(dest.clone()));
+            let skipped = skipped_ids(&api, &answer, &sel, Landed::Folder);
             let (phrase, detail) =
                 batch_phrase(sel.len(), answer.count, &names_of(&rows, &skipped));
             during.batch_skipped.lock().expect("state").extend(skipped);
@@ -14302,7 +14300,6 @@ mod layout_tests {
 #[cfg(test)]
 mod batch_tests {
     use super::{batch_phrase, skipped_from};
-    use std::collections::HashSet;
 
     fn ids(list: &[&str]) -> Vec<String> {
         list.iter().map(|id| id.to_string()).collect()
@@ -14332,11 +14329,11 @@ mod batch_tests {
     fn a_short_count_names_the_file_when_an_older_server_only_counts() {
         // The server this client is pointed at may be older than the client - updating one
         // and not the other is a state he lives in - so the answer without `skipped` is
-        // walked too: the folder the batch acted on is read back, and the id that did not
-        // arrive is the one that did not move.
+        // walked too: each id is asked about on its own, and the one the account no longer
+        // has is the one that did not move.
         let sent = ids(&["a", "b"]);
-        let arrived: HashSet<String> = ids(&["a"]).into_iter().collect();
-        assert_eq!(skipped_from(&sent, 1, None, Some(&arrived)), ids(&["b"]));
+        let absent = ids(&["b"]);
+        assert_eq!(skipped_from(&sent, 1, None, Some(&absent)), ids(&["b"]));
         assert_eq!(
             batch_phrase(sent.len(), 1, &["mvB.bin".to_string()]),
             (
@@ -14350,9 +14347,11 @@ mod batch_tests {
     fn a_short_count_with_no_way_to_name_the_row_says_so() {
         let sent = ids(&["a", "b"]);
         assert_eq!(skipped_from(&sent, 1, None, None), Vec::<String>::new());
-        let nothing_arrived: HashSet<String> = HashSet::new();
+        // Per-id checks that disagree with the count name nobody: one of the two answers is
+        // not telling the whole story.
+        let two_absent = ids(&["a", "b"]);
         assert_eq!(
-            skipped_from(&sent, 1, None, Some(&nothing_arrived)),
+            skipped_from(&sent, 1, None, Some(&two_absent)),
             Vec::<String>::new()
         );
         assert_eq!(

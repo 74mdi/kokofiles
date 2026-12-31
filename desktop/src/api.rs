@@ -1098,6 +1098,34 @@ impl Api {
         Ok(BatchAnswer { count, skipped })
     }
 
+    /// Whether a file is still in the account, asked about that id alone. A ranged read of
+    /// one byte answers 206 while the file is there and 404 when it is not, which is the
+    /// only check that is about the id rather than about a listing that may be truncated.
+    pub fn exists(&self, id: &str) -> Result<bool> {
+        let path = format!("/api/files/{}", encode(id));
+        #[cfg(probes)]
+        record("GET", &path);
+        let url = self.url(&path);
+        let mut req = self.stream_agent.get(&url);
+        if let Some(cookie) = self.cookie() {
+            req = req.header("cookie", &cookie);
+        }
+        let res = req
+            .header("range", "bytes=0-0")
+            .call()
+            .map_err(ApiError::from)?;
+        let status = res.status().as_u16();
+        match status {
+            200 | 206 => Ok(true),
+            404 | 410 => Ok(false),
+            _ => Err(ApiError {
+                status,
+                code: "exists".to_string(),
+                message: format!("the server answered {status}"),
+            }),
+        }
+    }
+
     pub fn download(&self, id: &str) -> Result<Vec<u8>> {
         self.get_whole_file(&format!("/api/files/{}", encode(id)))
     }
