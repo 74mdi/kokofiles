@@ -917,13 +917,26 @@ fn sync_selection(state: &crate::slint_generatedAppWindow::State, ctx: &Ctx) {
     // cannot drift apart.
     let mut note = String::new();
     if off > 0 {
-        note.push_str(&format!(
-            "{} of the {} ticked {} {} not in this view. ",
-            off,
-            all,
-            plural_word(all, "row"),
-            if off == 1 { "is" } else { "are" }
-        ));
+        // Written the way a person would say it: when every ticked row is off the page there
+        // is no fraction to state, and that is the case that matters most, because the list
+        // then shows nothing ticked while the bar says how many are.
+        if off == all {
+            if all == 1 {
+                note.push_str("The ticked row is not in this view. ");
+            } else if all == 2 {
+                note.push_str("Both ticked rows are not in this view. ");
+            } else {
+                note.push_str(&format!("All {} ticked rows are not in this view. ", all));
+            }
+        } else {
+            note.push_str(&format!(
+                "{} of the {} ticked {} {} not in this view. ",
+                off,
+                all,
+                plural_word(all, "row"),
+                if off == 1 { "is" } else { "are" }
+            ));
+        }
     }
     if files > 0 {
         if folders > 0 {
