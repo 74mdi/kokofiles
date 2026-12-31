@@ -140,6 +140,34 @@ cat > "$DIR/sentence-other.xml" <<'XML'
 XML
 expect fail "a required sentence the screen does not carry" "$DIR/sentence-other.xml" "--require=nothing visible in it"
 
+# Words are matched in order, not as a bag. A screen that shows the four words on four separate
+# rows does not say the sentence, and the old bag-of-words comparison called it present. The
+# wrapped case is the one that has to keep working: at a large text scale a sentence splits over
+# two nodes and it is still the sentence.
+cat > "$DIR/sentence-scattered.xml" <<'XML'
+<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
+<hierarchy rotation="0">
+  <node class="android.widget.FrameLayout" bounds="[0,0][1080,2400]" package="com.kokofiles.app.debug">
+    <node text="nothing" bounds="[40,200][300,260]" package="com.kokofiles.app.debug" />
+    <node text="visible" bounds="[40,400][300,460]" package="com.kokofiles.app.debug" />
+    <node text="in" bounds="[40,600][300,660]" package="com.kokofiles.app.debug" />
+    <node text="it" bounds="[40,800][300,860]" package="com.kokofiles.app.debug" />
+  </node>
+</hierarchy>
+XML
+expect fail "the words of a sentence scattered over four rows" "$DIR/sentence-scattered.xml" "--require=nothing visible in it"
+
+cat > "$DIR/sentence-wrapped.xml" <<'XML'
+<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
+<hierarchy rotation="0">
+  <node class="android.widget.FrameLayout" bounds="[0,0][1080,2400]" package="com.kokofiles.app.debug">
+    <node text="nothing visible" bounds="[40,200][900,260]" package="com.kokofiles.app.debug" />
+    <node text="in it." bounds="[40,270][400,330]" package="com.kokofiles.app.debug" />
+  </node>
+</hierarchy>
+XML
+expect ok "a sentence wrapped over two nodes" "$DIR/sentence-wrapped.xml" "--require=nothing visible in it"
+
 # A label the screen must carry and does not.
 cat > "$DIR/missing.xml" <<'XML'
 <?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
