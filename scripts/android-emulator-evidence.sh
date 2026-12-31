@@ -657,9 +657,36 @@ keyboard_tap_proof() {
     echo "KEYBOARD TAP FAILED: the first tap with the keyboard up did not open the sheet; the screen shows $(sed -n 's/.*text="\([^"]*\)".*/\1/p' "$OUT/ui-keyboard-tap.xml" | head -4 | tr '\n' ' ')"
     STATUS=1
   fi
-  # Leave the list as the next step expects it: no query, no keyboard.
-  for i in 1 2 3 4 5 6 7 8; do adb shell input keyevent 67 >/dev/null 2>&1 || true; done
+  # Leave the list as the next step expects it: no query, no keyboard, and the list said to be
+  # unfiltered rather than assumed. Run 52906073814 typed "design" here, opened a sheet with it,
+  # and the backspaces went to the sheet instead of the field: every PDF row was then missing
+  # from a list filtered to one file, and nine steps failed on rows that were never going to be
+  # there. The clear is now proved by a row that only an unfiltered list has.
   adb shell input keyevent 4 >/dev/null 2>&1 || true
+  sleep 1
+  tap_desc "Search this folder" >/dev/null 2>&1 || true
+  sleep 1
+  adb shell input keyevent 123 >/dev/null 2>&1 || true
+  for i in $(seq 1 12); do adb shell input keyevent 67 >/dev/null 2>&1 || true; done
+  sleep 2
+  adb shell input keyevent 4 >/dev/null 2>&1 || true
+  adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-keyboard-cleared.xml" || true
+  if ! grep -qF 'text="budget-2026.csv"' "$OUT/ui-keyboard-cleared.xml"; then
+    # The tab is a second way back to an unfiltered list, and it is the one a person would use.
+    tap_label "Files" >/dev/null 2>&1 || true
+    sleep 2
+    adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+    adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-keyboard-cleared.xml" || true
+  fi
+  if ! grep -qF 'text="budget-2026.csv"' "$OUT/ui-keyboard-cleared.xml"; then
+    echo "KEYBOARD TAP CLEANUP FAILED: the list is still not the unfiltered one, it shows $(sed -n 's/.*text="\([^"]*\)".*/\1/p' "$OUT/ui-keyboard-cleared.xml" | head -5 | tr '\n' ' ')"
+    STATUS=1
+  else
+    echo "KEYBOARD TAP CLEANUP OK: the query is gone and the list shows the rows behind it"
+  fi
   back_to_list >/dev/null 2>&1 || true
 }
 
