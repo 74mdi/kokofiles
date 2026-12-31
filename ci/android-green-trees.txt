@@ -129,3 +129,4 @@ dbb29ee47620b588e327b489231c54f8b824f48d
 # 57c14512efec measured by android-instrumented run 52876812472 on tag v0.1.0-alpha.30 (725d13c), whose android tree is 57c14512; the notes file under android/ is part of that tree
 # 57c14512efec measured again by run 52883608988 on the tag commit itself (7db08d9), after the tag was moved: 79 frames, 75 screens, 52 captures, unit tests passed
 57c14512efec6ca802be0f389439c4c5a4072233
+97384958b6e7ed35e076f2dec9956a7d5d622a63
