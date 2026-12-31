@@ -10573,6 +10573,23 @@ fn kept_stopped(rows: Vec<crate::UploadRow>, batch: &[PathBuf]) -> Vec<crate::Up
     stopped
 }
 
+/// What a finished upload says. A resume that skipped chunks says so: the client was told
+/// which chunks the server already held and did not send them, so this is a count it can
+/// back - and a transfer that says only "uploaded" after skipping half the file is claiming
+/// less than it knows, which reads the same as claiming more.
+fn upload_done_sentence(name: &str, sent: usize, skipped: usize) -> String {
+    if skipped == 0 {
+        format!("{} uploaded", name)
+    } else {
+        format!(
+            "{} uploaded - the server already had {} of {} chunks",
+            name,
+            skipped,
+            sent + skipped
+        )
+    }
+}
+
 /// Whether this batch stopped. The rows the strip kept belong to earlier batches, so a
 /// reason kept from one of those must not hold this batch's finished rows on the strip:
 /// that is how a done row came to sit there until Clear. Only the rows this batch wrote
@@ -10819,8 +10836,10 @@ fn start_uploads(ui: &AppWindow, ctx: &Arc<Ctx>, files: Vec<PathBuf>) {
                             }
                         }
                         put_uploads(&state, ModelRc::new(VecModel::from(rows)));
-                        if result.is_ok() {
-                            state.set_toast_text(format!("{} uploaded", name).into());
+                        if let Ok(report) = &result {
+                            state.set_toast_text(
+                                upload_done_sentence(&name, report.sent, report.skipped).into(),
+                            );
                             state.set_toast_visible(true);
                         }
                     }
@@ -13559,6 +13578,25 @@ mod layout_tests {
             "under the cap, every stopped row stays"
         );
         assert!(super::kept_stopped(vec![row("done")], &[]).is_empty());
+    }
+
+    /// A resumed upload says how much of it the server already had. The count comes from
+    /// the init reply and from what was not sent, so it is knowledge, not a guess; a
+    /// transfer that sent everything says only that it finished.
+    #[test]
+    fn a_finished_upload_says_when_the_server_already_had_part_of_it() {
+        assert_eq!(
+            super::upload_done_sentence("probe.bin", 3, 0),
+            "probe.bin uploaded"
+        );
+        assert_eq!(
+            super::upload_done_sentence("probe.bin", 1, 2),
+            "probe.bin uploaded - the server already had 2 of 3 chunks"
+        );
+        assert_eq!(
+            super::upload_done_sentence("probe.bin", 0, 3),
+            "probe.bin uploaded - the server already had 3 of 3 chunks"
+        );
     }
 
     /// A reason does not outlive the file going up again. The row's own Resume starts the
