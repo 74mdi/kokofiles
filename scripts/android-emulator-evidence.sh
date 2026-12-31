@@ -567,6 +567,63 @@ press_back() {
 # walked out of the app in run 52372999102 and the step after them scrolled the launcher for
 # eight dumps and reported it as a row it could not find. Look before each press, and stop as
 # soon as the list is in front.
+# The app's own total, as one number, for the two memory proofs below. dumpsys meminfo is the
+# only place that number exists; a run that printed nothing here would be a run whose memory
+# claim is a sentence rather than a measurement, so an empty reading is a named failure.
+app_total_pss() {
+  adb shell dumpsys meminfo "$PKG" 2>/dev/null \
+    | sed -n 's/^ *TOTAL PSS: *\([0-9][0-9]*\).*/\1/p' | head -1
+}
+
+# What a 300-page document costs in memory, as numbers rather than a shape. The claim
+# under test is that the viewer holds one page: if that is true, twenty page turns on a
+# 300-page document move the total by nothing much, and if pages were kept the rise
+# would be visible in tens of megabytes. The second reading is the way out: the viewer
+# closed and opened again a few times, which is where a leak that paging hides would
+# show. Neither number fails the run on its size - they are printed, and a run with no
+# number at all does fail.
+pdf_memory_proof() {
+  local before after i
+  before=$(app_total_pss)
+  if [ -z "$before" ]; then
+    echo "PDF MEMORY FAILED: the app's total PSS could not be read before paging"
+    STATUS=1
+    return
+  fi
+  for i in $(seq 1 20); do
+    tap_label "Next page" >/dev/null 2>&1 || true
+    sleep 0.4
+  done
+  sleep 2
+  after=$(app_total_pss)
+  if [ -z "$after" ]; then
+    echo "PDF MEMORY FAILED: the app's total PSS could not be read after twenty page turns"
+    STATUS=1
+    return
+  fi
+  echo "PDF MEMORY pages before=${before}kB after=${after}kB delta=$((after - before))kB (twenty turns of long-doc.pdf)"
+  # Out and back in, three times: a renderer or a cache copy that is not released shows
+  # up here even when paging looks flat.
+  before=$after
+  for i in 1 2 3; do
+    back_to_list >/dev/null 2>&1 || true
+    filter_to "long-doc.pdf" >/dev/null 2>&1 || true
+    tap_desc "More about long-doc.pdf" >/dev/null 2>&1 || true
+    sleep 1
+    tap_label "Open" >/dev/null 2>&1 || true
+    sleep 3
+    back_to_list >/dev/null 2>&1 || true
+    sleep 1
+  done
+  after=$(app_total_pss)
+  if [ -z "$after" ]; then
+    echo "PDF MEMORY FAILED: the app's total PSS could not be read after opening and closing the viewer three times"
+    STATUS=1
+    return
+  fi
+  echo "PDF MEMORY open-close before=${before}kB after=${after}kB delta=$((after - before))kB (three times in and out of the viewer)"
+}
+
 back_to_list() {
   local i
   for i in 1 2 3; do
@@ -1617,6 +1674,9 @@ shoot_tabs() {
               fi
               capture "file-pdf-long" "Page 1 of 300"
               frame_check "file-pdf-long drawn" variety-frac "$OUT/file-pdf-long.png" 0.10 0.12 0.90 0.60 25 || true
+              # The viewer is open on page 1 of a 300-page document: this is the only place in
+              # the run where the memory claim can be measured, so it is measured here.
+              pdf_memory_proof
               back_to_list || sweep_miss "coming back from the long PDF left the app"
             else
               sweep_miss "the long PDF's sheet offered no Open"
