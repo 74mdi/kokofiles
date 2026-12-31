@@ -900,13 +900,7 @@ component FilesPage inherits Rectangle {
             // Wrapping, not hidden: the reason is what makes the greyed Zip honest, so it
             // stays at every width and takes as many lines as it needs.
             Text {
-                text: State.selected-files > 0
-                    ? (State.selected-folders > 0
-                        ? "A folder in this selection has no share link and cannot be moved from here, so Share and Move skip it. Zip archives the folder you are in, so it is off while rows are ticked."
-                        : "Zip archives the folder you are in, so it is off while rows are ticked.")
-                    : (State.selected-folders > 1
-                        ? "Folders have no share link and cannot be moved from here. Zip archives the folder you are in, so it is off while rows are ticked. Trash still works on them."
-                        : "A folder has no share link and cannot be moved from here. Zip archives the folder you are in, so it is off while rows are ticked. Trash still works on it.");
+                text: State.selection-note;
                 wrap: word-wrap;
                 font-size: 11px;
                 color: Theme.muted;
@@ -939,8 +933,11 @@ component FilesPage inherits Rectangle {
                     padding-right: 12px;
                     spacing: 12px;
                     Check {
-                        checked: State.selected-count > 0 && State.selected-count >= State.rows.length;
-                        mixed: State.selected-count > 0 && State.selected-count < State.rows.length;
+                        // The rows on screen, not the whole selection: an off-screen tick
+                        // is named under the bar, and counting it here would draw a header
+                        // box that says every row below is ticked when it is not.
+                        checked: State.selected-count > State.selected-hidden && State.selected-count - State.selected-hidden >= State.rows.length;
+                        mixed: State.selected-count > 0 && State.selected-count - State.selected-hidden < State.rows.length;
                         label: "Select all rows";
                         toggled(v) => { Logic.select-all(v); }
                     }

@@ -2,7 +2,7 @@
 // state. Every network call happens on its own thread and lands back on the UI
 // thread through invoke_from_event_loop, so the window never blocks on the server.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
@@ -240,7 +240,11 @@ struct Ctx {
     rows: Mutex<Vec<FileItem>>,
     files: Mutex<Vec<crate::api::FileRow>>,
     folders: Mutex<Vec<FolderRow>>,
-    sel: Mutex<HashSet<String>>,
+    /// The ticked rows, each with whether it is a folder. The kind is kept beside the id
+    /// because a ticked row the list is not showing has no row to ask: a search hides rows
+    /// and a capped folder keeps them off the page, and both the sheets and the actions
+    /// need to know what those rows are.
+    sel: Mutex<HashMap<String, bool>>,
     /// Rows a batch could not act on, so the list can take them out on the same response
     /// that said so instead of leaving a file the server no longer has on screen.
     batch_skipped: Mutex<Vec<String>>,
@@ -902,9 +906,45 @@ fn apply_me(ui: &AppWindow, ctx: &Arc<Ctx>, me: &Me) {
 /// when the selection is folders only, which is what the web client does.
 fn sync_selection(state: &crate::slint_generatedAppWindow::State, ctx: &Ctx) {
     let (files, folders) = selection_counts(ctx);
-    state.set_selected_count((files + folders) as i32);
+    let all = files + folders;
+    let off = selection_off_view(ctx);
+    state.set_selected_count(all as i32);
     state.set_selected_files(files as i32);
     state.set_selected_folders(folders as i32);
+    state.set_selected_hidden(off as i32);
+    // The line under the bar: what a ticked folder will not do, and what the list is not
+    // showing. Built here, in one place, so the count it names and the count the bar shows
+    // cannot drift apart.
+    let mut note = String::new();
+    if off > 0 {
+        note.push_str(&format!(
+            "{} of the {} ticked {} {} not in this view. ",
+            off,
+            all,
+            plural_word(all, "row"),
+            if off == 1 { "is" } else { "are" }
+        ));
+    }
+    if files > 0 {
+        if folders > 0 {
+            note.push_str(
+                "A folder in this selection has no share link and cannot be moved from \
+                 here, so Share and Move skip it. ",
+            );
+        }
+        note.push_str("Zip archives the folder you are in, so it is off while rows are ticked.");
+    } else if folders > 1 {
+        note.push_str(
+            "Folders have no share link and cannot be moved from here. Zip archives the \
+             folder you are in, so it is off while rows are ticked. Trash still works on them.",
+        );
+    } else {
+        note.push_str(
+            "A folder has no share link and cannot be moved from here. Zip archives the \
+             folder you are in, so it is off while rows are ticked. Trash still works on it.",
+        );
+    }
+    state.set_selection_note(note.into());
 }
 
 /// What is selected, counted from the one place the selection lives: `ctx.sel`.
@@ -915,17 +955,30 @@ fn sync_selection(state: &crate::slint_generatedAppWindow::State, ctx: &Ctx) {
 /// own Trash answered "Select a file first" over a row that was plainly selected.
 fn selection_counts(ctx: &Ctx) -> (usize, usize) {
     let sel = ctx.sel.lock().expect("state");
-    let rows = ctx.rows.lock().expect("state");
     let mut files = 0;
     let mut folders = 0;
-    for row in rows.iter().filter(|r| sel.contains(r.id.as_str())) {
-        if row.is_folder {
+    for is_folder in sel.values() {
+        if *is_folder {
             folders += 1;
         } else {
             files += 1;
         }
     }
     (files, folders)
+}
+
+/// How many ticked rows the list on screen is not showing.
+///
+/// The count is over the whole selection, so a search or a capped page can leave a ticked
+/// row with no row to draw. That row is still going where the person pointed the action,
+/// and it cannot be unticked from a page that does not show it, so the bar has to say it
+/// is there: a selection that exists nowhere on screen is one nobody can clear.
+fn selection_off_view(ctx: &Ctx) -> usize {
+    let ids: Vec<String> = ctx.sel.lock().expect("state").keys().cloned().collect();
+    let rows = ctx.rows.lock().expect("state");
+    ids.iter()
+        .filter(|id| !rows.iter().any(|row| row.id.as_str() == id.as_str()))
+        .count()
 }
 
 fn build_rows(ctx: &Ctx, listing: &Listing) -> Vec<FileItem> {
@@ -944,7 +997,7 @@ fn build_rows(ctx: &Ctx, listing: &Listing) -> Vec<FileItem> {
             sha256: "".into(),
             has_thumb: false,
             is_folder: true,
-            selected: sel.contains(&folder.id),
+            selected: sel.contains_key(&folder.id),
         });
     }
     for file in &listing.files {
@@ -960,7 +1013,7 @@ fn build_rows(ctx: &Ctx, listing: &Listing) -> Vec<FileItem> {
             sha256: file.sha256.clone().into(),
             has_thumb: file.thumb,
             is_folder: false,
-            selected: sel.contains(&file.id),
+            selected: sel.contains_key(&file.id),
         });
     }
     rows
@@ -974,29 +1027,6 @@ fn apply_listing(ui: &AppWindow, ctx: &Arc<Ctx>, listing: &Listing) {
     if let Some(folder) = &listing.folder {
         *ctx.folder_id.lock().expect("state") = folder.id.clone();
         *ctx.folder_name.lock().expect("state") = folder.name.clone();
-    }
-
-    // A tick only means something on a row this listing is showing. A search asks the
-    // server for the matches, and a row it leaves out is not in the listing at all: the
-    // tick stayed in `sel`, so the bar counted what was on screen - "1 SELECTED" over two
-    // ticked rows - the sheets named what was on screen, and the action skipped the rest
-    // without saying so. Worse, the tick came back with the full list when the search was
-    // cleared, so a row the person had already dealt with was still ticked and the next
-    // Trash would have taken it. Dropping it here, where every listing arrives, is what
-    // makes the ticks, the count, the sheets and the action the same set of rows.
-    //
-    // Only a complete listing may drop a tick, though. A capped one is a page of the
-    // folder - 2008 files in one folder arrive as 2000 - and pruning to the page took the
-    // tick off a row that was still there the moment the sort flipped it out of the page:
-    // the selection bar disappeared and the row came back unticked, so a selection the
-    // person made was thrown away by turning the list around.
-    let shown = (listing.files.len() + listing.folders.len()) as i64;
-    let total = listing.total_files.max(0) + listing.total_folders.max(0);
-    if total <= shown {
-        ctx.sel.lock().expect("state").retain(|id| {
-            listing.files.iter().any(|file| file.id == *id)
-                || listing.folders.iter().any(|folder| folder.id == *id)
-        });
     }
 
     state.set_path(listing.path.clone().into());
@@ -1019,6 +1049,8 @@ fn apply_listing(ui: &AppWindow, ctx: &Arc<Ctx>, listing: &Listing) {
         .collect();
     state.set_crumbs(ModelRc::new(VecModel::from(crumbs)));
 
+    let shown = (listing.files.len() + listing.folders.len()) as i64;
+    let total = listing.total_files.max(0) + listing.total_folders.max(0);
     state.set_cap_notice(if total > shown {
         format!(
             "Showing the first {} of {} items. Move some into folders to see the rest.",
@@ -1198,7 +1230,7 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
         rows: Mutex::new(Vec::new()),
         files: Mutex::new(Vec::new()),
         folders: Mutex::new(Vec::new()),
-        sel: Mutex::new(HashSet::new()),
+        sel: Mutex::new(HashMap::new()),
         batch_skipped: Mutex::new(Vec::new()),
         preview_name: Mutex::new(String::new()),
         folder_id: Mutex::new(String::new()),
@@ -1724,7 +1756,7 @@ fn wire(ui: &AppWindow, ctx: &Arc<Ctx>) {
         let ctx = ctx.clone();
         logic.on_open_folder(move |path| {
             *ctx.path.lock().expect("state") = path.to_string();
-            *ctx.sel.lock().expect("state") = HashSet::new();
+            *ctx.sel.lock().expect("state") = HashMap::new();
             ui.global::<State>().set_query("".into());
             *ctx.query.lock().expect("state") = String::new();
             refresh_files(&ui, &ctx);
@@ -1803,10 +1835,11 @@ fn wire(ui: &AppWindow, ctx: &Arc<Ctx>) {
                 return;
             };
             let id = row.id.to_string();
+            let is_folder = row.is_folder;
             {
                 let mut sel = ctx.sel.lock().expect("state");
-                if !sel.remove(&id) {
-                    sel.insert(id);
+                if sel.remove(&id).is_none() {
+                    sel.insert(id, is_folder);
                 }
             }
             drop(rows);
@@ -1826,11 +1859,15 @@ fn wire(ui: &AppWindow, ctx: &Arc<Ctx>) {
         logic.on_select_all(move |on| {
             {
                 let mut sel = ctx.sel.lock().expect("state");
-                sel.clear();
                 if on {
+                    // Ticking the header adds the rows on screen and keeps the ones it is
+                    // not showing: the bar counts those, and clearing them here would take
+                    // a row off the list the person cannot see to put it back.
                     for row in ctx.rows.lock().expect("state").iter() {
-                        sel.insert(row.id.to_string());
+                        sel.insert(row.id.to_string(), row.is_folder);
                     }
+                } else {
+                    sel.clear();
                 }
             }
             let state = ui.global::<State>();
@@ -1881,7 +1918,7 @@ fn wire(ui: &AppWindow, ctx: &Arc<Ctx>) {
             // root, clears the search, and loads, so the screen cannot trap a person on a
             // folder that no longer exists.
             *ctx.path.lock().expect("state") = "/".to_string();
-            *ctx.sel.lock().expect("state") = HashSet::new();
+            *ctx.sel.lock().expect("state") = HashMap::new();
             *ctx.query.lock().expect("state") = String::new();
             {
                 let state = ui.global::<State>();
@@ -11630,23 +11667,27 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
     let api = ctx.api.clone();
     let ctx = ctx.clone();
     let path = ctx.path.lock().expect("state").clone();
-    let sel: Vec<String> = ctx.sel.lock().expect("state").iter().cloned().collect();
+    let sel: Vec<(String, bool)> = ctx
+        .sel
+        .lock()
+        .expect("state")
+        .iter()
+        .map(|(id, is_folder)| (id.clone(), *is_folder))
+        .collect();
     // A share link points at a file, and a folder id is not one: the server answers 404
     // "No such file." for it. The share action walked the raw selection, so one folder
     // ticked beside a file stopped the loop at the folder and the file got no link, with
     // an error that named neither. The web filters its selection to file ids before it
     // offers to share (files.ts:592) and this is the same filter; the trash confirm below
     // still takes folders, so it keeps the unfiltered list.
-    let share_ids: Vec<String> = {
-        let selected = ctx.sel.lock().expect("state");
-        ctx.rows
-            .lock()
-            .expect("state")
-            .iter()
-            .filter(|row| !row.is_folder && selected.contains(row.id.as_str()))
-            .map(|row| row.id.to_string())
-            .collect()
-    };
+    //
+    // The kind comes from the selection rather than from the rows, so a ticked file the
+    // list is not showing still gets its link.
+    let share_ids: Vec<String> = sel
+        .iter()
+        .filter(|(_, is_folder)| !*is_folder)
+        .map(|(id, _)| id.clone())
+        .collect();
     let name = field_value(ui, "name");
     // Kept for the refusal path: a name the server turned down comes back to the sheet it
     // was typed in, so the press can be answered without the person typing it again.
@@ -11968,11 +12009,12 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
                     let rows = rows_ctx.rows.lock().expect("state").clone();
                     let mut files: Vec<String> = Vec::new();
                     let mut folders = 0usize;
-                    for id in &sel {
-                        let Some(row) = rows.iter().find(|r| r.id.as_str() == id.as_str()) else {
-                            continue;
-                        };
-                        if row.is_folder {
+                    // Every ticked row goes, including the ones a search or a capped page
+                    // is not showing: the sheet counted the whole selection, so the action
+                    // has to be the same set. The kind is kept with the tick for exactly
+                    // this - a row that is not on screen cannot say whether it is a folder.
+                    for (id, is_folder) in &sel {
+                        if *is_folder {
                             api.trash_folder(id)?;
                             folders += 1;
                         } else {
@@ -12088,7 +12130,7 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
                 toast(ui, &ctx, &message, false);
             }
             drop_skipped(ui, &ctx);
-            *ctx.sel.lock().expect("state") = HashSet::new();
+            *ctx.sel.lock().expect("state") = HashMap::new();
             load_view(ui, &ctx);
         }
         Err(err) => {
@@ -12155,15 +12197,22 @@ fn finish_move(ui: &AppWindow, ctx: &Arc<Ctx>, dest: String) {
     let after = ctx.clone();
     let during = ctx.clone();
     let rows = ctx.rows.lock().expect("state").clone();
-    let sel: Vec<String> = ctx.sel.lock().expect("state").iter().cloned().collect();
+    let sel: Vec<(String, bool)> = ctx
+        .sel
+        .lock()
+        .expect("state")
+        .iter()
+        .map(|(id, is_folder)| (id.clone(), *is_folder))
+        .collect();
     // The batch route acts on files. A folder ticked beside them is not something the move
     // can carry - the selection bar says so while it is ticked - and sending its id would
     // come back skipped and read as a folder that was already gone, while the folder sits
     // in the list untouched. So only the files are sent, and the sentence counts those.
+    // The kind comes from the selection, so a file the list is not showing is still sent.
     let sent: Vec<String> = sel
         .iter()
-        .filter(|id| !rows.iter().any(|row| row.id == **id && row.is_folder))
-        .cloned()
+        .filter(|(_, is_folder)| !*is_folder)
+        .map(|(id, _)| id.clone())
         .collect();
     let folders = sel.len() - sent.len();
     if sent.is_empty() {
@@ -12197,7 +12246,7 @@ fn finish_move(ui: &AppWindow, ctx: &Arc<Ctx>, dest: String) {
             Ok(message) => {
                 toast(ui, &after, &message, false);
                 drop_skipped(ui, &after);
-                *after.sel.lock().expect("state") = HashSet::new();
+                *after.sel.lock().expect("state") = HashMap::new();
                 load_view(ui, &after);
             }
             Err(err) => toast(ui, &after, &human_detail(&err), true),
@@ -12349,7 +12398,7 @@ fn wire_more(ui: &AppWindow, ctx: &Arc<Ctx>) {
             };
             if row.is_folder {
                 *ctx.path.lock().expect("state") = row.path.to_string();
-                *ctx.sel.lock().expect("state") = HashSet::new();
+                *ctx.sel.lock().expect("state") = HashMap::new();
                 load_view(&ui, &ctx);
                 return;
             }
