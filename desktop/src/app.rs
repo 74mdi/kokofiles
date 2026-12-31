@@ -412,6 +412,32 @@ fn batch_phrase(sent: usize, done: usize, stayed: &[String]) -> (String, Option<
     (phrase, Some(detail))
 }
 
+/// The whole sentence a move answers with. The count is over the files the batch was given,
+/// and a folder ticked beside them gets its own clause in the selection bar's words: the
+/// route acts on files, so counting the folder as a file would be wrong, and naming it as
+/// one the account no longer has is worse - it is sitting in the list.
+fn move_sentence(files: usize, done: usize, gone: &[String], folders: usize) -> String {
+    if files == 0 {
+        return format!(
+            "{} stayed: a folder cannot be moved from here.",
+            plural(folders, "folder")
+        );
+    }
+    let (phrase, detail) = batch_phrase(files, done, gone);
+    let mut said = format!("Moved {phrase}");
+    if let Some(detail) = detail {
+        said.push_str(". ");
+        said.push_str(&detail);
+    }
+    if folders > 0 {
+        said.push_str(&format!(
+            ". {} stayed: a folder cannot be moved from here.",
+            plural(folders, "folder")
+        ));
+    }
+    said
+}
+
 /// Hands a file to the desktop's own application. The client has no PDF or video renderer
 /// by decision (docs/ACCEPTANCE-DESKTOP.md), so Preview saves the file and asks the desktop
 /// to open it. `KF_OPEN_WITH` names a program to use instead, which is how a headless run
@@ -12084,10 +12110,24 @@ fn finish_move(ui: &AppWindow, ctx: &Arc<Ctx>, dest: String) {
     let during = ctx.clone();
     let rows = ctx.rows.lock().expect("state").clone();
     let sel: Vec<String> = ctx.sel.lock().expect("state").iter().cloned().collect();
+    // The batch route acts on files. A folder ticked beside them is not something the move
+    // can carry - the selection bar says so while it is ticked - and sending its id would
+    // come back skipped and read as a folder that was already gone, while the folder sits
+    // in the list untouched. So only the files are sent, and the sentence counts those.
+    let sent: Vec<String> = sel
+        .iter()
+        .filter(|id| !rows.iter().any(|row| row.id == **id && row.is_folder))
+        .cloned()
+        .collect();
+    let folders = sel.len() - sent.len();
+    if sent.is_empty() {
+        toast(ui, &ctx, "A folder cannot be moved from here.", true);
+        return;
+    }
     spawn(
         ui,
         move || {
-            let answer = api.batch(&sel, "move", Some(&dest))?;
+            let answer = api.batch(&sent, "move", Some(&dest))?;
             // Which rows did not arrive where they were sent: the server names them when
             // it can, and when it cannot the destination is read back.
             // A row the move did not touch, as the control for the per-id checks. It is
@@ -12095,18 +12135,17 @@ fn finish_move(ui: &AppWindow, ctx: &Arc<Ctx>, dest: String) {
             // folder answers 404 there on every server.
             let control = control_row(
                 rows.iter().map(|row| (row.id.as_str(), row.is_folder)),
-                &sel,
+                &sent,
             );
-            let skipped = skipped_ids(&api, &answer, &sel, Landed::Folder, control.as_deref());
-            let (phrase, detail) =
-                batch_phrase(sel.len(), answer.count, &names_of(&rows, &skipped));
+            let skipped = skipped_ids(&api, &answer, &sent, Landed::Folder, control.as_deref());
+            let gone = names_of(&rows, &skipped);
             during.batch_skipped.lock().expect("state").extend(skipped);
-            let mut said = format!("Moved {phrase}");
-            if let Some(detail) = detail {
-                said.push_str(". ");
-                said.push_str(&detail);
-            }
-            Ok::<String, crate::api::ApiError>(said)
+            Ok::<String, crate::api::ApiError>(move_sentence(
+                sent.len(),
+                answer.count,
+                &gone,
+                folders,
+            ))
         },
         move |ui, result| match result {
             Ok(message) => {
@@ -14390,7 +14429,7 @@ mod upload_tests {
 
 #[cfg(test)]
 mod batch_tests {
-    use super::{batch_phrase, control_row, skipped_from};
+    use super::{batch_phrase, control_row, move_sentence, skipped_from};
 
     fn ids(list: &[&str]) -> Vec<String> {
         list.iter().map(|id| id.to_string()).collect()
@@ -14470,6 +14509,35 @@ mod batch_tests {
                 "1 of 2 files".to_string(),
                 Some("One of them was already gone.".to_string())
             )
+        );
+    }
+
+    #[test]
+    fn a_folder_ticked_beside_the_files_gets_its_own_clause() {
+        // The press that found this: `archive` (a folder) and `keep.txt` ticked, the move
+        // sent both ids, the batch acted on the file only, and the folder was named as
+        // already gone while it sat in the list. The folder is not sent now, and the
+        // sentence counts the one file it was given.
+        assert_eq!(
+            move_sentence(1, 1, &[], 1),
+            "Moved 1 file. 1 folder stayed: a folder cannot be moved from here."
+        );
+        // A file that really did go in between is still named, beside the folder clause.
+        assert_eq!(
+            move_sentence(2, 1, &["notes.txt".to_string()], 1),
+            "Moved 1 of 2 files. notes.txt was already gone. 1 folder stayed: a folder cannot be moved from here."
+        );
+        assert_eq!(
+            move_sentence(2, 2, &[], 2),
+            "Moved 2 files. 2 folders stayed: a folder cannot be moved from here."
+        );
+        // No folder ticked: the sentence is the plain one.
+        assert_eq!(move_sentence(2, 2, &[], 0), "Moved 2 files");
+        // Nothing the route can act on, which the bar prevents but the sentence still has
+        // to be true if it ever gets there.
+        assert_eq!(
+            move_sentence(0, 0, &[], 1),
+            "1 folder stayed: a folder cannot be moved from here."
         );
     }
 
