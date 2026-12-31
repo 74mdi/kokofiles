@@ -10931,9 +10931,16 @@ fn zip_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: String, name: String) {
     } else {
         format!("{name}.zip")
     };
+    // The archive keeps a name already in Downloads, so the row and the sentence both say
+    // the name that landed rather than the one the server sent.
+    let target = free_path(&downloads_dir(), &file);
+    let saved = target
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_else(|| file.clone());
     let row = |detail: String, pct: i32, state: &str| {
         ModelRc::new(VecModel::from(vec![crate::UploadRow {
-            name: file.clone().into(),
+            name: saved.clone().into(),
             detail: detail.into(),
             pct,
             state: state.into(),
@@ -10953,7 +10960,7 @@ fn zip_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: String, name: String) {
     std::thread::spawn(move || {
         let _busy = FileBusy(weak.clone());
         let weak_progress = weak.clone();
-        let file_for_progress = file.clone();
+        let file_for_progress = saved.clone();
         // A zip arrives in chunks with no length, so the line counts bytes up instead of
         // pretending to know a percentage. Either way it changes while the download runs,
         // which is the point: a bar that only ever says "starting" is a lie.
@@ -10999,7 +11006,6 @@ fn zip_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: String, name: String) {
                 }
             });
         };
-        let target = download_target(&file);
         // A panic in here used to take the whole thread down before it could say anything.
         // Caught, it becomes the answer the person needed: the archive failed.
         let attempt = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -11033,7 +11039,7 @@ fn zip_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: String, name: String) {
                 let state = ui.global::<State>();
                 let done = |detail: String, pct: i32, state_name: &str| {
                     ModelRc::new(VecModel::from(vec![crate::UploadRow {
-                        name: file.clone().into(),
+                        name: saved.clone().into(),
                         detail: detail.into(),
                         pct,
                         state: state_name.into(),
@@ -11054,7 +11060,7 @@ fn zip_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: String, name: String) {
                         // The verb first: at 320 the name is what elides, and a
                         // sentence that loses "saved to Downloads" to the ellipsis has
                         // lost the half that says anything happened.
-                        toast(&ui, &ctx, &format!("Saved to Downloads: {}", file), false);
+                        toast(&ui, &ctx, &format!("Saved to Downloads: {}", saved), false);
                     }
                     Err(err) => {
                         put_uploads(&state, done(err.message.clone(), -1, "error"));
@@ -11107,8 +11113,16 @@ fn save_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: &str, name: &str) {
     // download started under a finished upload does not wipe that upload's line.
     let mut rows: Vec<crate::UploadRow> = state.get_uploads().iter().collect();
     let index = rows.len();
+    // The name the row wears is the name the file is written under, worked out here so
+    // the row, the sentence and the disk cannot say three things: a second copy of
+    // "big9.bin" is a row saying "big9 (2).bin" from its first moment.
+    let target = free_path(&downloads_dir(), &safe_file_name(name));
+    let shown = target
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_else(|| name.to_string());
     rows.push(crate::UploadRow {
-        name: name.into(),
+        name: shown.into(),
         detail: "waiting".into(),
         pct: 0,
         state: "sending".into(),
@@ -11139,11 +11153,8 @@ fn save_download(ui: &AppWindow, ctx: &Arc<Ctx>, id: &str, name: &str) {
     let api = ctx.api.clone();
     let ctx = ctx.clone();
     let id = id.to_string();
-    let display = name.to_string();
     let weak = ui.as_weak();
     std::thread::spawn(move || {
-        let dir = downloads_dir();
-        let target = free_path(&dir, &safe_file_name(&display));
         let weak_progress = weak.clone();
         let last_move = last_move.clone();
         let mut progress = move |done: u64, total: Option<u64>| {
@@ -13287,11 +13298,6 @@ pub fn free_path(dir: &std::path::Path, name: &str) -> PathBuf {
     dir.join(format!("{stem} (1000){ext}"))
 }
 
-fn download_target(name: &str) -> PathBuf {
-    let home = std::env::var("HOME").unwrap_or_else(|_| ".".into());
-    PathBuf::from(home).join("Downloads").join(name)
-}
-
 /// The sentence for a file that was written to the person's Downloads folder: the file's
 /// name and the folder named plainly, never the absolute path. A path's length depends on
 /// where the person's home directory is, so a toast carrying one runs out of window on a
@@ -13305,10 +13311,16 @@ fn saved_in_downloads(path: &Path) -> String {
 }
 
 fn write_download(name: &str, bytes: &[u8]) -> Result<PathBuf, String> {
-    let path = download_target(name);
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir).map_err(|err| err.to_string())?;
-    }
+    write_download_to(&downloads_dir(), name, bytes)
+}
+
+/// The write itself, against a folder the caller names so the rule can be tested without
+/// touching the person's own Downloads. A name already in the folder is kept: the second
+/// save becomes "name (2).ext", the same rule the listing's download follows. A backup
+/// taken twice in a day used to leave one file, and nothing said so.
+fn write_download_to(dir: &Path, name: &str, bytes: &[u8]) -> Result<PathBuf, String> {
+    std::fs::create_dir_all(dir).map_err(|err| err.to_string())?;
+    let path = free_path(dir, &safe_file_name(name));
     std::fs::write(&path, bytes).map_err(|err| err.to_string())?;
     Ok(path)
 }
@@ -14121,7 +14133,7 @@ mod layout_tests {
 
 #[cfg(test)]
 mod download_tests {
-    use super::{free_path, open_target_dir, safe_file_name};
+    use super::{free_path, open_target_dir, safe_file_name, write_download_to};
 
     #[test]
     fn a_name_from_the_server_cannot_climb_out_of_the_downloads_folder() {
@@ -14155,6 +14167,23 @@ mod download_tests {
         let path = dir.join(safe_file_name("../../.ssh/authorized_keys"));
         assert_eq!(path.parent(), Some(dir.as_path()));
         assert_eq!(path.file_name().unwrap(), "authorized_keys");
+    }
+
+    #[test]
+    fn a_second_save_of_the_same_name_does_not_replace_the_first() {
+        // Backup, Export and the preview's Download write through this, and all three used
+        // to replace a file already in Downloads without a word: two backups in a day left
+        // one file. The write keeps the first and takes the next free name, and it says
+        // which name it took, so the sentence and the disk agree.
+        let dir = std::env::temp_dir().join(format!("kfiles-write-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let first = write_download_to(&dir, "kfiles-backup.zip", b"one").expect("first");
+        assert_eq!(first.file_name().unwrap(), "kfiles-backup.zip");
+        let second = write_download_to(&dir, "kfiles-backup.zip", b"two").expect("second");
+        assert_eq!(second.file_name().unwrap(), "kfiles-backup (2).zip");
+        assert_eq!(std::fs::read(&first).expect("read first"), b"one");
+        assert_eq!(std::fs::read(&second).expect("read second"), b"two");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
