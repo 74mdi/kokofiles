@@ -117,7 +117,7 @@ while n < 5 * 1024 * 1024:
 sys.stdout.write("".join(buf))
 PYLOG
 : > /tmp/notes-empty.txt
-for f in design-notes.md budget-2026.csv receipt-0042.pdf photo-of-the-roof.jpg server.log; do
+for f in design-notes.md budget-2026.csv receipt-0042.pdf real-doc.pdf truncated-photo.png photo-of-the-roof.jpg server.log; do
   curl -s -b "$COOKIE" -X POST --data-binary "@/tmp/$f" "http://127.0.0.1:8787/api/files/raw?path=/&name=$f" >/dev/null
 done
 # A zero-byte body is refused by the raw endpoint ("Empty body."), and the seed said nothing
@@ -130,11 +130,74 @@ curl -s -b "$COOKIE" -X POST -F "file=@/tmp/notes-empty.txt" \
 # An image the server cannot make a thumbnail of, on purpose: random bytes under a .jpg
 # name. Without one, "the row shows an icon" is equally consistent with the fallback having
 # worked and with the picture never having been asked for.
+# A real PDF, two pages, built here with a correct cross-reference table: the viewer draws
+# pages itself now, and "the app can preview a PDF" needs a PDF that is one. The seeded
+# receipt-0042.pdf is 90 KB of random bytes and stays that way, as the file the renderer has
+# to refuse.
+python3 - > /tmp/real-doc.pdf <<'PYPDF'
+import sys
+
+# A page of colour blocks, not one flat rectangle: the frame check counts distinct colours to
+# tell a drawn page from an empty area, and a page with two solid blocks has three colours in
+# it, which is the same picture an empty screen makes.
+def blocks(seed):
+    out = []
+    for i in range(60):
+        r = ((seed * 37 + i * 61) % 200 + 40) / 255
+        g = ((seed * 91 + i * 29) % 200 + 40) / 255
+        b = ((seed * 53 + i * 17) % 200 + 40) / 255
+        x = 40 + (i % 6) * 78
+        y = 30 + (i // 6) * 46
+        out.append((round(r, 3), round(g, 3), round(b, 3), x, y))
+    return out
+
+pages = [blocks(1), blocks(2)]
+objs = []
+def add(body):
+    objs.append(body if isinstance(body, bytes) else body.encode("latin-1"))
+    return len(objs)
+
+catalog = add("")            # 1, filled in below
+page_tree = add("")          # 2
+kids = []
+for rects in pages:
+    ops = []
+    for (r, g, b, x, y) in rects:
+        ops.append(f"{r} {g} {b} rg {x} {y} 80 60 re f")
+    body = "\n".join(ops)
+    content = add(f"<< /Length {len(body)} >>\nstream\n{body}\nendstream")
+    kids.append(add(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 520 620] "
+                    f"/Contents {content} 0 R >>"))
+objs[catalog - 1] = b"<< /Type /Catalog /Pages 2 0 R >>"
+objs[page_tree - 1] = ("<< /Type /Pages /Kids [" +
+                       " ".join(f"{k} 0 R" for k in kids) +
+                       f"] /Count {len(kids)} >>").encode("latin-1")
+out = bytearray(b"%PDF-1.4\n")
+offsets = [0]
+for i, body in enumerate(objs, start=1):
+    offsets.append(len(out))
+    out += f"{i} 0 obj\n".encode("latin-1") + body + b"\nendobj\n"
+xref = len(out)
+out += f"xref\n0 {len(objs) + 1}\n".encode("latin-1")
+out += b"0000000000 65535 f \n"
+for off in offsets[1:]:
+    out += f"{off:010d} 00000 n \n".encode("latin-1")
+out += (f"trailer\n<< /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n").encode("latin-1")
+sys.stdout.buffer.write(bytes(out))
+PYPDF
+# A real image format that is cut short: the bytes say PNG, the decoder refuses it, and that
+# is the one sentence of the viewer's three that no fixture had ever produced.
+head -c 120 /tmp/photo-of-the-roof.jpg > /tmp/truncated-photo.png
 head -c 40000 /dev/urandom > /tmp/photo-of-the-roof-broken.jpg
 curl -s -b "$COOKIE" -X POST --data-binary "@/tmp/photo-of-the-roof-broken.jpg" "http://127.0.0.1:8787/api/files/raw?path=/&name=photo-of-the-roof-broken.jpg" >/dev/null
 for d in Archive Receipts; do
   curl -s -b "$COOKIE" -X POST -H 'content-type: application/json' -d "{\"path\":\"/\",\"name\":\"$d\"}" http://127.0.0.1:8787/api/folders >/dev/null
 done
+# The two files the PDF and decode sentences need. They are in the root, and the steps reach
+# them through the app's own search box rather than by scrolling to a row: a step that depends
+# on where a row sits breaks the next time a fixture is added, which is what happened twice.
+curl -s -b "$COOKIE" -X POST --data-binary "@/tmp/real-doc.pdf" "http://127.0.0.1:8787/api/files/raw?path=/&name=real-doc.pdf" >/dev/null
+curl -s -b "$COOKIE" -X POST --data-binary "@/tmp/truncated-photo.png" "http://127.0.0.1:8787/api/files/raw?path=/&name=truncated-photo.png" >/dev/null
 # one share, so the Shares screen has a row to show instead of only an empty state
 FILE_ID=$(curl -s -b "$COOKIE" "http://127.0.0.1:8787/api/files?path=/" \
   | python3 -c "import json,sys; d=json.load(sys.stdin); print(next((f['id'] for f in d.get('files', []) if f['name']=='budget-2026.csv'), ''))")
@@ -303,14 +366,27 @@ scroll_to_label() {
 # drawn elided and the row is reached by "More about <name>" instead, which is the shape the
 # image step has used since it was added.
 scroll_to_desc() {
-  local want=$1 tries=${2:-6} i size w h
+  local want=$1 tries=${2:-6} i size w h dir
+  SCROLL_WHY=""
   size=$(adb shell wm size | sed 's/.*: //')
   w=${size%x*}; h=${size#*x}
-  for ((i = 0; i < tries; i++)); do
-    if tap_desc "$want"; then return 0; fi
-    adb shell input swipe $((w / 2)) $((h * 4 / 5)) $((w / 2)) $((h * 2 / 5)) 300
-    sleep 1
+  # Down first, then back up, for the same reason scroll_until_label does both: the row may be
+  # above the fold, and one-way scrolling can never find it. Run 52605887276 lost the empty-file
+  # frame, the two image rows and every step behind them because notes-empty.txt sat one row
+  # above a list the previous step had scrolled to the bottom, and the failure read as a screen
+  # that could not be opened.
+  for dir in down up; do
+    for ((i = 0; i < tries; i++)); do
+      if tap_desc "$want"; then return 0; fi
+      if [ "$dir" = down ]; then
+        adb shell input swipe $((w / 2)) $((h * 4 / 5)) $((w / 2)) $((h * 2 / 5)) 300
+      else
+        adb shell input swipe $((w / 2)) $((h * 2 / 5)) $((w / 2)) $((h * 4 / 5)) 300
+      fi
+      sleep 1
+    done
   done
+  SCROLL_WHY="could not bring $want into view in $tries swipes each way"
   return 1
 }
 
@@ -320,24 +396,35 @@ scroll_to_desc() {
 # because the second tap could not find the row the scroll had already opened. Same rule as
 # scroll_until_desc, for text instead of a description.
 scroll_until_label() {
-  local want=$1 tries=${2:-6} i size w h
+  local want=$1 tries=${2:-6} i size w h dir
   SCROLL_WHY=""
   size=$(adb shell wm size | sed 's/.*: //')
   w=${size%x*}; h=${size#*x}
-  for ((i = 0; i < tries; i++)); do
-    adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
-    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
-    adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-scroll.xml" || true
-    if grep -qF "text=\"$want\"" "$OUT/ui-scroll.xml"; then return 0; fi
-    if ! app_in_front "$OUT/ui-scroll.xml"; then
-      SCROLL_WHY="the app was not in front while looking for $want, the screen was $(bash scripts/android-dump-is-app.sh --names "$OUT/ui-scroll.xml" | tr '\n' ' ')"
-      echo "sweep: $SCROLL_WHY"
-      return 1
-    fi
-    adb shell input swipe $((w / 2)) $((h * 4 / 5)) $((w / 2)) $((h * 2 / 5)) 300
-    sleep 1
+  # Down first, then back up. It used to swipe one way only and treat "not found" as "keep
+  # going down", so a row above the fold could never be found and the failure read as a
+  # missing element rather than a wrong direction: two runs lost the PDF frames to a row at
+  # the top of a list that was already at the bottom (52512172947, 52521785579). Both
+  # directions, bounded, and the message says which label it never saw.
+  for dir in down up; do
+    for ((i = 0; i < tries; i++)); do
+      adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
+      adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+      adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-scroll.xml" || true
+      if grep -qF "text=\"$want\"" "$OUT/ui-scroll.xml"; then return 0; fi
+      if ! app_in_front "$OUT/ui-scroll.xml"; then
+        SCROLL_WHY="the app was not in front while looking for $want, the screen was $(bash scripts/android-dump-is-app.sh --names "$OUT/ui-scroll.xml" | tr '\n' ' ')"
+        echo "sweep: $SCROLL_WHY"
+        return 1
+      fi
+      if [ "$dir" = down ]; then
+        adb shell input swipe $((w / 2)) $((h * 4 / 5)) $((w / 2)) $((h * 2 / 5)) 300
+      else
+        adb shell input swipe $((w / 2)) $((h * 2 / 5)) $((w / 2)) $((h * 4 / 5)) 300
+      fi
+      sleep 1
+    done
   done
-  SCROLL_WHY="could not bring $want into view in $tries swipes"
+  SCROLL_WHY="could not bring $want into view in $tries swipes each way"
   return 1
 }
 
@@ -443,7 +530,18 @@ back_to_list() {
       # of this check believed it was already on the list and pressed no Back at all (run
       # 52382618485, where the next three steps then looked for rows inside the viewer). What
       # only the list lacks is the viewer's Close and the sheet's Move to trash.
+      # And it has to be the Files list, not any screen that happens to carry a row control:
+      # the Shares screen has "More about this link" on every row and no Close and no Move to
+      # trash, so this check called it the list and pressed nothing. Run 52615415460 then ran
+      # the whole PDF block on the Shares screen, where there is no search box. What the Files
+      # list has and the Shares screen does not is its own search field.
+      # Not the search field: in a healthy run's ui-back.xml the list is scrolled and the field
+      # is not in the dump at all (runs 52554082851 and 52604115173 both returned 0 for it), so
+      # requiring it made this refuse a screen it was already on. What separates the Files list
+      # from the Shares screen, which is the one other screen with a row control, is that the
+      # Shares rows are "More about this link".
       if grep -q 'content-desc="More about ' "$OUT/ui-back.xml" \
+        && ! grep -q 'content-desc="More about this link"' "$OUT/ui-back.xml" \
         && ! grep -q 'content-desc="Close"' "$OUT/ui-back.xml" \
         && ! grep -q 'Move to trash' "$OUT/ui-back.xml"; then
         return 0
@@ -459,10 +557,12 @@ back_to_list() {
 }
 
 scroll_until_desc() {
-  local want=$1 tries=${2:-6} i size w h
+  local want=$1 tries=${2:-6} i size w h dir
   SCROLL_WHY=""
   size=$(adb shell wm size | sed 's/.*: //')
   w=${size%x*}; h=${size#*x}
+  # Both ways, like scroll_to_desc: a row above the fold is still a row.
+  for dir in down up; do
   for ((i = 0; i < tries; i++)); do
     adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
     adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
@@ -475,10 +575,15 @@ scroll_until_desc() {
       echo "sweep: $SCROLL_WHY"
       return 1
     fi
-    adb shell input swipe $((w / 2)) $((h * 4 / 5)) $((w / 2)) $((h * 2 / 5)) 300
+    if [ "$dir" = down ]; then
+      adb shell input swipe $((w / 2)) $((h * 4 / 5)) $((w / 2)) $((h * 2 / 5)) 300
+    else
+      adb shell input swipe $((w / 2)) $((h * 2 / 5)) $((w / 2)) $((h * 4 / 5)) 300
+    fi
     sleep 1
   done
-  SCROLL_WHY="could not bring $want into view in $tries swipes"
+  done
+  SCROLL_WHY="could not bring $want into view in $tries swipes each way"
   return 1
 }
 
@@ -1051,6 +1156,91 @@ select_bar_shot() {
 # A sheet, a dialog or a folder's own screen can be over the bar, and then the tab's
 # label is simply not in the dump: trove-shares failed twice with "could not tap Shares"
 # for that reason. Back closes the sheet; it is only pressed when the bar is missing.
+# Narrow the Files list to one file by typing its name into the app's own search box, so a
+# step does not depend on where the row sits. Three red runs came from setup that reached a
+# fixture by scrolling to it: the fixture moved, the list grew, and the step broke.
+FILTER_WHY=""
+# The search field, by its name when the dump carries one and by its class when it does not.
+# The app names the field now, but an image whose accessibility tree is thin still dumps it as a
+# bare EditText: run 52654417017 on API 35 found android.widget.EditText at [79,406][912,532]
+# with no text and no content-desc while the same field on API 34 carried the words.
+tap_search_field() {
+  if tap_label "Search this folder"; then return 0; fi
+  adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-search.xml" || true
+  local xy
+  xy=$(python3 - "$OUT/ui-search.xml" <<'PYSEARCH'
+import re, sys, xml.etree.ElementTree as ET
+B = re.compile(r"\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]")
+try:
+    root = ET.parse(sys.argv[1]).getroot()
+except Exception:
+    raise SystemExit(0)
+for node in root.iter("node"):
+    if node.get("class", "").endswith("EditText") and node.get("enabled") == "true":
+        m = B.search(node.get("bounds", ""))
+        if m:
+            l, t, r, b = (int(x) for x in m.groups())
+            print(f"{(l + r) // 2} {(t + b) // 2}")
+            break
+PYSEARCH
+)
+  [ -n "$xy" ] || return 1
+  adb shell input tap $xy
+  sleep 1
+  return 0
+}
+
+filter_to() {
+  local want=$1 try
+  FILTER_WHY=""
+  # On Files, explicitly: the step that came before this one left the app wherever it left it,
+  # and finding the screen by habit is the same defect as finding a row by habit (run
+  # 52530961126 read the Settings screen here).
+  #
+  # Three tries, and the reason is run 52615415460: a tap on the Files label that lands while
+  # the app is mid-transition leaves it where it was, and this step trusted that the tap had
+  # worked. It then blamed a missing search box for what was a missing screen, and the whole
+  # PDF block ran against the Shares screen. Each try now says which screen it was actually
+  # looking at, so the next failure cannot read as the same sentence either way.
+  for try in 1 2 3; do
+    ensure_nav_bar
+    tap_label "Files" >/dev/null 2>&1 || true
+    sleep 2
+    scroll_to_top
+    sleep 1
+    if tap_search_field; then
+      sleep 1
+      adb shell input text "$want"
+      sleep 2
+      return 0
+    fi
+    adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+    adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-filter.xml" || true
+    FILTER_WHY="no search box for $want after $try try/tries; the screen was: $(bash scripts/android-dump-is-app.sh --screen "$OUT/ui-filter.xml" 2>/dev/null)"
+    press_back "filter"
+    sleep 1
+  done
+  echo "filter: $FILTER_WHY"
+  return 1
+}
+
+# And back to the whole folder, so the next step sees the list it expects.
+clear_filter() {
+  local n=${#1} i
+  if ! tap_label "$1"; then
+    return 0
+  fi
+  sleep 1
+  adb shell input keyevent KEYCODE_MOVE_END >/dev/null 2>&1 || true
+  for ((i = 0; i < n; i++)); do
+    adb shell input keyevent 67 >/dev/null 2>&1 || true
+  done
+  sleep 2
+}
+
 ensure_nav_bar() {
   local i
   # Back is not a way back into the app: at the launcher it does nothing. A run that had
@@ -1323,6 +1513,85 @@ shoot_tabs() {
           fi
         else
           sweep_miss "could not open the broken image's sheet"
+        fi
+      fi
+      # A PDF the app draws itself, and a PDF it cannot open. The viewer renders pages with the
+      # platform's renderer rather than handing the file to another app, so the frame has to
+      # show a page and the pager has to work; receipt-0042.pdf is random bytes and has to be
+      # refused in a sentence rather than a blank screen.
+      if [ -z "$prefix" ]; then
+        # A PDF the app draws itself, and a PDF it cannot open. Reached through the app's own
+        # search box, not by scrolling to a row: the setup for these three steps broke twice on
+        # where the row sat, and a test whose setup depends on list order breaks again the next
+        # time a fixture is added.
+        if filter_to "real-doc.pdf"; then
+          if tap_desc "More about real-doc.pdf"; then
+            sleep 2
+            if tap_label "Open"; then
+              sleep 4
+              capture "file-pdf-preview" "Page 1 of 2"
+              frame_check "file-pdf-preview drawn" variety-frac "$OUT/file-pdf-preview.png" 0.10 0.12 0.90 0.60 25 || true
+              if tap_label "Next page"; then
+                sleep 3
+                capture "file-pdf-page-2" "Page 2 of 2"
+                frame_check "file-pdf-page-2 drawn" variety-frac "$OUT/file-pdf-page-2.png" 0.10 0.12 0.90 0.60 25 || true
+              else
+                sweep_miss "the PDF viewer offered no Next page"
+              fi
+              back_to_list || sweep_miss "coming back from the PDF viewer left the app"
+            else
+              sweep_miss "the PDF's sheet offered no Open"
+            fi
+          else
+            sweep_miss "could not open the PDF's sheet"
+          fi
+          clear_filter "real-doc.pdf"
+        else
+          sweep_miss "${FILTER_WHY:-could not narrow the list to real-doc.pdf}"
+        fi
+        # The third sentence: a real image format, cut short.
+        if filter_to "truncated-photo.png"; then
+          if tap_desc "More about truncated-photo.png"; then
+            sleep 2
+            if tap_label "Open"; then
+              sleep 4
+              capture "file-truncated-preview" "truncated-photo.png"
+              if ! grep -qiF "could not decode it" "$OUT/ui-file-truncated-preview.xml" 2>/dev/null; then
+                echo "IMAGE SENTENCE FAILED: a truncated image did not get the decode sentence (file-truncated-preview.png)"
+                IMAGE_FAIL=$((IMAGE_FAIL + 1))
+              fi
+              back_to_list || sweep_miss "coming back from the truncated image's viewer left the app"
+            else
+              sweep_miss "the truncated image's sheet offered no Open"
+            fi
+          else
+            sweep_miss "could not open the truncated image's sheet"
+          fi
+          clear_filter "truncated-photo.png"
+        else
+          sweep_miss "${FILTER_WHY:-could not narrow the list to truncated-photo.png}"
+        fi
+        # The file that is not a PDF at all.
+        if filter_to "receipt-0042.pdf"; then
+          if tap_desc "More about receipt-0042.pdf"; then
+            sleep 2
+            if tap_label "Open"; then
+              sleep 4
+              capture "file-notpdf-preview" "receipt-0042.pdf"
+              if ! grep -qiF "could not open it as a PDF" "$OUT/ui-file-notpdf-preview.xml" 2>/dev/null; then
+                echo "PDF SENTENCE FAILED: a file that is not a PDF was not refused in a sentence (file-notpdf-preview.png)"
+                IMAGE_FAIL=$((IMAGE_FAIL + 1))
+              fi
+              back_to_list || sweep_miss "coming back from the not-a-PDF viewer left the app"
+            else
+              sweep_miss "the not-a-PDF file's sheet offered no Open"
+            fi
+          else
+            sweep_miss "could not open the not-a-PDF file's sheet"
+          fi
+          clear_filter "receipt-0042.pdf"
+        else
+          sweep_miss "${FILTER_WHY:-could not narrow the list to receipt-0042.pdf}"
         fi
       fi
       scroll_to_top
@@ -2186,7 +2455,7 @@ fi
 # said "could not select a row" in a sentence and the gate only counted what had run. This
 # list does not depend on any step remembering to be honest, and it is every frame both known
 # good runs wrote (52253008022 and 52329588824) plus the four this batch added.
-EXPECTED_FRAMES="files-360 files-360-grid files-image-rows trove-files-image-rows file-details file-text-preview files-grid folder-trail trove-file-details trove-file-text-preview 0-files-empty 0-paired 1-files back-from-backups back-from-settings back-from-trash back-from-webhooks files-dark files-light-restored files-rail files-rail-200 settings-rail webhooks-dark webhooks-rail backups connect file-image-preview files font200-backups font200-connect font200-empty-folder font200-file-details font200-file-preview font200-files font200-new-folder font200-selection font200-settings-storage font200-settings font200-share font200-shares font200-sort font200-trash font200-webhooks pair-wrong-code perf-1000-files perf-1000-midscroll perf-cap-notice resume-before-drop resume-dropped resume-finished settings-storage settings-device settings shared-file-files shares trash trove-0-files-empty trove-backups trove-connect trove-file-image-preview trove-files trove-font200-backups trove-font200-connect trove-font200-files trove-font200-settings trove-font200-shares trove-font200-trash trove-font200-webhooks trove-settings-storage trove-settings-device trove-settings trove-shares trove-trash trove-webhooks webhooks file-big-preview file-empty-preview selection selection-scrolled"
+EXPECTED_FRAMES="files-360 files-360-grid files-image-rows trove-files-image-rows file-details file-text-preview files-grid folder-trail trove-file-details trove-file-text-preview 0-files-empty 0-paired 1-files back-from-backups back-from-settings back-from-trash back-from-webhooks files-dark files-light-restored files-rail files-rail-200 settings-rail webhooks-dark webhooks-rail backups connect file-image-preview files font200-backups font200-connect font200-empty-folder font200-file-details font200-file-preview font200-files font200-new-folder font200-selection font200-settings-storage font200-settings font200-share font200-shares font200-sort font200-trash font200-webhooks pair-wrong-code perf-1000-files perf-1000-midscroll perf-cap-notice resume-before-drop resume-dropped resume-finished settings-storage settings-device settings shared-file-files shares trash trove-0-files-empty trove-backups trove-connect trove-file-image-preview trove-files trove-font200-backups trove-font200-connect trove-font200-files trove-font200-settings trove-font200-shares trove-font200-trash trove-font200-webhooks trove-settings-storage trove-settings-device trove-settings trove-shares trove-trash trove-webhooks webhooks file-big-preview file-empty-preview selection selection-scrolled file-notpdf-preview file-pdf-page-2 file-pdf-preview file-truncated-preview"
 MISSING_FRAMES=""
 for expected in $EXPECTED_FRAMES; do
   [ -s "$OUT/$expected.png" ] || MISSING_FRAMES="$MISSING_FRAMES $expected"

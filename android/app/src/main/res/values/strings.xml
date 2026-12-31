@@ -408,6 +408,10 @@
     <string name="files_preview_decode_failed">%1$s arrived, but this app could not decode it.</string>
     <string name="files_preview_not_an_image">%1$s is not an image this app can draw.</string>
     <string name="files_preview_retry">Try again</string>
+    <string name="files_preview_pdf_failed">%1$s arrived, but this app could not open it as a PDF.</string>
+    <string name="files_preview_page">Page %1$d of %2$d</string>
+    <string name="files_preview_previous_page">Previous page</string>
+    <string name="files_preview_next_page">Next page</string>
     <string name="files_download_as_zip">Download as zip</string>
     <string name="files_share_link">Share link</string>
     <string name="files_create_link">Create link</string>
