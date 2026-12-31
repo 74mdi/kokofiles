@@ -828,6 +828,8 @@ fn apply_me(ui: &AppWindow, ctx: &Arc<Ctx>, me: &Me) {
     let state = ui.global::<State>();
     // The web writes `${storage.files} files` (web/src/main.ts:40), so a server holding
     // one file read "1 files" in both clients. The count and the noun agree instead.
+    // Set once, on the first profile load, so the rail always names the build.
+    state.set_version_label(format!("KFiles {}", env!("CARGO_PKG_VERSION")).into());
     state.set_storage_summary(
         format!(
             "{} · {}",
@@ -12245,7 +12247,7 @@ fn wire_more(ui: &AppWindow, ctx: &Arc<Ctx>) {
                 ));
             }
             let message = format!(
-                "Move {} to the trash? It can be restored from the trash until the retention runs out.",
+                "Move {} to the trash? Restorable from the trash until the retention runs out.",
                 what.join(" and ")
             );
             confirm_sheet(
@@ -12277,12 +12279,12 @@ fn wire_more(ui: &AppWindow, ctx: &Arc<Ctx>) {
             // folder it never said that everything inside goes with it.
             let message = if row.is_folder {
                 format!(
-                    "Move \u{201c}{}\u{201d} and everything in it to the trash? It can be restored from the trash until the retention runs out.",
+                    "Move \u{201c}{}\u{201d} and everything in it to the trash? Restorable from the trash until the retention runs out.",
                     row.name
                 )
             } else {
                 format!(
-                    "Move \u{201c}{}\u{201d} to the trash? It can be restored from the trash until the retention runs out.",
+                    "Move \u{201c}{}\u{201d} to the trash? Restorable from the trash until the retention runs out.",
                     row.name
                 )
             };
