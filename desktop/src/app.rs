@@ -10557,9 +10557,13 @@ const KEEP_STOPPED: usize = 3;
 
 /// The rows a new batch inherits: the stopped ones, newest last, at most `KEEP_STOPPED` of
 /// them. A done row is not kept - it has nothing left to say.
-fn kept_stopped(rows: Vec<crate::UploadRow>) -> Vec<crate::UploadRow> {
+fn kept_stopped(rows: Vec<crate::UploadRow>, batch: &[PathBuf]) -> Vec<crate::UploadRow> {
     let mut stopped: Vec<crate::UploadRow> = rows
         .into_iter()
+        // A kept reason whose file is in this batch no longer holds: the file is going up
+        // again. Left in, the strip showed one file twice - a row saying it stopped and
+        // could be resumed, beside the row of the transfer that had just resumed it.
+        .filter(|row| !batch.iter().any(|path| row.path == path.to_string_lossy()))
         .filter(|row| row.state.as_str() == "error")
         .collect();
     if stopped.len() > KEEP_STOPPED {
@@ -10705,7 +10709,7 @@ fn start_uploads(ui: &AppWindow, ctx: &Arc<Ctx>, files: Vec<PathBuf>) {
     // disappear. Done rows are not kept - the strip is what is running, plus the reasons it
     // stopped.
     let mut rows: Vec<crate::UploadRow> =
-        kept_stopped(ui.global::<State>().get_uploads().iter().collect());
+        kept_stopped(ui.global::<State>().get_uploads().iter().collect(), &files);
     let kept = rows.len();
     // How many rows this batch writes. The rows before them are the ones the strip kept,
     // and they are not this batch's outcome.
@@ -10855,7 +10859,7 @@ fn start_uploads(ui: &AppWindow, ctx: &Arc<Ctx>, files: Vec<PathBuf>) {
                         move || {
                             if let Some(ui) = weak.upgrade() {
                                 let state = ui.global::<State>();
-                                let left = kept_stopped(state.get_uploads().iter().collect());
+                                let left = kept_stopped(state.get_uploads().iter().collect(), &[]);
                                 put_uploads(&state, ModelRc::new(VecModel::from(left)));
                             }
                             stopper.stop();
@@ -13533,25 +13537,65 @@ mod layout_tests {
             when: "".into(),
             cancellable: false,
         };
-        let kept = super::kept_stopped(vec![
-            row("error"),
-            row("done"),
-            row("error"),
-            row("sending"),
-            row("error"),
-            row("error"),
-        ]);
+        let kept = super::kept_stopped(
+            vec![
+                row("error"),
+                row("done"),
+                row("error"),
+                row("sending"),
+                row("error"),
+                row("error"),
+            ],
+            &[],
+        );
         assert_eq!(kept.len(), super::KEEP_STOPPED, "the cap holds");
         assert!(
             kept.iter().all(|r| r.state.as_str() == "error"),
             "only stopped rows are kept"
         );
         assert_eq!(
-            super::kept_stopped(vec![row("error"), row("error")]).len(),
+            super::kept_stopped(vec![row("error"), row("error")], &[]).len(),
             2,
             "under the cap, every stopped row stays"
         );
-        assert!(super::kept_stopped(vec![row("done")]).is_empty());
+        assert!(super::kept_stopped(vec![row("done")], &[]).is_empty());
+    }
+
+    /// A reason does not outlive the file going up again. The row's own Resume starts the
+    /// same file as a new batch, and the strip used to show that file twice: the cancelled
+    /// row promising a resume, and the transfer that had just resumed it.
+    #[test]
+    fn a_stopped_row_goes_when_its_file_is_sent_again() {
+        let mut row = crate::UploadRow {
+            name: "probe.bin".into(),
+            detail: "Cancelled.".into(),
+            pct: 0,
+            state: "error".into(),
+            path: "/home/someone/probe.bin".into(),
+            resume: true,
+            when: "01:00".into(),
+            cancellable: false,
+        };
+        let again = vec![std::path::PathBuf::from("/home/someone/probe.bin")];
+        assert!(
+            super::kept_stopped(vec![row.clone()], &again).is_empty(),
+            "the file is on its way up again, so its reason is gone"
+        );
+        let elsewhere = vec![std::path::PathBuf::from("/home/someone/other.bin")];
+        assert_eq!(
+            super::kept_stopped(vec![row.clone()], &elsewhere).len(),
+            1,
+            "a reason for another file stays"
+        );
+        // A download's row carries no file of its own, and a batch never names an empty
+        // path, so its reason stays where it is.
+        row.path = "".into();
+        let real = vec![std::path::PathBuf::from("/home/someone/probe.bin")];
+        assert_eq!(
+            super::kept_stopped(vec![row], &real).len(),
+            1,
+            "a row with no file of its own stays"
+        );
     }
 
     /// A transfer the server never answers once says so. It used to keep the sentence for
