@@ -607,6 +607,12 @@ component FilesPage inherits Rectangle {
         if (State.rows.length > 0 && State.applied-query == "" && State.query != "") : MonoText {
             text: "Showing every file in this folder";
             font-size: 11px;
+            // The line is a layout sibling of whatever follows, and in grid view what
+            // follows is the first row of cards: the line sat 2 px off that card's top
+            // edge and read as printed on the card. The table never showed it because its
+            // card opens with a 32 px header band. A little room under the line fixes the
+            // grid without changing the table's rhythm.
+            height: 20px;
         }
 
         // Grid: the same rows, drawn as cards. Folders and files both, because a
