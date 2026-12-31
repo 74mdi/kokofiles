@@ -2010,7 +2010,14 @@ curl -s -b "$COOKIE" http://127.0.0.1:8787/api/shares > "$OUT/server-shares.json
 curl -s -b "$COOKIE" http://127.0.0.1:8787/api/devices > "$OUT/server-devices.json" || true
 curl -s -b "$COOKIE" http://127.0.0.1:8787/api/webhooks/tokens > "$OUT/server-webhooks.json" || true
 
-adb logcat -d -s KFiles:* AndroidRuntime:E > "$OUT/logcat.txt" || true
+# The whole buffer, no tag filter, and the app's own buffer by pid beside it: a filter names the
+# tags someone expected, and four times tonight the line that mattered was logged under a tag the
+# filter did not name - the PDF page-failure reason went missing from the artifact for exactly that
+# reason. Grepping happens afterwards, on the artifact, where trying several tags costs nothing.
+adb logcat -d > "$OUT/logcat.txt" || true
+pid=$(adb shell pidof "$PKG" 2>/dev/null | tr -d '\r')
+echo "$pid" > "$OUT/app-pid.txt" 2>/dev/null || true
+[ -n "$pid" ] && adb logcat -d --pid "$pid" > "$OUT/logcat-app.txt" 2>/dev/null || true
 
 # Dead controls, before the tests: the audit resets and relaunches the app a lot,
 # which would pollute the frame numbers read above if it ran earlier.
