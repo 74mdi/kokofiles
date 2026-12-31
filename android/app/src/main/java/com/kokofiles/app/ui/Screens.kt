@@ -3644,10 +3644,17 @@ fun FilePreview(file: FileDto, api: Api, prefs: Prefs, onDismiss: () -> Unit) {
     // the state had at first composition, which was Loading, so nothing was ever closed: the
     // renderer and the temp file would have leaked on every retry and every file.
     DisposableEffect(pdf) {
+        // The document this effect was registered for, read now and not at dispose time. `pdf` is
+        // a delegated state property, so reading it inside onDispose gives the value it has by
+        // then - which on the Loading-to-Open transition is the NEW document, the one about to be
+        // drawn. That is what closed every document before its own render started: "Already
+        // closed" from PdfRenderer.openPage, photographed for five runs as "page 1 of 2 could not
+        // be drawn".
+        val held = pdf
         onDispose {
             // Same rule as the reload: never close under a live render, and never leak either -
             // drop() decides which of the two applies and logs it.
-            (pdf as? PdfPreview.Open)?.doc?.drop()
+            (held as? PdfPreview.Open)?.doc?.drop()
         }
     }
 
