@@ -975,6 +975,19 @@ fn apply_listing(ui: &AppWindow, ctx: &Arc<Ctx>, listing: &Listing) {
         *ctx.folder_name.lock().expect("state") = folder.name.clone();
     }
 
+    // A tick only means something on a row this listing is showing. A search asks the
+    // server for the matches, and a row it leaves out is not in the listing at all: the
+    // tick stayed in `sel`, so the bar counted what was on screen - "1 SELECTED" over two
+    // ticked rows - the sheets named what was on screen, and the action skipped the rest
+    // without saying so. Worse, the tick came back with the full list when the search was
+    // cleared, so a row the person had already dealt with was still ticked and the next
+    // Trash would have taken it. Dropping it here, where every listing arrives, is what
+    // makes the ticks, the count, the sheets and the action the same set of rows.
+    ctx.sel.lock().expect("state").retain(|id| {
+        listing.files.iter().any(|file| file.id == *id)
+            || listing.folders.iter().any(|folder| folder.id == *id)
+    });
+
     state.set_path(listing.path.clone().into());
     state.set_title(
         listing
