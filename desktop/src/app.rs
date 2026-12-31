@@ -12219,12 +12219,23 @@ fn wire_more(ui: &AppWindow, ctx: &Arc<Ctx>) {
             }
             // The web's words: "Move 6 files and 2 folders and everything in them to the
             // trash?" (files.ts:196-201), with what the trash can still undo.
+            //
+            // The counts here are of what is ticked, and nothing has been asked of the
+            // server yet, so the sentence says so: a row that was deleted from another
+            // session a second ago is still ticked, and "Move 2 files" would then be a
+            // count of files that are not there to move. "Selected" is the one word that
+            // makes the count true at the moment it is drawn; the toast afterwards reports
+            // what the server did.
             let mut what = Vec::new();
             if files > 0 {
-                what.push(plural(files, "file"));
+                what.push(format!("{} selected", plural(files, "file")));
             }
             if folders > 0 {
-                what.push(format!("{} and everything in them", plural(folders, "folder")));
+                what.push(format!(
+                    "{} selected and everything in {}",
+                    plural(folders, "folder"),
+                    if folders == 1 { "it" } else { "them" }
+                ));
             }
             let message = format!(
                 "Move {} to the trash? It can be restored from the trash until the retention runs out.",
