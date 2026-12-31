@@ -904,6 +904,7 @@ fn sync_selection(state: &crate::slint_generatedAppWindow::State, ctx: &Ctx) {
     let (files, folders) = selection_counts(ctx);
     state.set_selected_count((files + folders) as i32);
     state.set_selected_files(files as i32);
+    state.set_selected_folders(folders as i32);
 }
 
 /// What is selected, counted from the one place the selection lives: `ctx.sel`.

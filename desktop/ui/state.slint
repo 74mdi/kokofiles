@@ -304,6 +304,9 @@ export global State {
     // How many of the ticked rows are files. A share link points at a file, so Share and
     // Move are disabled when the selection is folders only, as the web client does.
     in-out property <int> selected-files: 0;
+    // How many of the ticked rows are folders, so the line under the bar can keep the
+    // noun and the pronoun agreeing with the count it is talking about.
+    in-out property <int> selected-folders: 0;
     in-out property <string> cap-notice: "";
     in-out property <[UploadRow]> uploads: [];
     // How many of those rows stopped rather than finished. The Clear button is drawn
