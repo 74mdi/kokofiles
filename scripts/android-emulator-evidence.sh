@@ -567,6 +567,62 @@ press_back() {
 # walked out of the app in run 52372999102 and the step after them scrolled the launcher for
 # eight dumps and reported it as a row it could not find. Look before each press, and stop as
 # soon as the list is in front.
+# The Files list at its root, said rather than assumed: two of the PDF steps used to type into
+# the search box and take the screen that came back as the list. Run 52888513790 typed the
+# fixture's name, the list did not narrow, the row sat at the bottom edge, and the tap meant for
+# its own control landed on the navigation bar: the app went to Shares and every step after it
+# failed on a screen nobody had asked for.
+list_at_root() {
+  LIST_WHY=""
+  back_to_list >/dev/null 2>&1 || true
+  scroll_to_top >/dev/null 2>&1 || true
+  adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-root.xml" || true
+  if ! app_in_front "$OUT/ui-root.xml"; then
+    LIST_WHY="the app was not in front, the screen was $(bash scripts/android-dump-is-app.sh --names "$OUT/ui-root.xml" | tr '
+' ' ')"
+    return 1
+  fi
+  if grep -q 'content-desc="More about this link"' "$OUT/ui-root.xml"; then
+    LIST_WHY="the Shares screen was in front, not the Files list"
+    return 1
+  fi
+  if ! grep -q 'content-desc="Search this folder"' "$OUT/ui-root.xml"; then
+    LIST_WHY="no Files list: the dump has no search field, it shows $(sed -n 's/.*text="\([^"]*\)".*/\1/p' "$OUT/ui-root.xml" | head -4 | tr '\n' ' ')"
+    return 1
+  fi
+  return 0
+}
+
+# A file's facts sheet, opened from its row, and only believed once the sheet is there. The row
+# is scrolled into view first, because a control on the last visible line sits under the
+# navigation bar and the tap goes to the tab strip instead. The sheet is the only screen that
+# carries "Move to trash", which is how this tells the sheet from the list behind it.
+open_file_sheet() {
+  local name=$1 i
+  SHEET_WHY=""
+  for i in 1 2 3; do
+    if ! scroll_until_label "$name" 4; then
+      SHEET_WHY="the row for $name was never on screen (${SCROLL_WHY:-scrolled both ways})"
+      list_at_root >/dev/null 2>&1 || true
+      continue
+    fi
+    if ! tap_desc "More about $name"; then
+      SHEET_WHY="no control described More about $name"
+      continue
+    fi
+    sleep 2
+    adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+    adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-sheet.xml" || true
+    if grep -qF 'Move to trash' "$OUT/ui-sheet.xml"; then return 0; fi
+    SHEET_WHY="the sheet for $name did not open: the screen shows $(sed -n 's/.*text="\([^"]*\)".*/\1/p' "$OUT/ui-sheet.xml" | head -4 | tr '\n' ' ')"
+    list_at_root >/dev/null 2>&1 || true
+  done
+  return 1
+}
+
 back_to_list() {
   local i
   for i in 1 2 3; do
@@ -1241,54 +1297,8 @@ PYSEARCH
   return 0
 }
 
-filter_to() {
-  local want=$1 try
-  FILTER_WHY=""
-  # On Files, explicitly: the step that came before this one left the app wherever it left it,
-  # and finding the screen by habit is the same defect as finding a row by habit (run
-  # 52530961126 read the Settings screen here).
-  #
-  # Three tries, and the reason is run 52615415460: a tap on the Files label that lands while
-  # the app is mid-transition leaves it where it was, and this step trusted that the tap had
-  # worked. It then blamed a missing search box for what was a missing screen, and the whole
-  # PDF block ran against the Shares screen. Each try now says which screen it was actually
-  # looking at, so the next failure cannot read as the same sentence either way.
-  for try in 1 2 3; do
-    ensure_nav_bar
-    tap_label "Files" >/dev/null 2>&1 || true
-    sleep 2
-    scroll_to_top
-    sleep 1
-    if tap_search_field; then
-      sleep 1
-      adb shell input text "$want"
-      sleep 2
-      return 0
-    fi
-    adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
-    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
-    adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-filter.xml" || true
-    FILTER_WHY="no search box for $want after $try try/tries; the screen was: $(bash scripts/android-dump-is-app.sh --screen "$OUT/ui-filter.xml" 2>/dev/null)"
-    press_back "filter"
-    sleep 1
-  done
-  echo "filter: $FILTER_WHY"
-  return 1
-}
 
 # And back to the whole folder, so the next step sees the list it expects.
-clear_filter() {
-  local n=${#1} i
-  if ! tap_label "$1"; then
-    return 0
-  fi
-  sleep 1
-  adb shell input keyevent KEYCODE_MOVE_END >/dev/null 2>&1 || true
-  for ((i = 0; i < n; i++)); do
-    adb shell input keyevent 67 >/dev/null 2>&1 || true
-  done
-  sleep 2
-}
 
 ensure_nav_bar() {
   local i
@@ -1573,8 +1583,8 @@ shoot_tabs() {
         # search box, not by scrolling to a row: the setup for these three steps broke twice on
         # where the row sat, and a test whose setup depends on list order breaks again the next
         # time a fixture is added.
-        if filter_to "real-doc.pdf"; then
-          if tap_desc "More about real-doc.pdf"; then
+        if list_at_root; then
+          if open_file_sheet "real-doc.pdf"; then
             sleep 2
             if tap_label "Open"; then
               sleep 4
@@ -1592,19 +1602,18 @@ shoot_tabs() {
               sweep_miss "the PDF's sheet offered no Open"
             fi
           else
-            sweep_miss "could not open the PDF's sheet"
+            sweep_miss "could not open the PDF's sheet: ${SHEET_WHY}"
           fi
-          clear_filter "real-doc.pdf"
         else
-          sweep_miss "${FILTER_WHY:-could not narrow the list to real-doc.pdf}"
+          sweep_miss "${LIST_WHY:-could not get back to the Files list for real-doc.pdf}"
         fi
         # A document long enough that opening it is a wait: 300 pages, about 7 MB. Two things
         # a two-page fixture could never answer are here - what the viewer says between the tap
         # and the first drawn page, and whether a document that long is held one page at a time.
         # The sentence is proved twice over: the capture only happens on a dump that carries it,
         # and the dump is grepped here as well.
-        if filter_to "long-doc.pdf"; then
-          if tap_desc "More about long-doc.pdf"; then
+        if list_at_root; then
+          if open_file_sheet "long-doc.pdf"; then
             sleep 2
             if tap_label "Open"; then
               if capture "file-pdf-opening" "Opening long-doc.pdf"; then
@@ -1622,15 +1631,14 @@ shoot_tabs() {
               sweep_miss "the long PDF's sheet offered no Open"
             fi
           else
-            sweep_miss "could not open the long PDF's sheet"
+            sweep_miss "could not open the long PDF's sheet: ${SHEET_WHY}"
           fi
-          clear_filter "long-doc.pdf"
         else
-          sweep_miss "${FILTER_WHY:-could not narrow the list to long-doc.pdf}"
+          sweep_miss "${LIST_WHY:-could not get back to the Files list for long-doc.pdf}"
         fi
         # The third sentence: a real image format, cut short.
-        if filter_to "truncated-photo.png"; then
-          if tap_desc "More about truncated-photo.png"; then
+        if list_at_root; then
+          if open_file_sheet "truncated-photo.png"; then
             sleep 2
             if tap_label "Open"; then
               sleep 4
@@ -1644,15 +1652,14 @@ shoot_tabs() {
               sweep_miss "the truncated image's sheet offered no Open"
             fi
           else
-            sweep_miss "could not open the truncated image's sheet"
+            sweep_miss "could not open the truncated image's sheet: ${SHEET_WHY}"
           fi
-          clear_filter "truncated-photo.png"
         else
-          sweep_miss "${FILTER_WHY:-could not narrow the list to truncated-photo.png}"
+          sweep_miss "${LIST_WHY:-could not get back to the Files list for truncated-photo.png}"
         fi
         # The file that is not a PDF at all.
-        if filter_to "receipt-0042.pdf"; then
-          if tap_desc "More about receipt-0042.pdf"; then
+        if list_at_root; then
+          if open_file_sheet "receipt-0042.pdf"; then
             sleep 2
             if tap_label "Open"; then
               sleep 4
@@ -1668,9 +1675,8 @@ shoot_tabs() {
           else
             sweep_miss "could not open the not-a-PDF file's sheet"
           fi
-          clear_filter "receipt-0042.pdf"
         else
-          sweep_miss "${FILTER_WHY:-could not narrow the list to receipt-0042.pdf}"
+          sweep_miss "${LIST_WHY:-could not get back to the Files list for receipt-0042.pdf}"
         fi
       fi
       scroll_to_top
