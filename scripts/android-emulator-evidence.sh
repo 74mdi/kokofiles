@@ -1088,7 +1088,13 @@ capture() {
     # to end green with a folder full of "-unverified" files that looked like evidence.
     CAPTURES_UNVERIFIED="${CAPTURES_UNVERIFIED}${CAPTURES_UNVERIFIED:+, }$name"
     echo "UNVERIFIED $name: [$want] was not on screen, kept as $name-unverified.png"
+    # It has to say so in its exit status too. Without this the function returned the status of
+    # the echo above, so every `if capture ...; then` in the harness took the success branch on a
+    # frame it had just marked unverified - which is how two runs skipped the PDF failure branch
+    # entirely and never printed a reason for a page that had visibly failed to draw.
+    return 1
   fi
+  return 0
 }
 
 # The empty state needs a server with nothing on it, so it is captured before
