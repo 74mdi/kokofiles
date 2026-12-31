@@ -10219,11 +10219,18 @@ fn apply_settings(ui: &AppWindow, stats: &Stats, me: &Me) {
     // when it comes back (settings.ts:191); without that line the desktop shows a number
     // nobody can reconcile. Nothing in the trash means nothing to explain, and the line
     // goes away rather than reading "0 bytes held by 0 items".
-    let trash_note = if me.storage.trash_bytes > 0.0 && me.storage.trash_files > 0 {
+    //
+    // The line carries the bytes and no count. `trash_files` is not the number of items in
+    // the trash: the server counts the pieces of content that nothing but the trash still
+    // holds, so that the figure can be added to the stored bytes without counting a shared
+    // blob twice (authroutes.ts:87). On this account it read 8 while the Trash page listed
+    // 13, and two pages of one app disagreeing about how many things are in the trash is
+    // worse than one page saying less. `trash_bytes` is exactly the extra the disk holds,
+    // so the sentence says that and lets the Trash page own the count.
+    let trash_note = if me.storage.trash_bytes > 0.0 {
         format!(
-            "On disk includes {} held by {} in the trash, freed when the retention runs out or you empty it.",
+            "On disk includes {} that only the trash still holds, freed when the retention runs out or you empty it.",
             crate::format::format_bytes(me.storage.trash_bytes),
-            plural(me.storage.trash_files as usize, "item"),
         )
     } else {
         String::new()
