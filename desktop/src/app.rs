@@ -10221,12 +10221,12 @@ fn apply_settings(ui: &AppWindow, stats: &Stats, me: &Me) {
     // goes away rather than reading "0 bytes held by 0 items".
     //
     // The line carries the bytes and no count. `trash_files` is not the number of items in
-    // the trash: the server counts the pieces of content that nothing but the trash still
-    // holds, so that the figure can be added to the stored bytes without counting a shared
-    // blob twice (authroutes.ts:87). On this account it read 8 while the Trash page listed
-    // 13, and two pages of one app disagreeing about how many things are in the trash is
-    // worse than one page saying less. `trash_bytes` is exactly the extra the disk holds,
-    // so the sentence says that and lets the Trash page own the count.
+    // the trash: the server counts the trashed files whose content nothing else holds - the
+    // set whose bytes the disk would not otherwise need - while `trash_bytes` sums each piece
+    // of content once (authroutes.ts:87). On this account it read 8 against the Trash page's
+    // 13, because five of those files had a live copy of the same content in a folder. Two
+    // pages of one app disagreeing about how many things are in the trash is worse than one
+    // page saying less, so the sentence says the bytes and lets the Trash page own the count.
     let trash_note = if me.storage.trash_bytes > 0.0 {
         format!(
             "On disk includes {} that only the trash still holds, freed when the retention runs out or you empty it.",
