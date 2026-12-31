@@ -3471,6 +3471,9 @@ fun FilePreview(file: FileDto, api: Api, prefs: Prefs, onDismiss: () -> Unit) {
     var pdf by remember(file.id) { mutableStateOf<PdfPreview>(PdfPreview.Loading) }
     var page by remember(file.id) { mutableStateOf(0) }
     var pageBitmap by remember(file.id) { mutableStateOf<Bitmap?>(null) }
+    // True while a page is taking longer than it should. The sentence changes; the render is
+    // not cancelled, so a page that does arrive is drawn rather than thrown away.
+    var stalled by remember(file.id) { mutableStateOf(false) }
     // The page is drawn at the window's own width: a page rendered at a fixed 1080 would be
     // soft on a wide window and wasteful on a phone.
     val renderWidth = with(LocalDensity.current) {
@@ -3529,19 +3532,22 @@ fun FilePreview(file: FileDto, api: Api, prefs: Prefs, onDismiss: () -> Unit) {
                         )
                     } else {
                         pageBitmap = result
+                        stalled = false
                     }
                 }
             }
         }
         delay(PDF_DRAW_STALL_MS)
         if (!settled) {
-            settled = true
-            android.util.Log.e("KFilesPdf", "page ${wanted + 1} of ${open.doc.pageCount} did not draw within ${PDF_DRAW_STALL_MS} ms")
-            pdf = PdfPreview.NotDrawn(
-                R.string.files_preview_pdf_stuck,
-                arrayOf(wanted + 1, open.doc.pageCount),
+            // Not cancelled, and the document is not closed: a page that arrives after this
+            // point is drawn, and the sentence goes away with it. Cancelling would have left the
+            // render running with nothing listening, and closing the document under a native
+            // render that is still going is the one thing here that could take the process down.
+            stalled = true
+            android.util.Log.e(
+                "KFilesPdf",
+                "page ${wanted + 1} of ${open.doc.pageCount} has not drawn within ${PDF_DRAW_STALL_MS} ms; still drawing",
             )
-            drawing.cancel()
         }
     }
 
@@ -3550,7 +3556,16 @@ fun FilePreview(file: FileDto, api: Api, prefs: Prefs, onDismiss: () -> Unit) {
     // the state had at first composition, which was Loading, so nothing was ever closed: the
     // renderer and the temp file would have leaked on every retry and every file.
     DisposableEffect(pdf) {
-        onDispose { (pdf as? PdfPreview.Open)?.doc?.close() }
+        onDispose {
+            // A document whose page render is still running is left open rather than closed
+            // under it. That leaks one renderer and one cache copy on a path that only happens
+            // when drawing has already gone wrong, which is the cheaper of the two mistakes.
+            if (stalled) {
+                android.util.Log.e("KFilesPdf", "leaving a document open: a page render was still running")
+            } else {
+                (pdf as? PdfPreview.Open)?.doc?.close()
+            }
+        }
     }
 
     LaunchedEffect(file.id) {
@@ -3661,16 +3676,26 @@ fun FilePreview(file: FileDto, api: Api, prefs: Prefs, onDismiss: () -> Unit) {
                         // count is known as soon as the document is open.
                         val opened = state as? PdfPreview.Open
                         Text(
-                            if (opened == null) {
-                                context.getString(R.string.files_preview_pdf_opening, file.name)
-                            } else {
-                                context.getString(
+                            when {
+                                opened == null -> context.getString(R.string.files_preview_pdf_opening, file.name)
+                                stalled -> context.getString(
+                                    R.string.files_preview_pdf_stuck,
+                                    page + 1, opened.doc.pageCount,
+                                )
+                                else -> context.getString(
                                     R.string.files_preview_pdf_drawing,
                                     page + 1, opened.doc.pageCount,
                                 )
                             },
                             style = kfText(),
                         )
+                        if (stalled) {
+                            Spacer(Modifier.height(t.space2.dp))
+                            KfBtn(
+                                context.getString(R.string.files_preview_retry),
+                                onClick = { attempt += 1 },
+                            )
+                        }
                     } else {
                         val count = (state as? PdfPreview.Open)?.doc?.pageCount ?: 1
                         Box(Modifier.weight(1f).fillMaxWidth().clipToBounds(), contentAlignment = Alignment.Center) {
