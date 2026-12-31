@@ -937,9 +937,15 @@ fun FilesScreen(
                         // the name, which is where the width comes from.
                         if (wide || file.thumb) {
                         Box(Modifier.width(tokens.space6.dp), contentAlignment = Alignment.Center) {
-                            if (wide) {
+                            // The glyph is drawn whenever the slot exists, not only on a wide
+                            // window. A row whose thumbnail cannot be decoded kept the slot and
+                            // drew nothing in it, so its name started at a margin no other row
+                            // used - a row that is neither aligned with the list nor with the
+                            // thumbnails (run 53001577943, selection-scrolled.png, the row for a
+                            // 120-byte image). Underneath, there is never an empty slot: the
+                            // picture covers the glyph when it arrives, and the glyph is what is
+                            // left when it does not.
                             Icon(painterResource(R.drawable.kf_file), contentDescription = null, tint = tokens.muted, modifier = Modifier.size(tokens.space4.dp))
-                            }
                             // The thumb route needs the same bearer token as every other
                             // call, so the request carries it.
                             if (file.thumb) {
