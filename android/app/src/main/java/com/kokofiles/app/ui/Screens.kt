@@ -3356,7 +3356,31 @@ class PdfDoc(
 ) {
     val pageCount: Int = renderer.pageCount
 
+    // A document can be abandoned while a page is being drawn: Try again replaces the whole
+    // document, and closing it under the platform's native render is the one thing here that
+    // could take the process down. So the close is deferred until the render in flight returns,
+    // and a document with nothing in flight closes at once.
+    private var rendering = 0
+    private var pendingClose = false
+    private var closed = false
+
+    @Synchronized
+    private fun closeWhenIdle() {
+        if (closed) return
+        if (rendering > 0) {
+            pendingClose = true
+            android.util.Log.e("KFilesPdf", "the previous document is closed when its page render returns")
+        } else {
+            android.util.Log.e("KFilesPdf", "the previous document is closed now")
+            close()
+        }
+    }
+
+    /** Drop this document: now if nothing is drawing, otherwise the moment the drawing returns. */
+    fun drop() = closeWhenIdle()
+
     fun render(index: Int, targetWidth: Int): Bitmap {
+        synchronized(this) { rendering++ }
         val page = renderer.openPage(index)
         try {
             val height = (targetWidth.toFloat() * page.height / page.width).toInt().coerceAtLeast(1)
@@ -3368,10 +3392,23 @@ class PdfDoc(
             return bitmap
         } finally {
             page.close()
+            val closeNow = synchronized(this) {
+                rendering--
+                if (rendering == 0 && pendingClose) {
+                    pendingClose = false
+                    true
+                } else {
+                    false
+                }
+            }
+            if (closeNow) close()
         }
     }
 
+    @Synchronized
     fun close() {
+        if (closed) return
+        closed = true
         runCatching { renderer.close() }
         runCatching { descriptor.close() }
         runCatching { copy.delete() }
@@ -3486,7 +3523,12 @@ fun FilePreview(file: FileDto, api: Api, prefs: Prefs, onDismiss: () -> Unit) {
             drawn = loadPreviewImage(file, api)
         }
         if (isPdf(file)) {
+            // Try again replaces the document. The one being replaced is dropped here rather
+            // than left to a leak: drop() closes it now, or as soon as the page render that is
+            // still running returns, and says which of the two happened in the log.
+            (pdf as? PdfPreview.Open)?.doc?.drop()
             pageBitmap = null
+            stalled = false
             pdf = PdfPreview.Loading
             page = 0
             val started = System.currentTimeMillis()
@@ -3557,14 +3599,9 @@ fun FilePreview(file: FileDto, api: Api, prefs: Prefs, onDismiss: () -> Unit) {
     // renderer and the temp file would have leaked on every retry and every file.
     DisposableEffect(pdf) {
         onDispose {
-            // A document whose page render is still running is left open rather than closed
-            // under it. That leaks one renderer and one cache copy on a path that only happens
-            // when drawing has already gone wrong, which is the cheaper of the two mistakes.
-            if (stalled) {
-                android.util.Log.e("KFilesPdf", "leaving a document open: a page render was still running")
-            } else {
-                (pdf as? PdfPreview.Open)?.doc?.close()
-            }
+            // Same rule as the reload: never close under a live render, and never leak either -
+            // drop() decides which of the two applies and logs it.
+            (pdf as? PdfPreview.Open)?.doc?.drop()
         }
     }
 
