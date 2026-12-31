@@ -1,0 +1,55 @@
+# KFiles 0.1.0-alpha.31
+
+A PDF opens, and shows its pages.
+
+## What changed
+
+- **A PDF opens in the viewer instead of the facts sheet.** The platform's own renderer draws each
+  page into a bitmap at the window's width, so a page is sharp on a wide window and not wasteful on
+  a phone. The document is copied to the cache for as long as it is open, and the copy and the
+  renderer are closed when the viewer goes away.
+- **Pages turn.** A page counter ("Page 1 of 2") with previous and next, shown only when there is
+  more than one page. A pager for a single page is noise.
+- **The wait says what it is doing.** "Opening <file>..." while the file arrives, "Drawing page 1 of
+  300..." once the renderer has the document and knows how many pages it has, "Page 1 of 2 is taking
+  too long to draw. It may still arrive." if the page has not landed in ten seconds, and "page 1 of
+  2 could not be drawn." if drawing fails. Each offers Try again. No spinner without words.
+- **A file that is not a PDF says so** rather than showing an empty screen, and a real image cut
+  short gets the decode sentence.
+- **Lint now looks at format strings**, and the instrumented workflow runs it before booting an
+  emulator: StringFormatInvalid, StringFormatCount and StringFormatMatches are errors.
+
+## What this release proves
+
+- **A two-page PDF draws, and the pager works.** Frames `file-pdf-preview` and `file-pdf-page-2`
+  from the run named below, each checked for ink in the page area rather than for the existence of
+  a picture, and each read by eye before the tag.
+- **A 300-page, 6.8 MB document opens and draws page one**, and says it is opening while it works.
+  The opening sentence is photographed only on a dump that carries it, and the dump is grepped again
+  afterwards.
+- **A file that is not a PDF is refused in a sentence**, grepped from the dump.
+- **What the viewer costs is measured, not claimed.** Twenty page turns on the 300-page document,
+  then three times in and out of the viewer, each with the app's total PSS before and after. The
+  numbers are printed in the run log as PDF MEMORY lines. They are numbers, not a verdict: this
+  release draws no conclusion from their size.
+- **Nothing else moved.** The phone frames, dark frames, large-text frames, the rail at 200% text,
+  the pair probe and the text sweep run as they did in alpha.30.
+
+## What the gate measured
+
+The instrumented run on this commit printed the lines below, and the release page carries them
+exactly as the gate printed them: the frame count and what was missing, the text sweep, the capture
+verdict, the unit tests, and the two PDF MEMORY readings.
+
+## What is not tested
+
+- **No physical phone.** Every run behind this was on an emulator.
+- **A PDF with an unusual content stream.** The renderer is the platform's; a document it cannot
+  draw is handled with a sentence, not with a fallback renderer.
+- **The memory numbers are not judged.** The run prints them and this release does not draw a
+  conclusion from them.
+- **The list's remembered sort and list/grid choice is still blocked, not proven**: the app process
+  disappears at the Files view-mode step on the emulator, so it is not in this build.
+- **The rail at text scales between 100% and 200% was not captured**, and neither was the rail on a
+  real tablet panel.
+- **The dark theme was captured on Files and Webhooks only**, not on every screen.
