@@ -826,7 +826,13 @@ wait_text() {
     adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-wait.xml" || true
     # substring, not the whole attribute: the count renders as "4 items" and the
     # section title as "DESIGN", so an exact match never fired
-    if grep -qF "$want" "$OUT/ui-wait.xml"; then return 0; fi
+    if grep -qF "$want" "$OUT/ui-wait.xml"; then
+      # The dump that found it is kept under its own name: the next step dumps over ui-wait.xml,
+      # and a check that greps the shared file can then fail for a sentence that was really there
+      # (run 52921157082 did exactly that to the PDF opening line).
+      cp "$OUT/ui-wait.xml" "$OUT/ui-wait-found.xml"
+      return 0
+    fi
     sleep 1
   done
   return 1
@@ -1708,10 +1714,10 @@ shoot_tabs() {
             sleep 2
             if tap_label "Open"; then
               if capture "file-pdf-opening" "Opening long-doc.pdf"; then
-                if grep -qF "Opening long-doc.pdf" "$OUT/ui-wait.xml"; then
+                if grep -qF "Opening long-doc.pdf" "$OUT/ui-wait-found.xml"; then
                   echo "PDF WAIT SENTENCE OK: the screen named the file it was opening while it worked"
                 else
-                  echo "PDF WAIT SENTENCE FAILED: the frame was taken on [Opening long-doc.pdf] but the dump beside it does not carry the line"
+                  echo "PDF WAIT SENTENCE FAILED: the frame was taken on [Opening long-doc.pdf] but the dump that found it does not carry the line"
                   STATUS=1
                 fi
               else
@@ -2458,7 +2464,9 @@ curl -s -b "$COOKIE" http://127.0.0.1:8787/api/shares > "$OUT/server-shares.json
 curl -s -b "$COOKIE" http://127.0.0.1:8787/api/devices > "$OUT/server-devices.json" || true
 curl -s -b "$COOKIE" http://127.0.0.1:8787/api/webhooks/tokens > "$OUT/server-webhooks.json" || true
 
-adb logcat -d -s KFiles:* AndroidRuntime:E > "$OUT/logcat.txt" || true
+# KFilesPdf is a tag of its own: a filter for KFiles alone dropped every page-failure reason,
+# which is how a run can photograph "page 1 of 2 could not be drawn" and still not say why.
+adb logcat -d -s KFiles:* KFilesPdf:* AndroidRuntime:E > "$OUT/logcat.txt" || true
 
 # Dead controls, before the tests: the audit resets and relaunches the app a lot,
 # which would pollute the frame numbers read above if it ran earlier.
