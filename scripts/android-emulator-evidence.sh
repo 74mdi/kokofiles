@@ -1943,8 +1943,13 @@ shoot_tabs() {
               # run 53011011785 photographed the open viewer and kept a dump of the Files list,
               # then failed the sentence check against that dump. Asking for the sentence means
               # the poll can only succeed on the screen that says it.
-              if capture "file-truncated-preview" "could not decode it"; then
-                echo "IMAGE SENTENCE OK: a truncated image says it arrived and could not be decoded"
+              # This fixture decodes into a bitmap with nothing visible in it, so its sentence is
+              # the nothing-visible one; "could not decode it" is kept for a decoder that refuses
+              # and is accepted too, because both are honest and both are words on the screen.
+              if capture "file-truncated-preview" "nothing visible in it"; then
+                echo "IMAGE SENTENCE OK: an image that decodes into nothing visible says so"
+              elif capture "file-truncated-preview" "could not decode it"; then
+                echo "IMAGE SENTENCE OK (refused): the decoder said no and the screen said so"
               else
                 echo "IMAGE SENTENCE FAILED: a truncated image did not get the decode sentence (file-truncated-preview.png)"
                 IMAGE_FAIL=$((IMAGE_FAIL + 1))

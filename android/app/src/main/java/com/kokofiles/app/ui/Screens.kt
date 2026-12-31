@@ -3377,10 +3377,15 @@ private suspend fun loadPreviewImage(file: FileDto, api: Api): PreviewImage {
     // A bitmap is not a picture. A file cut short can decode into a bitmap with no pixels in
     // it, and the viewer drew it: an empty white page with the file's name above it and no
     // sentence, which is the one thing the three sentences exist to prevent (run 53019795108,
-    // file-truncated-preview.png - 120 bytes of a JPEG named .png, open, blank, silent). So a
-    // bitmap that cannot put a single visible pixel on the screen is treated as the decoder
-    // having said no.
-    if (decoded != null && drawsSomething(decoded)) return PreviewImage.Drawn(decoded)
+    // file-truncated-preview.png - 120 bytes of a JPEG named .png, open, blank, silent).
+    if (decoded != null) {
+        // Two different facts, two different sentences. A decoder that refused is not the same
+        // as a file that decoded perfectly and has nothing visible in it: telling someone their
+        // image could not be decoded when it decoded exactly as it was written is a false
+        // sentence about their file.
+        return if (drawsSomething(decoded)) PreviewImage.Drawn(decoded)
+        else PreviewImage.NotDrawn(R.string.files_preview_nothing_visible)
+    }
     // The bytes are here and the decoder said no. Which sentence is honest depends on
     // what the bytes are, not on what the name says.
     return if (ImageSniff.looksLikeImage(bytes)) {

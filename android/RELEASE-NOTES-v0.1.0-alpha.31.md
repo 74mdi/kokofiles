@@ -14,9 +14,13 @@ A PDF opens, and shows its pages.
   300..." once the renderer has the document and knows how many pages it has, "Page 1 of 2 is taking
   too long to draw. It may still arrive." if the page has not landed in ten seconds, and "page 1 of
   2 could not be drawn." if drawing fails. Each offers Try again. No spinner without words.
-- **A file that is not a PDF says so** rather than showing an empty screen, and an image that
-  decodes into nothing visible says it could not be decoded instead of drawing a blank page with
-  its name above it. A file cut short that still decodes into a picture is drawn as far as it goes.
+- **A file that is not a PDF says so** rather than showing an empty screen. An image that decodes
+  into nothing visible says that in its own words ("there is nothing visible in it") instead of
+  drawing a blank page with its name above it, and "could not decode it" is kept for a decoder that
+  actually refused. A file cut short that still decodes into a picture is drawn as far as it goes.
+  The nothing-visible test reads sixty-four pixels on a grid, so a small opaque detail on a large
+  transparent image can be missed and the screen will say there is nothing visible: a fair trade
+  against a blank page, and the limit is stated here so it is not later read as a decoder bug.
 - **A selection's actions cannot scroll away.** Checking a file and scrolling used to take Share,
   Move to and Delete off the top of the screen: the bar was pinned as a list item, and it turned
   out not to survive a scroll (a dump with the row checked and no bar in the tree at all). The bar
