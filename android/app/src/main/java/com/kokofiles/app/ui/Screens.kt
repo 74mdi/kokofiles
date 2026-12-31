@@ -3330,6 +3330,31 @@ sealed interface PreviewImage {
     class NotDrawn(val sentence: Int, val args: Array<out Any> = emptyArray()) : PreviewImage
 }
 
+/**
+ * Whether a decoded bitmap can put anything on the screen at all.
+ *
+ * Zero-sized bitmaps are empty by definition. A bitmap whose every sampled pixel is fully
+ * transparent draws the same nothing, so a grid of samples decides it - sixty-four reads on a
+ * failure path, which is cheaper than photographing a blank screen and calling it a picture.
+ */
+private fun drawsSomething(bitmap: Bitmap): Boolean {
+    if (bitmap.width < 1 || bitmap.height < 1) return false
+    // A bitmap that cannot be read is not evidence that it draws nothing: the answer then is
+    // the one this guard replaced, and the picture is drawn.
+    return runCatching {
+        val cols = 8
+        val rows = 8
+        for (row in 0 until rows) {
+            val y = (row * (bitmap.height - 1)) / (rows - 1).coerceAtLeast(1)
+            for (col in 0 until cols) {
+                val x = (col * (bitmap.width - 1)) / (cols - 1).coerceAtLeast(1)
+                if (bitmap.getPixel(x, y) ushr 24 != 0) return@runCatching true
+            }
+        }
+        false
+    }.getOrDefault(true)
+}
+
 /** Fetches and decodes one image for the viewer. Never throws: every failure is a state. */
 private suspend fun loadPreviewImage(file: FileDto, api: Api): PreviewImage {
     val bytes = try {
@@ -3349,7 +3374,13 @@ private suspend fun loadPreviewImage(file: FileDto, api: Api): PreviewImage {
             null
         }
     }
-    if (decoded != null) return PreviewImage.Drawn(decoded)
+    // A bitmap is not a picture. A file cut short can decode into a bitmap with no pixels in
+    // it, and the viewer drew it: an empty white page with the file's name above it and no
+    // sentence, which is the one thing the three sentences exist to prevent (run 53019795108,
+    // file-truncated-preview.png - 120 bytes of a JPEG named .png, open, blank, silent). So a
+    // bitmap that cannot put a single visible pixel on the screen is treated as the decoder
+    // having said no.
+    if (decoded != null && drawsSomething(decoded)) return PreviewImage.Drawn(decoded)
     // The bytes are here and the decoder said no. Which sentence is honest depends on
     // what the bytes are, not on what the name says.
     return if (ImageSniff.looksLikeImage(bytes)) {
