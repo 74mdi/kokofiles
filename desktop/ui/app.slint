@@ -612,6 +612,11 @@ component FilesPage inherits Rectangle {
             // edge and read as printed on the card. The table never showed it because its
             // card opens with a 32 px header band. A little room under the line fixes the
             // grid without changing the table's rhythm.
+            //
+            // The gap is this number and nothing else. 20 px is what produced the 5 px
+            // between the text's last row and the first card's top edge, measured on
+            // 0.1.126; before it the same measurement was 2 px. There is no separate
+            // margin under the line, so tuning this height moves the gap with it.
             height: 20px;
         }
 
