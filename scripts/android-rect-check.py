@@ -139,14 +139,23 @@ def main():
     # text scale a heading wraps into two nodes, and an icon-only button carries its name
     # in the content description rather than as text. Demanding one exact node failed the
     # Shares header and the trash button for being split and icon-only.
+    # Punctuation comes off before the comparison. A sentence ends in a full stop, so "nothing
+    # visible in it." contributed the word "IT." and the requirement "nothing visible in it"
+    # reported the word "it" missing on a screen that says it (run 53027884759). A check that
+    # fails on the punctuation of the sentence it is looking for is a check about spelling.
+    def word(w):
+        return w.strip(".,;:!?\u2026\"'()[]")
+
     words = set()
     for t, _ in texts:
-        words.update(w for w in t.upper().split() if w)
+        words.update(x for x in (word(w) for w in t.upper().split()) if x)
     for node in root.iter("node"):
         for w in (node.get("content-desc") or "").upper().split():
-            words.add(w)
+            x = word(w)
+            if x:
+                words.add(x)
     for want in require:
-        missing = [w for w in want.upper().split() if w not in words]
+        missing = [w for w in (word(x) for x in want.upper().split()) if w and w not in words]
         if missing:
             findings.append(
                 ("MISSING", f"label {want!r} is not on the screen (no {', '.join(missing)!r})", (0, 0, 0, 0)),

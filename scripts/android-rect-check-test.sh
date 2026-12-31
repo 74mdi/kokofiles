@@ -116,6 +116,30 @@ cat > "$DIR/sentence-clipped.xml" <<'XML'
 XML
 expect fail "a sentence clipped before the words it was required to carry" "$DIR/sentence-clipped.xml" "--require=Opening big-doc.pdf"
 
+# A required sentence that ends in a full stop. The requirement is "nothing visible in it" and the
+# screen says "...there is nothing visible in it." - the full stop made the word "IT." and the
+# requirement reported "it" missing on a screen that says it (run 53027884759). The sentence that
+# does not carry the words still fails, beside it.
+cat > "$DIR/sentence-full-stop.xml" <<'XML'
+<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
+<hierarchy rotation="0">
+  <node class="android.widget.FrameLayout" bounds="[0,0][1080,2400]" package="com.kokofiles.app.debug">
+    <node text="truncated-photo.png arrived, but there is nothing visible in it." bounds="[100,900][980,1000]" package="com.kokofiles.app.debug" />
+  </node>
+</hierarchy>
+XML
+expect ok "a required sentence whose last word carries a full stop" "$DIR/sentence-full-stop.xml" "--require=nothing visible in it"
+
+cat > "$DIR/sentence-other.xml" <<'XML'
+<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
+<hierarchy rotation="0">
+  <node class="android.widget.FrameLayout" bounds="[0,0][1080,2400]" package="com.kokofiles.app.debug">
+    <node text="truncated-photo.png arrived, but this app could not decode it." bounds="[100,900][980,1000]" package="com.kokofiles.app.debug" />
+  </node>
+</hierarchy>
+XML
+expect fail "a required sentence the screen does not carry" "$DIR/sentence-other.xml" "--require=nothing visible in it"
+
 # A label the screen must carry and does not.
 cat > "$DIR/missing.xml" <<'XML'
 <?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
