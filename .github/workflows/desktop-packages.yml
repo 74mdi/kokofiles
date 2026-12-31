@@ -324,6 +324,13 @@ jobs:
           merge-multiple: true
 
       - name: checksums
+        # gh is unauthenticated without this. The step below loops for ten minutes and then
+        # quietly writes sums that describe the desktop files only, which is the alpha.29 page
+        # again by another route: the wait for app-release.apk could never see it. The token and
+        # the tag are set here, not only on the upload step.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          tag: ${{ github.ref_name }}
         run: |
           set -e
           cd dist
