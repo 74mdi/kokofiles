@@ -606,6 +606,10 @@ export component WebhooksPage inherits Rectangle {
                 wrap: word-wrap;
                 min-height: self.preferred-height;
             }
+            // The tokens box above shows two grey rows while the server is being asked, and
+            // this box showed nothing at all for the same wait: a heading, a description and
+            // then blank reads as empty, and empty is a claim. Same skeleton, same condition.
+            if (State.list-loading && State.load-error == "") : ListSkeleton { rows: 2; }
             if (State.endpoints.length == 0 && State.load-error == "" && !State.list-loading) : EmptyState {
                 title: "No endpoints";
                 detail: "Point one at your bot and it will get file.uploaded, file.deleted, share.created and backup.completed.";
