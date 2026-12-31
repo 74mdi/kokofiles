@@ -3341,7 +3341,15 @@ private suspend fun loadPreviewImage(file: FileDto, api: Api): PreviewImage {
  * the viewer goes away, because a viewer that leaves a temp file per PDF behind is a cache
  * that grows forever.
  */
-class PdfDoc(private val copy: File, private val renderer: PdfRenderer) {
+class PdfDoc(
+    private val copy: File,
+    private val renderer: PdfRenderer,
+    // Held, not just passed: PdfRenderer reads through this descriptor for the life of the
+    // document, and a ParcelFileDescriptor that nothing references is closed by its own
+    // finalizer. The run that showed "Drawing page 1 of 2…" for ever is what that looks like
+    // from outside - the document opened, its page count was right, and then drawing failed.
+    private val descriptor: ParcelFileDescriptor,
+) {
     val pageCount: Int = renderer.pageCount
 
     fun render(index: Int, targetWidth: Int): Bitmap {
@@ -3361,6 +3369,7 @@ class PdfDoc(private val copy: File, private val renderer: PdfRenderer) {
 
     fun close() {
         runCatching { renderer.close() }
+        runCatching { descriptor.close() }
         runCatching { copy.delete() }
     }
 }
@@ -3409,7 +3418,7 @@ private suspend fun loadPdf(file: FileDto, api: Api, cacheDir: File): PdfPreview
                 copy.delete()
                 return@withContext PdfPreview.NotDrawn(R.string.files_preview_pdf_failed)
             }
-            PdfPreview.Open(PdfDoc(copy, renderer))
+            PdfPreview.Open(PdfDoc(copy, renderer, pfd))
         } catch (e: Exception) {
             runCatching { copy.delete() }
             PdfPreview.NotDrawn(R.string.files_preview_pdf_failed)
@@ -3486,8 +3495,20 @@ fun FilePreview(file: FileDto, api: Api, prefs: Prefs, onDismiss: () -> Unit) {
 
     LaunchedEffect(pdf, page, renderWidth) {
         val open = pdf as? PdfPreview.Open ?: return@LaunchedEffect
+        val wanted = page.coerceIn(0, open.doc.pageCount - 1)
+        // A render that throws used to be swallowed by runCatching{}.getOrNull(), which left the
+        // viewer saying "Drawing page 1 of 2…" for ever with no page and nothing in the log: run
+        // 52897449972 photographed exactly that. A failure now says so on the screen, offers the
+        // same Try again the other failures do, and puts the reason in logcat where the evidence
+        // run can read it.
         pageBitmap = withContext(Dispatchers.IO) {
-            runCatching { open.doc.render(page.coerceIn(0, open.doc.pageCount - 1), renderWidth) }.getOrNull()
+            try {
+                open.doc.render(wanted, renderWidth)
+            } catch (e: Throwable) {
+                android.util.Log.e("KFilesPdf", "could not draw page ${wanted + 1} of ${open.doc.pageCount}", e)
+                pdf = PdfPreview.NotDrawn(R.string.files_preview_pdf_page_failed, arrayOf(wanted + 1, open.doc.pageCount))
+                null
+            }
         }
     }
 

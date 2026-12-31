@@ -663,6 +663,19 @@ keyboard_tap_proof() {
   back_to_list >/dev/null 2>&1 || true
 }
 
+# Why a PDF page was not drawn, when the app says so. The viewer logs the exception it caught;
+# a run that only says "not on screen" leaves the next person to guess, and the guess that cost
+# a whole run was "the page is slow" when the page was never coming.
+pdf_failure_reason() {
+  local lines
+  lines=$(adb logcat -d -s KFilesPdf:V 2>/dev/null | tail -6)
+  if [ -n "$lines" ]; then
+    echo "$lines" | sed 's/^/    pdf: /'
+  else
+    echo "    pdf: the app logged no drawing failure, so the page was never asked for"
+  fi
+}
+
 back_to_list() {
   local i
   for i in 1 2 3; do
@@ -1630,14 +1643,21 @@ shoot_tabs() {
             sleep 2
             if tap_label "Open"; then
               sleep 4
-              capture "file-pdf-preview" "Page 1 of 2"
-              frame_check "file-pdf-preview drawn" variety-frac "$OUT/file-pdf-preview.png" 0.10 0.12 0.90 0.60 25 || true
-              if tap_label "Next page"; then
-                sleep 3
-                capture "file-pdf-page-2" "Page 2 of 2"
-                frame_check "file-pdf-page-2 drawn" variety-frac "$OUT/file-pdf-page-2.png" 0.10 0.12 0.90 0.60 25 || true
+              if capture "file-pdf-preview" "Page 1 of 2"; then
+                frame_check "file-pdf-preview drawn" variety-frac "$OUT/file-pdf-preview.png" 0.10 0.12 0.90 0.60 25 || true
+                if tap_label "Next page"; then
+                  sleep 3
+                  capture "file-pdf-page-2" "Page 2 of 2"
+                  frame_check "file-pdf-page-2 drawn" variety-frac "$OUT/file-pdf-page-2.png" 0.10 0.12 0.90 0.60 25 || true
+                else
+                  sweep_miss "the PDF viewer offered no Next page"
+                fi
               else
-                sweep_miss "the PDF viewer offered no Next page"
+                # The frame that showed "Drawing page 1 of 2…" for ever, with no page and no
+                # reason anywhere, is why this branch exists.
+                sweep_miss "the PDF viewer never drew page 1 of 2"
+                pdf_failure_reason
+                adb exec-out screencap -p > "$OUT/file-pdf-preview-failure.png" || true
               fi
               back_to_list || sweep_miss "coming back from the PDF viewer left the app"
             else
@@ -1665,6 +1685,9 @@ shoot_tabs() {
                   echo "PDF WAIT SENTENCE FAILED: the frame was taken on [Opening long-doc.pdf] but the dump beside it does not carry the line"
                   STATUS=1
                 fi
+              else
+                pdf_failure_reason
+                adb exec-out screencap -p > "$OUT/file-pdf-opening-failure.png" || true
               fi
               capture "file-pdf-long" "Page 1 of 300"
               frame_check "file-pdf-long drawn" variety-frac "$OUT/file-pdf-long.png" 0.10 0.12 0.90 0.60 25 || true
