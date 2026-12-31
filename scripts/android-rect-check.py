@@ -85,9 +85,14 @@ def main():
             # A label the app writes with an ellipsis on purpose - the selection bar's
             # "Move to…" - is the same characters as a clipped label, and the difference
             # is whether the words before the ellipsis are one of the screen's own labels.
+            # A sentence is not a label: the viewer says "Opening big-doc.pdf…" and the
+            # ellipsis is its own punctuation, so a sentence that starts with the words this
+            # capture required is deliberate too (run 53001577943 called it TRUNCATED, the
+            # only red left in an otherwise green run). A genuinely clipped sentence is
+            # shorter than the words required, so it still fails.
             bare = text[:-1].strip() if text.endswith("…") else (
                 text[:-3].strip() if text.endswith("...") else text)
-            deliberate = bare in expect
+            deliberate = bare in expect or any(bare.startswith(r) for r in require)
             if (text.endswith("…") or text.endswith("...")) and not deliberate:
                 findings.append(("TRUNCATED", text, box))
             # A node showing the start of a known label. "Share" is a whole label of its

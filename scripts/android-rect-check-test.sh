@@ -90,6 +90,32 @@ cat > "$DIR/trunc.xml" <<'XML'
 XML
 expect fail "an ellipsised label" "$DIR/trunc.xml"
 
+# A sentence the app writes with its own ellipsis, and the same sentence clipped. The viewer
+# says "Opening big-doc.pdf…" while it copies the file: the ellipsis is its punctuation, and run
+# 53001577943 failed a green run on it. A sentence that is shorter than the words the capture
+# required is still a truncation, and that half is tested beside it.
+cat > "$DIR/sentence-ellipsis.xml" <<'XML'
+<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
+<hierarchy rotation="0">
+  <node class="android.widget.FrameLayout" bounds="[0,0][1080,2400]" package="com.kokofiles.app.debug">
+    <node text="big-doc.pdf" bounds="[40,180][400,240]" package="com.kokofiles.app.debug" />
+    <node text="Opening big-doc.pdf…" bounds="[358,356][723,400]" package="com.kokofiles.app.debug" />
+  </node>
+</hierarchy>
+XML
+expect ok "a sentence whose ellipsis is the app's own" "$DIR/sentence-ellipsis.xml" "--require=Opening big-doc.pdf"
+
+cat > "$DIR/sentence-clipped.xml" <<'XML'
+<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
+<hierarchy rotation="0">
+  <node class="android.widget.FrameLayout" bounds="[0,0][1080,2400]" package="com.kokofiles.app.debug">
+    <node text="big-doc.pdf" bounds="[40,180][400,240]" package="com.kokofiles.app.debug" />
+    <node text="Opening big-d…" bounds="[358,356][723,400]" package="com.kokofiles.app.debug" />
+  </node>
+</hierarchy>
+XML
+expect fail "a sentence clipped before the words it was required to carry" "$DIR/sentence-clipped.xml" "--require=Opening big-doc.pdf"
+
 # A label the screen must carry and does not.
 cat > "$DIR/missing.xml" <<'XML'
 <?xml version='1.0' encoding='UTF-8' standalone='yes' ?>

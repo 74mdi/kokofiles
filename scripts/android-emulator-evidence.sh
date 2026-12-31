@@ -1884,6 +1884,12 @@ shoot_tabs() {
           if open_file_sheet "big-doc.pdf"; then
             sleep 2
             if tap_label "Open"; then
+              # Two sentences say what the viewer is doing and either one proves the wait is
+              # named: "Opening big-doc.pdf" while the file is copied, then "Drawing page 1 of
+              # 30" once the renderer has it. Which one a dump catches is a matter of a few
+              # hundred milliseconds (run 53001577943 found the first and photographed the
+              # second), so the check asks for the opening sentence and falls back to the
+              # drawing one. Neither: red.
               if capture "file-pdf-opening" "Opening big-doc.pdf"; then
                 if grep -qF "Opening big-doc.pdf" "$OUT/ui-wait-found.xml"; then
                   echo "PDF WAIT SENTENCE OK: the screen named the file it was opening while it worked"
@@ -1891,6 +1897,8 @@ shoot_tabs() {
                   echo "PDF WAIT SENTENCE FAILED: the frame was taken on [Opening big-doc.pdf] but the dump that found it does not carry the line"
                   STATUS=1
                 fi
+              elif capture "file-pdf-opening" "Drawing page 1 of 30"; then
+                echo "PDF WAIT SENTENCE OK (drawing state): the copy was over before the first dump, and the screen named the page it was drawing"
               else
                 pdf_failure_reason
                 adb exec-out screencap -p > "$OUT/file-pdf-opening-failure.png" || true

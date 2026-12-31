@@ -29,8 +29,10 @@ A PDF opens, and shows its pages.
   from the run named below, each checked for ink in the page area rather than for the existence of
   a picture, and each read by eye before the tag.
 - **A 300-page, 6.8 MB document opens and draws page one**, and says it is opening while it works.
-  The opening sentence is photographed only on a dump that carries it, and the dump is grepped again
-  afterwards.
+  A 27 MB document gives the wait long enough to be read: the run finds "Opening big-doc.pdf..." in
+  a dump and keeps the frame taken at that moment, which by then shows the sentence that follows it,
+  "Drawing page 1 of 30...". A screencap lags a dump by a few hundred milliseconds, so the pair is
+  the evidence, not the frame alone.
 - **A file that is not a PDF is refused in a sentence**, grepped from the dump.
 - **What the viewer costs is measured, not claimed.** Twenty page turns on the 300-page document,
   then three times in and out of the viewer, each with the app's total PSS before and after. The
