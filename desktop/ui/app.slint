@@ -179,6 +179,9 @@ component Rail inherits Rectangle {
                     clicked => { Logic.navigate(View.settings); }
                 }
             }
+            // The build, quiet at the foot of the rail: the only place in the window that
+            // names the version, so a screenshot carries its own provenance.
+            if (!Theme.compact-rail && State.version-label != "") : MonoText { text: State.version-label; font-size: 10px; color: Theme.muted; }
             // There was a "Design" item here, below a separator, and it opened Settings.
             // A rail item names a destination, so this one promised a Design page that does
             // not exist: the design cards live in Settings, under their own heading, and the

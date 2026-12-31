@@ -246,6 +246,9 @@ export global State {
     in-out property <bool> storage-failed: false;
     in-out property <string> storage-detail: "";
     in-out property <string> dedup-saved: "";
+    // The build this window is, drawn in the rail. A frame that names its own version can
+    // be checked against a release without trusting the message it arrived in.
+    in-out property <string> version-label: "";
     in-out property <int> stored-pct: 0;
 
     // Files
