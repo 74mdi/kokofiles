@@ -423,10 +423,26 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
         `Showing the first ${shownItems} of ${allItems} items. Move some into folders to see the rest.`)
     : null;
 
+  // A search is a question, and the answer needs a subject: the rows below are the
+  // matches for the words in the box, and the box can be emptied without deleting the
+  // characters one at a time. The count is of the rows this render drew, and the query is
+  // the one they were fetched for, so the sentence cannot describe a search the list is
+  // not answering. Same words as the desktop client.
+  const matchesNotice = query
+    ? h("div", { class: "flex items-center gap-2 mb-2" },
+        h("p", { class: "kf-mono text-[11px]", style: "color: var(--kf-muted)" },
+          `Showing ${shownItems} ${shownItems === 1 ? "match" : "matches"} for “${query}”`),
+        h("button", {
+          class: "kf-btn",
+          onClick: () => { searchInput.value = ""; void nav(`/files${path === "/" ? "" : path}`); },
+        }, "Clear search"),
+      )
+    : null;
+
   // The notice sits above the list: below two thousand rows, nobody reads it. Replaced,
   // not appended: a search redraws this list in place, and appending drew the new rows
   // under the old ones - two tables, the first of them answering a question nobody asked.
-  content.replaceChildren(...[capNotice, pinned, viewState.mode === "list" ? table : grid].filter(Boolean) as Node[]);
+  content.replaceChildren(...[matchesNotice, capNotice, pinned, viewState.mode === "list" ? table : grid].filter(Boolean) as Node[]);
   if (listing.files.length === 0 && listing.folders.length === 0) {
     content.replaceChildren(emptyState(
       query ? "No matches here" : "This folder is empty",
