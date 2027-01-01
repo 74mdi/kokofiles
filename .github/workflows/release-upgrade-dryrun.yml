@@ -1,0 +1,84 @@
+name: release upgrade dry run
+
+# Exercises every step of the release workflow's upgrade gate without the signing key: it
+# downloads a published release's APK and installs that same APK over itself on an emulator.
+# The download, the evidence server, the pairing, the install over the top, the four checks
+# and the tag the notes are built from all run. What it cannot prove is that a *different*
+# build's state survives an update - the instrumented run on every branch measures that with
+# the previous tag's build and this tree's build.
+#
+# This exists so the next real release fails for a reason that is about the app. It is
+# dispatch-only: nothing here runs on a push, and nothing here needs a secret.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag whose APK to install over itself (blank: the latest release)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  dry-run:
+    name: install a release over itself
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Install server dependencies for the upgrade check
+        run: bun install
+
+      - name: Fetch the release APK
+        id: previous
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+        run: |
+          set -euo pipefail
+          tag="${INPUT_TAG:-}"
+          if [ -z "$tag" ]; then
+            tag=$(gh release list --limit 1 --json tagName --jq '.[0].tagName')
+          fi
+          if [ -z "$tag" ]; then
+            echo "no release to download, so there is nothing to dry-run" >&2
+            exit 1
+          fi
+          echo "dry run against: $tag"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          mkdir -p "$RUNNER_TEMP/apk"
+          gh release download "$tag" --pattern '*.apk' --dir "$RUNNER_TEMP/apk"
+          apk=$(ls "$RUNNER_TEMP"/apk/*.apk | head -1)
+          ls -l "$apk"
+          # The same file twice, on purpose: the gate's plumbing is what is under test here.
+          echo "PREVIOUS_APK=$apk" >> "$GITHUB_ENV"
+          echo "NEW_APK=$apk" >> "$GITHUB_ENV"
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Install that release, then the same build over it
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
+          script: bash scripts/android-release-upgrade.sh
+
+      # The same sentence the release notes would carry, so a broken one is found here
+      # rather than on a release page.
+      - name: Show the sentence the notes would carry
+        if: success()
+        run: |
+          prev="${{ steps.previous.outputs.tag }}"
+          printf '\n\nUpgrading from `%s` was tested: the APK of that release was installed on a Pixel 6 emulator (API 34), this build was installed over it with nothing cleared, and the pairing, the files, the first-start screen and the crash buffer were all checked.\n' "$prev" | tee -a "$GITHUB_STEP_SUMMARY"
