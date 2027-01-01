@@ -4828,6 +4828,21 @@ fn audit_fixture_clear_stale(api: &crate::api::Api) -> Result<usize, String> {
             removed += 1;
         }
     }
+    // The same debris in the other place it collects. A killed run leaves its files in the
+    // trash, where they are still rows - on the trash page rather than the files page - and
+    // the next run's screenshots show them as though a person had put them there.
+    if let Ok(trash) = api.trash() {
+        for entry in trash
+            .files
+            .iter()
+            .chain(trash.folders.iter())
+            .filter(|e| e.name.starts_with(PREFIX))
+        {
+            if api.purge(&entry.id).is_ok() {
+                removed += 1;
+            }
+        }
+    }
     Ok(removed)
 }
 
