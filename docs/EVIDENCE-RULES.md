@@ -10,6 +10,18 @@ while the app underneath it did not change at all.
 
 ---
 
+**One version series, or a test build blocks a release.** The versionCode has exactly one job: to
+be the number Android compares when installing over something. A build under test stamped with
+anything from outside the release numbering - a run number, a build counter, a timestamp - sits
+above or below the release series, and a phone holding it refuses the next release as a downgrade.
+So the instrumented workflow stamps the version the tree will ship, read from `android/version.txt`,
+and the name carries the commit instead (`0.1.0-alpha.33+test.abc1234`) because a versionName gates
+nothing. Before this, every build under test called itself `0.1.0-alpha.14`, the default in
+`build.gradle.kts` when no `-PkfVersion` is passed, so a log or a screenshot named a version that
+none of them was - and that is what made a versionCode-based identity check in the upgrade proof
+look reasonable right up until it printed `14 -> 14` (53114827795). An identity check wants the
+bytes: the upgrade check reads the installed APK back and hashes it.
+
 **A scroll helper never taps.** `scroll_to_label` pressed the control it was looking for, so
 every caller that then tapped it was double-tapping: the first tap opened the sheet, the
 second could not find the row it had already opened, and the run said "could not open the

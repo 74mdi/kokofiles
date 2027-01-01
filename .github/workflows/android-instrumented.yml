@@ -52,18 +52,23 @@ jobs:
 
       - name: Build debug and release APKs
         working-directory: android
-        # Stamped with the commit and the run number, because until now every build under test
-        # called itself 0.1.0-alpha.14 - the default in build.gradle.kts when no -PkfVersion is
-        # passed - so a log, a screenshot and a run summary from a test all named a version that
-        # none of them was. The upgrade check's versionCode attempt failed on exactly that
-        # ("14 -> 14", run 53114827795). These are not release builds: the name says test, and
-        # the release workflow stamps the real version. The code only has to grow, so an install
-        # over the previous build is never a downgrade.
+        # Stamped with the version this tree will actually ship, read from android/version.txt, so
+        # the build under test carries the same versionCode the release will. Two reasons, both
+        # learned the hard way. Until now every build under test called itself 0.1.0-alpha.14 (the
+        # default when no -PkfVersion is passed), so a log, a screenshot and a run summary named a
+        # version that none of them was - that is what made the upgrade check's versionCode attempt
+        # look reasonable and fail (14 -> 14, run 53114827795). And a versionCode from anywhere else
+        # in the numbering, such as a run number, would sit above or below the release series: a
+        # phone holding a test build could then refuse the next release as a downgrade. The code has
+        # one job, which is to be the number Android compares, so it is the release's number.
+        # The name carries the commit, because the name does not gate installation.
         run: |
-          stamp="0.0.0-test+${GITHUB_SHA:0:7}"
-          echo "stamping $stamp, versionCode $GITHUB_RUN_NUMBER"
+          version=$(cat version.txt)
+          code=$(bash ../scripts/android-version-code.sh "$version")
+          stamp="${version}+test.${GITHUB_SHA:0:7}"
+          echo "stamping $stamp, versionCode $code (from android/version.txt)"
           gradle assembleDebug assembleRelease --no-daemon \
-            -PkfVersion="$stamp" -PkfVersionCode="$GITHUB_RUN_NUMBER"
+            -PkfVersion="$stamp" -PkfVersionCode="$code"
           ls -l app/build/outputs/apk/debug/ app/build/outputs/apk/release/
 
       # Lint is a gate, not a report nobody reads: a format string that does not match its
