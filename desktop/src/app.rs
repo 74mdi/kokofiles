@@ -4801,7 +4801,42 @@ struct AuditFixture {
 }
 
 #[cfg(probes)]
+/// Remove what an earlier run left behind. A run that is killed before its teardown keeps
+/// its folder and its files, and every later run then measures a different number of rows
+/// on the files page - which is how the audit's own control count drifted between 94 and
+/// 100 across runs that changed nothing. Only names this file made are removed.
+#[cfg(probes)]
+fn audit_fixture_clear_stale(api: &crate::api::Api) -> Result<usize, String> {
+    const PREFIX: &str = "audit-fixture-";
+    let listing = api
+        .list("/", "", "name", "asc")
+        .map_err(|err| format!("listing the root: {}", err.message))?;
+    let mut removed = 0usize;
+    for folder in listing
+        .folders
+        .iter()
+        .filter(|f| f.name.starts_with(PREFIX))
+    {
+        let _ = api.trash_folder(&folder.id);
+        if api.purge(&folder.id).is_ok() {
+            removed += 1;
+        }
+    }
+    for file in listing.files.iter().filter(|f| f.name.starts_with(PREFIX)) {
+        let _ = api.trash_file(&file.id);
+        if api.purge(&file.id).is_ok() {
+            removed += 1;
+        }
+    }
+    Ok(removed)
+}
+
+#[cfg(probes)]
 fn audit_fixture_make(api: &crate::api::Api) -> Result<AuditFixture, String> {
+    let cleared = audit_fixture_clear_stale(api).unwrap_or(0);
+    if cleared > 0 {
+        eprintln!("audit fixture: cleared {cleared} row(s) left by an earlier run");
+    }
     let millis = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis())
