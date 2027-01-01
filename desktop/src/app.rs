@@ -1398,7 +1398,11 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
         }
         #[cfg(not(probes))]
         {
-            (800.0, 600.0)
+            // f32, not a bare float: without the probe's size to constrain the type, the
+            // literals stay ambiguous and `max` cannot be resolved. That is a release-only
+            // compile error, which is why CI's release build caught it and this box's debug
+            // build did not.
+            (800.0f32, 600.0f32)
         }
     };
     // Ask the window to be that size. This used to set Slint properties that the root's
