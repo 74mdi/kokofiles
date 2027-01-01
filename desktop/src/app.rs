@@ -12,7 +12,7 @@ use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
 use crate::api::{Api, FolderRow, Listing, Me};
 use crate::format::{absolute_time, format_bytes, relative_time};
-use crate::slint_generatedAppWindow::{AppWindow, DesignItem, FileItem, Logic, State, Tone, View};
+use crate::{AppWindow, DesignItem, FileItem, Logic, State, Tone, View};
 
 pub struct Options {
     pub server: String,
@@ -996,7 +996,7 @@ fn apply_me(ui: &AppWindow, ctx: &Arc<Ctx>, me: &Me) {
 /// The two counts the Files page's selection bar needs: how many rows are ticked, and how
 /// many of those are files. A share link points at a file, so Share and Move are disabled
 /// when the selection is folders only, which is what the web client does.
-fn sync_selection(state: &crate::slint_generatedAppWindow::State, ctx: &Ctx) {
+fn sync_selection(state: &crate::State, ctx: &Ctx) {
     let (files, folders) = selection_counts(ctx);
     let all = files + folders;
     let off = selection_off_view(ctx);
@@ -1297,7 +1297,7 @@ fn refresh_files(ui: &AppWindow, ctx: &Arc<Ctx>) {
                 // sentence twice on one screen is the same news twice. The page carries it,
                 // and Try again is what the person reaches for.
                 Err(err) => {
-                    listing_failed(ui, &ctx, crate::slint_generatedAppWindow::View::Files, &err)
+                    listing_failed(ui, &ctx, crate::View::Files, &err)
                 }
             }
         },
@@ -1360,7 +1360,7 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     // of a release build, which refuses it rather than ignoring it.
     #[cfg(probes)]
     if opts.card_clip_probe {
-        ui.global::<crate::slint_generatedAppWindow::Probe>()
+        ui.global::<crate::Probe>()
             .set_clip_probe(true);
     }
     {
@@ -1411,12 +1411,12 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     let flicks: std::rc::Rc<std::cell::RefCell<Vec<String>>> = Default::default();
     {
         let flicks = flicks.clone();
-        ui.global::<crate::slint_generatedAppWindow::Probe>()
+        ui.global::<crate::Probe>()
             .on_flick(move |line| flicks.borrow_mut().push(line.to_string()));
     }
     {
         let rects = rects.clone();
-        ui.global::<crate::slint_generatedAppWindow::Probe>()
+        ui.global::<crate::Probe>()
             .on_node({
                 let pages = pages.clone();
                 move |line| {
@@ -2042,7 +2042,7 @@ fn wire(ui: &AppWindow, ctx: &Arc<Ctx>) {
             {
                 let state = ui.global::<State>();
                 state.set_query("".into());
-                state.set_view(crate::slint_generatedAppWindow::View::Files);
+                state.set_view(crate::View::Files);
             }
             load_view(&ui, &ctx);
         });
@@ -2318,7 +2318,7 @@ fn refuse_probe(ui: &AppWindow, dir: PathBuf) {
                 _ => {
                     // Every control publishes once for this picture, whether or not it
                     // moved since the last one.
-                    let probe = ui.global::<crate::slint_generatedAppWindow::Probe>();
+                    let probe = ui.global::<crate::Probe>();
                     probe.set_tick(probe.get_tick() + 1);
                     if let Ok(buffer) = ui.window().take_snapshot() {
                         if let Some(image) = image::RgbaImage::from_raw(
@@ -2440,7 +2440,7 @@ fn login_probe(ui: &AppWindow, dir: PathBuf) {
             let n = step.get();
             if n == 0 {
                 ui.global::<Logic>()
-                    .invoke_navigate(crate::slint_generatedAppWindow::View::Login);
+                    .invoke_navigate(crate::View::Login);
             } else if n == 2 {
                 if let Ok(buffer) = ui.window().take_snapshot() {
                     if let Some(image) = image::RgbaImage::from_raw(
@@ -2577,7 +2577,7 @@ fn install_probe(ui: &AppWindow, dir: PathBuf) {
             let state = ui.global::<State>();
             let logic = ui.global::<Logic>();
             match step.get() {
-                0 => logic.invoke_navigate(crate::slint_generatedAppWindow::View::Login),
+                0 => logic.invoke_navigate(crate::View::Login),
                 1 => {
                     shoot_list(&ui, &out, "install-login.png");
                     // The server address comes from --server, and the password from the
@@ -2669,7 +2669,7 @@ fn sheet_scroll_probe(ui: &AppWindow, dir: PathBuf, rects: Rects) {
             match step.get() {
                 0 => {
                     ui.global::<Logic>()
-                        .invoke_navigate(crate::slint_generatedAppWindow::View::Files);
+                        .invoke_navigate(crate::View::Files);
                 }
                 1 => {
                     let fields = vec![
@@ -2814,7 +2814,7 @@ fn options_probe(ui: &AppWindow, dir: PathBuf, rects: Rects, flip: bool) {
             match n {
                 0 => {
                     ui.global::<Logic>()
-                        .invoke_navigate(crate::slint_generatedAppWindow::View::Files);
+                        .invoke_navigate(crate::View::Files);
                 }
                 1 => {
                     // Two shapes of the same sheet. The first puts the select at the top,
@@ -2903,7 +2903,7 @@ fn options_probe(ui: &AppWindow, dir: PathBuf, rects: Rects, flip: bool) {
                     // Ask every control where it is; the next step photographs and checks
                     // the same frame, so the numbers cannot describe a different moment
                     // from the picture.
-                    let probe = ui.global::<crate::slint_generatedAppWindow::Probe>();
+                    let probe = ui.global::<crate::Probe>();
                     probe.set_tick(probe.get_tick() + 1);
                 }
                 5 => {
@@ -2961,7 +2961,7 @@ fn options_probe(ui: &AppWindow, dir: PathBuf, rects: Rects, flip: bool) {
 /// it reads the laid-out truth rather than the previous frame's.
 #[cfg(probes)]
 fn shoot_list(ui: &AppWindow, dir: &std::path::Path, name: &str) {
-    let probe = ui.global::<crate::slint_generatedAppWindow::Probe>();
+    let probe = ui.global::<crate::Probe>();
     probe.set_tick(probe.get_tick() + 1);
     if let Ok(buffer) = ui.window().take_snapshot() {
         if let Some(image) =
@@ -3001,7 +3001,7 @@ fn revoke_probe(ui: &AppWindow, dir: PathBuf) {
             match n {
                 0 => {
                     ui.global::<Logic>()
-                        .invoke_navigate(crate::slint_generatedAppWindow::View::Shares);
+                        .invoke_navigate(crate::View::Shares);
                     step.set(1);
                 }
                 1..=3 => {
@@ -3114,12 +3114,12 @@ fn error_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                 }
                 3 => {
                     ui.global::<Logic>()
-                        .invoke_navigate(crate::slint_generatedAppWindow::View::Trash);
+                        .invoke_navigate(crate::View::Trash);
                     step.set(4);
                 }
                 4 => {
                     ui.global::<Logic>()
-                        .invoke_navigate(crate::slint_generatedAppWindow::View::Files);
+                        .invoke_navigate(crate::View::Files);
                     step.set(5);
                 }
                 5 => {
@@ -3186,9 +3186,9 @@ fn error_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                 }
                 11 => {
                     ui.global::<Logic>()
-                        .invoke_navigate(crate::slint_generatedAppWindow::View::Trash);
+                        .invoke_navigate(crate::View::Trash);
                     ui.global::<Logic>()
-                        .invoke_navigate(crate::slint_generatedAppWindow::View::Files);
+                        .invoke_navigate(crate::View::Files);
                     ticks.set(0);
                     step.set(12);
                 }
@@ -3976,7 +3976,7 @@ fn motion_probe(ui: &AppWindow, dir: PathBuf) {
             match step.get() {
                 0 => {
                     ui.global::<Logic>()
-                        .invoke_navigate(crate::slint_generatedAppWindow::View::Settings);
+                        .invoke_navigate(crate::View::Settings);
                     before.set(theme.get_reduce_motion());
                     lines.borrow_mut().push(format!(
                         "the window starts with reduce-motion {} (saved setting {:?})",
@@ -4218,7 +4218,7 @@ fn login_refused_probe(ui: &AppWindow, dir: PathBuf) {
             let state = ui.global::<State>();
             match step.get() {
                 0 => {
-                    let on_login = state.get_view() == crate::slint_generatedAppWindow::View::Login;
+                    let on_login = state.get_view() == crate::View::Login;
                     lines.borrow_mut().push(format!(
                         "{} the window starts on the sign-in page with no session: {}",
                         if on_login { "ok" } else { "FAIL" },
@@ -4242,7 +4242,7 @@ fn login_refused_probe(ui: &AppWindow, dir: PathBuf) {
                             said
                         ));
                         let still =
-                            state.get_view() == crate::slint_generatedAppWindow::View::Login;
+                            state.get_view() == crate::View::Login;
                         lines.borrow_mut().push(format!(
                             "{} a refused password leaves the window on the sign-in page: {}",
                             if still { "ok" } else { "FAIL" },
@@ -4326,7 +4326,7 @@ fn expired_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                                     share.id, share.expires_at
                                 ));
                                 ui.global::<Logic>()
-                                    .invoke_navigate(crate::slint_generatedAppWindow::View::Shares);
+                                    .invoke_navigate(crate::View::Shares);
                                 step.set(1);
                                 ticks.set(0);
                             }
@@ -4472,7 +4472,7 @@ fn design_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                             ));
                             *plan.lock().expect("state") = (current, id.clone(), expected);
                             ui.global::<Logic>()
-                                .invoke_navigate(crate::slint_generatedAppWindow::View::Settings);
+                                .invoke_navigate(crate::View::Settings);
                             ui.global::<Logic>().invoke_set_design(id.into());
                             step.set(1);
                             ticks.set(0);
@@ -4565,7 +4565,7 @@ fn copy_probe(ui: &AppWindow, dir: PathBuf) {
             match n {
                 0 => {
                     ui.global::<Logic>()
-                        .invoke_navigate(crate::slint_generatedAppWindow::View::Shares);
+                        .invoke_navigate(crate::View::Shares);
                     step.set(1);
                 }
                 1..=3 => {
@@ -4634,11 +4634,11 @@ fn sort_menu_probe(ui: &AppWindow, dir: PathBuf, rects: Rects) {
             match n {
                 0 => {
                     ui.global::<Logic>()
-                        .invoke_navigate(crate::slint_generatedAppWindow::View::Files);
+                        .invoke_navigate(crate::View::Files);
                 }
                 1 => ui.global::<State>().set_sort_menu_open(true),
                 2 => {
-                    let probe = ui.global::<crate::slint_generatedAppWindow::Probe>();
+                    let probe = ui.global::<crate::Probe>();
                     probe.set_tick(probe.get_tick() + 1);
                 }
                 3 => {
@@ -4996,7 +4996,7 @@ fn empty_folder_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
             let n = step.get();
             if n == 0 {
                 ui.global::<Logic>()
-                    .invoke_navigate(crate::slint_generatedAppWindow::View::Files);
+                    .invoke_navigate(crate::View::Files);
             } else if n == 1 {
                 let api = ctx.api.clone();
                 let ui2 = ui.as_weak();
@@ -5200,7 +5200,7 @@ fn webhooks_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
             match n {
                 0 => {
                     ui.global::<Logic>()
-                        .invoke_navigate(crate::slint_generatedAppWindow::View::Webhooks);
+                        .invoke_navigate(crate::View::Webhooks);
                 }
                 1 => {
                     let api = ctx.api.clone();
@@ -5665,7 +5665,7 @@ fn trash_notice_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                         let _ = slint::invoke_from_event_loop(move || {
                             if let Some(ui) = weak2.upgrade() {
                                 ui.global::<Logic>()
-                                    .invoke_navigate(crate::slint_generatedAppWindow::View::Trash);
+                                    .invoke_navigate(crate::View::Trash);
                                 ui.global::<Logic>().invoke_refresh();
                             }
                         });
@@ -5924,7 +5924,7 @@ fn confirm_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                     });
                 }
                 1 => {
-                    logic.invoke_navigate(crate::slint_generatedAppWindow::View::Trash);
+                    logic.invoke_navigate(crate::View::Trash);
                 }
                 2 => {
                     // The retention is the server's own number, not a constant in the
@@ -6046,7 +6046,7 @@ fn confirm_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                     });
                 }
                 7 => {
-                    logic.invoke_navigate(crate::slint_generatedAppWindow::View::Webhooks);
+                    logic.invoke_navigate(crate::View::Webhooks);
                 }
                 8 => {
                     let first = state.get_tokens().row_data(0);
@@ -6272,7 +6272,7 @@ fn fixture_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                     });
                 }
                 1 => {
-                    logic.invoke_navigate(crate::slint_generatedAppWindow::View::Trash);
+                    logic.invoke_navigate(crate::View::Trash);
                 }
                 2 => {
                     let rows: Vec<crate::TrashItem> = state.get_trash().iter().collect();
@@ -6337,7 +6337,7 @@ fn fixture_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                     });
                 }
                 5 => {
-                    logic.invoke_navigate(crate::slint_generatedAppWindow::View::Webhooks);
+                    logic.invoke_navigate(crate::View::Webhooks);
                 }
                 6 => {
                     let rows: Vec<crate::EndpointItem> = state.get_endpoints().iter().collect();
@@ -6399,7 +6399,7 @@ fn fixture_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                     });
                 }
                 9 => {
-                    logic.invoke_navigate(crate::slint_generatedAppWindow::View::Connect);
+                    logic.invoke_navigate(crate::View::Connect);
                 }
                 10 => {
                     let rows: Vec<crate::DeviceItem> = state.get_devices().iter().collect();
@@ -6644,7 +6644,7 @@ fn save_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                     });
                 }
                 1 => {
-                    logic.invoke_navigate(crate::slint_generatedAppWindow::View::Files);
+                    logic.invoke_navigate(crate::View::Files);
                 }
                 2 => {
                     let rows: Vec<crate::FileItem> = state.get_rows().iter().collect();
@@ -6811,7 +6811,7 @@ fn account_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
             let n = step.get();
             match n {
                 0 => {
-                    logic.invoke_navigate(crate::slint_generatedAppWindow::View::Connect);
+                    logic.invoke_navigate(crate::View::Connect);
                 }
                 1 => {
                     // What the page shows before anything is pressed, so "it changed" has
@@ -6894,7 +6894,7 @@ fn account_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                     ));
                 }
                 7 => {
-                    logic.invoke_navigate(crate::slint_generatedAppWindow::View::Settings);
+                    logic.invoke_navigate(crate::View::Settings);
                 }
                 8 => {
                     logic.invoke_sign_out();
@@ -6905,12 +6905,12 @@ fn account_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                     let view = state.get_view();
                     lines.lock().expect("state").push(format!(
                         "{} sign out: the window is on the login page {}",
-                        if view == crate::slint_generatedAppWindow::View::Login {
+                        if view == crate::View::Login {
                             "ok"
                         } else {
                             "FAIL"
                         },
-                        view == crate::slint_generatedAppWindow::View::Login
+                        view == crate::View::Login
                     ));
                     std::thread::spawn(move || {
                         *signed_in.lock().expect("state") = api.signed_in().ok();
@@ -6957,14 +6957,14 @@ fn account_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                     let server = *signed_in.lock().expect("state");
                     lines.lock().expect("state").push(format!(
                         "{} sign back in: the window is off the login page {}, the server says signed in is {:?}",
-                        if view != crate::slint_generatedAppWindow::View::Login
+                        if view != crate::View::Login
                             && server == Some(true)
                         {
                             "ok"
                         } else {
                             "FAIL"
                         },
-                        view != crate::slint_generatedAppWindow::View::Login,
+                        view != crate::View::Login,
                         server
                     ));
                 }
@@ -7107,7 +7107,7 @@ fn settings_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                     });
                 }
                 1 => {
-                    logic.invoke_navigate(crate::slint_generatedAppWindow::View::Settings);
+                    logic.invoke_navigate(crate::View::Settings);
                 }
                 2 => {
                     logic.invoke_backup_all();
@@ -7217,7 +7217,7 @@ fn settings_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                     ));
                 }
                 7 => {
-                    logic.invoke_navigate(crate::slint_generatedAppWindow::View::Settings);
+                    logic.invoke_navigate(crate::View::Settings);
                 }
                 8 => {
                     logic.invoke_empty_trash();
@@ -7393,13 +7393,13 @@ fn keys_listen(ui: &AppWindow, dir: PathBuf, seconds: u64) {
     {
         let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::<String>::new()));
         let events = seen.clone();
-        ui.global::<crate::slint_generatedAppWindow::Probe>()
+        ui.global::<crate::Probe>()
             .on_focus(move |name| {
                 let line = format!("focus {}", name);
                 println!("{line}");
                 events.borrow_mut().push(line);
             });
-        ui.global::<crate::slint_generatedAppWindow::Probe>()
+        ui.global::<crate::Probe>()
             .on_key(move |text| {
                 let line = format!("key {:?}", text);
                 println!("{line}");
@@ -7442,10 +7442,10 @@ fn keys_probe(ui: &AppWindow, dir: PathBuf) {
         std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
     {
         let events = focused.clone();
-        ui.global::<crate::slint_generatedAppWindow::Probe>()
+        ui.global::<crate::Probe>()
             .on_focus(move |name| events.borrow_mut().push(name.to_string()));
         let keys = focused.clone();
-        ui.global::<crate::slint_generatedAppWindow::Probe>()
+        ui.global::<crate::Probe>()
             .on_key(move |text| keys.borrow_mut().push(format!("key:{text}")));
     }
     let step = std::cell::Cell::new(0usize);
@@ -7478,7 +7478,7 @@ fn keys_probe(ui: &AppWindow, dir: PathBuf) {
             match n {
                 0 => {
                     ui.global::<Logic>()
-                        .invoke_navigate(crate::slint_generatedAppWindow::View::Files);
+                        .invoke_navigate(crate::View::Files);
                 }
                 1 => {
                     state.set_sort_menu_open(true);
@@ -7657,7 +7657,7 @@ fn nav_probe(ui: &AppWindow, dir: PathBuf) {
                 // Which page the menu is opened on. Every page draws the button that opens
                 // it at a narrow width now, so the frame that matters is one per page: the
                 // page, its button, and the menu that button opens.
-                use crate::slint_generatedAppWindow::View;
+                use crate::View;
                 let page = std::env::var("KF_NAV_PAGE").unwrap_or_default();
                 let view = match page.as_str() {
                     "shares" => View::Shares,
@@ -7708,7 +7708,7 @@ fn zip_shot(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf, folder: String) {
             let n = step.get();
             if n == 0 {
                 ui.global::<Logic>()
-                    .invoke_navigate(crate::slint_generatedAppWindow::View::Files);
+                    .invoke_navigate(crate::View::Files);
             } else if n == 2 {
                 // The id is not known until the folder is listed, and that call is a
                 // round trip, so it happens off the UI thread.
@@ -7766,7 +7766,7 @@ fn preview_probe(ui: &AppWindow, dir: PathBuf) {
                 // The window may be on another page: the screenshot run cycles views, and
                 // a probe that fired during it photographed the sheet over Connect phone.
                 ui.global::<Logic>()
-                    .invoke_navigate(crate::slint_generatedAppWindow::View::Files);
+                    .invoke_navigate(crate::View::Files);
             } else if n == 1 {
                 // A picture first, so the picture case is photographed when there is one,
                 // and a text file when there is not: the text case used to be photographed
@@ -9538,12 +9538,12 @@ fn capture(
     // Said once, not once per screen.
     let floors_noted = std::cell::Cell::new(false);
     let views = [
-        crate::slint_generatedAppWindow::View::Files,
-        crate::slint_generatedAppWindow::View::Shares,
-        crate::slint_generatedAppWindow::View::Webhooks,
-        crate::slint_generatedAppWindow::View::Connect,
-        crate::slint_generatedAppWindow::View::Trash,
-        crate::slint_generatedAppWindow::View::Settings,
+        crate::View::Files,
+        crate::View::Shares,
+        crate::View::Webhooks,
+        crate::View::Connect,
+        crate::View::Trash,
+        crate::View::Settings,
     ];
     let weak = ui.as_weak();
     let ctx = ctx.clone();
@@ -9559,11 +9559,11 @@ fn capture(
             let n = index.get();
             // The sign-in screen is only on screen before the first view loads, so it
             // is captured at tick zero; every other screen is captured after it loads.
-            if n > 0 || ui.global::<State>().get_view() == crate::slint_generatedAppWindow::View::Login {
+            if n > 0 || ui.global::<State>().get_view() == crate::View::Login {
                 let state = ui.global::<State>();
                 let name = if state.get_sheet() != crate::SheetKind::None {
                     format!("sheet-{:?}", state.get_sheet()).to_lowercase()
-                } else if state.get_view() == crate::slint_generatedAppWindow::View::Files
+                } else if state.get_view() == crate::View::Files
                     && state.get_grid()
                 {
                     "files-grid".to_string()
@@ -9580,7 +9580,7 @@ fn capture(
                 // buttons of the page before it and read as overlapping itself.
                 rects.borrow_mut().clear();
                 flicks.borrow_mut().clear();
-                let probe = ui.global::<crate::slint_generatedAppWindow::Probe>();
+                let probe = ui.global::<crate::Probe>();
                 // Two bumps: the first makes the controls that are still alive from the
                 // page before this one publish, and those reports are thrown away; the
                 // second is the one this picture is measured from.
@@ -9630,7 +9630,7 @@ fn capture(
                         let measured_view = state.get_view();
                         let sheet_open = state.get_sheet() != crate::SheetKind::None;
                         if sheet_open {
-                            state.set_view(crate::slint_generatedAppWindow::View::Blank);
+                            state.set_view(crate::View::Blank);
                             state.set_view_tag("blank".into());
                             rects.borrow_mut().clear();
                             flicks.borrow_mut().clear();
@@ -9642,7 +9642,7 @@ fn capture(
                             let _ = ui.window().take_snapshot();
                         }
                         let now = ui
-                            .global::<crate::slint_generatedAppWindow::Probe>()
+                            .global::<crate::Probe>()
                             .get_tick();
                         // Only this view's reports: a page that is still laid out
                         // behind the one being photographed is not this screen.
@@ -9929,7 +9929,7 @@ fn capture(
                     load_view(&ui, &ctx);
                 }
                 n if n == views.len() => {
-                    state.set_view(crate::slint_generatedAppWindow::View::Files);
+                    state.set_view(crate::View::Files);
                     state.set_grid(true);
                     load_view(&ui, &ctx);
                 }
@@ -10530,13 +10530,13 @@ enum Loaded {
 
 fn fetch_view(
     api: &Api,
-    view: crate::slint_generatedAppWindow::View,
+    view: crate::View,
     path: &str,
     query: &str,
     sort: &str,
     dir: &str,
 ) -> Result<Loaded, crate::api::ApiError> {
-    use crate::slint_generatedAppWindow::View as V;
+    use crate::View as V;
     Ok(match view {
         V::Files => Loaded::Files(api.list(path, query, sort, dir)?, api.me()?),
         V::Shares => Loaded::Shares(api.shares()?, api.me()?),
@@ -10678,10 +10678,10 @@ fn listing_arrived(ui: &AppWindow, ctx: &Arc<Ctx>, listing: &Listing, me: &Me) {
 fn listing_failed(
     ui: &AppWindow,
     ctx: &Arc<Ctx>,
-    view: crate::slint_generatedAppWindow::View,
+    view: crate::View,
     err: &crate::api::ApiError,
 ) {
-    use crate::slint_generatedAppWindow::View;
+    use crate::View;
     let state = ui.global::<State>();
     state.set_list_loading(false);
     // A 401 while the sign-in screen is up is not a rejection of a session: there is no
@@ -10724,8 +10724,8 @@ fn listing_failed(
 }
 
 /// Empty the model the failing view draws, so nothing stale sits under the error.
-fn clear_list(state: &State, view: crate::slint_generatedAppWindow::View) {
-    use crate::slint_generatedAppWindow::View;
+fn clear_list(state: &State, view: crate::View) {
+    use crate::View;
     match view {
         View::Files => state.set_rows(ModelRc::new(VecModel::from(Vec::<crate::FileItem>::new()))),
         View::Shares => {
@@ -12360,7 +12360,7 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
         }
         Err(err) => {
             let on_trash =
-                ui.global::<State>().get_view() == crate::slint_generatedAppWindow::View::Trash;
+                ui.global::<State>().get_view() == crate::View::Trash;
             if on_trash && (action == "purge" || action == "empty-trash") {
                 ui.global::<State>()
                     .set_trash_notice(err.message.clone().into());

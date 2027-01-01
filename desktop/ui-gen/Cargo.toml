@@ -1,0 +1,12 @@
+[package]
+name = "kfiles-ui-gen"
+version = "0.1.130"
+edition = "2021"
+description = "The KFiles window as Rust: the module Slint generates from ui/app.slint, in a crate of its own"
+license = "MIT"
+
+[dependencies]
+slint = { version = "1.19", default-features = false, features = ["std", "backend-winit", "renderer-winit-femtovg", "compat-1-18"] }
+
+[build-dependencies]
+slint-build = "1.19"

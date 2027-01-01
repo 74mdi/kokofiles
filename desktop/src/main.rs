@@ -19,8 +19,7 @@ mod theme;
 #[cfg(probes)]
 use std::path::PathBuf;
 
-slint::include_modules!();
-pub use slint_generatedAppWindow::*;
+pub use kfiles_ui_gen::*;
 
 /// Windows starts a GUI-subsystem image with no console attached, so anything this process
 /// prints would go nowhere when it is run from a terminal. Attaching to the parent's console

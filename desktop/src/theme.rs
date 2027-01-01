@@ -9,7 +9,7 @@ use serde_json::Value;
 use slint::{Brush, Color, ComponentHandle, SharedString};
 
 use crate::api::Settings;
-use crate::slint_generatedAppWindow::{AppWindow, Theme};
+use crate::{AppWindow, Theme};
 
 fn color(section: &Value, key: &str, fallback: &str) -> Brush {
     let raw = section
