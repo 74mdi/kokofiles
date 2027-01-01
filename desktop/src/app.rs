@@ -2312,6 +2312,24 @@ fn refuse_probe(ui: &AppWindow, dir: PathBuf) {
                     ui.global::<Logic>().invoke_sheet_submit();
                 }
                 _ => {
+                    // The frame is the evidence of what was drawn; this line is the evidence
+                    // that the refusal happened at all. A probe that only photographs cannot
+                    // tell a refusal from a sheet that never opened.
+                    let state = ui.global::<State>();
+                    let title = state.get_sheet_title().to_string();
+                    let error = state
+                        .get_fields()
+                        .iter()
+                        .find(|f| f.key.as_str() == "name")
+                        .map(|f| f.error.to_string())
+                        .unwrap_or_default();
+                    let refused = !title.is_empty() && !error.is_empty();
+                    println!(
+                        "{} the new-folder sheet refused an empty name: sheet {:?} still open, the field says {:?}",
+                        if refused { "ok" } else { "FAIL" },
+                        title,
+                        error
+                    );
                     // Every control publishes once for this picture, whether or not it
                     // moved since the last one.
                     let probe = ui.global::<crate::Probe>();
@@ -5007,6 +5025,20 @@ fn empty_folder_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                     });
                 });
             } else if n >= 4 {
+                // What the page says it is showing, read from the state the page draws from,
+                // so the frame and the line cannot disagree without one of them being wrong.
+                let state = ui.global::<State>();
+                let path = state.get_path().to_string();
+                let rows = state.get_rows().row_count();
+                let error = state.get_load_error().to_string();
+                let empty = path != "/" && rows == 0 && error.is_empty();
+                println!(
+                    "{} the empty folder is drawn as empty: path {:?}, {} row(s), load error {:?}",
+                    if empty { "ok" } else { "FAIL" },
+                    path,
+                    rows,
+                    error
+                );
                 if let Ok(buffer) = ui.window().take_snapshot() {
                     if let Some(image) = image::RgbaImage::from_raw(
                         buffer.width(),
