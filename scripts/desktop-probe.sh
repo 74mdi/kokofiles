@@ -15,4 +15,20 @@ if ! "$bin" --probe-check 2>/dev/null | grep -qx 'probes on'; then
   echo "REFUSING: $bin has no probes. A probe run against it would assert nothing." >&2
   exit 1
 fi
-exec "$bin" "$@"
+# A probe that prints a FAIL line and exits 0 is worse than a probe that says nothing:
+# the run looks green. The verdict is the FAIL line, so the exit status follows it. The
+# probe's own output passes through unchanged, stdout to stdout and stderr to stderr.
+out=$(mktemp) || exit 1
+err=$(mktemp) || exit 1
+"$bin" "$@" >"$out" 2>"$err"
+rc=$?
+cat "$out"
+cat "$err" >&2
+failed=0
+if grep -q '^FAIL' "$out"; then
+  echo "REFUSING to call this a pass: the probe printed a FAIL line" >&2
+  failed=1
+fi
+rm -f "$out" "$err"
+[ "$failed" = 0 ] || exit 1
+exit $rc
