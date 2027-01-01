@@ -1883,9 +1883,6 @@ fn wire(ui: &AppWindow, ctx: &Arc<Ctx>) {
     {
         let ui = ui.clone_strong();
         logic.on_set_grid(move |grid| {
-            // Same arrival log as the row click: the toggle is the control that looked
-            // dead twice, and this says whether the press got here.
-            eprintln!("input: set-grid {grid}");
             ui.global::<State>().set_grid(grid);
             save_view_grid(grid);
         });
@@ -12458,10 +12455,6 @@ fn wire_more(ui: &AppWindow, ctx: &Arc<Ctx>) {
         let ui = ui.clone_strong();
         let ctx = ctx.clone();
         logic.on_open_row(move |index| {
-            // Arrival log, temporary. A click that produces no visible change leaves no
-            // trace anywhere, so "the first click after opening the app does nothing" can
-            // only be argued about. This says whether the click reached the client at all.
-            eprintln!("input: open-row {index}");
             let Some(row) = row_at(&ui, index) else {
                 return;
             };
