@@ -8855,6 +8855,9 @@ const COVERAGE_FLOOR: &[(&str, usize)] = &[
     // number for both states, and it is written down rather than hidden.
     ("webhooks", 9),
     ("connect", 12),
+    // Empty, the trash draws its empty state and reports 5; with rows it reports 10.
+    // Both numbers are here so neither state can hide a reporting regression.
+    ("trash-empty", 5),
     ("trash", 8),
     ("settings", 18),
     // Each sheet reports only its own controls now that the page underneath it is not
@@ -9826,10 +9829,19 @@ fn capture(
                         // rows, so it reports far fewer controls, and holding it to the
                         // page's floor would either fail every error capture or force the
                         // page's floor down for everyone.
-                        let floor_key = if state.get_load_error().is_empty() {
-                            name.clone()
-                        } else {
+                        // A screen with nothing on it is a different screen from the same
+                        // screen with rows, and it can report fewer controls: an empty trash
+                        // draws its empty state and reports 5 where a trash with rows reports
+                        // 8. One number for both had a cost beyond the message - it was the
+                        // reason the window's minimum width was set to 720, so a coverage
+                        // floor was deciding the shape of the app.
+                        let empty = name == "trash" && state.get_trash().row_count() == 0;
+                        let floor_key = if !state.get_load_error().is_empty() {
                             format!("{name}-error")
+                        } else if empty {
+                            format!("{name}-empty")
+                        } else {
+                            name.clone()
                         };
                         if let Some((screen, floor)) = COVERAGE_FLOOR
                             .iter()

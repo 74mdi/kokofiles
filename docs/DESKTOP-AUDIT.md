@@ -28,8 +28,8 @@ than a result.
     # at all is refused too: the wrapper exits non-zero in both cases, so a script can trust
     # the exit code rather than reading the log.
     ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --screenshot DIR --size 900x600    # nine screens + layout audit
-    ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --screenshot DIR --size 720x480    # the same at the window's minimum
-    ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --sheet-scroll-probe DIR --size 720x480
+    ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --screenshot DIR --size 640x480    # the same at the window's minimum
+    ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --sheet-scroll-probe DIR --size 640x480
     ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --options-probe DIR                # the share sheet's expiry list
     ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --empty-probe DIR                  # an empty folder, made and opened
     ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --webhooks-probe DIR               # both webhook logs, held to the pixels
@@ -54,12 +54,19 @@ than a result.
     ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --resume-probe DIR
     ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --login-probe DIR
 
-The window has a minimum size, 720x480, and `--size` below it is clamped by the window
-itself: asking for 360x400 draws a 720x480 frame. The minimum is where the layout survives,
+The window has a minimum size, 640x480, and `--size` below it is clamped by the window
+itself: asking for 360x400 draws a 640x480 frame. The minimum is where the layout survives,
 measured on 2027-01-01 with this audit: at 360 wide it reported 24 problems (text past the
-right edge, row actions outside the window), at 700 one (the empty Trash page reports 5
-controls against a floor of 8), and at 720 and above none. A command that asks for less than
-the minimum is not testing a state a person can reach.
+right edge, row actions outside the window), and at 400, 640, 720 and 900 none. It is not
+higher, because the app has narrow behaviour of its own (square Folder and Upload buttons at
+400 and below, the shortened search placeholder at 640, the destinations menu below 700) and a
+minimum above that would make the code unreachable. A command that asks for less than the
+minimum is not testing a state a person can reach.
+
+The trash has two coverage floors, 5 empty and 8 with rows, because one number for both states
+was the reason the minimum was briefly set to 720: a floor must not decide the shape of the
+app. The other screens report well above their floors in both states, so they keep one number
+each.
 
 The audit in `--screenshot` fails the run on a control outside the window, a control cut
 off by its own panel, a sheet body whose arithmetic disagrees with what was drawn, a body

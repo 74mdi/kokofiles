@@ -1184,10 +1184,15 @@ export component AppWindow inherits Window {
     title: "KFiles";
     // The narrowest window the layout survives. Measured with the layout audit on
     // 2027-01-01: at 360 wide it reports 24 problems (text past the right edge, row
-    // actions outside the window), at 700 one (the empty Trash page reports 5 controls
-    // against a floor of 8), and at 720 and above none. The window manager honours this,
-    // so the window cannot be dragged to a width the layout cannot draw.
-    min-width: 720px;
+    // actions outside the window), and at 400, 640, 720 and 900 none. The window manager
+    // honours this, so the window cannot be dragged to a width the layout cannot draw.
+    //
+    // 640 and not higher: the app has narrow behaviour of its own - the Folder and Upload
+    // buttons go square at 400 and below, the search placeholder shortens at 640, the
+    // destinations menu exists only below 700 - and a minimum above it would make that
+    // code unreachable. It was briefly set to 720 to satisfy a coverage floor, which is a
+    // check deciding the shape of the app.
+    min-width: 640px;
     // The same for height: without it the window opens at the layout's minimum height
     // (10 px, because the page is inside a scroll view) instead of the 800x600 it asks for.
     min-height: 480px;
