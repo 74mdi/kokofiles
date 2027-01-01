@@ -2478,15 +2478,19 @@ fn login_probe(ui: &AppWindow, dir: PathBuf) {
                         let _ = image.save(dir.join("login-scrolled.png"));
                     }
                 }
-                    let state = ui.global::<State>();
-                    let view = format!("{:?}", state.get_view());
-                    let error = state.get_error().to_string();
-                    println!(
-                        "{} the login page is the page on screen: view {:?}, form error {:?}",
-                        if view == "Login" && error.is_empty() { "ok" } else { "FAIL" },
-                        view,
-                        error
-                    );
+                let state = ui.global::<State>();
+                let view = format!("{:?}", state.get_view());
+                let error = state.get_error().to_string();
+                println!(
+                    "{} the login page is the page on screen: view {:?}, form error {:?}",
+                    if view == "Login" && error.is_empty() {
+                        "ok"
+                    } else {
+                        "FAIL"
+                    },
+                    view,
+                    error
+                );
                 stopper.stop();
                 slint::quit_event_loop().ok();
             }
