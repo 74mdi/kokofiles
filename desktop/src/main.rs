@@ -163,6 +163,16 @@ fn main() {
             return;
         }
         match arg.as_str() {
+            // A probe build says so, in one line, before it opens a window. A run that
+            // leans on a probe asks this first: a binary compiled without the probes
+            // answers "unknown argument" and exits non-zero, so the run fails loudly
+            // instead of reading a probe that was never compiled in as a probe that
+            // found nothing. The release build is expected to refuse it.
+            #[cfg(probes)]
+            "--probe-check" => {
+                println!("probes on");
+                return;
+            }
             "--server" => server = args.next().unwrap_or_default(),
             #[cfg(probes)]
             "--screenshot" => screenshot = args.next().map(PathBuf::from),
