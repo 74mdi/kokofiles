@@ -50,6 +50,13 @@ class Prefs(context: Context) {
         get() = sp.getString("density", "comfortable") ?: "comfortable"
         set(value) = sp.edit { putString("density", value) }
 
+    // The Files screen's view mode. It is stored here and not only in the screen's
+    // saved instance state because a force-stop takes that state with it, and the
+    // screen came back as the list after a kill that followed a grid (run 53083452292).
+    var filesGrid: Boolean
+        get() = sp.getBoolean("files_grid", false)
+        set(value) = sp.edit { putBoolean("files_grid", value) }
+
     // "auto" follows the system's animator duration scale, "reduce" turns the
     // app's own motion off. The site stores the same two values.
     var reducedMotion: String
