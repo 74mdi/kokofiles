@@ -1486,8 +1486,14 @@ remembered_view_proof() {
   scroll_to_top >/dev/null 2>&1 || true
   sleep 1
   if ! tap_desc "Switch to grid"; then
-    why=$(grep -o 'content-desc="[^"]*"' "$OUT/ui-desc.xml" 2>/dev/null | sed 's/content-desc="//; s/"$//' | head -8 | tr '\n' ' ')
-    sweep_miss "remembered view: no view toggle on Files; the screen offers: $why"
+    # Say what the screen was, not just that the control was missing: a fresh dump, both the words
+    # and the descriptions. "no view toggle" with nothing after it is the sentence that cost a run
+    # (53072598413).
+    adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+    adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-remembered.xml" || true
+    why="texts: $(grep -o 'text="[^"]*"' "$OUT/ui-remembered.xml" 2>/dev/null | sed 's/text="//; s/"$//' | head -8 | tr '\n' '|') descs: $(grep -o 'content-desc="[^"]*"' "$OUT/ui-remembered.xml" 2>/dev/null | sed 's/content-desc="//; s/"$//' | head -8 | tr '\n' '|')"
+    sweep_miss "remembered view: no view toggle on Files; the screen was $why"
     return
   fi
   sleep 2
