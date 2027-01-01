@@ -14,7 +14,14 @@ function sources(dir: string, out: string[] = []): string[] {
   return out;
 }
 
-/** Every event name the server emits, read from the source rather than from a list. */
+/**
+ * Every event name the server emits, read from the source rather than from a list.
+ *
+ * The coverage of this guard is only as good as the emit form being uniform: it matches
+ * `.emit("name")` written directly. An emit through a variable, or through a helper that
+ * wraps emit, would slip past while this stayed green. So a new call form is a change that
+ * has to extend this reader in the same commit, and this comment is here to say so.
+ */
 function emitted(): string[] {
   const names = new Set<string>();
   for (const file of sources(root)) {
