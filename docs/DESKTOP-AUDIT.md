@@ -82,6 +82,10 @@ rather than to `127.0.0.1`, because the server's SSRF guard refuses loopback tar
 is the server working; a fixture that cannot be reached is not a delivery, so the log
 would have stayed empty and a row count of zero would have matched a server saying zero.
 
+`scripts/pre-push.sh` is installed as `.git/hooks/pre-push` and refuses a push whose desktop
+tree is not formatted, because CI's format step was twice the first thing to see a missed
+`cargo fmt`. Seen both ways: clean tree passes, an unformatted one refuses.
+
 Two builds, and they are not the same build. The probes are compiled and run from an
 incremental debug build, because a full rebuild of this crate is the slowest step in the
 loop; the gate before a commit is the clean one, `cargo fmt --check`, `cargo clippy
