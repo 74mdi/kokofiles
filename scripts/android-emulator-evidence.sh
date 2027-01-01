@@ -1563,6 +1563,72 @@ remembered_view_proof() {
   if tap_desc "Switch to list"; then sleep 1; fi
 }
 
+# The upgrade path, measured rather than promised. He will install the next build over
+# alpha.31 without clearing anything, and that is the one moment when the app's stored data,
+# its preferences and a default all move at once. What this can prove here: an install over
+# the top keeps the app's data and its pairing, and a start with no view-mode key - exactly
+# what alpha.31 leaves behind, because its toggle never wrote one - comes up on the list with
+# every file still there and no crash.
+#
+# What it does not prove, said plainly: release-over-release. The release variant is signed
+# with the project's key, and that key is not in this workflow on purpose - this workflow can
+# be dispatched from any branch, and a signing key handed to every branch is a signing key
+# handed to anyone who can open one. An install over the top checks package and signature
+# first, so only a release build can test that half of the path.
+upgrade_probe() {
+  local apk=android/app/build/outputs/apk/debug/app-debug.apk prefs=shared_prefs/kfiles.xml
+  list_at_root >/dev/null 2>&1 || true
+  if [ ! -f "$apk" ]; then
+    sweep_miss "upgrade: no debug APK at $apk to install over the running one"
+    return
+  fi
+  if ! adb install -r "$apk" > "$OUT/upgrade-install.txt" 2>&1; then
+    sweep_miss "upgrade: the install over the top failed: $(tail -3 "$OUT/upgrade-install.txt" | tr '\n' ' ')"
+    return
+  fi
+  adb shell am start -W -n "$PKG/com.kokofiles.app.MainActivity" >/dev/null 2>&1 || true
+  sleep 5
+  clear_anr >/dev/null 2>&1 || true
+  capture "upgrade-installed-over" "Name"
+  if [ -f "$OUT/ui-upgrade-installed-over.xml" ]; then
+    # The data is the server's, but the pairing is the app's: a reinstall that dropped the
+    # token would land on Connect instead of the list, and the files would be gone from the
+    # screen even though the server still has them.
+    grep -qF 'budget-2026.csv' "$OUT/ui-upgrade-installed-over.xml" \
+      || sweep_miss "upgrade: after installing over the app the files are not on the list"
+    grep -qF 'Connect server' "$OUT/ui-upgrade-installed-over.xml" \
+      && sweep_miss "upgrade: after installing over the app it asks to be paired again"
+  fi
+  # What alpha.31 leaves behind: no view-mode key at all, because its toggle only ever held
+  # the value in the activity. Removing it is the first start after that upgrade.
+  adb shell am force-stop "$PKG" >/dev/null 2>&1 || true
+  sleep 2
+  adb shell run-as "$PKG" sed -i '/name="files_grid"/d' "$prefs" >/dev/null 2>&1 || true
+  if adb shell run-as "$PKG" cat "$prefs" 2>/dev/null | grep -q 'name="files_grid"'; then
+    sweep_miss "upgrade: could not take the view-mode key out of the app's prefs, so a first start after the upgrade was not measured"
+    return
+  fi
+  adb logcat -b crash -c >/dev/null 2>&1 || true
+  adb shell am start -W -n "$PKG/com.kokofiles.app.MainActivity" >/dev/null 2>&1 || true
+  sleep 5
+  clear_anr >/dev/null 2>&1 || true
+  capture "upgrade-first-start" "Name"
+  if [ -f "$OUT/ui-upgrade-first-start.xml" ]; then
+    grep -qF 'budget-2026.csv' "$OUT/ui-upgrade-first-start.xml" \
+      || sweep_miss "upgrade: the first start with no stored view mode did not show the files"
+    grep -qF 'content-desc="Switch to grid"' "$OUT/ui-upgrade-first-start.xml" \
+      || sweep_miss "upgrade: the first start with no stored view mode was not the list"
+  fi
+  adb logcat -b crash -d > "$OUT/crash-upgrade.txt" 2>/dev/null || true
+  if grep -q 'com.kokofiles.app.debug' "$OUT/crash-upgrade.txt" 2>/dev/null; then
+    echo "upgrade: the crash buffer has an entry for the app after the upgrade:"
+    tail -6 "$OUT/crash-upgrade.txt" | sed 's/^/    /'
+    sweep_miss "upgrade: the app crashed on the first start after the upgrade"
+  else
+    echo "UPGRADE PROBE: install over the top kept the data and the pairing, and the first start with no view-mode key came up on the list with no crash"
+  fi
+}
+
 # The selection bar is a state no other capture reaches, and it is where the one label
 # that changed lives: "Move to trash" now sits next to "Move to". A longer label in a
 # crowded bar is exactly what a large font scale breaks, so it is shot at 1.0 and 2.0.
@@ -2447,6 +2513,7 @@ if tap_desc "Switch to grid"; then
   tap_desc "Switch to list" || echo "could not switch back to the list"
   sleep 1
   remembered_view_proof
+  upgrade_probe
 else
   sweep_miss "no view toggle on Files, the grid at 360 dp was not captured"
 fi
@@ -2965,7 +3032,7 @@ fi
 # said "could not select a row" in a sentence and the gate only counted what had run. This
 # list does not depend on any step remembering to be honest, and it is every frame both known
 # good runs wrote (52253008022 and 52329588824) plus the four this batch added.
-EXPECTED_FRAMES="files-360 files-360-grid files-image-rows trove-files-image-rows file-details file-text-preview files-grid folder-trail trove-file-details trove-file-text-preview 0-files-empty 0-paired 1-files back-from-backups back-from-settings back-from-trash back-from-webhooks files-dark files-light-restored files-rail files-rail-200 settings-rail webhooks-dark webhooks-rail backups connect file-image-preview files font200-backups font200-connect font200-empty-folder font200-file-details font200-file-preview font200-files font200-new-folder font200-selection font200-settings-storage font200-settings font200-share font200-shares font200-sort font200-trash font200-webhooks pair-wrong-code perf-1000-files perf-1000-midscroll perf-cap-notice resume-before-drop resume-dropped resume-finished settings-storage settings-device settings shared-file-files shares trash trove-0-files-empty trove-backups trove-connect trove-file-image-preview trove-files trove-font200-backups trove-font200-connect trove-font200-files trove-font200-settings trove-font200-shares trove-font200-trash trove-font200-webhooks trove-settings-storage trove-settings-device trove-settings trove-shares trove-trash trove-webhooks webhooks file-big-preview file-empty-preview selection selection-scrolled file-notpdf-preview file-pdf-long file-pdf-opening file-pdf-page-2 file-pdf-preview file-truncated-preview files-view-remembered"
+EXPECTED_FRAMES="files-360 files-360-grid files-image-rows trove-files-image-rows file-details file-text-preview files-grid folder-trail trove-file-details trove-file-text-preview 0-files-empty 0-paired 1-files back-from-backups back-from-settings back-from-trash back-from-webhooks files-dark files-light-restored files-rail files-rail-200 settings-rail upgrade-installed-over upgrade-first-start webhooks-dark webhooks-rail backups connect file-image-preview files font200-backups font200-connect font200-empty-folder font200-file-details font200-file-preview font200-files font200-new-folder font200-selection font200-settings-storage font200-settings font200-share font200-shares font200-sort font200-trash font200-webhooks pair-wrong-code perf-1000-files perf-1000-midscroll perf-cap-notice resume-before-drop resume-dropped resume-finished settings-storage settings-device settings shared-file-files shares trash trove-0-files-empty trove-backups trove-connect trove-file-image-preview trove-files trove-font200-backups trove-font200-connect trove-font200-files trove-font200-settings trove-font200-shares trove-font200-trash trove-font200-webhooks trove-settings-storage trove-settings-device trove-settings trove-shares trove-trash trove-webhooks webhooks file-big-preview file-empty-preview selection selection-scrolled file-notpdf-preview file-pdf-long file-pdf-opening file-pdf-page-2 file-pdf-preview file-truncated-preview files-view-remembered"
 MISSING_FRAMES=""
 for expected in $EXPECTED_FRAMES; do
   [ -s "$OUT/$expected.png" ] || MISSING_FRAMES="$MISSING_FRAMES $expected"

@@ -1012,7 +1012,14 @@ fun FilesScreen(
                                     Box(Modifier.weight(1f)) {
                                         when (val cell = cells[index]) {
                                             is FolderDto -> KfGridCard(
-                                                name = cell.name, sub = context.getString(R.string.files_folder_type),
+                                                // The slot a file card gives its size. The web client puts when the
+                                                // folder last changed here, and the glyph already says folder: the
+                                                // word was a slot filled with the icon's own meaning. A folder with
+                                                // no timestamp at all says nothing rather than "changed".
+                                                name = cell.name,
+                                                sub = if (cell.updatedAt > 0) {
+                                                    context.getString(R.string.files_changed_ago, relativeTimeCompact(cell.updatedAt))
+                                                } else "",
                                                 iconRes = R.drawable.kf_folder, thumbUrl = null, token = prefs.token,
                                             ) { path = cell.path }
                                             is FileDto -> KfGridCard(

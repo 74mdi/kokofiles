@@ -373,7 +373,10 @@
     <string name="files_upload_or_webhook">Upload files or create a webhook for your bots.</string>
     <string name="files_select_named">Select %1$s</string>
     <string name="files_more_about">More about %1$s</string>
-    <string name="files_folder_type">folder</string>
+    <!-- The second line of a folder card in the grid, in the slot a file card gives its size.
+         The glyph already says folder, and the web client puts when it last changed there
+         rather than a word that repeats the icon. -->
+    <string name="files_changed_ago">changed %1$s</string>
     <string name="files_tap_to_upload">Tap to upload to </string>
     <!-- At the root the path is "/", and "Tap to upload to /" is not a sentence. -->
     <string name="files_tap_to_upload_root">Tap to upload here</string>
