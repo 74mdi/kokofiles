@@ -3144,7 +3144,15 @@ fn revoke_probe(ui: &AppWindow, dir: PathBuf) {
                 1..=3 => {
                     if state.get_shares().row_count() > 0 {
                         if revoked(&ui) {
-                            eprintln!("revoke probe: the first share is already revoked");
+                            // A prerequisite, named. This probe revokes a share, so it needs a
+                            // live one; the documented fixture has three, all revoked, and the
+                            // bare line it used to print read as a failure of the app.
+                            // stderr, not stdout: the process exits on the next line, and a
+                            // buffered line is lost when stdout is a pipe. That is how the
+                            // first version of this said nothing at all.
+                            eprintln!(
+                                "FAIL the revoke probe needs a live share: the first row on the Shares page is already revoked, and this account has none live. Make one on the Shares page first; the server has no way to remove a share row, so a share this probe made would stay behind as another revoked row."
+                            );
                             std::process::exit(1);
                         }
                         ui.global::<Logic>().invoke_revoke_share(0);

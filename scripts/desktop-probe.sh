@@ -20,8 +20,13 @@ fi
 # probe's own output passes through unchanged, stdout to stdout and stderr to stderr.
 out=$(mktemp) || exit 1
 err=$(mktemp) || exit 1
+# errexit off for this one line: a probe that exits non-zero is the case the output matters
+# most for, and with `set -e` the script stopped before printing it. Every FAIL line and every
+# refusal was swallowed, and the run looked like a probe that said nothing.
+set +e
 "$bin" "$@" >"$out" 2>"$err"
 rc=$?
+set -e
 cat "$out"
 cat "$err" >&2
 failed=0
