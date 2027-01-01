@@ -802,3 +802,12 @@ body {
     flex-wrap: wrap;
   }
 }
+
+/* One way to clear the search. The browser puts its own cancel button inside a
+   type="search" field, so the web had an x in the box and a Clear search button
+   beside the sentence at the same moment. The desktop draws only the button. */
+input[type="search"]::-webkit-search-cancel-button,
+input[type="search"]::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+}
