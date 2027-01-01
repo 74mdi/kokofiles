@@ -181,7 +181,11 @@ jobs:
         run: |
           set -euo pipefail
           tag="${{ github.event.inputs.tag || github.ref_name }}"
-          prev=$(gh release list --limit 10 --json tagName --jq "[.[].tagName] | map(select(. != \"$tag\")) | .[0] // empty")
+          # The newest release is not necessarily an Android one - this repository publishes
+          # desktop releases too - so the previous build is the newest release that actually
+          # carries an APK. A desktop release picked here would stop a release for a reason
+          # that has nothing to do with the app.
+          prev=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" --jq "[.[] | select(.tag_name != \"$tag\") | select(any(.assets[]?; .name | endswith(\".apk\")))] | .[0].tag_name // empty")
           if [ -z "$prev" ]; then
             echo "this is the first release: there is no previous build to install over, so the upgrade check is skipped" | tee -a "$GITHUB_STEP_SUMMARY"
             echo "UPGRADE_CHECK=skip" >> "$GITHUB_ENV"
