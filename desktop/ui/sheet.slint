@@ -172,12 +172,34 @@ export component SheetOverlay inherits Rectangle {
     // Escape closes what it opened. The scope takes focus when a sheet appears, or
     // the key would go to whatever was focused behind the scrim and do nothing.
     in property <bool> open: State.sheet != SheetKind.none;
-    changed open => {
-        if (self.open) {
+    // `changed open` never fires here: the overlay is created when a sheet opens, so the
+    // property is already true when it is first evaluated. Measured with the keyboard probe,
+    // no focus line ever came from this scope and Escape went to the page behind the sheet.
+    // `init` runs once the element exists, and one turn of the timer later it can take focus.
+    init => {
+        want-focus = true;
+    }
+    property <bool> want-focus: false;
+    focus-timer := Timer {
+        interval: 30ms;
+        running: want-focus;
+        triggered => {
             sheet-focus.focus();
+            want-focus = false;
         }
     }
     sheet-focus := FocusScope {
+        // Full size, because a scope with no geometry is not laid out and never takes the
+        // key: measured with the keyboard probe, no focus line ever came from this scope and
+        // Escape went to the page behind the sheet.
+        width: 100%;
+        height: 100%;
+        // Says whether this scope ever holds the key. Escape closes the sort menu and does
+        // not close a sheet, and the difference is focus; the host cannot read it, so the
+        // scope reports it the way every other control does.
+        changed has-focus => {
+            Probe.focus("sheet-scope " + (self.has-focus ? "took" : "lost") + " focus");
+        }
         key-pressed(event) => {
             if (event.text == "\u{001b}") {
                 Logic.sheet-close();

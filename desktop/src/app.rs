@@ -8785,6 +8785,12 @@ fn tab_probe(ui: &AppWindow, dir: PathBuf) {
     let index = std::cell::Cell::new(0usize);
     // The frame before this one, so the verdict can say the focus moved rather than that
     // the probe sent 23 Tab keys. A Tab that reaches nothing draws the frame before it.
+    // Focus is not readable from the host, so every control says when it takes or loses it.
+    // Printed rather than collected: the question this probe has to answer is whether the
+    // sheet's own scope ever holds the key.
+    ui.global::<crate::Probe>().on_focus(move |name| {
+        println!("focus {}", name);
+    });
     let previous: std::rc::Rc<std::cell::RefCell<Vec<u8>>> =
         std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
     let repeats = std::rc::Rc::new(std::cell::Cell::new(0usize));
@@ -8820,8 +8826,11 @@ fn tab_probe(ui: &AppWindow, dir: PathBuf) {
                 // state change with no repaint draws the same frame twice, and the frame alone
                 // cannot tell that from an Escape that did nothing.
                 let same = repeats.get();
+                // The sheet's own kind, not its title: closing a sheet leaves the last
+                // title behind, so a title test would report a closed sheet as open.
+                let kind = ui.global::<State>().get_sheet();
+                let shut = kind == crate::SheetKind::None;
                 let title = ui.global::<State>().get_sheet_title().to_string();
-                let shut = title.is_empty();
                 println!(
                     "{} the focus walked {} stops and Escape shut the sheet: sheet {:?}, {} of {} stops drew a new frame",
                     if shut { "ok" } else { "FAIL" },
