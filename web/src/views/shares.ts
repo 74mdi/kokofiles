@@ -37,17 +37,25 @@ export async function sharesView(outlet: HTMLElement): Promise<void> {
         // The badge sits outside the truncating name, or the ellipsis eats it: a link
         // with a password is a different thing from one without.
         h("div", { class: "flex items-center gap-2 min-w-0" },
-          h("p", { class: "truncate text-[13px]" }, share.name),
+          h("p", {
+            class: "truncate text-[13px]",
+            // A dead link reads as dead where the name is, and the EXPIRES column keeps
+            // saying when the link would have died. The column used to answer "revoked",
+            // which is a state in a column headed by a date, so someone scanning for when
+            // their links end got a word instead of a time.
+            style: share.revoked ? "color: var(--kf-muted);text-decoration:line-through" : undefined,
+          }, share.name),
+          share.revoked ? h("span", { class: "kf-badge shrink-0" }, "revoked") : null,
           share.password ? h("span", { class: "kf-badge shrink-0" }, "password") : null),
         h("p", { class: "kf-mono text-[11px] truncate", style: "color: var(--kf-muted)" }, url),
         // The two columns below are hidden under md, so on a phone these facts ride on
         // one mono line instead of disappearing.
         h("p", { class: "kf-mono text-[11px] truncate md:hidden", style: "color: var(--kf-muted)" },
-          `${share.revoked ? "revoked" : share.expires_at ? timeUntil(share.expires_at) : "no expiry"} · ${share.downloads} download${share.downloads === 1 ? "" : "s"}`),
+          `${share.expires_at ? timeUntil(share.expires_at) : "no expiry"} · ${share.downloads} download${share.downloads === 1 ? "" : "s"}`),
       ),
       h("div", { class: "kf-mono text-[12px] w-40 hidden md:block", style: "color: var(--kf-muted)" },
         // timeUntil looks forward; relativeTime answers the past.
-        share.revoked ? "revoked" : share.expires_at ? timeUntil(share.expires_at) : "no expiry"),
+        share.expires_at ? timeUntil(share.expires_at) : "no expiry"),
       h("div", { class: "kf-mono text-[12px] w-24 text-right hidden md:block" }, String(share.downloads)),
       // A revoked link has no action left worth offering. Copy link put a URL on the
       // clipboard that now 404s, Open link opened that 404, and Revoke asked to revoke
