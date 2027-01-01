@@ -2810,26 +2810,32 @@ fn sheet_scroll_probe(ui: &AppWindow, dir: PathBuf, rects: Rects) {
                         .invoke_navigate(crate::View::Files);
                 }
                 1 => {
-                    let fields = vec![
-                        form_field("folder", "FOLDER", "Team", "", "text", &[]),
-                        form_field(
-                            "password",
-                            "PASSWORD",
+                    // Twelve fields, not four. The four the probe first opened fitted inside the
+                    // 274 px body at 640x480, so there was nothing to scroll and the probe read
+                    // "the content did not move up" about a sheet with no overflow: a red that
+                    // named the instrument's own premise. A sheet has to be taller than its body
+                    // before a scroll check means anything. The select stays last, because it is
+                    // the row the probe measures as the end of the content.
+                    let mut fields = Vec::new();
+                    for i in 0..11 {
+                        fields.push(form_field(
+                            &format!("field{}", i + 1),
+                            &format!("FIELD {}", i + 1),
                             "",
-                            "Optional password",
-                            "password",
+                            "Optional",
+                            "text",
                             &[],
-                        ),
-                        form_field("note", "NOTE", "", "Optional note", "text", &[]),
-                        form_field(
-                            "expires",
-                            "EXPIRES",
-                            "No expiry",
-                            "",
-                            "options",
-                            &["No expiry", "1 hour", "1 day", "7 days", "30 days"],
-                        ),
-                    ];
+                        ));
+                    }
+                    fields.push(form_field("note", "NOTE", "", "Optional note", "text", &[]));
+                    fields.push(form_field(
+                        "expires",
+                        "EXPIRES",
+                        "No expiry",
+                        "",
+                        "options",
+                        &["No expiry", "1 hour", "1 day", "7 days", "30 days"],
+                    ));
                     open_form(
                         &ui,
                         crate::SheetKind::Share,
