@@ -917,6 +917,11 @@ scroll_to_top() {
 
 # The toolbar's view toggle is an icon button: it has a content description, not a
 # text, so tap_label never sees it.
+#
+# This taps. Never call it to ask whether a control is there: run 53089833422 used it as
+# the condition for "the app is already a grid", the tap turned the grid into the list,
+# and the step then reported "the list never became a grid" about its own press. If the
+# question is what is on screen, use has_desc below.
 tap_desc() {
   TAPN=$(( ${TAPN:-0} + 1 ))
   local why
