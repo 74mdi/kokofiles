@@ -481,18 +481,23 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
   // yet: coming back to the tab re-reads the folder once, so the list is never older than
   // the person looking at it. Not a timer: a page that re-reads itself on a clock is a
   // battery and a log problem that looks like progress.
+  //
+  // Only the tab coming back counts, not the window gaining focus. A window focus listener
+  // here re-entered the whole view on the first click into the page, because a click gives
+  // the window focus: the search field was focused by that press and then replaced a
+  // moment later by the re-read, so a person who landed and started typing lost the field
+  // and the characters with it. The same re-read replaced the sort box, the view toggle
+  // and any ticked row. A tab that was never hidden has nothing to re-read.
   const rereadIfVisible = () => {
     if (document.visibilityState === "visible" && document.body.contains(outlet)) void refresh().catch(() => {});
   };
   document.addEventListener("visibilitychange", rereadIfVisible);
-  window.addEventListener("focus", rereadIfVisible);
   // the next render into this outlet drops these listeners before adding its own
   reusable.kfCleanup = () => {
     outlet.removeEventListener("dragover", onDragOver);
     outlet.removeEventListener("dragleave", onDragLeave);
     outlet.removeEventListener("drop", onDrop);
     document.removeEventListener("visibilitychange", rereadIfVisible);
-    window.removeEventListener("focus", rereadIfVisible);
   };
 
   outlet.append(header, toolbar, transfers, selectionBar, content, drop);
