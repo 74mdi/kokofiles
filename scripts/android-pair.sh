@@ -7,7 +7,9 @@
 # only reports success once the app shows its Files heading.
 set -euo pipefail
 
-PKG=com.kokofiles.app.debug
+# The evidence harness pairs the debug build; a release-over-release upgrade check pairs
+# the release variant, which is the same app under a different package id.
+PKG=${PAIR_PKG:-com.kokofiles.app.debug}
 BASE=http://127.0.0.1:8787
 OUT="${RUNNER_TEMP:-/tmp}/shots"
 UI="$OUT/ui.xml"
