@@ -24,7 +24,7 @@ export async function webhooksView(outlet: HTMLElement): Promise<void> {
       section("Outbound endpoints", "Signed with Standard Webhooks: webhook-id, webhook-timestamp, webhook-signature.",
         h("button", { class: "kf-btn", onClick: () => openNewEndpoint() }, icon("plus", 14), "New endpoint"),
         endpoints.length === 0
-          ? emptyState("No endpoints", "Point one at your bot and it will get file.uploaded, file.deleted, share.created and backup.completed.", h("button", { class: "kf-btn", onClick: () => openNewEndpoint() }, "Add an endpoint"))
+          ? emptyState("No endpoints", "Point one at your bot and it will get file.uploaded, file.downloaded, file.deleted, share.created and backup.completed.", h("button", { class: "kf-btn", onClick: () => openNewEndpoint() }, "Add an endpoint"))
           : h("div", { class: "kf-card overflow-hidden" }, ...endpoints.map(endpointRow)),
       ),
     );
@@ -257,7 +257,7 @@ export async function webhooksView(outlet: HTMLElement): Promise<void> {
         h("label", { class: "block" }, h("span", { class: "kf-label kf-field-label block mb-1" }, "Name"), name),
         h("label", { class: "block" }, h("span", { class: "kf-label kf-field-label block mb-1" }, "URL"), url),
         h("label", { class: "block" }, h("span", { class: "kf-label kf-field-label block mb-1" }, "Events (* or comma separated)"), events),
-        h("p", { class: "text-[11px]", style: "color: var(--kf-muted)" }, "file.uploaded, file.downloaded, file.deleted, share.created, upload.failed, backup.completed"),
+        h("p", { class: "text-[11px]", style: "color: var(--kf-muted)" }, "file.uploaded, file.downloaded, file.deleted, share.created, backup.completed"),
       ),
       actions: [
         { label: "Cancel", onClick: () => close() },

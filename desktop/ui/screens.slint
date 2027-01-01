@@ -612,7 +612,7 @@ export component WebhooksPage inherits Rectangle {
             if (State.list-loading && State.load-error == "") : ListSkeleton { rows: 2; }
             if (State.endpoints.length == 0 && State.load-error == "" && !State.list-loading) : EmptyState {
                 title: "No endpoints";
-                detail: "Point one at your bot and it will get file.uploaded, file.deleted, share.created and backup.completed.";
+                detail: "Point one at your bot and it will get file.uploaded, file.downloaded, file.deleted, share.created and backup.completed.";
                 action: "Add an endpoint";
                 has-action: true;
                 acted => { Logic.new-endpoint(); }

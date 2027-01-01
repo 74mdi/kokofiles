@@ -13210,9 +13210,11 @@ fn wire_actions(ui: &AppWindow, ctx: &Arc<Ctx>) {
                 &ui,
                 crate::SheetKind::EndpointNew,
                 "New outbound endpoint",
-                // The six events the server knows, named here because there is nowhere else
+                // The five events the server emits, named here because there is nowhere else
                 // in the desktop that says which ones exist: the field below takes them.
-                "Signed events are POSTed to this URL. Events: file.uploaded, file.downloaded, file.deleted, share.created, upload.failed, backup.completed.",
+                // upload.failed was named here and in the web until it turned out nothing
+                // emits it; a choice that can never fire is worse than a shorter list.
+                "Signed events are POSTed to this URL. Events: file.uploaded, file.downloaded, file.deleted, share.created, backup.completed.",
                 "Create",
                 false,
                 vec![
