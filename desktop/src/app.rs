@@ -8771,6 +8771,11 @@ fn tab_probe(ui: &AppWindow, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
     let index = std::cell::Cell::new(0usize);
+    // The frame before this one, so the verdict can say the focus moved rather than that
+    // the probe sent 23 Tab keys. A Tab that reaches nothing draws the frame before it.
+    let previous: std::rc::Rc<std::cell::RefCell<Vec<u8>>> =
+        std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let repeats = std::rc::Rc::new(std::cell::Cell::new(0usize));
     // Tab stops, then a sheet opened by the app itself, then Escape on it.
     const STOPS: usize = 23;
     // Rc so the closure can stop the timer it runs on; a plain move would take the
@@ -8784,16 +8789,35 @@ fn tab_probe(ui: &AppWindow, dir: PathBuf) {
             let Some(ui) = weak.upgrade() else { return };
             let n = index.get();
             if let Ok(buffer) = ui.window().take_snapshot() {
-                if let Some(image) = image::RgbaImage::from_raw(
-                    buffer.width(),
-                    buffer.height(),
-                    buffer.as_bytes().to_vec(),
-                ) {
+                let bytes = buffer.as_bytes().to_vec();
+                if !previous.borrow().is_empty() && *previous.borrow() == bytes {
+                    repeats.set(repeats.get() + 1);
+                }
+                *previous.borrow_mut() = bytes.clone();
+                if let Some(image) =
+                    image::RgbaImage::from_raw(buffer.width(), buffer.height(), bytes)
+                {
                     let _ = image.save(dir.join(format!("{:02}-{}.png", n, stop_name(n))));
                 }
             }
             index.set(n + 1);
             if n + 1 >= STOPS {
+                // The last Tab stop opens a sheet and the step after it sends Escape, so the
+                // question at the end is whether the sheet is shut, read from the state the
+                // sheet is drawn from. The frames are reported beside it because on this rig a
+                // state change with no repaint draws the same frame twice, and the frame alone
+                // cannot tell that from an Escape that did nothing.
+                let same = repeats.get();
+                let title = ui.global::<State>().get_sheet_title().to_string();
+                let shut = title.is_empty();
+                println!(
+                    "{} the focus walked {} stops and Escape shut the sheet: sheet {:?}, {} of {} stops drew a new frame",
+                    if shut { "ok" } else { "FAIL" },
+                    STOPS,
+                    title,
+                    STOPS - same,
+                    STOPS
+                );
                 stopper.stop();
                 slint::quit_event_loop().ok();
                 return;
