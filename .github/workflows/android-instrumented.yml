@@ -82,6 +82,32 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      # The upgrade path is measured against a real previous build, not a fresh install: the
+      # last released tag's APK is built here from its own tree, so the emulator can install
+      # it, pair it, and then take this build over the top with nothing cleared in between.
+      # A tag that no longer builds is a finding about that tag, and it stops the run rather
+      # than quietly measuring nothing.
+      - name: Build the previous release's APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          prev=$(gh release list --limit 1 --json tagName --jq '.[0].tagName' 2>/dev/null || true)
+          if [ -z "$prev" ]; then
+            prev=$(git tag --list 'v*' --sort=-v:refname | head -1)
+          fi
+          if [ -z "$prev" ]; then
+            echo "no released tag to build the previous APK from, so the upgrade path cannot be measured" >&2
+            exit 1
+          fi
+          echo "previous release: $prev"
+          git fetch --depth 1 origin "refs/tags/$prev:refs/tags/$prev"
+          git worktree add --detach "$RUNNER_TEMP/previous" "$prev"
+          ( cd "$RUNNER_TEMP/previous/android" && gradle assembleDebug --no-daemon )
+          cp "$RUNNER_TEMP/previous/android/app/build/outputs/apk/debug/app-debug.apk" "$RUNNER_TEMP/previous.apk"
+          ls -l "$RUNNER_TEMP/previous.apk"
+          echo "PREVIOUS_APK=$RUNNER_TEMP/previous.apk" >> "$GITHUB_ENV"
+
       - name: Run on the emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
