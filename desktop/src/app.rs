@@ -7801,13 +7801,19 @@ fn keys_probe(ui: &AppWindow, dir: PathBuf) {
     );
 }
 
-/// Opens the destinations menu and photographs it. Behind --nav-probe; the menu only
-/// exists below 700, so the caller runs this at a narrow size.
+/// Opens the destinations menu, photographs it, and measures where it drew. Behind
+/// --nav-probe. The menu only exists below 700, so the caller runs this at a narrow size.
+///
+/// The verdict is a rectangle, not a frame. Comparing whole frames, or the largest card in
+/// one, reported a change at 800x600 where the menu does not exist at all, which is a pass
+/// that proves nothing. Two frames taken either side of the press, differenced pixel by
+/// pixel, give the box the menu actually drew in, and that box is what the verdict prints.
 #[cfg(probes)]
 fn nav_probe(ui: &AppWindow, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
     let step = std::cell::Cell::new(0usize);
+    let closed: Arc<Mutex<Option<image::RgbaImage>>> = Arc::new(Mutex::new(None));
     let timer = std::rc::Rc::new(slint::Timer::default());
     let stopper = timer.clone();
     timer.start(
@@ -7816,6 +7822,16 @@ fn nav_probe(ui: &AppWindow, dir: PathBuf) {
         move || {
             let Some(ui) = weak.upgrade() else { return };
             let n = step.get();
+            let grab = |ui: &AppWindow, name: &str| -> Option<image::RgbaImage> {
+                let buffer = ui.window().take_snapshot().ok()?;
+                let image = image::RgbaImage::from_raw(
+                    buffer.width(),
+                    buffer.height(),
+                    buffer.as_bytes().to_vec(),
+                )?;
+                let _ = image.save(dir.join(name));
+                Some(image)
+            };
             if n == 0 {
                 // Which page the menu is opened on. Every page draws the button that opens
                 // it at a narrow width now, so the frame that matters is one per page: the
@@ -7832,17 +7848,70 @@ fn nav_probe(ui: &AppWindow, dir: PathBuf) {
                 };
                 ui.global::<Logic>().invoke_navigate(view);
             } else if n == 1 {
-                ui.global::<State>().set_nav_menu_open(true);
-            } else if n >= 3 {
-                if let Ok(buffer) = ui.window().take_snapshot() {
-                    if let Some(image) = image::RgbaImage::from_raw(
-                        buffer.width(),
-                        buffer.height(),
-                        buffer.as_bytes().to_vec(),
-                    ) {
-                        let _ = image.save(dir.join("nav-menu.png"));
-                    }
+                *closed.lock().expect("state") = grab(&ui, "nav-page.png");
+            } else if n == 2 {
+                // KF_NAV_SKIP_PRESS leaves the menu shut, so the check can be seen to fail:
+                // two identical frames are exactly what a menu that never drew would give.
+                if std::env::var("KF_NAV_SKIP_PRESS").is_err() {
+                    ui.global::<State>().set_nav_menu_open(true);
                 }
+            } else if n >= 3 {
+                let open = ui.global::<State>().get_nav_menu_open();
+                let after = grab(&ui, "nav-menu.png");
+                let before = closed.lock().expect("state").take();
+                let verdict = match (before, after) {
+                    (Some(before), Some(after))
+                        if before.dimensions() == after.dimensions() => {
+                        let (w, h) = before.dimensions();
+                        let (mut x0, mut y0, mut x1, mut y1, mut changed) =
+                            (w as i64, h as i64, -1i64, -1i64, 0u64);
+                        for y in 0..h {
+                            for x in 0..w {
+                                if before.get_pixel(x, y) != after.get_pixel(x, y) {
+                                    changed += 1;
+                                    x0 = x0.min(x as i64);
+                                    y0 = y0.min(y as i64);
+                                    x1 = x1.max(x as i64);
+                                    y1 = y1.max(y as i64);
+                                }
+                            }
+                        }
+                        if changed == 0 {
+                            format!(
+                                "FAIL the menu is open ({}) and the frame is identical: nothing was drawn between the press and the capture",
+                                open
+                            )
+                        } else {
+                            let box_w = x1 - x0 + 1;
+                            let box_h = y1 - y0 + 1;
+                            let big_enough = box_w >= 100 && box_h >= 60;
+                            format!(
+                                "{} the menu is open ({}) and it changed {} pixel(s) inside a {}x{} box at ({}, {}) in a {}x{} frame",
+                                // A FAIL line has to start with FAIL: the wrapper reads that
+                                // word at the start of a line to set the run's exit status, and a
+                                // verdict hidden behind a prefix left the run green.
+                                if open && big_enough { "nav probe: ok" } else { "FAIL nav probe:" },
+                                open,
+                                changed,
+                                box_w,
+                                box_h,
+                                x0,
+                                y0,
+                                w,
+                                h
+                            )
+                        }
+                    }
+                    (Some(before), Some(after)) => format!(
+                        "FAIL the two frames are different sizes, {}x{} before and {}x{} after",
+                        before.width(),
+                        before.height(),
+                        after.width(),
+                        after.height()
+                    ),
+                    _ => "FAIL a frame could not be captured".to_string(),
+                };
+                eprintln!("{verdict}");
                 stopper.stop();
                 slint::quit_event_loop().ok();
             }

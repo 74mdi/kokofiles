@@ -204,8 +204,8 @@ debug-only, so none of it reaches a release binary.
 | Tab order through a screen | n/a | documented in `docs/keyboard-tab-order.md` | seen (`--tab-probe`, one frame per stop) |
 | Escape closes a sheet | n/a | yes | seen (`--tab-probe`, `after-escape` frame) |
 | Enter submits a sheet | n/a | yes, and it is why the empty-name refusal had to be visible | seen (`--refuse-probe`) |
-| Rail below 700 px, menu button above 480 | n/a | hamburger and nav menu | seen (`--nav-probe` at 360x400) |
-| Six destinations from the menu | n/a | same | seen (`--nav-probe`) |
+| Rail below 700 px, menu button above 480 | n/a | hamburger and nav menu | seen (`--nav-probe` at 640x480: the menu changed 39,866 pixels inside a 180x428 box at (12, 52), and the frame shows the six destinations with the current one ticked) |
+| Six destinations from the menu | n/a | same | seen (`--nav-probe`, same frame: Files, Shares, Webhooks, Connect, Trash, Settings) |
 
 ## Deliberate divergences from the web
 
