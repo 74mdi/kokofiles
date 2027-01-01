@@ -13,6 +13,7 @@ export const WEBHOOK_EVENTS = [
   "file.deleted",
   "share.created",
   "backup.completed",
+  "upload.failed",
 ] as const;
 
 export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number];
