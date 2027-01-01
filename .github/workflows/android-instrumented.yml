@@ -92,7 +92,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          prev=$(gh release list --limit 1 --json tagName --jq '.[0].tagName' 2>/dev/null || true)
+          # The newest release that carries an APK, not the newest release: this repository
+          # publishes desktop releases too, and the first dry run of the release gate stopped
+          # on exactly that (it picked desktop-v0.1.129 and found no APK). Here the wrong
+          # answer would build a desktop tag's android tree, or no tree at all.
+          prev=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" \
+            --jq '[.[] | select(any(.assets[]?; .name | endswith(".apk")))] | .[0].tag_name // empty' 2>/dev/null || true)
           if [ -z "$prev" ]; then
             prev=$(git tag --list 'v*' --sort=-v:refname | head -1)
           fi
