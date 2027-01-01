@@ -25,9 +25,9 @@ same version as the build that ships.
   notes name a different tree than the tag's, or if no green run measured the tag's tree at all.
   alpha.32's page carried a hand-written block naming a commit whose `android` tree was not the tag's:
   true when it was written, false by the time it published. The run also has to have measured the
-  same `scripts` tree and the same instrumented workflow as the tag, because the frames come from
-  `scripts/`, which changes without the app changing: on the day of this release three commits
-  shared one `android` tree while their `scripts` trees were three different hashes.
+  same harness as the tag - the android scripts and the instrumented workflow - because the frames
+  come from there, and that changes without the app changing: on the day of this release three
+  commits shared one `android` tree while their harnesses were three different hashes.
 - **The release workflow refuses a tag that disagrees with `android/version.txt`**, so a release
   cannot go out under a version the build does not call itself.
 - **The darkness check those frames are judged by now has a test that can fail.** The frame check
