@@ -127,6 +127,8 @@ export const api = {
   createShare: (file_id: string, opts: { expires_hours?: number; password?: string }) => post<{ share: Share }>("/api/shares", { file_id, ...opts }),
   revokeShare: (id: string) => del<{ ok: boolean }>(`/api/shares/${id}`),
 
+  // The events the server can emit, from the server, so a form and a sentence cannot disagree.
+  webhookEvents: () => get<{ events: string[] }>("/api/webhooks/events"),
   webhookTokens: () => get<{ tokens: WebhookToken[] }>("/api/webhooks/tokens"),
   createWebhookToken: (body: { name: string; path: string; max_bytes?: number; expires_hours?: number }) => post<{ token: WebhookToken; secret: string }>("/api/webhooks/tokens", body),
   updateWebhookToken: (id: string, body: Record<string, unknown>) => patch<{ ok: boolean }>(`/api/webhooks/tokens/${id}`, body),

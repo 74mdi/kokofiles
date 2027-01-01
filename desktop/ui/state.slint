@@ -292,6 +292,11 @@ export global State {
     // search nobody has run yet.
     in-out property <string> applied-query: "";
     in-out property <bool> sort-desc: false;
+    // The events the server publishes, as the host received them: the endpoint form's hint
+    // and the empty state's sentence are both built from this, so neither can name a set
+    // the other does not.
+    in-out property <string> webhook-events-text: "";
+    in-out property <string> webhook-events-line: "";
     in-out property <bool> grid: false;
     in-out property <[Crumb]> crumbs: [];
     in-out property <[FileItem]> rows: [];

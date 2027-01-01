@@ -10253,7 +10253,34 @@ mod token_detail_tests {
     }
 }
 
-fn apply_webhooks(ui: &AppWindow, tokens: &[Token], endpoints: &[Endpoint]) {
+/// The endpoint form's line about which events exist, built from the list the server
+/// publishes. An empty list means the line says less rather than guessing at names.
+fn events_hint(ui: &AppWindow) -> String {
+    let text = ui.global::<State>().get_webhook_events_text().to_string();
+    if text.is_empty() {
+        "Signed events are POSTed to this URL.".to_string()
+    } else {
+        format!("Signed events are POSTed to this URL. Events: {text}.")
+    }
+}
+
+/// The events named in a sentence rather than a list: "a, b, c and d". Built from the
+/// server's own list, so the sentence cannot name a different set from the form.
+fn events_sentence(events: &[String]) -> String {
+    match events {
+        [] => String::new(),
+        [one] => format!("Point one at your bot and it will get {one}."),
+        _ => {
+            let (last, rest) = events.split_last().expect("not empty");
+            format!(
+                "Point one at your bot and it will get {} and {last}.",
+                rest.join(", ")
+            )
+        }
+    }
+}
+
+fn apply_webhooks(ui: &AppWindow, tokens: &[Token], endpoints: &[Endpoint], events: &[String]) {
     let token_rows: Vec<crate::TokenItem> = tokens
         .iter()
         .map(|token| {
@@ -10282,6 +10309,10 @@ fn apply_webhooks(ui: &AppWindow, tokens: &[Token], endpoints: &[Endpoint]) {
     let state = ui.global::<State>();
     state.set_tokens(ModelRc::new(VecModel::from(token_rows)));
     state.set_endpoints(ModelRc::new(VecModel::from(endpoint_rows)));
+    // The event list comes from the server, not from a copy here: the form's hint and the
+    // empty state's sentence are both built from it, so they cannot name different sets.
+    state.set_webhook_events_text(events.join(", ").into());
+    state.set_webhook_events_line(events_sentence(events).into());
 }
 
 /// The line under a pairing code. The web client counts it down every second
@@ -10492,7 +10523,7 @@ fn apply_settings(ui: &AppWindow, stats: &Stats, me: &Me) {
 enum Loaded {
     Files(Listing, Me),
     Shares(Vec<Share>, Me),
-    Webhooks(Vec<Token>, Vec<Endpoint>, Me),
+    Webhooks(Vec<Token>, Vec<Endpoint>, Vec<String>, Me),
     Connect(crate::api::PairQr, Vec<Device>, String, Me),
     Trash(Trash, Me),
     Settings(Stats, Me),
@@ -10510,7 +10541,12 @@ fn fetch_view(
     Ok(match view {
         V::Files => Loaded::Files(api.list(path, query, sort, dir)?, api.me()?),
         V::Shares => Loaded::Shares(api.shares()?, api.me()?),
-        V::Webhooks => Loaded::Webhooks(api.tokens()?, api.endpoints()?, api.me()?),
+        V::Webhooks => Loaded::Webhooks(
+            api.tokens()?,
+            api.endpoints()?,
+            api.webhook_events()?,
+            api.me()?,
+        ),
         V::Connect => {
             let (devices, fingerprint) = api.devices()?;
             Loaded::Connect(api.pair_qr()?, devices, fingerprint, api.me()?)
@@ -10547,9 +10583,9 @@ fn apply_loaded(ui: &AppWindow, ctx: &Arc<Ctx>, loaded: Loaded) {
             apply_me(ui, ctx, &me);
             apply_shares(ui, &shares);
         }
-        Loaded::Webhooks(tokens, endpoints, me) => {
+        Loaded::Webhooks(tokens, endpoints, events, me) => {
             apply_me(ui, ctx, &me);
-            apply_webhooks(ui, &tokens, &endpoints);
+            apply_webhooks(ui, &tokens, &endpoints, &events);
         }
         Loaded::Connect(qr, devices, fingerprint, me) => {
             apply_me(ui, ctx, &me);
@@ -13210,11 +13246,10 @@ fn wire_actions(ui: &AppWindow, ctx: &Arc<Ctx>) {
                 &ui,
                 crate::SheetKind::EndpointNew,
                 "New outbound endpoint",
-                // The five events the server emits, named here because there is nowhere else
-                // in the desktop that says which ones exist: the field below takes them.
-                // upload.failed was named here and in the web until it turned out nothing
-                // emits it; a choice that can never fire is worse than a shorter list.
-                "Signed events are POSTed to this URL. Events: file.uploaded, file.downloaded, file.deleted, share.created, backup.completed.",
+                // Named from the list the server publishes, not typed here: a copy is a
+                // second list, and the two drift. Empty when the list could not be read, in
+                // which case the hint says less rather than guessing.
+                &events_hint(&ui),
                 "Create",
                 false,
                 vec![
@@ -13225,7 +13260,8 @@ fn wire_actions(ui: &AppWindow, ctx: &Arc<Ctx>) {
                         "https://",
                         "https://example.com/hook",
                         "text",
-                        &[]),
+                        &[],
+                    ),
                     // The web's field, defaulting to every event the way its "*" does
                     // (webhooks.ts:257). Empty means all of them, not none.
                     form_field(

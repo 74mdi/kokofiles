@@ -852,6 +852,18 @@ impl Api {
         Ok((resp.token, resp.secret))
     }
 
+    /// The events the server can emit, published by the server so a client does not keep
+    /// its own copy. A form and a sentence that each carry a list are two lists, and two
+    /// lists drift: one offered an event nothing emits while the other left out one that
+    /// fires.
+    pub fn webhook_events(&self) -> Result<Vec<String>> {
+        #[derive(Deserialize)]
+        struct Resp {
+            events: Vec<String>,
+        }
+        Ok(self.json::<Resp>("/api/webhooks/events")?.events)
+    }
+
     pub fn set_token_enabled(&self, id: &str, enabled: bool) -> Result<()> {
         self.send_json(
             "PATCH",

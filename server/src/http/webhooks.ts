@@ -5,6 +5,7 @@ import { ensureFolder, fileJson, type FolderRow, readJsonBody } from "./common.t
 import { ingestFile } from "../storage/ingest.ts";
 import { errorResponse, jsonResponse, newHasher, normalisePath, now, parseJsonColumn, safeName, sha256Hex, uid } from "../util.ts";
 import { generateSecret, sign, ID_HEADER, SIGNATURE_HEADER, TIMESTAMP_HEADER } from "../webhooks/sign.ts";
+import { WEBHOOK_EVENTS } from "../webhook-events.ts";
 import { assertSafeTarget, deliverDue } from "../webhooks/dispatch.ts";
 import { rmSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -22,6 +23,10 @@ type EndpointRow = { id: string; user_id: string; name: string; url: string; sec
 export function registerWebhookRoutes(app: App): void {
   const db = app.db;
 
+  // The events a subscriber may ask for, published rather than retyped. Both clients read
+  // this instead of carrying their own copy, which is how the form and the sentence came to
+  // disagree with what the server actually emits.
+  app.router.get("/api/webhooks/events", () => jsonResponse({ events: WEBHOOK_EVENTS }));
   app.router.get("/api/webhooks/tokens", (ctx) => {
     const user = requireUser(ctx.user);
     const rows = db.query<TokenRow & { folder_path: string }, [string]>(
