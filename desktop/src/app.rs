@@ -2478,6 +2478,15 @@ fn login_probe(ui: &AppWindow, dir: PathBuf) {
                         let _ = image.save(dir.join("login-scrolled.png"));
                     }
                 }
+                    let state = ui.global::<State>();
+                    let view = format!("{:?}", state.get_view());
+                    let error = state.get_error().to_string();
+                    println!(
+                        "{} the login page is the page on screen: view {:?}, form error {:?}",
+                        if view == "Login" && error.is_empty() { "ok" } else { "FAIL" },
+                        view,
+                        error
+                    );
                 stopper.stop();
                 slint::quit_event_loop().ok();
             }
@@ -7867,6 +7876,18 @@ fn select_probe(ui: &AppWindow, dir: PathBuf) {
                         let _ = image.save(dir.join("select-mixed.png"));
                     }
                 }
+                    let state = ui.global::<State>();
+                    let selected = state.get_selected_count();
+                    let files = state.get_selected_files();
+                    let folders = state.get_selected_folders();
+                    println!(
+                        "{} the ticked rows are counted: {} selected ({} file(s), {} folder(s)) of {} row(s)",
+                        if selected > 0 && files + folders == selected { "ok" } else { "FAIL" },
+                        selected,
+                        files,
+                        folders,
+                        state.get_rows().row_count()
+                    );
                 stopper.stop();
                 slint::quit_event_loop().ok();
             }
@@ -8690,6 +8711,14 @@ fn menu_probe(ui: &AppWindow, dir: PathBuf) {
                             let _ = image.save(dir.join("sort-menu-escaped.png"));
                         }
                     }
+                    // The frame says the menu is gone; the state says the Escape reached the
+                    // handler rather than the menu being redrawn by something else.
+                    let open = ui.global::<State>().get_sort_menu_open();
+                    println!(
+                        "{} the sort menu closed on Escape: sort-menu-open {:?} after the key",
+                        if open { "FAIL" } else { "ok" },
+                        open
+                    );
                     stopper.stop();
                     slint::quit_event_loop().ok();
                 }
