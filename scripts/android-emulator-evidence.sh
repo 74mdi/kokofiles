@@ -1466,8 +1466,14 @@ capture "1-files" "Name"
 # ("Switch to list") and not the presence of a row.
 remembered_view_proof() {
   local why=""
+  # The toolbar scrolls away with the cards, and the step before this one scrolled to bring an
+  # image card into view: the toggle was simply off the top of the screen (run 53066882975 said
+  # "no view toggle on Files" about a list that has one). Back to the top first, then look.
+  scroll_to_top >/dev/null 2>&1 || true
+  sleep 1
   if ! tap_desc "Switch to grid"; then
-    sweep_miss "remembered view: no view toggle on Files"
+    why=$(grep -o 'content-desc="[^"]*"' "$OUT/ui-desc.xml" 2>/dev/null | sed 's/content-desc="//; s/"$//' | head -8 | tr '\n' ' ')
+    sweep_miss "remembered view: no view toggle on Files; the screen offers: $why"
     return
   fi
   sleep 2
