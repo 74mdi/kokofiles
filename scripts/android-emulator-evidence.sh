@@ -946,6 +946,23 @@ PY
   adb shell input tap $xy
 }
 
+# Whether a control with this description is on screen, without touching it.
+# tap_desc taps, and the view toggle's two names are opposite actions: "Switch to list" is on
+# screen only while the app is a grid, so tapping it is how a person leaves the grid. Run
+# 53089833422 asked tap_desc for "Switch to list" to prove the app was already a grid, tapped
+# it, and then waited for a grid that could no longer appear - the step reported "the list
+# never became a grid" about a harness tap, which reads exactly like an app that ignores the
+# toggle.
+has_desc() {
+  local why
+  if ! why=$(dump_app "$OUT/ui-desc.xml" "the screen for $1"); then
+    echo "no control described $1 - $why"
+    return 1
+  fi
+  mkdir -p "$OUT/dumps" && cp "$OUT/ui-desc.xml" "$OUT/dumps/desc-${TAPN:-0}-look.xml" 2>/dev/null || true
+  grep -qF "content-desc=\"$1\"" "$OUT/ui-desc.xml"
+}
+
 wait_text() {
   local want=$1 tries=${2:-20} i
   for ((i = 0; i < tries; i++)); do
@@ -1489,8 +1506,8 @@ remembered_view_proof() {
   # can silently fail to, leaving the grid on screen. Looking only for "Switch to grid" then said
   # "no view toggle" about a screen that had one (run 53078061830, whose own dump carries
   # "Switch to list").
-  if tap_desc "Switch to list"; then
-    echo "remembered view: the list was already a grid, so the proof starts from there"
+  if has_desc "Switch to list"; then
+    echo "remembered view: the screen is already a grid, so the proof starts from there"
     sleep 1
   elif tap_desc "Switch to grid"; then
     sleep 2
@@ -2083,7 +2100,11 @@ shoot_tabs() {
         # as unverified while being a perfectly good picture of the grid (run 52390851805). The
         # marker the grid does have, and the list does not, is the toggle itself.
         capture "${prefix}files-grid" "Switch to list"
+        # The toggle lives in the toolbar, which scrolls away with the cards: a tap that cannot
+        # see it said "could not switch back to the list" about a list that was one swipe up.
+        scroll_to_top
         tap_desc "Switch to list" || echo "could not switch back to the list"
+
         sleep 1
       else
         sweep_miss "no view toggle on Files, the grid was not captured"
@@ -2422,6 +2443,7 @@ if tap_desc "Switch to grid"; then
   else
     sweep_miss "files-360-grid: ${SCROLL_WHY:-could not bring the image card into view}"
   fi
+  scroll_to_top
   tap_desc "Switch to list" || echo "could not switch back to the list"
   sleep 1
   remembered_view_proof
