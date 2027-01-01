@@ -323,7 +323,9 @@ export component SharesPage inherits Rectangle {
                                     text: share.name;
                                     font-family: Theme.font-ui;
                                     font-size: 13px;
-                                    color: Theme.fg;
+                                    // A dead link reads as dead where the name is; the EXPIRES
+                                    // column keeps answering with a time.
+                                    color: share.revoked ? Theme.muted : Theme.fg;
                                     vertical-alignment: center;
                                     overflow: elide;
                                     // The name is bounded by the column it sits in, not by
@@ -334,7 +336,7 @@ export component SharesPage inherits Rectangle {
                                     // sum now is the one the row uses: the page, minus the
                                     // body's 64 px, the row's 24, the other columns' 388 or
                                     // 170, and 96 for the badge and its gap when there is one.
-                                    width: min(natural.preferred-width, root.page-width - 88px - (Theme.compact-table ? 170px : 388px) - (share.password ? 96px : 0px));
+                                    width: min(natural.preferred-width, root.page-width - 88px - (Theme.compact-table ? 170px : 388px) - (share.password ? 96px : 0px) - (share.revoked ? 96px : 0px));
                                 }
                                 // The badge hugs the name. Without this it takes the slack the elided
                                 // name leaves and spans most of the row at a narrow width,
@@ -346,6 +348,10 @@ export component SharesPage inherits Rectangle {
                                 // the stretch has to sit on it, not on the badge inside it.
                                 // 0.1.52 put horizontal-stretch: 0 on the badge itself and the
                                 // row did not change by a single pixel.
+                                if (share.revoked) : HorizontalLayout {
+                                    horizontal-stretch: 0;
+                                    Badge { text: "revoked"; max-width: 80px; }
+                                }
                                 if (share.password) : HorizontalLayout {
                                     horizontal-stretch: 0;
                                     // The probe says this badge draws 273 px wide in a share

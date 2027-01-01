@@ -10138,13 +10138,12 @@ fn apply_shares(ui: &AppWindow, shares: &[Share]) {
             id: share.id.clone().into(),
             name: share.name.clone().into(),
             url: format!("{}/s/{}", ui.global::<State>().get_server(), share.slug).into(),
-            expires: if share.revoked {
-                "revoked".into()
-            } else {
-                match share.expires_at {
-                    Some(at) => crate::format::time_until(at).into(),
-                    None => "no expiry".into(),
-                }
+            // The column this lands in is headed EXPIRES, so it answers with a time:
+            // a revoked link says so on the row, where its name is, not in a column
+            // asking when the link ends. Same change as the web client's.
+            expires: match share.expires_at {
+                Some(at) => crate::format::time_until(at).into(),
+                None => "no expiry".into(),
             },
             downloads: share.downloads as i32,
             password: share.password,
