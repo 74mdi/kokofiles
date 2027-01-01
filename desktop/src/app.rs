@@ -4808,6 +4808,14 @@ struct AuditFixture {
 #[cfg(probes)]
 fn audit_fixture_clear_stale(api: &crate::api::Api) -> Result<usize, String> {
     const PREFIX: &str = "audit-fixture-";
+    // A killed run also leaves its links live, and a file with a live link cannot be
+    // deleted for good: the server answers has_live_share. So the links go first, or the
+    // sweep clears what it can and leaves the rest behind as the same debris.
+    if let Ok(shares) = api.shares() {
+        for share in shares.iter().filter(|s| s.name.starts_with(PREFIX)) {
+            let _ = api.revoke_share(&share.id);
+        }
+    }
     let listing = api
         .list("/", "", "name", "asc")
         .map_err(|err| format!("listing the root: {}", err.message))?;
