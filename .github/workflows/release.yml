@@ -268,40 +268,48 @@ jobs:
           # publish. So: the tag's own tree is the fact, the notes may not claim a different one,
           # and the commit and run are looked up from it.
           #
-          # The app is not the whole evidence. The harness that takes the frames lives in scripts/
-          # and the workflow that runs it decides what a frame means, so a run whose android tree
-          # matches but whose harness is older measured a different thing. All three have to match,
-          # and the page prints the harness tree too so a reader can check it with git rev-parse.
+          # The app is not the whole evidence: the frames are taken by the android harness, so a run
+          # whose android tree matches but whose harness is older measured a different thing. The
+          # harness is named rather than "all of scripts/", because scripts/ also holds the desktop
+          # probes: a desktop commit touching scripts/desktop-probe.sh moved the scripts tree and
+          # would have invalidated an android run that never looked at it. Named: the android-*
+          # scripts, scripts/nav-parity.py (the evidence script calls it), and the workflow that
+          # decides what a frame means.
+          harness_of() {
+            {
+              git ls-tree "$1:scripts" 2>/dev/null \
+                | awk '$4 ~ /^android-/ || $4 == "nav-parity.py" {print $3, $4}'
+              printf '%s %s\n' "$(git rev-parse "$1:.github/workflows/android-instrumented.yml" 2>/dev/null || echo missing)" "android-instrumented.yml"
+            } | sort -k2 | sha256sum | cut -d' ' -f1
+          }
           tree=$(git rev-parse "$tag:android")
-          evtree=$(git rev-parse "$tag:scripts")
-          evwf=$(git rev-parse "$tag:.github/workflows/android-instrumented.yml")
+          evtree=$(harness_of "$tag")
           claimed=$(grep -oE 'android tree `[0-9a-f]{40}`' /tmp/notes.md | grep -oE '[0-9a-f]{40}' | head -1 || true)
           if [ -n "$claimed" ] && [ "$claimed" != "$tree" ]; then
             echo "the notes name android tree $claimed, but $tag's android tree is $tree: refusing to publish a page that describes a different tree" >&2
             exit 1
           fi
-          claimed_ev=$(grep -oE 'harness tree `[0-9a-f]{40}`' /tmp/notes.md | grep -oE '[0-9a-f]{40}' | head -1 || true)
+          claimed_ev=$(grep -oE 'harness `[0-9a-f]{64}`' /tmp/notes.md | grep -oE '[0-9a-f]{64}' | head -1 || true)
           if [ -n "$claimed_ev" ] && [ "$claimed_ev" != "$evtree" ]; then
-            echo "the notes name harness tree $claimed_ev, but $tag's scripts tree is $evtree: refusing to publish a page that describes a different harness" >&2
+            echo "the notes name harness $claimed_ev, but the tag's harness is $evtree: refusing to publish a page that describes a different harness" >&2
             exit 1
           fi
           measured_commit=""
           measured_run=""
           for candidate in $(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/android-instrumented.yml/runs?per_page=60&status=success" --jq '.workflow_runs[].head_sha' | sort -u); do
             if [ "$(git rev-parse "$candidate:android" 2>/dev/null || true)" = "$tree" ] \
-               && [ "$(git rev-parse "$candidate:scripts" 2>/dev/null || true)" = "$evtree" ] \
-               && [ "$(git rev-parse "$candidate:.github/workflows/android-instrumented.yml" 2>/dev/null || true)" = "$evwf" ]; then
+               && [ "$(harness_of "$candidate")" = "$evtree" ]; then
               measured_commit=$candidate
               measured_run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/android-instrumented.yml/runs?head_sha=$candidate&status=success&per_page=1" --jq '.workflow_runs[0].html_url // empty')
               break
             fi
           done
           if [ -z "$measured_commit" ]; then
-            echo "no successful instrumented run measures android tree $tree with harness tree $evtree, so this page has nothing to point at: refusing to publish" >&2
+            echo "no successful instrumented run measures android tree $tree with harness $evtree, so this page has nothing to point at: refusing to publish" >&2
             exit 1
           fi
-          printf '\n\nMeasured commit `%s`, android tree `%s`, harness tree `%s` (`scripts/` and the instrumented workflow, both matching the tag), by run %s. The tag sits on `%s`, whose trees are the same ones: `git rev-parse %s:android` prints `%s` and `git rev-parse %s:scripts` prints `%s`.\n' \
-            "$measured_commit" "$tree" "$evtree" "$measured_run" "$(git rev-parse --short "$tag^{commit}")" "$tag" "$tree" "$tag" "$evtree" >> /tmp/notes.md
+          printf '\n\nMeasured commit `%s`, android tree `%s`, harness `%s` (`scripts/android-*`, `scripts/nav-parity.py` and the instrumented workflow, all the same as the tag), by run %s. The tag sits on `%s`, whose `android` tree is the same one: `git rev-parse %s:android` prints `%s`.\n' \
+            "$measured_commit" "$tree" "$evtree" "$measured_run" "$(git rev-parse --short "$tag^{commit}")" "$tag" "$tree" >> /tmp/notes.md
           printf '\n\n---\n\nBuilt from `%s` by the release workflow, signed with the KFiles release key. APK sha256: `%s`\n' "$tag" "$sha" >> /tmp/notes.md
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" "$apk" --clobber

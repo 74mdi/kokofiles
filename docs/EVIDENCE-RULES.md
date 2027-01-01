@@ -132,10 +132,17 @@ flat picture and a gradient and proves the counter separates them before any run
 
 **The app tree is not the whole evidence: the harness is part of what a run measured.** The
 release page names the run that measured the tree it ships, and until now it looked for a run
-whose `android` tree matched. But the frames are taken by `scripts/` and the workflow that runs
-them, and those change without the app changing: on 2026-01-01 three commits - the alpha.32
-landing, the dark-theme branch and main - all carried android tree `688ab612` while their
-`scripts` trees were three different hashes. A page pointing at the first of them would have
-claimed the dark frames as measured by a run that never took one. The lookup now requires the
-`android` tree, the `scripts` tree and `android-instrumented.yml` to all match, and the page
-prints the harness tree so a reader can check it with `git rev-parse <tag>:scripts`.
+whose `android` tree matched. But the frames are taken by the android harness, and that changes
+without the app changing: on 2026-01-01 three commits - the alpha.32 landing, the dark-theme
+branch and main - all carried android tree `688ab612` while their harnesses were three different
+hashes. A page pointing at the first of them would have claimed the dark frames as measured by a
+run that never took one. The lookup now requires the `android` tree and a harness fingerprint to
+match, and the page prints the fingerprint.
+
+**The harness is named, not "all of `scripts/`".** The first version of that check hashed the
+whole `scripts` tree, and it was wrong in the other direction: a desktop commit touching
+`scripts/desktop-probe.sh` moved the tree and invalidated an android run that never read it, so
+the only ways out would have been a pointless re-run or a page that refuses to publish. The
+fingerprint covers `scripts/android-*`, `scripts/nav-parity.py` (the evidence script calls it)
+and `.github/workflows/android-instrumented.yml`: the files that decide what a frame is and what
+is asked of it.
