@@ -2629,7 +2629,11 @@ if tap_label "Dark"; then
     sleep 2
     capture "settings-dark" "Design"
     frame_check "settings-dark darkness" darkness "$OUT/settings-dark.png" 0.06 0.15 0.94 0.75 dark 100 || true
-    if tap_label "Backups"; then
+    # The Backups row is below the fold on Settings: tap_label alone looked for it in a dump
+    # that had not composed it, which is why run 53148148228 reported "could not open Backups in
+    # the dark theme" and the frame went missing. scroll_to_label is what the light-theme step
+    # above uses for the same row.
+    if scroll_to_label "Backups" && tap_label "Backups"; then
       sleep 2
       capture "backups-dark" "Camera backup"
       frame_check "backups-dark darkness" darkness "$OUT/backups-dark.png" 0.06 0.15 0.94 0.75 dark 100 || true
