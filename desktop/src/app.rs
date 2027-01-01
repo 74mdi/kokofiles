@@ -10445,10 +10445,10 @@ fn apply_trash(ui: &AppWindow, trash: &Trash) {
     };
     state.set_trash_note(
         if parts.is_empty() {
-            format!(
-                "Nothing to clear. Deleted items are kept {} days, then removed for good.",
-                trash.retention_days
-            )
+            // An empty trash says where deleted files go in its own empty state and stops
+            // there: the retention belongs beside the count of what Empty trash removes,
+            // not on a page with nothing to remove. Same change as the web client's.
+            String::new()
         } else if held.is_empty() {
             format!(
                 "{} in the trash · cleared {} days after deletion",
