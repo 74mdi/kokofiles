@@ -7349,12 +7349,18 @@ fn settings_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                     ));
                     // Not "the same number": a zip compresses, so the size has to be in the
                     // same world as the estimate, and both numbers are printed to be judged.
-                    let close = size as f64 <= est.0 + 4096.0 && size as f64 >= est.0 / 50.0;
+                    // The estimate is content only; an archive also carries a header per entry, so
+                    // an account of tiny files lands well above it. 2015 fixtures of 8.5 KB of
+                    // content made a 231 KB archive, which a flat 4 KB of slack called a failure.
+                    let overhead = 256.0 * have.len() as f64;
+                    let close = size as f64 <= est.0 + overhead && size as f64 >= est.0 / 50.0;
                     lines.lock().expect("state").push(format!(
-                        "{} the file's real size is {} against the page's estimate of {}: {}",
+                        "{} the file's real size is {} against the page's estimate of {} for {} entry(s), with {} of archive headers allowed: {}",
                         if close { "ok" } else { "FAIL" },
                         crate::format::format_bytes(size as f64),
                         crate::format::format_bytes(est.0),
+                        have.len(),
+                        crate::format::format_bytes(overhead),
                         close
                     ));
                     let _ = names;
