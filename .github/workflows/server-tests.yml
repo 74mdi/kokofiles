@@ -1,0 +1,45 @@
+# The server's tests, on every change that could break them.
+#
+# They already ran in container.yml, but only on a push to main. That meant a branch could
+# break the webhook-event guard - the test that keeps the published event list and the
+# emits in step - and nothing would say so until it was already merged. A guard that only
+# runs after the merge is not a gate.
+name: server tests
+
+on:
+  push:
+    paths:
+      - "server/**"
+      - "package.json"
+      - "bun.lock"
+      - ".github/workflows/server-tests.yml"
+  pull_request:
+    paths:
+      - "server/**"
+      - "package.json"
+      - "bun.lock"
+  workflow_dispatch:
+
+jobs:
+  tests:
+    name: server tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - name: Install
+        run: bun install --frozen-lockfile
+      - name: Tests, with the count in the green line
+        run: |
+          set -o pipefail
+          bun test server/test 2>&1 | tee /tmp/tests.log
+          ran=$(sed -n 's/^Ran \([0-9][0-9]*\) tests.*/\1/p' /tmp/tests.log | tail -1)
+          echo "tests run: ${ran:-0}"
+          # A green line with no count is how a gate passes while running nothing: this
+          # project has had that once already. The count is part of the pass, and the guard
+          # itself has to have run, by name.
+          test "${ran:-0}" -ge 1
+          grep -q "(pass) webhook events > every event the server emits is in the published list" /tmp/tests.log
+          grep -q "(pass) webhook events > every published event is one the server emits" /tmp/tests.log
