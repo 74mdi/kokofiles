@@ -43,6 +43,13 @@ wait_text() {
   return 1
 }
 
+# Which build is actually installed. The two frames of an upgrade look the same on purpose -
+# the screen is what must not change - so the picture cannot say which build drew it. The
+# versionCode can, and an install over the top must move it when the two APKs differ.
+installed_version() {
+  adb shell dumpsys package "$1" 2>/dev/null | grep -m1 versionCode | sed 's/.*versionCode=//; s/ .*//' | tr -d '\r'
+}
+
 start_app() {
   adb shell am force-stop "$1" >/dev/null 2>&1 || true
   sleep 1
@@ -75,14 +82,30 @@ phase_previous() {
   }
   start_app "$pkg"
   wait_text "Name" 15 || fail "the old build never showed the Files list after pairing; its dump says: $(grep -o 'text="[^"]*"' "$OUT/ui-upgrade.xml" | head -6 | tr '\n' ' ')"
+  sha256sum "$apk" | cut -d' ' -f1 > "$OUT/upgrade-previous.sha"
   echo "upgrade: the old build is paired and showing the list"
 }
 
 # The new build over the top of the old one, with nothing cleared in between.
 phase_new() {
   local apk=$1 pkg=$2 marker=${3:-budget-2026.csv}
+  local before after
+  before=$(installed_version "$pkg")
   adb logcat -b crash -c >/dev/null 2>&1 || true
   install_apk "$apk" "-r"
+  after=$(installed_version "$pkg")
+  echo "upgrade: versionCode before=$before after=$after"
+  if [ -z "$after" ]; then
+    fail "could not read the versionCode of the installed app, so this cannot say which build is on the phone"
+  fi
+  # Only when the two APKs are different files: the dry run installs one file twice on
+  # purpose, and a check that demanded a change there would be red for the wrong reason.
+  local prev_sha cur_sha
+  prev_sha=$(cat "$OUT/upgrade-previous.sha" 2>/dev/null || true)
+  cur_sha=$(sha256sum "$apk" | cut -d' ' -f1)
+  if [ -n "$prev_sha" ] && [ "$prev_sha" != "$cur_sha" ] && [ "$after" = "$before" ]; then
+    fail "the versionCode did not move across the install ($before -> $after), so the screen that follows may be the old build"
+  fi
   start_app "$pkg"
   wait_text "Name" 20 || fail "the new build never showed the Files list after the upgrade; its dump says: $(grep -o 'text="[^"]*"' "$OUT/ui-upgrade.xml" | head -8 | tr '\n' ' ')"
   grep -qF "$marker" "$OUT/ui-upgrade.xml" \
