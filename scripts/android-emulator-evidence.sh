@@ -2608,6 +2608,39 @@ if tap_label "Dark"; then
   else
     sweep_miss "could not open Webhooks in the dark theme"
   fi
+  # The rest of the tabs and the one Settings page that scrolls. "The app has a dark theme" was
+  # measured on two screens out of six; a screen that is light in the dark theme is a white flash
+  # in a dark room, and nothing here had ever photographed the others. Each is the same capture and
+  # the same mean-luma check the two above get, and each is added to EXPECTED_FRAMES so a run that
+  # stops producing them goes red rather than quieter.
+  for pair in "Shares:shares-dark:LINKS ANYONE CAN OPEN" "Trash:trash-dark:Trash"; do
+    label=$(echo "$pair" | cut -d: -f1)
+    name=$(echo "$pair" | cut -d: -f2)
+    want=$(echo "$pair" | cut -d: -f3)
+    if tap_label "$label"; then
+      sleep 2
+      capture "$name" "$want"
+      frame_check "$name darkness" darkness "$OUT/$name.png" 0.06 0.15 0.94 0.75 dark 100 || true
+    else
+      sweep_miss "could not open $label in the dark theme"
+    fi
+  done
+  if tap_label "Settings"; then
+    sleep 2
+    capture "settings-dark" "Design"
+    frame_check "settings-dark darkness" darkness "$OUT/settings-dark.png" 0.06 0.15 0.94 0.75 dark 100 || true
+    if tap_label "Backups"; then
+      sleep 2
+      capture "backups-dark" "Camera backup"
+      frame_check "backups-dark darkness" darkness "$OUT/backups-dark.png" 0.06 0.15 0.94 0.75 dark 100 || true
+      tap_label "Settings" >/dev/null 2>&1 || true
+      sleep 2
+    else
+      sweep_miss "could not open Backups in the dark theme"
+    fi
+  else
+    sweep_miss "could not open Settings in the dark theme"
+  fi
   tap_label "Settings" >/dev/null 2>&1 || true
   sleep 2
   if tap_label "System"; then
@@ -3044,7 +3077,7 @@ fi
 # said "could not select a row" in a sentence and the gate only counted what had run. This
 # list does not depend on any step remembering to be honest, and it is every frame both known
 # good runs wrote (52253008022 and 52329588824) plus the four this batch added.
-EXPECTED_FRAMES="files-360 files-360-grid files-image-rows trove-files-image-rows file-details file-text-preview files-grid folder-trail trove-file-details trove-file-text-preview 0-files-empty 0-paired 1-files back-from-backups back-from-settings back-from-trash back-from-webhooks files-dark files-light-restored files-rail files-rail-120 files-rail-150 files-rail-200 settings-rail upgrade-before upgrade-first-start webhooks-dark webhooks-rail backups connect file-image-preview files font200-backups font200-connect font200-empty-folder font200-file-details font200-file-preview font200-files font200-new-folder font200-selection font200-settings-storage font200-settings font200-share font200-shares font200-sort font200-trash font200-webhooks pair-wrong-code perf-1000-files perf-1000-midscroll perf-cap-notice resume-before-drop resume-dropped resume-finished settings-storage settings-device settings shared-file-files shares trash trove-0-files-empty trove-backups trove-connect trove-file-image-preview trove-files trove-font200-backups trove-font200-connect trove-font200-files trove-font200-settings trove-font200-shares trove-font200-trash trove-font200-webhooks trove-settings-storage trove-settings-device trove-settings trove-shares trove-trash trove-webhooks webhooks file-big-preview file-empty-preview selection selection-scrolled file-notpdf-preview file-pdf-long file-pdf-opening file-pdf-page-2 file-pdf-preview file-truncated-preview files-view-remembered"
+EXPECTED_FRAMES="files-360 files-360-grid files-image-rows trove-files-image-rows file-details file-text-preview files-grid folder-trail trove-file-details trove-file-text-preview 0-files-empty 0-paired 1-files back-from-backups back-from-settings back-from-trash back-from-webhooks files-dark settings-dark shares-dark trash-dark backups-dark files-light-restored files-rail files-rail-120 files-rail-150 files-rail-200 settings-rail upgrade-before upgrade-first-start webhooks-dark webhooks-rail backups connect file-image-preview files font200-backups font200-connect font200-empty-folder font200-file-details font200-file-preview font200-files font200-new-folder font200-selection font200-settings-storage font200-settings font200-share font200-shares font200-sort font200-trash font200-webhooks pair-wrong-code perf-1000-files perf-1000-midscroll perf-cap-notice resume-before-drop resume-dropped resume-finished settings-storage settings-device settings shared-file-files shares trash trove-0-files-empty trove-backups trove-connect trove-file-image-preview trove-files trove-font200-backups trove-font200-connect trove-font200-files trove-font200-settings trove-font200-shares trove-font200-trash trove-font200-webhooks trove-settings-storage trove-settings-device trove-settings trove-shares trove-trash trove-webhooks webhooks file-big-preview file-empty-preview selection selection-scrolled file-notpdf-preview file-pdf-long file-pdf-opening file-pdf-page-2 file-pdf-preview file-truncated-preview files-view-remembered"
 MISSING_FRAMES=""
 for expected in $EXPECTED_FRAMES; do
   [ -s "$OUT/$expected.png" ] || MISSING_FRAMES="$MISSING_FRAMES $expected"
