@@ -34,7 +34,10 @@ than a result.
     ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --empty-probe DIR                  # an empty folder, made and opened
     ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --webhooks-probe DIR               # both webhook logs, held to the pixels
     ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --confirm-probe DIR                # restore, empty the trash, delete a token, each through its confirm
-    ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --account-probe DIR                # new pairing code, copy it, refresh devices, sign out and back in
+    # The account probe signs out and signs back in, so it needs the fixture's password in
+    # KFILES_PROBE_PASSWORD; without it the sign-in step says INCOMPLETE and the wrapper refuses
+    # the run, and it also leaves the saved session deleted, so run it last or sign in again after.
+    KFILES_PROBE_PASSWORD=... ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --account-probe DIR
     ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --settings-probe DIR               # backup and export, opened and read; the danger zone's confirm
     ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --copy-probe DIR                   # a share link copied and read back
     ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --revoke-probe DIR

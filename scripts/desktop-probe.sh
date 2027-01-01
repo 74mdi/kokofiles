@@ -38,6 +38,12 @@ if printf '%s\n' "$said" | grep -q '^FAIL'; then
   echo "REFUSING to call this a pass: the probe printed a FAIL line" >&2
   failed=1
 fi
+# A step the probe could not attempt is not a pass either. It says INCOMPLETE and names the
+# variable or the fixture it needed, so the run is refused instead of counted as green.
+if printf '%s\n' "$said" | grep -q '^INCOMPLETE'; then
+  echo "REFUSING to call this a pass: the probe said INCOMPLETE" >&2
+  failed=1
+fi
 # A probe that prints no verdict at all is not a pass either. Silence reads exactly like a
 # probe that found nothing, and eight probes were silent when the audit was first run end to
 # end. The flag that asked for the probe is named in the refusal so the next person knows

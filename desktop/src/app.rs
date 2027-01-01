@@ -7089,10 +7089,12 @@ fn account_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                     // signed out would hand the next run a broken session. Without the
                     // password it cannot be attempted at all, and saying FAIL for a step
                     // that was never tried is a check reporting a fault that is not there.
+                    // It says INCOMPLETE instead, which the wrapper refuses: a run that
+                    // proves half of what it claims is not a green run either.
                     let password = std::env::var("KFILES_PROBE_PASSWORD").unwrap_or_default();
                     if password.is_empty() {
                         lines.lock().expect("state").push(
-                            "skipped sign back in: KFILES_PROBE_PASSWORD is not set, so the \
+                            "INCOMPLETE sign back in: KFILES_PROBE_PASSWORD is not set, so the \
                              sign-in step was not attempted"
                                 .to_string(),
                         );
