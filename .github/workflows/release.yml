@@ -76,6 +76,21 @@ jobs:
           printf '%s' "$KF_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/kfiles-release.jks"
           echo "KF_KEYSTORE_FILE=$RUNNER_TEMP/kfiles-release.jks" >> "$GITHUB_ENV"
 
+      # The tag and android/version.txt have to agree. The file is what the instrumented workflow
+      # stamps builds with, so a tree whose file says one version and a tag that says another would
+      # put a build under test that claims a version nobody releases - and a release whose tag is
+      # ahead of its own file. Both are silent until someone installs the wrong thing.
+      - name: Check the tag agrees with android/version.txt
+        run: |
+          set -euo pipefail
+          tag="${{ github.event.inputs.tag || github.ref_name }}"
+          want="v$(tr -d '[:space:]' < android/version.txt)"
+          if [ "$tag" != "$want" ]; then
+            echo "the tag is $tag but android/version.txt says $want: bump the file in the same commit as the notes" >&2
+            exit 1
+          fi
+          echo "tag $tag matches android/version.txt"
+
       - name: Compile, shrink and sign
         working-directory: android
         env:
