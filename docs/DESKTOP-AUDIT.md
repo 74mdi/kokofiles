@@ -25,8 +25,8 @@ than a result.
 
     cd desktop
     ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --screenshot DIR --size 900x600    # nine screens + layout audit
-    ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --screenshot DIR --size 360x400    # the same at a narrow window
-    ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --sheet-scroll-probe DIR --size 360x400
+    ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --screenshot DIR --size 720x480    # the same at the window's minimum
+    ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --sheet-scroll-probe DIR --size 720x480
     ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --options-probe DIR                # the share sheet's expiry list
     ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --empty-probe DIR                  # an empty folder, made and opened
     ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --webhooks-probe DIR               # both webhook logs, held to the pixels
@@ -50,6 +50,13 @@ than a result.
     ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --zip-probe DIR
     ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --resume-probe DIR
     ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --login-probe DIR
+
+The window has a minimum size, 720x480, and `--size` below it is clamped by the window
+itself: asking for 360x400 draws a 720x480 frame. The minimum is where the layout survives,
+measured on 2027-01-01 with this audit: at 360 wide it reported 24 problems (text past the
+right edge, row actions outside the window), at 700 one (the empty Trash page reports 5
+controls against a floor of 8), and at 720 and above none. A command that asks for less than
+the minimum is not testing a state a person can reach.
 
 The audit in `--screenshot` fails the run on a control outside the window, a control cut
 off by its own panel, a sheet body whose arithmetic disagrees with what was drawn, a body

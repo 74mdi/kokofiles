@@ -1182,6 +1182,15 @@ component ToastView inherits Rectangle {
 
 export component AppWindow inherits Window {
     title: "KFiles";
+    // The narrowest window the layout survives. Measured with the layout audit on
+    // 2027-01-01: at 360 wide it reports 24 problems (text past the right edge, row
+    // actions outside the window), at 700 one (the empty Trash page reports 5 controls
+    // against a floor of 8), and at 720 and above none. The window manager honours this,
+    // so the window cannot be dragged to a width the layout cannot draw.
+    min-width: 720px;
+    // The same for height: without it the window opens at the layout's minimum height
+    // (10 px, because the page is inside a scroll view) instead of the 800x600 it asks for.
+    min-height: 480px;
     // How far the page is scrolled for a review shot. The capture passes it in, so a
     // tall page can be photographed at its bottom instead of only at its top.
     //
