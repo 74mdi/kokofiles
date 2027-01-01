@@ -2530,6 +2530,30 @@ if tap_label "Settings"; then
 else
   sweep_miss "could not open Settings from the rail"
 fi
+# The rail at a text scale the harness had never shot. Every rail frame in this pass was at
+# 100% or 200%, and the two steps the system offers between them - 120% and 150% - were never
+# photographed: a column that fits the six names at 200% is not automatically the one that fits
+# at 150%, because a label's weight and the row's padding grow together and the tightest fit can
+# sit in the middle. Each capture gets the same two checks the other rail frames get, so a
+# clipped or ellipsised name fails the run instead of being described in a report.
+rail_scale_shot() {
+  local scale=$1 name=$2
+  adb shell settings put system font_scale "$scale" >/dev/null 2>&1 || true
+  sleep 2
+  adb shell am force-stop "$PKG" >/dev/null 2>&1 || true
+  adb shell am start -W -n "$PKG/com.kokofiles.app.MainActivity" >/dev/null 2>&1 || true
+  sleep 4
+  ensure_nav_bar
+  capture "$name" "Name"
+  if [ -f "$OUT/ui-$name.xml" ]; then
+    python3 scripts/android-nav-shape.py "$OUT/ui-$name.xml" "$RAIL_W" "$RAIL_H" rail \
+      || sweep_miss "at ${scale}x text the wide window drew a bottom bar, not a rail"
+    python3 scripts/android-nav-fit.py "$OUT/ui-$name.xml" 12 \
+      || sweep_miss "at ${scale}x text a destination's name is cut off in the rail"
+  fi
+}
+rail_scale_shot 1.2 files-rail-120
+rail_scale_shot 1.5 files-rail-150
 # And the rail at 200% text. A rail that works at the normal scale and breaks at 200% is a
 # real defect for anyone who needs the larger text, and the wide window is the one place the
 # six labels have a column to themselves. The rectangle check runs on the capture, so a
@@ -3001,7 +3025,7 @@ fi
 # said "could not select a row" in a sentence and the gate only counted what had run. This
 # list does not depend on any step remembering to be honest, and it is every frame both known
 # good runs wrote (52253008022 and 52329588824) plus the four this batch added.
-EXPECTED_FRAMES="files-360 files-360-grid files-image-rows trove-files-image-rows file-details file-text-preview files-grid folder-trail trove-file-details trove-file-text-preview 0-files-empty 0-paired 1-files back-from-backups back-from-settings back-from-trash back-from-webhooks files-dark files-light-restored files-rail files-rail-200 settings-rail upgrade-before upgrade-first-start webhooks-dark webhooks-rail backups connect file-image-preview files font200-backups font200-connect font200-empty-folder font200-file-details font200-file-preview font200-files font200-new-folder font200-selection font200-settings-storage font200-settings font200-share font200-shares font200-sort font200-trash font200-webhooks pair-wrong-code perf-1000-files perf-1000-midscroll perf-cap-notice resume-before-drop resume-dropped resume-finished settings-storage settings-device settings shared-file-files shares trash trove-0-files-empty trove-backups trove-connect trove-file-image-preview trove-files trove-font200-backups trove-font200-connect trove-font200-files trove-font200-settings trove-font200-shares trove-font200-trash trove-font200-webhooks trove-settings-storage trove-settings-device trove-settings trove-shares trove-trash trove-webhooks webhooks file-big-preview file-empty-preview selection selection-scrolled file-notpdf-preview file-pdf-long file-pdf-opening file-pdf-page-2 file-pdf-preview file-truncated-preview files-view-remembered"
+EXPECTED_FRAMES="files-360 files-360-grid files-image-rows trove-files-image-rows file-details file-text-preview files-grid folder-trail trove-file-details trove-file-text-preview 0-files-empty 0-paired 1-files back-from-backups back-from-settings back-from-trash back-from-webhooks files-dark files-light-restored files-rail files-rail-120 files-rail-150 files-rail-200 settings-rail upgrade-before upgrade-first-start webhooks-dark webhooks-rail backups connect file-image-preview files font200-backups font200-connect font200-empty-folder font200-file-details font200-file-preview font200-files font200-new-folder font200-selection font200-settings-storage font200-settings font200-share font200-shares font200-sort font200-trash font200-webhooks pair-wrong-code perf-1000-files perf-1000-midscroll perf-cap-notice resume-before-drop resume-dropped resume-finished settings-storage settings-device settings shared-file-files shares trash trove-0-files-empty trove-backups trove-connect trove-file-image-preview trove-files trove-font200-backups trove-font200-connect trove-font200-files trove-font200-settings trove-font200-shares trove-font200-trash trove-font200-webhooks trove-settings-storage trove-settings-device trove-settings trove-shares trove-trash trove-webhooks webhooks file-big-preview file-empty-preview selection selection-scrolled file-notpdf-preview file-pdf-long file-pdf-opening file-pdf-page-2 file-pdf-preview file-truncated-preview files-view-remembered"
 MISSING_FRAMES=""
 for expected in $EXPECTED_FRAMES; do
   [ -s "$OUT/$expected.png" ] || MISSING_FRAMES="$MISSING_FRAMES $expected"
