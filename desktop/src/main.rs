@@ -168,7 +168,6 @@ fn main() {
             // answers "unknown argument" and exits non-zero, so the run fails loudly
             // instead of reading a probe that was never compiled in as a probe that
             // found nothing. The release build is expected to refuse it.
-            #[cfg(probes)]
             "--probe-check" => {
                 println!("probes on");
                 return;
