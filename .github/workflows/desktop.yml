@@ -88,6 +88,24 @@ jobs:
         working-directory: desktop
         run: cargo build --release
 
+      # A probe that is compiled out of the binary that runs asserts nothing, and its
+      # silence reads exactly like a probe that found nothing. So both directions are
+      # checked here: the debug build answers the question and the release build refuses
+      # it. This is the positive control for every probe run, in CI rather than in a
+      # habit.
+      - name: the probe build says so, and the release build refuses
+        working-directory: desktop
+        run: |
+          ./target/debug/kfiles-desktop --probe-check | grep -qx 'probes on'
+          if ./target/release/kfiles-desktop --probe-check 2>/dev/null | grep -qx 'probes on'; then
+            echo "the release build answered a probe check, so probes are in a shipped binary"
+            exit 1
+          fi
+          if ./target/release/kfiles-desktop --probe-check >/dev/null 2>&1; then
+            echo "the release build accepted --probe-check instead of refusing it"
+            exit 1
+          fi
+
       - name: upload the Linux binary
         uses: actions/upload-artifact@v4
         with:
