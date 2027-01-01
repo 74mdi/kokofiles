@@ -1547,7 +1547,7 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     }
     #[cfg(probes)]
     if let Some(dir) = opts.preview_probe.clone() {
-        preview_probe(&ui, dir);
+        preview_probe(&ui, &ctx, dir);
     }
     #[cfg(probes)]
     if let Some(dir) = opts.login_probe.clone() {
@@ -7987,73 +7987,118 @@ fn zip_shot(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf, folder: String) {
 /// Open the preview sheet on the first file and photograph it. Behind a flag no normal
 /// launch reaches, like the other probes: the sheet has to be looked at, not described.
 #[cfg(probes)]
-fn preview_probe(ui: &AppWindow, dir: PathBuf) {
+fn preview_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
+    // The probe brings the file it previews. The fixture is 2012 cap*.bin files, none of them
+    // an image and none text, so the probe used to open preview on whatever row index 0 happened
+    // to be and report "kind none" about a file with nothing to preview: a red that named the
+    // fixture, not the app. Its own folder also keeps it inside the listing, which stops at 2000.
+    const DEST: &str = "0-preview-probe";
+    const FILE: &str = "0-preview-probe.txt";
+    const LINE: &str = "the preview probe wrote this line";
     let weak = ui.as_weak();
     let step = std::cell::Cell::new(0usize);
+    let waited = std::cell::Cell::new(0u32);
+    const TICKS: u32 = 12;
+    let made: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
+    let ctx = ctx.clone();
     let timer = std::rc::Rc::new(slint::Timer::default());
     let stopper = timer.clone();
+    let cleanup = {
+        let api = ctx.api.clone();
+        let made = made.clone();
+        std::rc::Rc::new(move || {
+            let api = api.clone();
+            let id = made.lock().expect("state").clone();
+            std::thread::spawn(move || {
+                if let Some(id) = id {
+                    let _ = api.trash_folder(&id);
+                    let _ = api.purge(&id);
+                }
+                let _ = slint::invoke_from_event_loop(|| {
+                    slint::quit_event_loop().ok();
+                });
+            });
+        })
+    };
     timer.start(
         slint::TimerMode::Repeated,
-        std::time::Duration::from_millis(1200),
+        std::time::Duration::from_millis(800),
         move || {
             let Some(ui) = weak.upgrade() else { return };
             let n = step.get();
-            if n == 0 {
-                // The window may be on another page: the screenshot run cycles views, and
-                // a probe that fired during it photographed the sheet over Connect phone.
-                ui.global::<Logic>()
-                    .invoke_navigate(crate::View::Files);
-            } else if n == 1 {
-                // A picture first, so the picture case is photographed when there is one,
-                // and a text file when there is not: the text case used to be photographed
-                // by nothing at all, which is how it stayed on the "no preview" sentence.
-                let rows = ui.global::<State>().get_rows();
-                let index = rows
-                    .iter()
-                    .position(|r| r.name.ends_with(".jpg") || r.name.ends_with(".png"))
-                    .or_else(|| {
-                        rows.iter().position(|r| {
-                            r.mime.starts_with("text/") || r.mime == "application/json"
-                        })
-                    })
-                    .unwrap_or(0) as i32;
-                ui.global::<Logic>().invoke_open_preview(index);
-            } else if n >= 3 {
-                // What the sheet holds, printed so the run says which case it proved
-                // rather than leaving it to whoever looks at the frame.
-                let state = ui.global::<State>();
-                let kind = state.get_preview_kind().to_string();
-                let text = state.get_preview_text().to_string();
-                let picture = state.get_preview_image().size();
-                let open = state.get_sheet() == crate::SheetKind::Preview;
-                let holds = match kind.as_str() {
-                    "image" => picture.width > 0 && picture.height > 0,
-                    "text" => !text.is_empty() && text != "Loading…",
-                    _ => false,
-                };
-                let first = text.lines().next().unwrap_or("").to_string();
-                println!(
-                    "{} the preview sheet is open with {} in it: kind \"{}\", {} character(s) of text, first line {:?}, picture {}x{}",
-                    if open && holds { "ok" } else { "FAIL" },
-                    if kind == "text" { "the file's text" } else { "a picture" },
-                    kind,
-                    text.chars().count(),
-                    first,
-                    picture.width,
-                    picture.height
-                );
-                if let Ok(buffer) = ui.window().take_snapshot() {
-                    if let Some(image) = image::RgbaImage::from_raw(
-                        buffer.width(),
-                        buffer.height(),
-                        buffer.as_bytes().to_vec(),
-                    ) {
-                        let _ = image.save(dir.join("preview.png"));
+            match n {
+                0 => {
+                    let api = ctx.api.clone();
+                    let made = made.clone();
+                    std::thread::spawn(move || {
+                        if let Ok(id) = api.new_folder("/", DEST) {
+                            *made.lock().expect("state") = Some(id);
+                        }
+                        let local = std::env::temp_dir().join(FILE);
+                        let body = format!("{LINE}\nsecond line, written by the probe\n");
+                        let _ = std::fs::write(&local, body.as_bytes());
+                        let mut tick = |_done: f64| {};
+                        let _ = api.upload_file(&local, &format!("/{DEST}"), &mut tick);
+                        let _ = std::fs::remove_file(&local);
+                    });
+                }
+                1 => {
+                    ui.global::<Logic>()
+                        .invoke_open_folder(format!("/{DEST}").into());
+                }
+                2 => {
+                    let rows = ui.global::<State>().get_rows();
+                    match rows.iter().position(|r| r.name == FILE) {
+                        Some(index) => ui.global::<Logic>().invoke_open_preview(index as i32),
+                        None => {
+                            waited.set(waited.get() + 1);
+                            if waited.get() >= TICKS {
+                                println!(
+                                    "FAIL the file the probe uploaded never appeared in its own folder after {} s: {} row(s) there",
+                                    TICKS * 800 / 1000,
+                                    rows.row_count()
+                                );
+                                stopper.stop();
+                                cleanup();
+                                return;
+                            }
+                            ui.global::<Logic>()
+                                .invoke_open_folder(format!("/{DEST}").into());
+                            return;
+                        }
                     }
                 }
-                stopper.stop();
-                slint::quit_event_loop().ok();
+                3 => {}
+                _ => {
+                    let state = ui.global::<State>();
+                    let kind = state.get_preview_kind().to_string();
+                    let text = state.get_preview_text().to_string();
+                    let picture = state.get_preview_image().size();
+                    let open = state.get_sheet() == crate::SheetKind::Preview;
+                    let first = text.lines().next().unwrap_or("").to_string();
+                    let holds = kind == "text" && !text.is_empty() && text != "Loading…";
+                    println!(
+                        "{} the preview sheet is open with the file's text in it: kind \"{}\", {} character(s), first line {:?}, and it is the line the probe wrote: {}",
+                        if open && holds && first == LINE { "ok" } else { "FAIL" },
+                        kind,
+                        text.chars().count(),
+                        first,
+                        first == LINE
+                    );
+                    if let Ok(buffer) = ui.window().take_snapshot() {
+                        if let Some(image) = image::RgbaImage::from_raw(
+                            buffer.width(),
+                            buffer.height(),
+                            buffer.as_bytes().to_vec(),
+                        ) {
+                            let _ = image.save(dir.join("preview-probe.png"));
+                        }
+                    }
+                    let _ = picture;
+                    stopper.stop();
+                    cleanup();
+                }
             }
             step.set(n + 1);
         },
