@@ -11,9 +11,17 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# The last *Android* release, named as such. This repository publishes two kinds of
+# release - v0.1.0-alpha.N with an APK, and desktop-vX without one - so "the last tag" is
+# two questions, and 'v*' answered the right one only because desktop tags happen to start
+# with 'd'. v followed by a digit is the Android line on purpose: a desktop tag cannot match
+# it, and if the naming ever changes this line is where to look. The workflows ask the same
+# question through the API instead (the newest release carrying an .apk asset); this script
+# stays offline because the notes are written from a checkout.
+#
 # `head -1` under pipefail would fail this script if git ever took a SIGPIPE writing a long
 # tag list; it has not with this repo's tag count, and sed -n 1p is the fix if it ever does.
-last=$(git tag --list 'v*' --sort=-v:refname | head -1)
+last=$(git tag --list 'v[0-9]*' --sort=-v:refname | head -1)
 if [ -z "$last" ]; then
   last=$(git rev-list --max-parents=0 HEAD | head -1)
   echo "no release tag yet; using the first commit as the base" >&2
