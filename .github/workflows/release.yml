@@ -247,6 +247,32 @@ jobs:
           else
             printf '\n\nThis is the first release, so there was no earlier build to install over: the upgrade check did not run.\n' >> /tmp/notes.md
           fi
+          # What measured this tree, worked out rather than typed. A measured block written by
+          # hand describes the tree that existed when somebody wrote it, and alpha.32 published
+          # one naming a commit whose android tree was not the tag's - true when written, false at
+          # publish. So: the tag's own tree is the fact, the notes may not claim a different one,
+          # and the commit and run are looked up from it.
+          tree=$(git rev-parse "$tag:android")
+          claimed=$(grep -oE 'android tree `[0-9a-f]{40}`' /tmp/notes.md | grep -oE '[0-9a-f]{40}' | head -1 || true)
+          if [ -n "$claimed" ] && [ "$claimed" != "$tree" ]; then
+            echo "the notes name android tree $claimed, but $tag's android tree is $tree: refusing to publish a page that describes a different tree" >&2
+            exit 1
+          fi
+          measured_commit=""
+          measured_run=""
+          for candidate in $(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/android-instrumented.yml/runs?per_page=60&status=success" --jq '.workflow_runs[].head_sha' | sort -u); do
+            if [ "$(git rev-parse "$candidate:android" 2>/dev/null || true)" = "$tree" ]; then
+              measured_commit=$candidate
+              measured_run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/android-instrumented.yml/runs?head_sha=$candidate&status=success&per_page=1" --jq '.workflow_runs[0].html_url // empty')
+              break
+            fi
+          done
+          if [ -z "$measured_commit" ]; then
+            echo "no successful instrumented run measures android tree $tree, so this page has nothing to point at: refusing to publish" >&2
+            exit 1
+          fi
+          printf '\n\nMeasured commit `%s`, android tree `%s`, by run %s. The tag sits on `%s`, whose `android` tree is the same one: `git rev-parse %s:android` prints `%s`.\n' \
+            "$measured_commit" "$tree" "$measured_run" "$(git rev-parse --short "$tag^{commit}")" "$tag" "$tree" >> /tmp/notes.md
           printf '\n\n---\n\nBuilt from `%s` by the release workflow, signed with the KFiles release key. APK sha256: `%s`\n' "$tag" "$sha" >> /tmp/notes.md
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" "$apk" --clobber
