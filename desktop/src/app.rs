@@ -7995,6 +7995,7 @@ fn preview_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
     // fixture, not the app. Its own folder also keeps it inside the listing, which stops at 2000.
     const DEST: &str = "0-preview-probe";
     const FILE: &str = "0-preview-probe.txt";
+    const PICTURE: &str = "0-preview-probe.png";
     const LINE: &str = "the preview probe wrote this line";
     let weak = ui.as_weak();
     let step = std::cell::Cell::new(0usize);
@@ -8041,6 +8042,17 @@ fn preview_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                         let mut tick = |_done: f64| {};
                         let _ = api.upload_file(&local, &format!("/{DEST}"), &mut tick);
                         let _ = std::fs::remove_file(&local);
+                        // A picture too, at a size the probe can name: four by three, every
+                        // pixel a different colour, so a decoder that drops a row shows up.
+                        let shot = std::env::temp_dir().join(PICTURE);
+                        let mut pixels = image::RgbaImage::new(4, 3);
+                        for (x, y, pixel) in pixels.enumerate_pixels_mut() {
+                            *pixel = image::Rgba([(x * 60) as u8, (y * 80) as u8, 40, 255]);
+                        }
+                        if pixels.save(&shot).is_ok() {
+                            let _ = api.upload_file(&shot, &format!("/{DEST}"), &mut tick);
+                            let _ = std::fs::remove_file(&shot);
+                        }
                     });
                 }
                 1 => {
@@ -8069,12 +8081,10 @@ fn preview_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                         }
                     }
                 }
-                3 => {}
-                _ => {
+                3 => {
                     let state = ui.global::<State>();
                     let kind = state.get_preview_kind().to_string();
                     let text = state.get_preview_text().to_string();
-                    let picture = state.get_preview_image().size();
                     let open = state.get_sheet() == crate::SheetKind::Preview;
                     let first = text.lines().next().unwrap_or("").to_string();
                     let holds = kind == "text" && !text.is_empty() && text != "Loading…";
@@ -8095,7 +8105,56 @@ fn preview_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                             let _ = image.save(dir.join("preview-probe.png"));
                         }
                     }
-                    let _ = picture;
+                    ui.global::<Logic>().invoke_sheet_close();
+                }
+                4 => {}
+                5 => {
+                    let rows = ui.global::<State>().get_rows();
+                    match rows.iter().position(|r| r.name == PICTURE) {
+                        Some(index) => ui.global::<Logic>().invoke_open_preview(index as i32),
+                        None => {
+                            waited.set(waited.get() + 1);
+                            if waited.get() >= TICKS {
+                                println!(
+                                    "FAIL the picture the probe uploaded never appeared in its own folder after {} s: {} row(s) there",
+                                    TICKS * 800 / 1000,
+                                    rows.row_count()
+                                );
+                                stopper.stop();
+                                cleanup();
+                                return;
+                            }
+                            ui.global::<Logic>()
+                                .invoke_open_folder(format!("/{DEST}").into());
+                            return;
+                        }
+                    }
+                }
+                6 => {}
+                _ => {
+                    let state = ui.global::<State>();
+                    let kind = state.get_preview_kind().to_string();
+                    let picture = state.get_preview_image().size();
+                    let open = state.get_sheet() == crate::SheetKind::Preview;
+                    let right_size = picture.width == 4 && picture.height == 3;
+                    println!(
+                        "{} the preview sheet is open with a picture in it: kind \"{}\", {}x{} for the {}x{} the probe uploaded",
+                        if open && kind == "image" && right_size { "ok" } else { "FAIL" },
+                        kind,
+                        picture.width,
+                        picture.height,
+                        4,
+                        3
+                    );
+                    if let Ok(buffer) = ui.window().take_snapshot() {
+                        if let Some(image) = image::RgbaImage::from_raw(
+                            buffer.width(),
+                            buffer.height(),
+                            buffer.as_bytes().to_vec(),
+                        ) {
+                            let _ = image.save(dir.join("preview-probe-picture.png"));
+                        }
+                    }
                     stopper.stop();
                     cleanup();
                 }
