@@ -10,6 +10,13 @@ while the app underneath it did not change at all.
 
 ---
 
+**A measured block is generated, never typed.** alpha.32 published with a block naming a commit whose
+android tree was not the tag's: it was true when the notes were written and false by the time the
+page appeared, because the tree had moved under the notes. The release job now works the block out
+from the tag - `git rev-parse <tag>:android` is the fact - looks up the successful instrumented run
+that measured that tree, and refuses to publish when the notes name a different tree. If you find
+yourself typing a commit hash into a release note, stop: that value belongs in the job.
+
 **One version series, or a test build blocks a release.** The versionCode has exactly one job: to
 be the number Android compares when installing over something. A build under test stamped with
 anything from outside the release numbering - a run number, a build counter, a timestamp - sits
