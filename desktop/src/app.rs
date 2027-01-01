@@ -14123,6 +14123,10 @@ fn write_download_to(dir: &Path, name: &str, bytes: &[u8]) -> Result<PathBuf, St
 /// Prints what Export all and Backup all actually return. Behind --downloads-probe.
 #[cfg(probes)]
 pub fn downloads_probe(server: &str, dir: &std::path::Path) -> Result<String, String> {
+    // The probe writes into the directory it was given, so it makes it: without this a
+    // run against a directory that did not exist failed with a bare "No such file or
+    // directory" that named no path.
+    std::fs::create_dir_all(dir).map_err(|err| format!("cannot make {}: {err}", dir.display()))?;
     let (saved_server, cookie, _) =
         load_session().ok_or("no saved session; sign in once with the window first")?;
     let server = if server.is_empty() {
@@ -14239,6 +14243,10 @@ pub fn zip_probe(server: &str, out_dir: &std::path::Path, folder: &str) -> Resul
 
 #[cfg(probes)]
 pub fn resume_probe(server: &str, dir: &std::path::Path) -> Result<String, String> {
+    // The probe writes into the directory it was given, so it makes it: without this a
+    // run against a directory that did not exist failed with a bare "No such file or
+    // directory" that named no path.
+    std::fs::create_dir_all(dir).map_err(|err| format!("cannot make {}: {err}", dir.display()))?;
     let (saved_server, cookie, _) =
         load_session().ok_or("no saved session; sign in once with the window first")?;
     let server = if server.is_empty() {

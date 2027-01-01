@@ -1657,7 +1657,10 @@ impl Api {
     #[cfg(probes)]
     pub fn resume_probe(&self, dir: &std::path::Path) -> Result<String> {
         let mut log = String::new();
-        let name = "resume-probe.bin";
+        // Sorts before the fixture's cap*.bin files. The window shows the first 2003 items, so
+        // a file called resume-probe.bin was never in the listing the probe then searched, and
+        // the run failed saying it was not there after the upload.
+        let name = "0-resume-probe.bin";
         let path = dir.join(name);
         // Several chunks whatever the server's chunk size is: 20 MiB is five chunks at
         // the 4 MiB default and eighty at the 256 KiB floor. A one-chunk file proves
@@ -1752,8 +1755,10 @@ impl Api {
             stored_sha == sha256,
             sha256
         ));
-        // Leave the folder as it was found, so a second run starts from zero.
+        // Leave the folder as it was found, so a second run starts from zero: trashing alone
+        // left the file in the trash, which is not where it was found.
         let _ = self.trash_file(&row.id);
+        let _ = self.purge(&row.id);
         Ok(log)
     }
 }
