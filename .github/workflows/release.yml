@@ -106,35 +106,12 @@ jobs:
           fi
           ls -l "$apk"
           sha256sum "$apk"
-
-          # apksigner reads the v2 and v3 signature blocks, which is what AGP writes for a
-          # minSdk of 26. keytool -printcert -jarfile only reads the old v1 JAR signature,
-          # which is absent on such an APK, so it would reject a correctly signed build.
-          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          apksigner=$(ls -d "$sdk"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -1 || true)
-          if [ -z "$apksigner" ] || [ ! -x "$apksigner" ]; then
-            echo "no apksigner under $sdk/build-tools, so the signature cannot be checked"
-            exit 1
-          fi
-          echo "using $apksigner"
-          "$apksigner" verify --print-certs "$apk" | tee /tmp/certs.txt
-
-          # The fingerprint is a fact in the repository, not a name match: the subject says
-          # "some key called KFiles", the digest says this key and no other.
-          expected=$(grep -v '^#' android/signing-key-sha256.txt | tr -d '[:space:]:' | tr 'A-F' 'a-f')
-          got=$(grep -m1 'certificate SHA-256 digest' /tmp/certs.txt | sed 's/.*digest: *//' | tr -d '[:space:]:' | tr 'A-F' 'a-f')
-          echo "expected SHA-256: $expected"
-          echo "APK      SHA-256: $got"
-          if [ -z "$got" ] || [ "$got" != "$expected" ]; then
-            echo "the APK is not signed with the KFiles release key"
-            exit 1
-          fi
+          # The comparison lives in one script so the control run that proves it can go red is
+          # exercising the same code this release path runs.
+          bash scripts/check-apk-fingerprint.sh "$apk"
+          got=$(bash scripts/check-apk-fingerprint.sh "$apk" | sed -n 's/^APK      SHA-256: //p')
           echo "### APK: $(stat -c%s "$apk") bytes, sha256 $(sha256sum "$apk" | cut -d' ' -f1), release key $got" >> "$GITHUB_STEP_SUMMARY"
 
-      # The page is not created here. The signed APK goes to the upgrade gate first, which
-      # installs the previous release over this build on an emulator, and only a build that
-      # survives that becomes a release. A page that appears before the check is a page that
-      # has to be taken down.
       - name: Hand the signed APK to the upgrade gate
         uses: actions/upload-artifact@v4
         with:

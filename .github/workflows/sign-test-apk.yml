@@ -65,21 +65,8 @@ jobs:
           fi
           ls -l "$apk"
           sha256sum "$apk"
-          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          apksigner=$(ls -d "$sdk"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -1 || true)
-          if [ -z "$apksigner" ] || [ ! -x "$apksigner" ]; then
-            echo "no apksigner under $sdk/build-tools, so the signature cannot be checked"
-            exit 1
-          fi
-          "$apksigner" verify --print-certs "$apk" | tee /tmp/certs.txt
-          expected=$(grep -v '^#' android/signing-key-sha256.txt | tr -d '[:space:]:' | tr 'A-F' 'a-f')
-          got=$(grep -m1 'certificate SHA-256 digest' /tmp/certs.txt | sed 's/.*digest: *//' | tr -d '[:space:]:' | tr 'A-F' 'a-f')
-          echo "expected SHA-256: $expected"
-          echo "APK      SHA-256: $got"
-          if [ -z "$got" ] || [ "$got" != "$expected" ]; then
-            echo "the APK is not signed with the KFiles release key"
-            exit 1
-          fi
+          bash scripts/check-apk-fingerprint.sh "$apk"
+          got=$(bash scripts/check-apk-fingerprint.sh "$apk" | sed -n 's/^APK      SHA-256: //p')
           {
             echo "### Signed APK"
             echo ""

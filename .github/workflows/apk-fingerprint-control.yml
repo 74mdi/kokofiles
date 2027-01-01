@@ -1,0 +1,65 @@
+name: apk fingerprint control
+
+# Proves the release path's signature check can go red. It runs the same script the release and
+# sign-test-apk workflows run, against a published APK: once with the fingerprint committed in
+# android/signing-key-sha256.txt, which must pass, and once with a deliberately wrong one, which
+# must fail. A comparison nobody has seen fail is one bad refactor away from always passing, and
+# "the APK is signed with the release key" is not a claim worth making from a check like that.
+#
+# Dispatch only, no secrets: it reads an APK that is already public and reads its signature.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag whose APK to check (blank: the newest release with an APK)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  control:
+    name: the fingerprint check passes a match and refuses a mismatch
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch a published APK
+        id: apk
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+        run: |
+          set -euo pipefail
+          tag="${INPUT_TAG:-}"
+          if [ -z "$tag" ]; then
+            tag=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" \
+              --jq '[.[] | select(any(.assets[]?; .name | endswith(".apk")))] | .[0].tag_name // empty')
+          fi
+          [ -n "$tag" ] || { echo "no release carries an APK, so there is nothing to check" >&2; exit 1; }
+          echo "checking the APK of: $tag"
+          mkdir -p "$RUNNER_TEMP/apk"
+          gh release download "$tag" --pattern '*.apk' --dir "$RUNNER_TEMP/apk"
+          apk=$(ls "$RUNNER_TEMP"/apk/*.apk | head -1)
+          echo "apk=$apk" >> "$GITHUB_OUTPUT"
+
+      - name: The committed fingerprint matches it
+        run: bash scripts/check-apk-fingerprint.sh "${{ steps.apk.outputs.apk }}"
+
+      - name: A wrong fingerprint is refused
+        run: |
+          set -euo pipefail
+          wrong="0000000000000000000000000000000000000000000000000000000000000000"
+          set +e
+          out=$(bash scripts/check-apk-fingerprint.sh "${{ steps.apk.outputs.apk }}" "$wrong" 2>&1)
+          rc=$?
+          set -e
+          echo "$out"
+          if [ "$rc" -eq 0 ]; then
+            echo "the fingerprint check passed an APK against a wrong digest, so it cannot tell a match from a mismatch" >&2
+            exit 1
+          fi
+          echo "$out" | grep -q 'not signed with the KFiles release key' \
+            || { echo "the check went red, but not for the reason it exists: it never compared the digests" >&2; exit 1; }
+          echo "FINGERPRINT CONTROL OK: the committed fingerprint matches this APK, and a wrong digest is refused for being the wrong key"
