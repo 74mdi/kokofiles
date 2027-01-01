@@ -156,11 +156,10 @@ fn main() {
     // A probe flag with nothing after it cannot do its work, and silently opening the window
     // instead is how a run that was meant to measure something sat until it was killed. The
     // last token is the one case a per-flag check cannot see from inside the loop.
-    if let Some(last) = std::env::args().last() {
-        if last.starts_with("--") && last.ends_with("-probe") && last != "--probe-check" {
-            eprintln!("kfiles-desktop: {} needs a value and got none", last);
-            std::process::exit(2);
-        }
+    let last = std::env::args().next_back().unwrap_or_default();
+    if last.starts_with("--") && last.ends_with("-probe") && last != "--probe-check" {
+        eprintln!("kfiles-desktop: {} needs a value and got none", last);
+        std::process::exit(2);
     }
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
