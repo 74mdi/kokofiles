@@ -671,6 +671,10 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
     ) as HTMLSelectElement;
     const password = h("input", { class: "kf-input", placeholder: "Optional password", "aria-label": "Password" }) as HTMLInputElement;
     const result = h("div", { class: "space-y-2" });
+    // One link per file, made once. The primary button used to stay armed and clear the
+    // rows it had already drawn, so a second press made a second live link to the same
+    // file and the first URL disappeared from the sheet while its link kept working.
+    const made = new Set<string>();
     let close = () => {};
     close = sheet({
       title: ids.length > 1 ? `Share ${ids.length} files` : "Share link",
@@ -681,15 +685,17 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
       ),
       actions: [
         { label: "Close", onClick: () => close() },
-        { label: "Create link", primary: true, onClick: async () => {
-          result.replaceChildren();
+        { label: "Create link", primary: true, onClick: async (e: Event) => {
+          const btn = e.currentTarget as HTMLButtonElement;
           for (const id of ids) {
+            if (made.has(id)) continue;
             try {
-              const made = await api.createShare(id, {
+              const share = await api.createShare(id, {
                 expires_hours: Number(hours.value) || undefined,
                 password: password.value || undefined,
               });
-              const url = `${location.origin}/s/${made.share.slug}`;
+              made.add(id);
+              const url = `${location.origin}/s/${share.share.slug}`;
               result.append(h("div", { class: "flex items-center gap-2" },
                 h("input", { class: "kf-input", value: url, readOnly: true, "aria-label": "Share URL" }),
                 h("button", { class: "kf-btn", onClick: async () => { await copyAndSay(url, "Link copied"); } }, icon("copy", 14)),
@@ -698,6 +704,9 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
               result.append(h("p", { class: "text-[12px]", style: "color: var(--kf-danger)" }, personMessage(err, "Could not create the link.")));
             }
           }
+          // Every file in this sheet has its link: another press could only make a second
+          // one, so the control stops being pressable and Close is the way out.
+          if (made.size === ids.length) btn.dataset.locked = "true";
         } },
       ],
     });

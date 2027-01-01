@@ -264,7 +264,7 @@ function renderNotices(): void {
   );
 }
 
-type SheetOptions = { title: string; body: Node; actions?: { label: string; primary?: boolean; danger?: boolean; onClick: () => void | Promise<void> }[]; onClose?: () => void };
+type SheetOptions = { title: string; body: Node; actions?: { label: string; primary?: boolean; danger?: boolean; onClick: (e: Event) => void | Promise<void> }[]; onClose?: () => void };
 
 // One sheet at a time. The rule was written down - a sheet must close before another
 // opens - and nothing enforced it, so a second click on a row while its details sheet
@@ -336,11 +336,13 @@ export function sheet(opts: SheetOptions): () => void {
         btn.disabled = true;
         btn.setAttribute("aria-busy", "true");
         btn.textContent = `${label}…`;
-        try { await action.onClick(); } finally {
+        try { await action.onClick(e); } finally {
           delete btn.dataset.busy;
-          btn.disabled = false;
           btn.removeAttribute("aria-busy");
           btn.textContent = label;
+          // An action can lock itself once it has finished the sheet's work: the share
+          // sheet's Create link does, so a second press cannot mint a second live link.
+          btn.disabled = btn.dataset.locked === "true";
         }
       },
     }, action.label));
