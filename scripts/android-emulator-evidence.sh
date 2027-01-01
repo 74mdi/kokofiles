@@ -1458,6 +1458,39 @@ tap_label "Files" || true
 sleep 2
 capture "1-files" "Name"
 
+# The list's view mode and sort are remembered across a restart, which is a claim no frame has
+# ever proved: the step that used to try it died when the app process disappeared, and the notes
+# carried it as blocked for several releases. It is in the app now, so it is proved here: switch
+# to grid, kill the app outright, start it again, and require the grid to come back. A mode that
+# is forgotten looks exactly like a list, which is why the marker is the grid's own control
+# ("Switch to list") and not the presence of a row.
+remembered_view_proof() {
+  local why=""
+  if ! tap_desc "Switch to grid"; then
+    sweep_miss "remembered view: no view toggle on Files"
+    return
+  fi
+  sleep 2
+  if ! wait_text "Switch to list" 8; then
+    sweep_miss "remembered view: the list never became a grid, so there is nothing to remember"
+    return
+  fi
+  adb shell am force-stop "$PKG" >/dev/null 2>&1 || true
+  sleep 2
+  adb shell am start -W -n "$PKG/com.kokofiles.app.MainActivity" >/dev/null 2>&1 || true
+  sleep 5
+  clear_anr >/dev/null 2>&1 || true
+  if capture "files-view-remembered" "Switch to list"; then
+    echo "REMEMBERED VIEW OK: the list came back as a grid after the app was killed and started"
+  else
+    why=$(grep -o 'text="[^"]*"' "$OUT/ui-wait.xml" 2>/dev/null | sed 's/text="//; s/"$//' | head -6 | tr '\n' ' ')
+    echo "REMEMBERED VIEW FAILED: the list came back as something else after the app was killed: $why"
+    STATUS=1
+  fi
+  # Put the list back the way every later frame expects it.
+  if tap_desc "Switch to list"; then sleep 1; fi
+}
+
 # The selection bar is a state no other capture reaches, and it is where the one label
 # that changed lives: "Move to trash" now sits next to "Move to". A longer label in a
 # crowded bar is exactly what a large font scale breaks, so it is shot at 1.0 and 2.0.
@@ -2336,6 +2369,7 @@ if tap_desc "Switch to grid"; then
   fi
   tap_desc "Switch to list" || echo "could not switch back to the list"
   sleep 1
+  remembered_view_proof
 else
   sweep_miss "no view toggle on Files, the grid at 360 dp was not captured"
 fi
@@ -2854,7 +2888,7 @@ fi
 # said "could not select a row" in a sentence and the gate only counted what had run. This
 # list does not depend on any step remembering to be honest, and it is every frame both known
 # good runs wrote (52253008022 and 52329588824) plus the four this batch added.
-EXPECTED_FRAMES="files-360 files-360-grid files-image-rows trove-files-image-rows file-details file-text-preview files-grid folder-trail trove-file-details trove-file-text-preview 0-files-empty 0-paired 1-files back-from-backups back-from-settings back-from-trash back-from-webhooks files-dark files-light-restored files-rail files-rail-200 settings-rail webhooks-dark webhooks-rail backups connect file-image-preview files font200-backups font200-connect font200-empty-folder font200-file-details font200-file-preview font200-files font200-new-folder font200-selection font200-settings-storage font200-settings font200-share font200-shares font200-sort font200-trash font200-webhooks pair-wrong-code perf-1000-files perf-1000-midscroll perf-cap-notice resume-before-drop resume-dropped resume-finished settings-storage settings-device settings shared-file-files shares trash trove-0-files-empty trove-backups trove-connect trove-file-image-preview trove-files trove-font200-backups trove-font200-connect trove-font200-files trove-font200-settings trove-font200-shares trove-font200-trash trove-font200-webhooks trove-settings-storage trove-settings-device trove-settings trove-shares trove-trash trove-webhooks webhooks file-big-preview file-empty-preview selection selection-scrolled file-notpdf-preview file-pdf-long file-pdf-opening file-pdf-page-2 file-pdf-preview file-truncated-preview"
+EXPECTED_FRAMES="files-360 files-360-grid files-image-rows trove-files-image-rows file-details file-text-preview files-grid folder-trail trove-file-details trove-file-text-preview 0-files-empty 0-paired 1-files back-from-backups back-from-settings back-from-trash back-from-webhooks files-dark files-light-restored files-rail files-rail-200 settings-rail webhooks-dark webhooks-rail backups connect file-image-preview files font200-backups font200-connect font200-empty-folder font200-file-details font200-file-preview font200-files font200-new-folder font200-selection font200-settings-storage font200-settings font200-share font200-shares font200-sort font200-trash font200-webhooks pair-wrong-code perf-1000-files perf-1000-midscroll perf-cap-notice resume-before-drop resume-dropped resume-finished settings-storage settings-device settings shared-file-files shares trash trove-0-files-empty trove-backups trove-connect trove-file-image-preview trove-files trove-font200-backups trove-font200-connect trove-font200-files trove-font200-settings trove-font200-shares trove-font200-trash trove-font200-webhooks trove-settings-storage trove-settings-device trove-settings trove-shares trove-trash trove-webhooks webhooks file-big-preview file-empty-preview selection selection-scrolled file-notpdf-preview file-pdf-long file-pdf-opening file-pdf-page-2 file-pdf-preview file-truncated-preview files-view-remembered"
 MISSING_FRAMES=""
 for expected in $EXPECTED_FRAMES; do
   [ -s "$OUT/$expected.png" ] || MISSING_FRAMES="$MISSING_FRAMES $expected"
