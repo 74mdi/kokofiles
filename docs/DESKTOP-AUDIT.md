@@ -50,7 +50,7 @@ than a result.
     ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --menu-probe DIR
     ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --dialog-probe DIR
     ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --downloads-probe DIR
-    ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --zip-probe DIR
+    ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --zip-probe DIR FOLDER     # DIR to write into, FOLDER to zip
     ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --resume-probe DIR
     ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --login-probe DIR
 

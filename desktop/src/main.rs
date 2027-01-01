@@ -153,6 +153,15 @@ fn main() {
     let mut scroll: Option<f32> = None;
     #[cfg(probes)]
     let mut remote = String::from("/");
+    // A probe flag with nothing after it cannot do its work, and silently opening the window
+    // instead is how a run that was meant to measure something sat until it was killed. The
+    // last token is the one case a per-flag check cannot see from inside the loop.
+    if let Some(last) = std::env::args().last() {
+        if last.starts_with("--") && last.ends_with("-probe") && last != "--probe-check" {
+            eprintln!("kfiles-desktop: {} needs a value and got none", last);
+            std::process::exit(2);
+        }
+    }
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         // What a packaged binary has to be able to say about itself: which build this is.
@@ -183,10 +192,17 @@ fn main() {
             // Review tool: download a folder as a zip and print what came back.
             #[cfg(probes)]
             "--zip-probe" => {
+                // Two values, and a missing one used to be ignored: the flag did nothing, the
+                // window opened, and a run that was meant to measure a zip sat there until it
+                // was killed. A flag that cannot do its work says so and stops.
                 let dir = args.next().map(PathBuf::from);
                 let folder = args.next();
-                if let (Some(dir), Some(folder)) = (dir, folder) {
-                    zip_probe = Some((dir, folder));
+                match (dir, folder) {
+                    (Some(dir), Some(folder)) => zip_probe = Some((dir, folder)),
+                    _ => {
+                        eprintln!("kfiles-desktop: --zip-probe needs a directory and a folder: --zip-probe DIR FOLDER");
+                        std::process::exit(2);
+                    }
                 }
             }
             // Review tool: what Export all and Backup all really return.
@@ -308,8 +324,12 @@ fn main() {
             "--upload-probe" => {
                 let dir = args.next().map(PathBuf::from);
                 let file = args.next().map(PathBuf::from);
-                if let (Some(dir), Some(file)) = (dir, file) {
-                    upload_probe = Some((dir, file));
+                match (dir, file) {
+                    (Some(dir), Some(file)) => upload_probe = Some((dir, file)),
+                    _ => {
+                        eprintln!("kfiles-desktop: --upload-probe needs a directory and a file: --upload-probe DIR FILE");
+                        std::process::exit(2);
+                    }
                 }
             }
             // Review tool: upload a file of its own, download it, and capture the strip
