@@ -412,7 +412,13 @@ fun FilesScreen(
     var sort by rememberSaveable { mutableStateOf("name") }
     // List is the default, the same as the site. The toggle sits in the toolbar,
     // where the site keeps it.
-    var gridView by rememberSaveable { mutableStateOf(false) }
+    //
+    // Read from prefs, not from rememberSaveable alone: the saved instance state
+    // belongs to the activity, and a force-stop throws it away with the task. Run
+    // 53083452292 left the app on the grid, killed it, started it again, and the
+    // screen came back as the list - its own dump carried "Switch to grid" and the
+    // list's Name row. What the person chose has to outlive the process.
+    var gridView by remember { mutableStateOf(prefs.filesGrid) }
     var sortOpen by remember { mutableStateOf(false) }
     // selection holds file ids and "folder:<id>" entries, the same shape the site uses
     var selected by rememberSaveable { mutableStateOf<Set<String>>(emptySet()) }
@@ -733,7 +739,10 @@ fun FilesScreen(
                     // 34dp, not the default 48: this sits beside a 34dp field and a
                     // 48dp target here would push the search row taller than the design.
                     touch = 34,
-                ) { gridView = !gridView }
+                ) {
+                    gridView = !gridView
+                    prefs.filesGrid = gridView
+                }
             }
         }
         Spacer(Modifier.height(tokens.space2.dp))
