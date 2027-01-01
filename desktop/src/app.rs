@@ -2385,7 +2385,26 @@ fn move_probe(ui: &AppWindow, dir: PathBuf) {
                 // The frame right after submit: on a slow route the sheet is still
                 // walking the path and says so.
                 3 => shot(&ui, &dir, "sheet-move-checking"),
-                4 => shot(&ui, &dir, "sheet-move-refused"),
+                4 => {
+                    shot(&ui, &dir, "sheet-move-refused");
+                    // The frame shows the sentence; this says the sheet stayed open and the
+                    // field carries the refusal, which is what a person acts on.
+                    let state = ui.global::<State>();
+                    let title = state.get_sheet_title().to_string();
+                    let error = state
+                        .get_fields()
+                        .iter()
+                        .find(|f| f.key.as_str() == "path")
+                        .map(|f| f.error.to_string())
+                        .unwrap_or_default();
+                    let refused = !title.is_empty() && !error.is_empty();
+                    println!(
+                        "{} the move sheet refused a folder that does not exist: sheet {:?} still open, the field says {:?}",
+                        if refused { "ok" } else { "FAIL" },
+                        title,
+                        error
+                    );
+                }
                 // A path that names a file rather than a folder: the other way a typed
                 // destination can be wrong, and the other sentence the check can say.
                 5 => {
@@ -2399,6 +2418,21 @@ fn move_probe(ui: &AppWindow, dir: PathBuf) {
                 }
                 8 => {
                     shot(&ui, &dir, "sheet-move-done");
+                    let state = ui.global::<State>();
+                    let title = state.get_sheet_title().to_string();
+                    let error = state
+                        .get_fields()
+                        .iter()
+                        .find(|f| f.key.as_str() == "path")
+                        .map(|f| f.error.to_string())
+                        .unwrap_or_default();
+                    let closed = title.is_empty() && error.is_empty();
+                    println!(
+                        "{} the move into a folder that exists closed the sheet: sheet {:?}, field error {:?}",
+                        if closed { "ok" } else { "FAIL" },
+                        title,
+                        error
+                    );
                     stopper.stop();
                     slint::quit_event_loop().ok();
                 }
