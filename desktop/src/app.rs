@@ -1296,9 +1296,7 @@ fn refresh_files(ui: &AppWindow, ctx: &Arc<Ctx>) {
                 // A failure that lands on the page does not also need a toast: the same
                 // sentence twice on one screen is the same news twice. The page carries it,
                 // and Try again is what the person reaches for.
-                Err(err) => {
-                    listing_failed(ui, &ctx, crate::View::Files, &err)
-                }
+                Err(err) => listing_failed(ui, &ctx, crate::View::Files, &err),
             }
         },
     );
@@ -1360,8 +1358,7 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     // of a release build, which refuses it rather than ignoring it.
     #[cfg(probes)]
     if opts.card_clip_probe {
-        ui.global::<crate::Probe>()
-            .set_clip_probe(true);
+        ui.global::<crate::Probe>().set_clip_probe(true);
     }
     {
         let state = ui.global::<State>();
@@ -1416,75 +1413,74 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     }
     {
         let rects = rects.clone();
-        ui.global::<crate::Probe>()
-            .on_node({
-                let pages = pages.clone();
-                move |line| {
-                    if let Some((name, rest)) = line.split_once('|') {
-                        // The page itself: a control inside a hidden container has its own
-                        // visible still true, so the page reports and the check drops what
-                        // is inside a page that is not shown.
-                        if name == "Page" {
-                            let mut parts = rest.splitn(3, ':');
-                            let tick = parts
-                                .next()
-                                .and_then(|v| v.trim().parse::<i32>().ok())
-                                .unwrap_or(-1);
-                            let shown = parts
-                                .next()
-                                .and_then(|v| v.trim().parse::<i32>().ok())
-                                .unwrap_or(1)
-                                == 1;
-                            let n: Vec<f32> = parts
-                                .next()
-                                .unwrap_or("")
-                                .split(',')
-                                .filter_map(|v| v.trim().parse::<f32>().ok())
-                                .collect();
-                            if n.len() == 4 {
-                                pages
-                                    .borrow_mut()
-                                    .push((tick, shown, n[0], n[1], n[2], n[3]));
-                            }
-                            return;
-                        }
-                        // "tick:x,y,w,h". The tick is kept: a report that arrives late,
-                        // after the picture for the screen it belongs to, must not be
-                        // counted against the screen that is now showing.
-                        // "tick:visible:x,y,w,h". Visible is part of the report because a
-                        // hidden control is still laid out and still publishes, which is
-                        // how an invisible button showed up as an overlap.
-                        let mut parts = rest.splitn(4, ':');
+        ui.global::<crate::Probe>().on_node({
+            let pages = pages.clone();
+            move |line| {
+                if let Some((name, rest)) = line.split_once('|') {
+                    // The page itself: a control inside a hidden container has its own
+                    // visible still true, so the page reports and the check drops what
+                    // is inside a page that is not shown.
+                    if name == "Page" {
+                        let mut parts = rest.splitn(3, ':');
                         let tick = parts
                             .next()
                             .and_then(|v| v.trim().parse::<i32>().ok())
                             .unwrap_or(-1);
-                        let visible = parts
+                        let shown = parts
                             .next()
                             .and_then(|v| v.trim().parse::<i32>().ok())
                             .unwrap_or(1)
                             == 1;
-                        let view = parts.next().unwrap_or("").trim().to_string();
-                        let body = parts.next().unwrap_or(rest);
-                        let n: Vec<f32> = body
+                        let n: Vec<f32> = parts
+                            .next()
+                            .unwrap_or("")
                             .split(',')
                             .filter_map(|v| v.trim().parse::<f32>().ok())
                             .collect();
                         if n.len() == 4 {
-                            rects.borrow_mut().push((
-                                tick,
-                                visible,
-                                view,
-                                name.to_string(),
-                                n[0],
-                                n[1],
-                                n[2],
-                                n[3],
-                            ));
+                            pages
+                                .borrow_mut()
+                                .push((tick, shown, n[0], n[1], n[2], n[3]));
                         }
+                        return;
+                    }
+                    // "tick:x,y,w,h". The tick is kept: a report that arrives late,
+                    // after the picture for the screen it belongs to, must not be
+                    // counted against the screen that is now showing.
+                    // "tick:visible:x,y,w,h". Visible is part of the report because a
+                    // hidden control is still laid out and still publishes, which is
+                    // how an invisible button showed up as an overlap.
+                    let mut parts = rest.splitn(4, ':');
+                    let tick = parts
+                        .next()
+                        .and_then(|v| v.trim().parse::<i32>().ok())
+                        .unwrap_or(-1);
+                    let visible = parts
+                        .next()
+                        .and_then(|v| v.trim().parse::<i32>().ok())
+                        .unwrap_or(1)
+                        == 1;
+                    let view = parts.next().unwrap_or("").trim().to_string();
+                    let body = parts.next().unwrap_or(rest);
+                    let n: Vec<f32> = body
+                        .split(',')
+                        .filter_map(|v| v.trim().parse::<f32>().ok())
+                        .collect();
+                    if n.len() == 4 {
+                        rects.borrow_mut().push((
+                            tick,
+                            visible,
+                            view,
+                            name.to_string(),
+                            n[0],
+                            n[1],
+                            n[2],
+                            n[3],
+                        ));
                     }
                 }
-            });
+            }
+        });
     }
 
     wire(&ui, &ctx);
@@ -2439,8 +2435,7 @@ fn login_probe(ui: &AppWindow, dir: PathBuf) {
             let Some(ui) = weak.upgrade() else { return };
             let n = step.get();
             if n == 0 {
-                ui.global::<Logic>()
-                    .invoke_navigate(crate::View::Login);
+                ui.global::<Logic>().invoke_navigate(crate::View::Login);
             } else if n == 2 {
                 if let Ok(buffer) = ui.window().take_snapshot() {
                     if let Some(image) = image::RgbaImage::from_raw(
@@ -3000,8 +2995,7 @@ fn revoke_probe(ui: &AppWindow, dir: PathBuf) {
             let n = step.get();
             match n {
                 0 => {
-                    ui.global::<Logic>()
-                        .invoke_navigate(crate::View::Shares);
+                    ui.global::<Logic>().invoke_navigate(crate::View::Shares);
                     step.set(1);
                 }
                 1..=3 => {
@@ -4241,8 +4235,7 @@ fn login_refused_probe(ui: &AppWindow, dir: PathBuf) {
                             !said.is_empty(),
                             said
                         ));
-                        let still =
-                            state.get_view() == crate::View::Login;
+                        let still = state.get_view() == crate::View::Login;
                         lines.borrow_mut().push(format!(
                             "{} a refused password leaves the window on the sign-in page: {}",
                             if still { "ok" } else { "FAIL" },
@@ -4995,8 +4988,7 @@ fn empty_folder_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
             let Some(ui) = weak.upgrade() else { return };
             let n = step.get();
             if n == 0 {
-                ui.global::<Logic>()
-                    .invoke_navigate(crate::View::Files);
+                ui.global::<Logic>().invoke_navigate(crate::View::Files);
             } else if n == 1 {
                 let api = ctx.api.clone();
                 let ui2 = ui.as_weak();
@@ -5664,8 +5656,7 @@ fn trash_notice_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                         ));
                         let _ = slint::invoke_from_event_loop(move || {
                             if let Some(ui) = weak2.upgrade() {
-                                ui.global::<Logic>()
-                                    .invoke_navigate(crate::View::Trash);
+                                ui.global::<Logic>().invoke_navigate(crate::View::Trash);
                                 ui.global::<Logic>().invoke_refresh();
                             }
                         });
@@ -7393,18 +7384,16 @@ fn keys_listen(ui: &AppWindow, dir: PathBuf, seconds: u64) {
     {
         let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::<String>::new()));
         let events = seen.clone();
-        ui.global::<crate::Probe>()
-            .on_focus(move |name| {
-                let line = format!("focus {}", name);
-                println!("{line}");
-                events.borrow_mut().push(line);
-            });
-        ui.global::<crate::Probe>()
-            .on_key(move |text| {
-                let line = format!("key {:?}", text);
-                println!("{line}");
-                seen.borrow_mut().push(line);
-            });
+        ui.global::<crate::Probe>().on_focus(move |name| {
+            let line = format!("focus {}", name);
+            println!("{line}");
+            events.borrow_mut().push(line);
+        });
+        ui.global::<crate::Probe>().on_key(move |text| {
+            let line = format!("key {:?}", text);
+            println!("{line}");
+            seen.borrow_mut().push(line);
+        });
     }
     let weak = ui.as_weak();
     let timer = std::rc::Rc::new(slint::Timer::default());
@@ -7477,8 +7466,7 @@ fn keys_probe(ui: &AppWindow, dir: PathBuf) {
             let n = step.get();
             match n {
                 0 => {
-                    ui.global::<Logic>()
-                        .invoke_navigate(crate::View::Files);
+                    ui.global::<Logic>().invoke_navigate(crate::View::Files);
                 }
                 1 => {
                     state.set_sort_menu_open(true);
@@ -7707,8 +7695,7 @@ fn zip_shot(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf, folder: String) {
             let Some(ui) = weak.upgrade() else { return };
             let n = step.get();
             if n == 0 {
-                ui.global::<Logic>()
-                    .invoke_navigate(crate::View::Files);
+                ui.global::<Logic>().invoke_navigate(crate::View::Files);
             } else if n == 2 {
                 // The id is not known until the folder is listed, and that call is a
                 // round trip, so it happens off the UI thread.
@@ -10675,12 +10662,7 @@ fn listing_arrived(ui: &AppWindow, ctx: &Arc<Ctx>, listing: &Listing, me: &Me) {
 /// that can fail cannot disagree about what the screen says or what is under it: the
 /// sentence names the operation, and the rows it could not fetch come off the screen
 /// along with the copies the row actions would act on.
-fn listing_failed(
-    ui: &AppWindow,
-    ctx: &Arc<Ctx>,
-    view: crate::View,
-    err: &crate::api::ApiError,
-) {
+fn listing_failed(ui: &AppWindow, ctx: &Arc<Ctx>, view: crate::View, err: &crate::api::ApiError) {
     use crate::View;
     let state = ui.global::<State>();
     state.set_list_loading(false);
@@ -12359,8 +12341,7 @@ fn submit_sheet(ui: &AppWindow, ctx: &Arc<Ctx>) {
             load_view(ui, &ctx);
         }
         Err(err) => {
-            let on_trash =
-                ui.global::<State>().get_view() == crate::View::Trash;
+            let on_trash = ui.global::<State>().get_view() == crate::View::Trash;
             if on_trash && (action == "purge" || action == "empty-trash") {
                 ui.global::<State>()
                     .set_trash_notice(err.message.clone().into());
