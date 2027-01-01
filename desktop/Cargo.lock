@@ -2255,13 +2255,21 @@ dependencies = [
  "arboard",
  "chrono",
  "image",
+ "kfiles-ui-gen",
  "rustls",
  "serde",
  "serde_json",
  "sha2",
  "slint",
- "slint-build",
  "ureq",
+]
+
+[[package]]
+name = "kfiles-ui-gen"
+version = "0.1.130"
+dependencies = [
+ "slint",
+ "slint-build",
 ]
 
 [[package]]

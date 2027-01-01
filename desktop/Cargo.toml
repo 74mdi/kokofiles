@@ -1,3 +1,9 @@
+[workspace]
+# The window's generated UI module is a crate of its own so that compiling it does not
+# happen again for every change to the app. See ui-gen/src/lib.rs.
+members = ["ui-gen"]
+resolver = "2"
+
 [package]
 name = "kfiles-desktop"
 version = "0.1.130"
@@ -6,6 +12,7 @@ description = "KFiles desktop client: Rust and Slint, drawing the web client's d
 license = "MIT"
 
 [dependencies]
+kfiles-ui-gen = { path = "ui-gen" }
 slint = { version = "1.19", default-features = false, features = ["std", "backend-winit", "renderer-winit-femtovg", "compat-1-18"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -15,9 +22,6 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }
 ureq = { version = "3", default-features = false, features = ["json", "rustls-no-provider", "gzip"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 arboard = "3"
-
-[build-dependencies]
-slint-build = "1.19"
 
 # `probes` is set by build.rs for debug builds only. Declared here so the compiler does
 # not warn about a cfg it has not been told exists - clippy runs with -D warnings.

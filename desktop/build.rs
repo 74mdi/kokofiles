@@ -9,7 +9,4 @@ fn main() {
     if std::env::var("PROFILE").as_deref() == Ok("debug") {
         println!("cargo:rustc-cfg=probes");
     }
-    println!("cargo:rerun-if-changed=ui");
-    println!("cargo:rerun-if-changed=assets");
-    slint_build::compile("ui/app.slint").expect("slint build failed");
 }
