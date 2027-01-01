@@ -1700,7 +1700,7 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     }
     #[cfg(probes)]
     if let Some(dir) = opts.move_probe.clone() {
-        move_probe(&ui, dir);
+        move_probe(&ui, &ctx, dir);
     }
     #[cfg(probes)]
     if let Some(dir) = opts.refuse_probe.clone() {
@@ -2372,39 +2372,100 @@ fn refuse_probe(ui: &AppWindow, dir: PathBuf) {
 /// then move the file into a folder that does exist and photograph that. The sheet used
 /// to submit whatever was typed, so this is the check and its other half.
 #[cfg(probes)]
-fn move_probe(ui: &AppWindow, dir: PathBuf) {
+fn move_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let weak = ui.as_weak();
     let step = std::cell::Cell::new(0usize);
+    // The probe moves a file it uploaded itself into a folder it made, and deletes both at the
+    // end. It used to move whatever the first row happened to be into a folder called "photos"
+    // and assume the machine it ran on had one.
+    const DEST: &str = "move-probe-dest";
+    // Sorts before the fixture's cap*.bin files, and that is load bearing: the window shows
+    // the first 2003 items, so a file whose name sorted after them would never appear in the
+    // listing the probe reads, however long it waited.
+    const SRC: &str = "0-move-probe-src.bin";
+    // Every wait is bounded and ends in a verdict: a probe killed by the job timeout has told
+    // nobody anything and leaves its mess behind.
+    const TICKS: u32 = 10;
+    let made: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
+    let waited = std::cell::Cell::new(0u32);
+    let ctx = ctx.clone();
     let timer = std::rc::Rc::new(slint::Timer::default());
     let stopper = timer.clone();
+    // Fn, not FnOnce: the probe can end here in two places (the bounded wait giving up, and
+    // the end of the run), and both must leave the account as they found it.
+    let cleanup = {
+        let api = ctx.api.clone();
+        let made = made.clone();
+        std::rc::Rc::new(move || {
+            let api = api.clone();
+            let id = made.lock().expect("state").clone();
+            std::thread::spawn(move || {
+                if let Some(id) = id {
+                    let _ = api.trash_folder(&id);
+                    let _ = api.purge(&id);
+                }
+                let _ = slint::invoke_from_event_loop(|| {
+                    slint::quit_event_loop().ok();
+                });
+            });
+        })
+    };
+    let end_cleanup = cleanup.clone();
     timer.start(
         slint::TimerMode::Repeated,
         std::time::Duration::from_millis(800),
         move || {
             let Some(ui) = weak.upgrade() else { return };
-            // The probe is also run against a deliberately slow route, so it starts
-            // only once there are rows to work with instead of counting ticks and
-            // hoping the first listing has landed.
-            if step.get() == 0 && ui.global::<State>().get_rows().row_count() < 2 {
-                return;
-            }
             let n = step.get();
             match n {
-                // Row 1 is the first file: a folder cannot be moved into itself.
-                0 => ui.global::<Logic>().invoke_toggle_row(1),
-                1 => ui.global::<Logic>().invoke_move_selection(),
+                0 => {
+                    let api = ctx.api.clone();
+                    let made = made.clone();
+                    std::thread::spawn(move || {
+                        if let Ok(id) = api.new_folder("/", DEST) {
+                            *made.lock().expect("state") = Some(id);
+                        }
+                        let local = std::env::temp_dir().join(SRC);
+                        let _ = std::fs::write(&local, b"kfiles move probe\n");
+                        let mut tick = |_done: f64| {};
+                        let _ = api.upload_file(&local, "/", &mut tick);
+                        let _ = std::fs::remove_file(&local);
+                    });
+                }
+                1 => refresh_files(&ui, &ctx),
                 2 => {
+                    let rows = ui.global::<State>().get_rows();
+                    match rows.iter().position(|r| r.name == SRC) {
+                        Some(index) => ui.global::<Logic>().invoke_toggle_row(index as i32),
+                        None => {
+                            waited.set(waited.get() + 1);
+                            if waited.get() >= TICKS {
+                                let names: Vec<String> =
+                                    rows.iter().take(8).map(|r| r.name.to_string()).collect();
+                                println!(
+                                    "FAIL the file the probe uploaded never appeared in the listing after {} s: {} row(s), first {:?}",
+                                    TICKS * 800 / 1000,
+                                    rows.row_count(),
+                                    names
+                                );
+                                stopper.stop();
+                                cleanup();
+                                return;
+                            }
+                            refresh_files(&ui, &ctx);
+                            return;
+                        }
+                    }
+                }
+                3 => ui.global::<Logic>().invoke_move_selection(),
+                4 => {
                     move_probe_path(&ui, "photos/2026");
                     ui.global::<Logic>().invoke_sheet_submit();
                 }
-                // The frame right after submit: on a slow route the sheet is still
-                // walking the path and says so.
-                3 => shot(&ui, &dir, "sheet-move-checking"),
-                4 => {
+                5 => shot(&ui, &dir, "sheet-move-checking"),
+                6 => {
                     shot(&ui, &dir, "sheet-move-refused");
-                    // The frame shows the sentence; this says the sheet stayed open and the
-                    // field carries the refusal, which is what a person acts on.
                     let state = ui.global::<State>();
                     let title = state.get_sheet_title().to_string();
                     let error = state
@@ -2421,36 +2482,37 @@ fn move_probe(ui: &AppWindow, dir: PathBuf) {
                         error
                     );
                 }
-                // A path that names a file rather than a folder: the other way a typed
-                // destination can be wrong, and the other sentence the check can say.
-                5 => {
+                7 => {
                     move_probe_path(&ui, "coast.jpg");
                     ui.global::<Logic>().invoke_sheet_submit();
                 }
-                6 => shot(&ui, &dir, "sheet-move-into-file"),
-                7 => {
-                    move_probe_path(&ui, "photos");
+                8 => shot(&ui, &dir, "sheet-move-into-file"),
+                9 => {
+                    move_probe_path(&ui, DEST);
                     ui.global::<Logic>().invoke_sheet_submit();
                 }
-                8 => {
+                10 => {
                     shot(&ui, &dir, "sheet-move-done");
                     let state = ui.global::<State>();
-                    let title = state.get_sheet_title().to_string();
+                    let kind = state.get_sheet();
                     let error = state
                         .get_fields()
                         .iter()
                         .find(|f| f.key.as_str() == "path")
                         .map(|f| f.error.to_string())
                         .unwrap_or_default();
-                    let closed = title.is_empty() && error.is_empty();
+                    let closed = kind == crate::SheetKind::None;
                     println!(
                         "{} the move into a folder that exists closed the sheet: sheet {:?}, field error {:?}",
                         if closed { "ok" } else { "FAIL" },
-                        title,
+                        kind,
                         error
                     );
+                }
+                11 => {
                     stopper.stop();
-                    slint::quit_event_loop().ok();
+                    end_cleanup();
+                    return;
                 }
                 _ => {}
             }
