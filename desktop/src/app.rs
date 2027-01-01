@@ -602,6 +602,52 @@ fn save_view_grid(grid: bool) {
     );
 }
 
+/// The four columns the sort menu offers. A remembered field outside this list came from
+/// a build this one does not know, and the list falls back to the name rather than
+/// sorting by a column it cannot show.
+const SORT_FIELDS: [&str; 4] = ["name", "size", "date", "type"];
+
+/// The sort the file list was left in: which column and which way. Same file and same
+/// merge as the view, so neither can cost the person their sign-in.
+fn load_view_sort() -> (String, bool) {
+    let value = read_session_value();
+    let field = value
+        .get("sort")
+        .and_then(|v| v.as_str())
+        .unwrap_or("name")
+        .to_string();
+    let desc = value
+        .get("sort_desc")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    (field, desc)
+}
+
+fn remembered_sort() -> (String, bool) {
+    let (field, desc) = load_view_sort();
+    if SORT_FIELDS.contains(&field.as_str()) {
+        (field, desc)
+    } else {
+        ("name".to_string(), false)
+    }
+}
+
+fn save_view_sort(field: &str, desc: bool) {
+    let path = session_path();
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let mut value = read_session_value();
+    if let Value::Object(map) = &mut value {
+        map.insert("sort".into(), Value::String(field.to_string()));
+        map.insert("sort_desc".into(), Value::Bool(desc));
+    }
+    let _ = std::fs::write(
+        path,
+        serde_json::to_string_pretty(&value).unwrap_or_default(),
+    );
+}
+
 fn spawn<T, W, D>(ui: &AppWindow, work: W, done: D)
 where
     T: Send + 'static,
@@ -1285,7 +1331,7 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
         designs: Mutex::new(Value::Null),
         path: Mutex::new("/".into()),
         query: Mutex::new(String::new()),
-        sort: Mutex::new(("name".into(), false)),
+        sort: Mutex::new(remembered_sort()),
         rows: Mutex::new(Vec::new()),
         files: Mutex::new(Vec::new()),
         folders: Mutex::new(Vec::new()),
@@ -1319,6 +1365,9 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     }
     {
         let state = ui.global::<State>();
+        let (sort, desc) = remembered_sort();
+        state.set_sort(sort.into());
+        state.set_sort_desc(desc);
         state.set_server(server.clone().into());
         state.set_username(if saved_user.is_empty() {
             "owner".into()
@@ -1850,9 +1899,12 @@ fn wire(ui: &AppWindow, ctx: &Arc<Ctx>) {
         let ui = ui.clone_strong();
         let ctx = ctx.clone();
         logic.on_set_sort(move |sort| {
-            let mut current = ctx.sort.lock().expect("state");
-            current.0 = sort.to_string();
-            drop(current);
+            let (field, desc) = {
+                let mut current = ctx.sort.lock().expect("state");
+                current.0 = sort.to_string();
+                (current.0.clone(), current.1)
+            };
+            save_view_sort(&field, desc);
             refresh_files(&ui, &ctx);
         });
     }
@@ -1861,9 +1913,12 @@ fn wire(ui: &AppWindow, ctx: &Arc<Ctx>) {
         let ui = ui.clone_strong();
         let ctx = ctx.clone();
         logic.on_set_sort_desc(move |desc| {
-            let mut current = ctx.sort.lock().expect("state");
-            current.1 = desc;
-            drop(current);
+            let (field, desc) = {
+                let mut current = ctx.sort.lock().expect("state");
+                current.1 = desc;
+                (current.0.clone(), current.1)
+            };
+            save_view_sort(&field, desc);
             refresh_files(&ui, &ctx);
         });
     }
@@ -1872,10 +1927,12 @@ fn wire(ui: &AppWindow, ctx: &Arc<Ctx>) {
         let ui = ui.clone_strong();
         let ctx = ctx.clone();
         logic.on_toggle_sort_desc(move || {
-            {
+            let (field, desc) = {
                 let mut current = ctx.sort.lock().expect("state");
                 current.1 = !current.1;
-            }
+                (current.0.clone(), current.1)
+            };
+            save_view_sort(&field, desc);
             refresh_files(&ui, &ctx);
         });
     }
