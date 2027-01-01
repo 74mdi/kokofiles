@@ -9032,15 +9032,20 @@ fn column_problems(rects: &[Rect]) -> Vec<String> {
     // is none - so rows drawn without cards are still compared with each other rather
     // than being silently exempt.
     let cards: Vec<&Rect> = rects.iter().filter(|r| r.1 && r.3 == "Card").collect();
+    // A row belongs to the card that holds its width. It does not have to fit inside
+    // the card's height: the rows below the fold are drawn past the card's bottom edge,
+    // and asking for the whole rectangle put those rows in the same bucket as the rail,
+    // which is how "RowIcon at 144 on one row and 24 on another" was reported - the 24
+    // was the navigation rail, which is not a row of any table.
     let holder = |r: &Rect| -> String {
         cards
             .iter()
             .filter(|c| {
                 c.0 == r.0
                     && c.4 <= r.4
-                    && c.5 <= r.5
                     && c.4 + c.6 >= r.4 + r.6
-                    && c.5 + c.7 >= r.5 + r.7
+                    && c.5 < r.5 + r.7
+                    && c.5 + c.7 > r.5
             })
             .min_by(|a, b| (a.6 * a.7).total_cmp(&(b.6 * b.7)))
             .map(|c| format!("{:.0},{:.0} {:.0}x{:.0}", c.4, c.5, c.6, c.7))
