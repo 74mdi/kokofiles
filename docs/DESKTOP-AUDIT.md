@@ -54,6 +54,19 @@ than a result.
     ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --resume-probe DIR
     ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --login-probe DIR
 
+The listing is a page, not the account, and every probe has to assume it. `GET /api/files`
+clamps `limit` at 2000 (`server/src/http/files.ts`), both clients ask for 2000
+(`web/src/api.ts`, `desktop/src/api.rs`) and neither ever sends `offset`, so the fixture's
+2012 files arrive as 2003 rows: 2000 files plus the 3 folders, which the server returns
+whole. Both clients say so in the same words, "Showing the first N of M items. Move some
+into folders to see the rest.", and the sentence is right: the rest is not in the response.
+A probe therefore finds its own work by search or by the id the server returned, never by
+looking for it in the listing. Three probes were written the other way on 2027-01-01: the
+move probe (twice), the resume probe, and the settings probe's cleanup, which removed
+nothing and reported ok because it counted leftovers in a page that never held them, leaving
+three files in the account on every run. A probe file whose name sorts after the fixture's
+`cap*.bin` files is not in the page at all, which is why probe files are prefixed `0-`.
+
 The window has a minimum size, 640x480, and `--size` below it is clamped by the window
 itself: asking for 360x400 draws a 640x480 frame. The minimum is where the layout survives,
 measured on 2027-01-01 with this audit: at 360 wide it reported 24 problems (text past the
