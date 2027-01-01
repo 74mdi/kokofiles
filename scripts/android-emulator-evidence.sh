@@ -350,6 +350,10 @@ fi
 }
 
 PKG=com.kokofiles.app.debug
+# 1 runs the deliberate negative control for the remembered-view step: clear the app's data and
+# require the step to go red. A check that has only ever fired on a harness condition can pass on a
+# build with no feature at all, so the control is not optional.
+REMEMBER_CONTROL=1
 ACTIVITY=com.kokofiles.app.MainActivity
 OUT="${RUNNER_TEMP:-/tmp}/shots"
 mkdir -p "$OUT"
@@ -766,7 +770,8 @@ pdf_failure_reason() {
 # only place that number exists; a run that printed nothing here would be a run whose memory
 # claim is a sentence rather than a measurement, so an empty reading is a named failure.
 app_total_pss() {
-  adb shell dumpsys meminfo "$PKG" 2>/dev/null \
+  local pkg=${1:-$PKG}
+  adb shell dumpsys meminfo "$pkg" 2>/dev/null \
     | sed -n 's/^ *TOTAL PSS: *\([0-9][0-9]*\).*/\1/p' | head -1
 }
 
@@ -818,6 +823,15 @@ pdf_memory_proof() {
     return
   fi
   echo "PDF MEMORY open-close before=${before}kB after=${after}kB delta=$((after - before))kB (three times in and out of the viewer)"
+  # The empty reading is a named failure, and that branch is worth nothing unless the reader can
+  # come back empty at all. Ask for a package that does not exist: a number here would mean the
+  # parse is reading something else, and the failure branch could never fire.
+  if [ -n "$(app_total_pss com.kokofiles.app.no.such.package)" ]; then
+    echo "PDF MEMORY CONTROL FAILED: a package that does not exist still produced a total, so the empty-reading failure cannot fire"
+    STATUS=1
+  else
+    echo "PDF MEMORY CONTROL OK: a package that does not exist reads as empty, so the empty-reading failure can fire"
+  fi
 }
 
 back_to_list() {
@@ -1492,6 +1506,27 @@ remembered_view_proof() {
     why=$(grep -o 'text="[^"]*"' "$OUT/ui-wait.xml" 2>/dev/null | sed 's/text="//; s/"$//' | head -6 | tr '\n' ' ')
     echo "REMEMBERED VIEW FAILED: the list came back as something else after the app was killed: $why"
     STATUS=1
+  fi
+  # The control: the same check against an app that has forgotten everything. Clearing the app's
+  # data between the kill and the start is a deliberate way to make the view come back as the
+  # default, and the step must then go RED. Without this, the step had only ever fired on a
+  # harness condition ("no view toggle"), which means it could pass on a build with no remembered
+  # view at all - the strongest form of a check that cannot fail.
+  if [ "$REMEMBER_CONTROL" = "1" ]; then
+    adb shell pm clear "$PKG" >/dev/null 2>&1 || true
+    sleep 2
+    adb shell am start -W -n "$PKG/com.kokofiles.app.MainActivity" >/dev/null 2>&1 || true
+    sleep 5
+    clear_anr >/dev/null 2>&1 || true
+    if wait_text "Switch to list" 10; then
+      echo "REMEMBERED VIEW CONTROL FAILED: with the app's data cleared the list still came back as a grid, so this check is not reading the app"
+      STATUS=1
+    else
+      echo "REMEMBERED VIEW CONTROL OK: with the app's data cleared the view came back as the default, so the check can fail"
+    fi
+    # Clearing the data unpairs the app, and every later step needs the pairing.
+    bash scripts/android-pair.sh || sweep_miss "could not pair again after the remembered-view control"
+    sleep 2
   fi
   # Put the list back the way every later frame expects it.
   if tap_desc "Switch to list"; then sleep 1; fi
