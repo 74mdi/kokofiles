@@ -1,6 +1,6 @@
 [package]
 name = "kfiles-ui-gen"
-version = "0.1.130"
+version = "0.1.131"
 edition = "2021"
 description = "The KFiles window as Rust: the module Slint generates from ui/app.slint, in a crate of its own"
 license = "MIT"

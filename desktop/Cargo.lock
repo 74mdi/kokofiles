@@ -2250,7 +2250,7 @@ dependencies = [
 
 [[package]]
 name = "kfiles-desktop"
-version = "0.1.130"
+version = "0.1.131"
 dependencies = [
  "arboard",
  "chrono",
@@ -2266,7 +2266,7 @@ dependencies = [
 
 [[package]]
 name = "kfiles-ui-gen"
-version = "0.1.130"
+version = "0.1.131"
 dependencies = [
  "slint",
  "slint-build",
