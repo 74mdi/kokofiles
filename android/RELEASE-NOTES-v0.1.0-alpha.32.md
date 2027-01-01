@@ -41,11 +41,13 @@ control that clears the app's data and requires it to go red.
   can see.
 - **An update keeps the pairing and the files.** The run builds v0.1.0-alpha.31's APK from its own
   tag, installs it, pairs it, and installs this build over it with nothing cleared. The new build
-  must keep the pairing, keep the files on the list, come up on the list, log no crash, and report a
-  versionCode that moved: frames `upgrade-before` and `upgrade-first-start`, both read by eye. The
-  two frames are byte-identical - two separate captures sixteen seconds apart that came out to the
-  same file, because the screen is what must not change across an update - so the versionCode is
-  what says the second screen came from the new build.
+  must keep the pairing, keep the files on the list, come up on the list, and log no crash: frames
+  `upgrade-before` and `upgrade-first-start`, both read by eye. The two frames are byte-identical -
+  two separate captures sixteen seconds apart that came out to the same file, because the screen is
+  what must not change across an update - so the identity of the build is checked separately: the
+  APK is read back off the device after each install and hashed, and it has to be the file that was
+  installed. The versionCode cannot do that job here, because neither build in this workflow stamps
+  a version; the run that tried it went red with "14 -> 14", which is why the bytes decide now.
 - **The rail at 120% and 150% text**: frames `files-rail-120` and `files-rail-150`, each checked for
   the rail's shape and for every label fitting its column, and both read by eye.
 - **The folder card's second line**: the grid frames carry `changed <when>` under a folder's name and

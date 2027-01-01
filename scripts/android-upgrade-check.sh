@@ -43,9 +43,23 @@ wait_text() {
   return 1
 }
 
-# Which build is actually installed. The two frames of an upgrade look the same on purpose -
+# Which build is actually installed. The two frames of an upgrade are byte-identical on purpose -
 # the screen is what must not change - so the picture cannot say which build drew it. The
-# versionCode can, and an install over the top must move it when the two APKs differ.
+# versionCode cannot either, in the instrumented workflow: neither build passes -PkfVersion, so
+# both are the default 14, and run 53114827795 printed "before=14 after=14" and went red on it.
+# The bytes can. This reads the installed APK back off the device and hashes it, so the check can
+# say that the file on the phone is the file it installed - and fail when it cannot read it back
+# rather than assume.
+installed_apk_sha() {
+  local pkg=$1 path
+  path=$(adb shell pm path "$pkg" 2>/dev/null | head -1 | sed 's/^package://' | tr -d '\r')
+  [ -n "$path" ] || return 1
+  adb pull "$path" "$OUT/installed-$pkg.apk" >/dev/null 2>&1 || return 1
+  sha256sum "$OUT/installed-$pkg.apk" | cut -d' ' -f1
+}
+
+# The versionCode is still printed: it is what a person sees in Settings, and on a release build
+# it does move. It is not what decides the check.
 installed_version() {
   adb shell dumpsys package "$1" 2>/dev/null | grep -m1 versionCode | sed 's/.*versionCode=//; s/ .*//' | tr -d '\r'
 }
@@ -83,7 +97,12 @@ phase_previous() {
   start_app "$pkg"
   wait_text "Name" 15 || fail "the old build never showed the Files list after pairing; its dump says: $(grep -o 'text="[^"]*"' "$OUT/ui-upgrade.xml" | head -6 | tr '\n' ' ')"
   sha256sum "$apk" | cut -d' ' -f1 > "$OUT/upgrade-previous.sha"
-  echo "upgrade: the old build is paired and showing the list"
+  local onphone
+  onphone=$(installed_apk_sha "$pkg") || onphone=""
+  [ -n "$onphone" ] || fail "could not read the installed APK back from the device, so this cannot say that the old build is the one that was installed"
+  [ "$onphone" = "$(cat "$OUT/upgrade-previous.sha")" ] \
+    || fail "the APK on the phone is not the old build this check installed ($onphone vs $(cat "$OUT/upgrade-previous.sha"))"
+  echo "upgrade: the old build is installed ($onphone) and paired, showing the list"
 }
 
 # The new build over the top of the old one, with nothing cleared in between.
@@ -94,18 +113,15 @@ phase_new() {
   adb logcat -b crash -c >/dev/null 2>&1 || true
   install_apk "$apk" "-r"
   after=$(installed_version "$pkg")
-  echo "upgrade: versionCode before=$before after=$after"
-  if [ -z "$after" ]; then
-    fail "could not read the versionCode of the installed app, so this cannot say which build is on the phone"
-  fi
-  # Only when the two APKs are different files: the dry run installs one file twice on
-  # purpose, and a check that demanded a change there would be red for the wrong reason.
-  local prev_sha cur_sha
-  prev_sha=$(cat "$OUT/upgrade-previous.sha" 2>/dev/null || true)
-  cur_sha=$(sha256sum "$apk" | cut -d' ' -f1)
-  if [ -n "$prev_sha" ] && [ "$prev_sha" != "$cur_sha" ] && [ "$after" = "$before" ]; then
-    fail "the versionCode did not move across the install ($before -> $after), so the screen that follows may be the old build"
-  fi
+  echo "upgrade: versionCode before=$before after=$after (for the record: the instrumented build stamps no version, so this is the same number on both, which is why it does not decide the check)"
+  # The file on the phone must be the file this check just installed. That is the identity the
+  # frames cannot carry, and it holds for the dry run too, which installs one file twice.
+  local want got
+  want=$(sha256sum "$apk" | cut -d' ' -f1)
+  got=$(installed_apk_sha "$pkg") || got=""
+  [ -n "$got" ] || fail "could not read the installed APK back from the device, so this cannot say which build is on the phone"
+  [ "$got" = "$want" ] || fail "the APK on the phone is not the one this check installed ($got vs $want), so the screen that follows may be the old build"
+  echo "upgrade: the new build is installed ($got)"
   start_app "$pkg"
   wait_text "Name" 20 || fail "the new build never showed the Files list after the upgrade; its dump says: $(grep -o 'text="[^"]*"' "$OUT/ui-upgrade.xml" | head -8 | tr '\n' ' ')"
   grep -qF "$marker" "$OUT/ui-upgrade.xml" \
