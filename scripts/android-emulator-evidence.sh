@@ -1485,10 +1485,19 @@ remembered_view_proof() {
   # "no view toggle on Files" about a list that has one). Back to the top first, then look.
   scroll_to_top >/dev/null 2>&1 || true
   sleep 1
-  if ! tap_desc "Switch to grid"; then
+  # Already a grid is a fine place to start: the step before this one switches back to the list and
+  # can silently fail to, leaving the grid on screen. Looking only for "Switch to grid" then said
+  # "no view toggle" about a screen that had one (run 53078061830, whose own dump carries
+  # "Switch to list").
+  if tap_desc "Switch to list"; then
+    echo "remembered view: the list was already a grid, so the proof starts from there"
+    sleep 1
+  elif tap_desc "Switch to grid"; then
+    sleep 2
+  else
     # Say what the screen was, not just that the control was missing: a fresh dump, both the words
     # and the descriptions. "no view toggle" with nothing after it is the sentence that cost a run
-    # (53072598413).
+    # (53072598413), and the run after it answered the question with its own dump.
     adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
     adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
     adb shell cat /sdcard/ui.xml 2>/dev/null > "$OUT/ui-remembered.xml" || true
@@ -1496,7 +1505,6 @@ remembered_view_proof() {
     sweep_miss "remembered view: no view toggle on Files; the screen was $why"
     return
   fi
-  sleep 2
   if ! wait_text "Switch to list" 8; then
     sweep_miss "remembered view: the list never became a grid, so there is nothing to remember"
     return
