@@ -131,12 +131,117 @@ jobs:
           fi
           echo "### APK: $(stat -c%s "$apk") bytes, sha256 $(sha256sum "$apk" | cut -d' ' -f1), release key $got" >> "$GITHUB_STEP_SUMMARY"
 
+      # The page is not created here. The signed APK goes to the upgrade gate first, which
+      # installs the previous release over this build on an emulator, and only a build that
+      # survives that becomes a release. A page that appears before the check is a page that
+      # has to be taken down.
+      - name: Hand the signed APK to the upgrade gate
+        uses: actions/upload-artifact@v4
+        with:
+          name: kfiles-release-apk
+          path: android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+
+      - name: Remove the signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/kfiles-release.jks"
+
+  # The check that only a release can make: install the previous release's APK, then install
+  # this build over it with nothing cleared, and require that the pairing, the files, the
+  # first-start screen and the crash buffer all come out the way a person's phone needs them.
+  # The signing key is not in this job. It installs two APKs and reads the screen.
+  upgrade:
+    name: install this APK over the previous release
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # Which tag this build was installed over travels to the notes, because "upgrading from
+    # alpha.31 was tested" is a claim someone can check and "upgrade tested" is not. A month
+    # from now the release page is the only place anyone will look.
+    outputs:
+      previous_tag: ${{ steps.previous.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Install server dependencies for the upgrade check
+        run: bun install
+
+      - name: Take the signed APK from the build job
+        uses: actions/download-artifact@v4
+        with:
+          name: kfiles-release-apk
+          path: ${{ runner.temp }}/new-apk
+
+      - name: Fetch the previous release's APK
+        id: previous
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="${{ github.event.inputs.tag || github.ref_name }}"
+          prev=$(gh release list --limit 10 --json tagName --jq "[.[].tagName] | map(select(. != \"$tag\")) | .[0] // empty")
+          if [ -z "$prev" ]; then
+            echo "this is the first release: there is no previous build to install over, so the upgrade check is skipped" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "UPGRADE_CHECK=skip" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          echo "previous release: $prev"
+          echo "tag=$prev" >> "$GITHUB_OUTPUT"
+          mkdir -p "$RUNNER_TEMP/prev-apk"
+          gh release download "$prev" --pattern '*.apk' --dir "$RUNNER_TEMP/prev-apk"
+          ls -l "$RUNNER_TEMP/prev-apk"
+          echo "PREVIOUS_APK=$(ls "$RUNNER_TEMP"/prev-apk/*.apk | head -1)" >> "$GITHUB_ENV"
+          echo "UPGRADE_CHECK=run" >> "$GITHUB_ENV"
+
+      - name: Enable KVM
+        if: env.UPGRADE_CHECK == 'run'
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Install the previous release, then this build over it
+        if: env.UPGRADE_CHECK == 'run'
+        env:
+          NEW_APK: ${{ runner.temp }}/new-apk/app-release.apk
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
+          script: bash scripts/android-release-upgrade.sh
+
+  # The page, created only after the build above has been installed over the last release.
+  publish:
+    name: publish the release page
+    needs: [apk, upgrade]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Take the signed APK from the build job
+        uses: actions/download-artifact@v4
+        with:
+          name: kfiles-release-apk
+          path: ${{ runner.temp }}/release-apk
+
       - name: Create the prerelease
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="${{ github.event.inputs.tag || github.ref_name }}"
-          apk=android/app/build/outputs/apk/release/app-release.apk
+          apk="$RUNNER_TEMP/release-apk/app-release.apk"
+          if [ ! -f "$apk" ]; then
+            echo "the signed APK did not survive the hand-off from the build job" >&2
+            exit 1
+          fi
           sha=$(sha256sum "$apk" | cut -d' ' -f1)
           # notes for this tag when they exist, the alpha.1 file otherwise
           notes="android/RELEASE-NOTES-${tag}.md"
@@ -153,6 +258,14 @@ jobs:
               exit 1
             fi
           fi
+          prev="${{ needs.upgrade.outputs.previous_tag }}"
+          if [ -n "$prev" ]; then
+            # Named, not implied: the emulator installed that tag's published APK and this
+            # build over it, and that is what the sentence says.
+            printf '\n\nUpgrading from `%s` was tested: the APK of that release was installed on a Pixel 6 emulator (API 34), this build was installed over it with nothing cleared, and the pairing, the files, the first-start screen and the crash buffer were all checked.\n' "$prev" >> /tmp/notes.md
+          else
+            printf '\n\nThis is the first release, so there was no earlier build to install over: the upgrade check did not run.\n' >> /tmp/notes.md
+          fi
           printf '\n\n---\n\nBuilt from `%s` by the release workflow, signed with the KFiles release key. APK sha256: `%s`\n' "$tag" "$sha" >> /tmp/notes.md
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" "$apk" --clobber
@@ -166,10 +279,6 @@ jobs:
           fi
           gh release view "$tag" --json url,tagName,assets --jq '{url,tagName,assets:[.assets[]|{name,size}]}'
 
-      - name: Remove the signing key
-        if: always()
-        run: rm -f "$RUNNER_TEMP/kfiles-release.jks"
-
   # The image people pull. Same gate as the APK: it is built only from a commit whose
   # android tree has compiled, so one tag publishes both artifacts from the same record.
   # GitHub's registry takes the workflow's own token, so there is no registry account and
@@ -179,7 +288,7 @@ jobs:
     name: publish the container image to ghcr.io
     # Both artifacts are one release, so the image waits for the APK as well as the gate: a
     # failed APK must not leave a tagged image behind with nothing to install.
-    needs: [android-tree-compiled, apk]
+    needs: [android-tree-compiled, publish]
     runs-on: ubuntu-latest
     permissions:
       contents: read
