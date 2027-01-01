@@ -674,6 +674,10 @@ export async function filesView(outlet: HTMLElement, ctx: { query: URLSearchPara
     // One link per file, made once. The primary button used to stay armed and clear the
     // rows it had already drawn, so a second press made a second live link to the same
     // file and the first URL disappeared from the sheet while its link kept working.
+    // Two links to one file are legitimate: New link on the Shares page makes another
+    // with its own expiry or password, and that stays. This set only stops one sheet
+    // from making a duplicate when the primary is pressed again, which used to hide the
+    // first link from the sheet while it went on serving the file.
     const made = new Set<string>();
     let close = () => {};
     close = sheet({
