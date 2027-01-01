@@ -129,3 +129,13 @@ least 40. Run 52441205867's failed viewer measured 42: a blank screen passing a 
 to catch blank screens, by one colour. The drawn frame of the same screen measured 776. The
 number now comes from those two frames instead of a round figure, and the selftest builds a
 flat picture and a gradient and proves the counter separates them before any run uses it.
+
+**The app tree is not the whole evidence: the harness is part of what a run measured.** The
+release page names the run that measured the tree it ships, and until now it looked for a run
+whose `android` tree matched. But the frames are taken by `scripts/` and the workflow that runs
+them, and those change without the app changing: on 2026-01-01 three commits - the alpha.32
+landing, the dark-theme branch and main - all carried android tree `688ab612` while their
+`scripts` trees were three different hashes. A page pointing at the first of them would have
+claimed the dark frames as measured by a run that never took one. The lookup now requires the
+`android` tree, the `scripts` tree and `android-instrumented.yml` to all match, and the page
+prints the harness tree so a reader can check it with `git rev-parse <tag>:scripts`.
