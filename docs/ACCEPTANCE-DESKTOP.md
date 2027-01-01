@@ -359,10 +359,11 @@ In this order, and each one is a check rather than a memory:
   that belong there, and crop to what the frame is about when the background is beside the
   point.
 - **main only takes commits whose jobs are green, and a branch is where that gets found out.**
-  This machine cannot compile the Slint side (no fontconfig dev files), so a commit made here
-  has been compiled by nobody: it goes to a branch, CI reads it there, and only a commit whose
-  Linux and Windows jobs are green is merged. `desktop.yml` builds on every branch for that
-  reason. Three tools pointed at main in one day and each was fixed on its own - a push helper
+  A commit made here now compiles here as well: the generated module is a crate of its own, so
+  the whole client builds on this box in 83 seconds once and 5 seconds per change after that
+  (the numbers and the fontconfig symlink it needs are in `docs/ACCEPTANCE.md`). A branch is
+  still where CI reads a commit before main, and only a commit whose Linux and Windows jobs are
+  green is merged; `desktop.yml` builds on every branch for that reason. Three tools pointed at main in one day and each was fixed on its own - a push helper
   that pushed `HEAD:main` whatever branch was checked out, a Linux job that built debug only
   while Windows built release (so a release-only compile error sat on main for hours), and a
   check that read the Linux job and called the commit green. The push helper now refuses main
