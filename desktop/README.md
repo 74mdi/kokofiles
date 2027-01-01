@@ -15,6 +15,16 @@ server/      the server all three talk to
 It sits beside the other clients at the top of the repo because it is one: a fourth front
 end over one server, not a piece of another.
 
+## The generated UI module is a crate of its own
+
+`ui-gen/` compiles `ui/app.slint` and holds the module Slint writes from it, 158k lines and
+14 MB of it, in a crate of its own. `src/` depends on that crate and re-exports its items,
+so `AppWindow` and the rest keep the names they had. The reason is the compiler: the
+generated module wants most of a small machine's memory, and while it lived in the same
+crate as the app, every change to the app recompiled both together and the build was killed
+before it finished. Split, the module compiles once and a change to the app recompiles the
+app: about 5 seconds and 0.58 GB here, against a build that did not finish at all.
+
 ## What it does
 
 Sign in to a server (the session cookie is kept in `~/.config/kfiles/session.json`), then:
