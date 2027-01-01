@@ -10635,6 +10635,11 @@ fn load_view(ui: &AppWindow, ctx: &Arc<Ctx>) {
     let (sort, desc) = ctx.sort.lock().expect("state").clone();
     let dir = if desc { "desc" } else { "asc" };
     ui.global::<State>().set_list_loading(true);
+    // The query these rows will answer, kept for the sentence above them. This path used to
+    // leave applied-query alone, so a reload that cleared the search - the rail's Files, a
+    // sign-in, a reload after a delete - drew the unfiltered list under the old sentence:
+    // "Showing 2003 matches for cap9", with an empty search box.
+    let asked = query.clone();
     spawn(
         ui,
         move || fetch_view(&api, view, &path, &query, &sort, dir),
@@ -10643,7 +10648,10 @@ fn load_view(ui: &AppWindow, ctx: &Arc<Ctx>) {
                 return;
             }
             match result {
-                Ok(loaded) => apply_loaded(ui, &ctx, loaded),
+                Ok(loaded) => {
+                    ui.global::<State>().set_applied_query(asked.clone().into());
+                    apply_loaded(ui, &ctx, loaded)
+                }
                 Err(err) => listing_failed(ui, &ctx, view, &err),
             }
         },
