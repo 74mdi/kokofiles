@@ -24,8 +24,9 @@ that found nothing. With the wrapper, a run that produces nothing is a refusal r
 than a result.
 
     cd desktop
-    # A probe's own FAIL line is the run's exit status: the wrapper refuses to call a run
-    # with a FAIL in it a pass, so a script can trust the exit code rather than the log.
+    # A probe's own FAIL line is the run's exit status, and a probe that prints no verdict
+    # at all is refused too: the wrapper exits non-zero in both cases, so a script can trust
+    # the exit code rather than reading the log.
     ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --screenshot DIR --size 900x600    # nine screens + layout audit
     ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --screenshot DIR --size 720x480    # the same at the window's minimum
     ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --sheet-scroll-probe DIR --size 720x480

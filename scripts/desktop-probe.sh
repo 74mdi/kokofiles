@@ -25,8 +25,24 @@ rc=$?
 cat "$out"
 cat "$err" >&2
 failed=0
-if grep -q '^FAIL' "$out"; then
+# Probes write their verdicts to either stream, so both are read. The toolkit's own line
+# about the session bus is not a verdict and is dropped before asking whether anything was
+# said at all.
+said=$(cat "$out" "$err" | grep -v '^Error watching for xdg desktop settings' | grep -v '^[[:space:]]*$')
+if printf '%s\n' "$said" | grep -q '^FAIL'; then
   echo "REFUSING to call this a pass: the probe printed a FAIL line" >&2
+  failed=1
+fi
+# A probe that prints no verdict at all is not a pass either. Silence reads exactly like a
+# probe that found nothing, and eight probes were silent when the audit was first run end to
+# end. The flag that asked for the probe is named in the refusal so the next person knows
+# which one to make speak.
+probe_arg=""
+for a in "$@"; do
+  case "$a" in *-probe) probe_arg="$a" ;; esac
+done
+if [ -n "$probe_arg" ] && [ -z "$said" ]; then
+  echo "REFUSING to call this a pass: $probe_arg printed no verdict line" >&2
   failed=1
 fi
 rm -f "$out" "$err"
