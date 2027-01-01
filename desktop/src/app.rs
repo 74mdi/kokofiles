@@ -14184,12 +14184,16 @@ pub fn zip_probe(server: &str, out_dir: &std::path::Path, folder: &str) -> Resul
         _ => return Err(format!("no folder at {}", folder)),
     };
     let listed = listing.files.len();
-    let listed_bytes: f64 = listing.files.iter().map(|f| f.size).sum();
+    // A count, not a float: an empty folder summed as a float printed "-0 bytes", and a total
+    // that reads as negative is a wrong sentence in a log whose other half says fine.
+    let listed_bytes: u64 = listing.files.iter().map(|f| f.size as u64).sum();
     let mut last = 0u64;
     let mut reports = 0usize;
     let mut progress = |bytes: u64, total: Option<u64>| {
         let step = total.map(|t| (t / 10).max(1)).unwrap_or(1024 * 1024);
-        if bytes >= last + step || total.map(|t| bytes >= t).unwrap_or(false) {
+        // One report per new byte count: the total clause fired again on the repeat call with
+        // the same bytes, so a 22 byte archive printed "22 bytes of 22 (100%)" twice.
+        if bytes > last && (bytes >= last + step || total.map(|t| bytes >= t).unwrap_or(false)) {
             last = bytes;
             reports += 1;
             match total {
@@ -14221,9 +14225,32 @@ pub fn zip_probe(server: &str, out_dir: &std::path::Path, folder: &str) -> Resul
         let mut head = [0u8; 4];
         std::fs::File::open(&path)
             .and_then(|mut file| file.read_exact(&mut head))
-            .map(|_| head == *b"PK\x03\x04")
-            .unwrap_or(false)
+            .map(|_| head)
+            .unwrap_or([0u8; 4])
     };
+    // An empty folder's archive is a bare end-of-central-directory record, so it starts with
+    // PK\x05\x06 rather than the local file header PK\x03\x04. Reading only the second
+    // signature as a pass printed "zip header false" inside a green run. Anything else is a
+    // real failure and comes back as one, so no run can be green while its header line says no.
+    let header_ok = if listed == 0 {
+        header == *b"PK\x05\x06"
+    } else {
+        header == *b"PK\x03\x04"
+    };
+    // Hex, because the two empty-archive bytes are control characters and a log that shows
+    // "PK" for both signatures tells a reader nothing about which one it read.
+    let header_text = header
+        .iter()
+        .map(|byte| format!("{:02x}", byte))
+        .collect::<String>();
+    if !header_ok {
+        return Err(format!(
+            "the archive at {} starts with \"{}\", which is not a zip header for {} listed file(s)",
+            path.display(),
+            header_text,
+            listed
+        ));
+    }
     // The check the peak deserved: a download whose memory grows with the transfer is
     // the defect, and it is invisible unless something reads the high-water mark.
     let after = peak_rss_kb();
@@ -14235,14 +14262,14 @@ pub fn zip_probe(server: &str, out_dir: &std::path::Path, folder: &str) -> Resul
         ));
     }
     Ok(format!(
-        "folder {} id {}: {} files listed totalling {} bytes; wrote {} bytes to {}; zip header {}; {} progress reports; peak RSS {} kB -> {} kB",
+        "folder {} id {}: {} files listed totalling {} bytes; wrote {} bytes to {}; zip header ok ({}); {} progress reports; peak RSS {} kB -> {} kB",
         name,
         id,
         listed,
         listed_bytes,
         bytes,
         path.display(),
-        header,
+        header_text,
         reports,
         before,
         after
