@@ -7394,31 +7394,35 @@ fn settings_probe(ui: &AppWindow, ctx: &Arc<Ctx>, dir: PathBuf) {
                 10 => {
                     // Remove the fixtures by the ids the server gave them, and read the
                     // listing back.
+                    // Search for this run's own prefix instead of reading the default listing. The
+                    // listing stops at 2000 rows and the fixture holds 2012, and a name beginning
+                    // "settings-probe" sorts after every one of them: the old cleanup looked in a
+                    // page that never held the fixtures, removed nothing, and reported ok because
+                    // it counted zero leftovers in it. Three files stayed in the account each run.
                     let api = ctx.api.clone();
                     let lines = lines.clone();
                     let made = made.lock().expect("state").clone();
+                    let prefix = format!("settings-probe-{stamp}-");
                     std::thread::spawn(move || {
-                        let listing = api.list("/", "", "name", "asc").ok();
+                        let found = api
+                            .list("/", &prefix, "name", "asc")
+                            .map(|l| l.files)
+                            .unwrap_or_default();
                         let mut gone = 0;
-                        if let Some(listing) = listing {
-                            for row in &listing.files {
-                                if made.contains(&row.name) {
-                                    let _ = api.trash_file(&row.id);
-                                    let _ = api.purge(&row.id);
-                                    gone += 1;
-                                }
+                        for row in &found {
+                            if api.trash_file(&row.id).is_ok() && api.purge(&row.id).is_ok() {
+                                gone += 1;
                             }
                         }
-                        let after = api.list("/", "", "name", "asc").ok();
-                        let left = after
-                            .map(|l| {
-                                l.files.iter().filter(|r| made.contains(&r.name)).count()
-                            })
+                        let left = api
+                            .list("/", &prefix, "name", "asc")
+                            .map(|l| l.files.len())
                             .unwrap_or(99);
                         lines.lock().expect("state").push(format!(
-                            "{} cleanup: {} fixture(s) removed by id, {} left in the listing",
-                            if left == 0 { "ok" } else { "FAIL" },
+                            "{} cleanup: {} of {} fixture(s) found by name and removed, {} left in the search",
+                            if left == 0 && gone == made.len() { "ok" } else { "FAIL" },
                             gone,
+                            made.len(),
                             left
                         ));
                     });
