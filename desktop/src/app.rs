@@ -1387,15 +1387,27 @@ pub fn run(opts: Options) -> Result<(), slint::PlatformError> {
     }
     #[cfg(probes)]
     let scroll = opts.scroll.unwrap_or(0.0);
-    if let Some((w, h)) = opts.size {
-        // Ask the window to be that size. This used to set Slint properties that the
-        // root's width and height were bound to, which pinned the layout: a resize then
-        // left every page at the size the app was started with and the window clipped it.
-        ui.window().set_size(slint::PhysicalSize::new(
-            w.max(1.0) as u32,
-            h.max(1.0) as u32,
-        ));
-    }
+    // The window opens at 800x600, or at the size a review run asks for. Slint would
+    // otherwise open it at the layout's minimum, and with a minimum width now set that is
+    // 640x480: a smaller first window than this client has ever opened with, which is what a
+    // minimum size quietly changes.
+    let opening = {
+        #[cfg(probes)]
+        {
+            opts.size.unwrap_or((800.0, 600.0))
+        }
+        #[cfg(not(probes))]
+        {
+            (800.0, 600.0)
+        }
+    };
+    // Ask the window to be that size. This used to set Slint properties that the root's
+    // width and height were bound to, which pinned the layout: a resize then left every page
+    // at the size the app was started with and the window clipped it.
+    ui.window().set_size(slint::PhysicalSize::new(
+        opening.0.max(1.0) as u32,
+        opening.1.max(1.0) as u32,
+    ));
     #[cfg(probes)]
     if opts.screenshot.is_some() {
         ui.set_capture(true);
