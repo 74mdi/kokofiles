@@ -42,7 +42,11 @@ jobs:
           set -euo pipefail
           tag="${INPUT_TAG:-}"
           if [ -z "$tag" ]; then
-            tag=$(gh release list --limit 1 --json tagName --jq '.[0].tagName')
+            # The newest release that carries an APK, not the newest release: this repository
+            # also publishes desktop releases, and the first dry run picked one of those and
+            # stopped on a download that could not match an APK.
+            tag=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" \
+              --jq '[.[] | select(any(.assets[]?; .name | endswith(".apk")))] | .[0].tag_name // empty')
           fi
           if [ -z "$tag" ]; then
             echo "no release to download, so there is nothing to dry-run" >&2
