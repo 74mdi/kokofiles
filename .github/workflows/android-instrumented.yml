@@ -52,8 +52,18 @@ jobs:
 
       - name: Build debug and release APKs
         working-directory: android
+        # Stamped with the commit and the run number, because until now every build under test
+        # called itself 0.1.0-alpha.14 - the default in build.gradle.kts when no -PkfVersion is
+        # passed - so a log, a screenshot and a run summary from a test all named a version that
+        # none of them was. The upgrade check's versionCode attempt failed on exactly that
+        # ("14 -> 14", run 53114827795). These are not release builds: the name says test, and
+        # the release workflow stamps the real version. The code only has to grow, so an install
+        # over the previous build is never a downgrade.
         run: |
-          gradle assembleDebug assembleRelease --no-daemon
+          stamp="0.0.0-test+${GITHUB_SHA:0:7}"
+          echo "stamping $stamp, versionCode $GITHUB_RUN_NUMBER"
+          gradle assembleDebug assembleRelease --no-daemon \
+            -PkfVersion="$stamp" -PkfVersionCode="$GITHUB_RUN_NUMBER"
           ls -l app/build/outputs/apk/debug/ app/build/outputs/apk/release/
 
       # Lint is a gate, not a report nobody reads: a format string that does not match its
