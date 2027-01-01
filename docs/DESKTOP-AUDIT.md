@@ -16,33 +16,40 @@ is a promise, not evidence.
 
 ## How the marks are produced
 
+Every command below runs through `scripts/desktop-probe.sh`, which asks the binary
+whether it has the probes (`--probe-check`) before it runs anything and refuses a
+binary that cannot answer. A probe is compiled out of a release build, and a probe
+that was never compiled in asserts nothing while its log reads exactly like a probe
+that found nothing. With the wrapper, a run that produces nothing is a refusal rather
+than a result.
+
     cd desktop
-    ./target/debug/kfiles-desktop --screenshot DIR --size 900x600    # nine screens + layout audit
-    ./target/debug/kfiles-desktop --screenshot DIR --size 360x400    # the same at a narrow window
-    ./target/debug/kfiles-desktop --sheet-scroll-probe DIR --size 360x400
-    ./target/debug/kfiles-desktop --options-probe DIR                # the share sheet's expiry list
-    ./target/debug/kfiles-desktop --empty-probe DIR                  # an empty folder, made and opened
-    ./target/debug/kfiles-desktop --webhooks-probe DIR               # both webhook logs, held to the pixels
-    ./target/debug/kfiles-desktop --confirm-probe DIR                # restore, empty the trash, delete a token, each through its confirm
-    ./target/debug/kfiles-desktop --account-probe DIR                # new pairing code, copy it, refresh devices, sign out and back in
-    ./target/debug/kfiles-desktop --settings-probe DIR               # backup and export, opened and read; the danger zone's confirm
-    ./target/debug/kfiles-desktop --copy-probe DIR                   # a share link copied and read back
-    ./target/debug/kfiles-desktop --revoke-probe DIR
-    ./target/debug/kfiles-desktop --tab-probe DIR                    # tab order, one frame per stop
-    ./target/debug/kfiles-desktop --sort-probe DIR
-    ./target/debug/kfiles-desktop --nav-probe DIR
-    ./target/debug/kfiles-desktop --move-probe DIR
-    ./target/debug/kfiles-desktop --refuse-probe DIR
-    ./target/debug/kfiles-desktop --upload-probe DIR FILE
-    ./target/debug/kfiles-desktop --preview-probe DIR
-    ./target/debug/kfiles-desktop --search-probe DIR
-    ./target/debug/kfiles-desktop --select-probe DIR
-    ./target/debug/kfiles-desktop --menu-probe DIR
-    ./target/debug/kfiles-desktop --dialog-probe DIR
-    ./target/debug/kfiles-desktop --downloads-probe DIR
-    ./target/debug/kfiles-desktop --zip-probe DIR
-    ./target/debug/kfiles-desktop --resume-probe DIR
-    ./target/debug/kfiles-desktop --login-probe DIR
+    ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --screenshot DIR --size 900x600    # nine screens + layout audit
+    ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --screenshot DIR --size 360x400    # the same at a narrow window
+    ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --sheet-scroll-probe DIR --size 360x400
+    ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --options-probe DIR                # the share sheet's expiry list
+    ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --empty-probe DIR                  # an empty folder, made and opened
+    ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --webhooks-probe DIR               # both webhook logs, held to the pixels
+    ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --confirm-probe DIR                # restore, empty the trash, delete a token, each through its confirm
+    ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --account-probe DIR                # new pairing code, copy it, refresh devices, sign out and back in
+    ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --settings-probe DIR               # backup and export, opened and read; the danger zone's confirm
+    ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --copy-probe DIR                   # a share link copied and read back
+    ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --revoke-probe DIR
+    ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --tab-probe DIR                    # tab order, one frame per stop
+    ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --sort-probe DIR
+    ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --nav-probe DIR
+    ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --move-probe DIR
+    ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --refuse-probe DIR
+    ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --upload-probe DIR FILE
+    ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --preview-probe DIR
+    ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --search-probe DIR
+    ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --select-probe DIR
+    ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --menu-probe DIR
+    ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --dialog-probe DIR
+    ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --downloads-probe DIR
+    ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --zip-probe DIR
+    ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --resume-probe DIR
+    ../scripts/desktop-probe.sh ./target/debug/kfiles-desktop --login-probe DIR
 
 The audit in `--screenshot` fails the run on a control outside the window, a control cut
 off by its own panel, a sheet body whose arithmetic disagrees with what was drawn, a body
