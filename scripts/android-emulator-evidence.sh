@@ -2867,7 +2867,21 @@ bash scripts/android-audit.sh 2>&1 | grep -E '^AUDIT' || true
 # /Camera Roll while the test's own client saw 24.
 
 # tests last
-gradle -p android connectedDebugAndroidTest --no-daemon --stacktrace
+#
+# With the same version stamp the workflow built the APKs with. connectedDebugAndroidTest
+# rebuilds app-debug.apk, and without -PkfVersion/-PkfVersionCode that rebuild is the default
+# 14 - which the device then refuses to install over the 100133 already on it:
+# "INSTALL_FAILED_VERSION_DOWNGRADE: Update version code 14 is older than current" (run
+# 53131590442, where the whole test step produced 0 tests because of it). The file the
+# workflow reads is the one source for both.
+TESTS_STAMP=$(cat android/version.txt 2>/dev/null | tr -d '[:space:]' || true)
+TESTS_CODE=""
+if [ -n "$TESTS_STAMP" ]; then
+  TESTS_CODE=$(bash scripts/android-version-code.sh "$TESTS_STAMP")
+  echo "tests: rebuilding with the same stamp as the build, $TESTS_STAMP+test.${GITHUB_SHA:0:7} / $TESTS_CODE"
+fi
+gradle -p android connectedDebugAndroidTest --no-daemon --stacktrace \
+  ${TESTS_STAMP:+-PkfVersion="$TESTS_STAMP+test.${GITHUB_SHA:0:7}"} ${TESTS_CODE:+-PkfVersionCode="$TESTS_CODE"}
 STATUS=$?
 # A green exit code is not proof the tests ran. Several of them skip themselves
 # when no server answers, and a run made entirely of skips exits zero: the first
